@@ -32,6 +32,7 @@ import { useLiveStore } from '../lib/store/useLiveStore'
 import { parseZapReceiptInfo, useNostrStore } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { Avatar } from './Avatar'
+import { BlockClock } from './BlockClock'
 import { FireWispFlameSprite } from './FireWispFlameSprite'
 import { LiveZapsCard } from './LiveZapsCard'
 import { ProfileHoverCard } from './ProfileHoverCard'
@@ -60,6 +61,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const setInlineMediaPlayback = useSettingsStore((s) => s.setInlineMediaPlayback)
   const showLiveZaps = useSettingsStore((s) => s.showLiveZaps)
   const showWisps = useSettingsStore((s) => s.showWisps)
+  const showBlockClock = useSettingsStore((s) => s.showBlockClock)
   const showGlobalAudio = useSettingsStore((s) => s.showGlobalAudio)
   const showBookmarksNav = useSettingsStore((s) => s.showBookmarksNav)
   const hideRepliesInExplore = useSettingsStore((s) => s.hideRepliesInExplore)
@@ -466,7 +468,7 @@ export function Layout({ children }: { children: ReactNode }) {
                   <div className="font-bold text-lg leading-tight tracking-tight text-white group-hover:text-[#ffd43b] transition">
                     Fire Wisp
                   </div>
-                  <div className="text-[11px] text-[#9a9890]">Sovereign Nostr</div>
+                  <BlockClock enabled={showBlockClock} />
                 </div>
               </div>
             </Link>

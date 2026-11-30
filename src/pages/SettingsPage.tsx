@@ -532,6 +532,7 @@ export function SettingsPage() {
     settings.showLiveZaps,
     settings.showGlobalAudio,
     settings.showWisps,
+    settings.showBlockClock,
     settings.mobileDataSaving,
     settings.hoverProfilePreview,
     settings.hoverStreamPreview,
@@ -698,6 +699,21 @@ export function SettingsPage() {
             type="checkbox"
             checked={settings.showWisps}
             onChange={(e) => settings.setShowWisps(e.target.checked)}
+            className="accent-[#e8590c]"
+          />
+        </label>
+
+        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-[#15161c] border border-[#232530] cursor-pointer">
+          <div>
+            <div className="font-medium text-white">Show desktop Block Clock</div>
+            <div className="text-[#8c8a82]">
+              Displays the current Bitcoin block height under the Fire Wisp brand header on desktop (fetched via firewisp.de).
+            </div>
+          </div>
+          <input
+            type="checkbox"
+            checked={settings.showBlockClock}
+            onChange={(e) => settings.setShowBlockClock(e.target.checked)}
             className="accent-[#e8590c]"
           />
         </label>

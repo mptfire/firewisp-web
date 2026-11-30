@@ -150,6 +150,7 @@ export interface SettingsState {
   liveBarExpanded: boolean
   showLiveZaps: boolean
   showWisps: boolean
+  showBlockClock: boolean
   showGlobalAudio: boolean
   showBookmarksNav: boolean
   sidebarFeedMode: SidebarFeedMode
@@ -222,6 +223,7 @@ export interface SettingsState {
   setLiveBarExpanded: (expanded: boolean) => void
   setShowLiveZaps: (enabled: boolean) => void
   setShowWisps: (enabled: boolean) => void
+  setShowBlockClock: (show: boolean) => void
   setShowGlobalAudio: (enabled: boolean) => void
   setShowBookmarksNav: (enabled: boolean) => void
   setSidebarFeedMode: (mode: SidebarFeedMode) => void
@@ -282,6 +284,7 @@ interface PersistedSettings {
   liveBarExpanded: boolean
   showLiveZaps: boolean
   showWisps: boolean
+  showBlockClock: boolean
   showGlobalAudio: boolean
   showBookmarksNav: boolean
   sidebarFeedMode: SidebarFeedMode
@@ -370,6 +373,7 @@ function loadInitial(): PersistedSettings & {
     liveBarExpanded: true,
     showLiveZaps: false,
     showWisps: true,
+    showBlockClock: true,
     showGlobalAudio: true,
     showBookmarksNav: false,
     sidebarFeedMode: 'trending',
@@ -476,6 +480,10 @@ function loadInitial(): PersistedSettings & {
       typeof parsed.hoverProfilePreview === 'boolean'
         ? parsed.hoverProfilePreview
         : defaults.hoverProfilePreview
+    const showBlockClock =
+      typeof parsed.showBlockClock === 'boolean'
+        ? parsed.showBlockClock
+        : defaults.showBlockClock
 
     const mediaVolume =
       typeof parsed.mediaVolume === 'number' && Number.isFinite(parsed.mediaVolume)
@@ -525,6 +533,7 @@ function loadInitial(): PersistedSettings & {
       pinnedListTabs,
       feedDropdownListOverrides,
       hoverProfilePreview,
+      showBlockClock,
       forYouIncludeFollows,
       forYouIncludeExtended,
       mediaVolume,
@@ -588,6 +597,7 @@ function persist(state: SettingsState) {
     liveBarExpanded: state.liveBarExpanded,
     showLiveZaps: state.showLiveZaps,
     showWisps: state.showWisps,
+    showBlockClock: state.showBlockClock,
     showGlobalAudio: state.showGlobalAudio,
     showBookmarksNav: state.showBookmarksNav,
     sidebarFeedMode: state.sidebarFeedMode,
@@ -1026,6 +1036,10 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   },
   setShowWisps: (showWisps) => {
     set({ showWisps })
+    persist(get())
+  },
+  setShowBlockClock: (showBlockClock) => {
+    set({ showBlockClock })
     persist(get())
   },
   setShowGlobalAudio: (showGlobalAudio) => {

@@ -4,6 +4,17 @@ import tailwindcss from '@tailwindcss/vite'
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  // DEV ONLY: never bundled into dist/ — production serves the same path via
+  // the nginx `location = /api/block-height` proxy on firewisp.de.
+  server: {
+    proxy: {
+      '/api/block-height': {
+        target: 'https://mempool.space',
+        changeOrigin: true,
+        rewrite: () => '/api/blocks/tip/height',
+      },
+    },
+  },
   worker: {
     format: 'es',
   },
