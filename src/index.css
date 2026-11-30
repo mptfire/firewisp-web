@@ -645,28 +645,46 @@
   }
 }
 
-/* BLOCKCLOCK mini (desktop sidebar brand box): soft per-tile digit tick when the Bitcoin block height increments */
-@keyframes fw-block-tile-tick {
-  0% {
-    color: #ffd43b;
-    border-color: rgba(232, 89, 12, 0.5);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.05),
-      0 0 8px rgba(232, 89, 12, 0.4);
+/* BLOCKCLOCK mini (desktop sidebar brand box): split-flap style tile turn when the Bitcoin block height increments.
+   Changed tiles fold away with the old digit (out), then snap back with the new one (in); per-tile stagger
+   comes from an inline animation-delay set by the component. */
+.fw-tile-turning {
+  color: #ffd43b;
+  border-color: rgba(232, 89, 12, 0.5);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 0 8px rgba(232, 89, 12, 0.4);
+}
+
+@keyframes fw-tile-turn-out {
+  from {
+    transform: rotateX(0deg);
   }
-  100% {
-    color: #f4f1ea;
-    border-color: rgba(42, 44, 56, 0.85);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  to {
+    transform: rotateX(-90deg);
   }
 }
 
-.fw-block-tile-tick {
-  animation: fw-block-tile-tick 1100ms ease-out both;
+@keyframes fw-tile-turn-in {
+  from {
+    transform: rotateX(90deg);
+  }
+  to {
+    transform: rotateX(0deg);
+  }
+}
+
+.fw-tile-turn-out {
+  animation: fw-tile-turn-out 200ms cubic-bezier(0.55, 0.06, 0.68, 0.19) both;
+}
+
+.fw-tile-turn-in {
+  animation: fw-tile-turn-in 260ms cubic-bezier(0.18, 0.67, 0.4, 1.14) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .fw-block-tile-tick {
+  .fw-tile-turn-out,
+  .fw-tile-turn-in {
     animation: none;
   }
 }
