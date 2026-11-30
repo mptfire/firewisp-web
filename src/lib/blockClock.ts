@@ -40,17 +40,17 @@ export function parseBlockHeight(raw: string): number | null {
 const INVALID_TILES: readonly string[] = ['-', '-', '-', '-', '-', '-', '-']
 
 /**
- * Maps a block height onto the 7 tiles of a BLOCKCLOCK mini display:
- * - 6 digits: ₿ prefix + digits  -> ['₿','9','2','8','4','1','2']
- * - 7 digits: all digits         -> ['1','0','0','0','0','0','0']
+ * Maps a block height onto the 7 digit tiles of a BLOCKCLOCK mini display:
+ * - 6 digits: blank-padded to 7  -> [' ','9','7','8','2','4','1'] (empty leading cell)
+ * - 7 digits: as-is              -> ['1','0','0','0','0','0','0']
  * - 8+ digits (defensive): last 7 digits
- * Always returns exactly 7 single-character strings.
+ * Always returns exactly 7 single-character strings (no ₿ tile; padding is a
+ * blank space so the slot renders as an empty cell).
  */
 export function formatBlockTiles(height: number): readonly string[] {
   if (!Number.isSafeInteger(height) || height < 0) return INVALID_TILES
   const digits = String(height)
-  if (digits.length < 6) return ['₿', ...digits.padStart(6, '0')]
-  if (digits.length === 6) return ['₿', ...digits]
+  if (digits.length < 7) return [...digits.padStart(7, ' ')]
   return [...digits.slice(-7)]
 }
 

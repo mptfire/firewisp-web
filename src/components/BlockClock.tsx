@@ -89,7 +89,6 @@ export function BlockClock({ enabled }: { enabled: boolean }) {
         className="inline-flex items-center gap-[2px] py-[1px] px-[2px] mt-[2px] rounded-[5px] bg-[#0b0b0e] border border-[#232530] shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] [perspective:140px]"
       >
         {tiles.map((ch, i) => {
-          const isBtcTile = ch === '₿'
           const ord = turn ? turn.changed.indexOf(i) : -1
           const isTurning = turn !== null && ord >= 0
           const delayMs = isTurning ? ord * STAGGER_MS : 0
@@ -97,9 +96,7 @@ export function BlockClock({ enabled }: { enabled: boolean }) {
             'w-[17px] h-[18px] rounded-[2.5px] flex items-center justify-center font-mono font-bold text-[11px] leading-none tabular-nums select-none relative overflow-hidden',
             'shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]',
             '[backface-visibility:hidden] [transform-origin:50%_50%]',
-            isBtcTile
-              ? 'bg-[#1b1713] border border-[#e8590c]/35 text-[#f59f00]'
-              : 'bg-[#16171f] border border-[#2a2c38]/85 text-[#f4f1ea] group-hover:text-[#ffd43b] transition-colors',
+            'bg-[#16171f] border border-[#2a2c38]/85 text-[#f4f1ea] group-hover:text-[#ffd43b] transition-colors',
             i === 4 ? 'ml-[1.5px]' : '',
             isTurning ? 'fw-tile-turning' : '',
             isTurning && turn.phase === 'out' ? 'fw-tile-turn-out' : '',

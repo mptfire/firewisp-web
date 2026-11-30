@@ -62,11 +62,17 @@ describe('parseBlockHeight', () => {
 })
 
 describe('formatBlockTiles', () => {
-  it('returns 7 tiles with ₿ prefix for 6-digit heights', () => {
+  it('returns 7 blank-padded digit tiles for 6-digit heights (no ₿, no pad zero)', () => {
     const tiles = formatBlockTiles(928412)
-    expect(tiles).toEqual(['₿', '9', '2', '8', '4', '1', '2'])
+    expect(tiles).toEqual([' ', '9', '2', '8', '4', '1', '2'])
     expect(tiles).toHaveLength(7)
     expect(tiles.every((t) => t.length === 1)).toBe(true)
+    expect(tiles).not.toContain('₿')
+  })
+
+  it('blank-pads 999999 so the rollover to 1000000 changes every tile', () => {
+    expect(formatBlockTiles(999999)).toEqual([' ', '9', '9', '9', '9', '9', '9'])
+    expect(formatBlockTiles(1000000)).toEqual(['1', '0', '0', '0', '0', '0', '0'])
   })
 
   it('returns 7 all-digit tiles for 7-digit heights', () => {
