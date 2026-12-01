@@ -3,8 +3,12 @@ import * as nip19 from 'nostr-tools/nip19'
 import { finalizeEvent, generateSecretKey, getPublicKey, type Event } from 'nostr-tools/pure'
 import {
   buildProfileQueryRelays,
+  buildProfileRelayRows,
+  buildProfileZapEntries,
+  buildUpdatedPinListEvent,
   computeFollowOverlap,
   extractFollowingPubkeys,
+  extractPinnedNoteIds,
   extractProfileMediaGridItems,
   hydrateCachedProfileEvents,
   parseBioSegments,
@@ -245,5 +249,131 @@ describe('profileView helpers (P0)', () => {
       dTag: 'stream-1',
     })
     expect(segs).toContainEqual({ type: 'hashtag', tag: 'bitcoin' })
+  })
+
+  it('extractPinnedNoteIds and buildUpdatedPinListEvent preserve non-e tags, prepend without duplicates, unpin cleanly, and bump created_at', () => {
+    const sk = generateSecretKey()
+    const idA = 'a'.repeat(64)
+    const idB = 'b'.repeat(64)
+    const idC = 'c'.repeat(64)
+
+    const existingPinEv = signEv(
+      sk,
+      10001,
+      '',
+      [
+        ['alt', 'Pinned notes'],
+        ['e', idA],
+        ['e', idB],
+        ['e', idA.toUpperCase()],
+        ['e', 'invalid-id'],
+      ],
+      1_700_000_500,
+    )
+
+    expect(extractPinnedNoteIds(existingPinEv)).toEqual([idA, idB])
+
+    const updatedPin = buildUpdatedPinListEvent(existingPinEv, idC, true, 1_700_000_400)
+    expect(updatedPin.kind).toBe(10001)
+    expect(updatedPin.created_at).toBe(1_700_000_501)
+    expect(updatedPin.tags).toEqual([
+      ['alt', 'Pinned notes'],
+      ['e', idC],
+      ['e', idA],
+      ['e', idB],
+    ])
+
+    const rePinned = buildUpdatedPinListEvent(existingPinEv, idB, true, 1_700_000_600)
+    expect(rePinned.tags).toEqual([
+      ['alt', 'Pinned notes'],
+      ['e', idB],
+      ['e', idA],
+    ])
+
+    const unpinned = buildUpdatedPinListEvent(existingPinEv, idA, false, 1_700_000_600)
+    expect(unpinned.tags).toEqual([
+      ['alt', 'Pinned notes'],
+      ['e', idB],
+    ])
+  })
+
+  it('buildProfileRelayRows merges read/write directions and sorts both -> write -> read', () => {
+    const rows = buildProfileRelayRows({
+      pubkey: 'a'.repeat(64),
+      read: ['wss://read-only.example.com/', 'wss://both.example.com'],
+      write: ['wss://both.example.com/', 'wss://write-only.example.com'],
+      created_at: 100,
+      fetchedAt: 200,
+    })
+
+    expect(rows).toEqual([
+      { url: 'wss://both.example.com', read: true, write: true, mode: 'both' },
+      { url: 'wss://write-only.example.com', read: false, write: true, mode: 'write' },
+      { url: 'wss://read-only.example.com', read: true, write: false, mode: 'read' },
+    ])
+  })
+
+  it('buildProfileZapEntries extracts verified zap receipts, targetEventId, sums totalSats, and drops mismatched amounts', () => {
+    const skRelay = generateSecretKey()
+    const skSender = generateSecretKey()
+    const senderPk = getPublicKey(skSender)
+    const targetPk = getPublicKey(generateSecretKey())
+    const targetEventId = 'e'.repeat(64)
+
+    const validZap = signEv(
+      skRelay,
+      9735,
+      '',
+      [
+        ['p', targetPk],
+        ['e', targetEventId],
+        ['bolt11', 'lnbc21u1p3example'],
+        [
+          'description',
+          JSON.stringify({
+            pubkey: senderPk,
+            content: 'Great post!',
+            tags: [
+              ['amount', '2100000'],
+              ['p', targetPk],
+              ['e', targetEventId],
+            ],
+          }),
+        ],
+      ],
+      2_000,
+    )
+
+    const mismatchedZap = signEv(
+      skRelay,
+      9735,
+      '',
+      [
+        ['p', targetPk],
+        ['bolt11', 'lnbc10u1p3example'],
+        [
+          'description',
+          JSON.stringify({
+            pubkey: senderPk,
+            content: 'fake amount',
+            tags: [['amount', '999000000']],
+          }),
+        ],
+      ],
+      2_500,
+    )
+
+    const result = buildProfileZapEntries([mismatchedZap, validZap], targetPk)
+    expect(result.totalSats).toBe(2100)
+    expect(result.entries).toEqual([
+      {
+        id: validZap.id,
+        createdAt: 2_000,
+        senderPubkey: senderPk,
+        sats: 2100,
+        comment: 'Great post!',
+        targetEventId,
+      },
+    ])
   })
 })

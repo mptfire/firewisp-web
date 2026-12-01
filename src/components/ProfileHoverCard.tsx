@@ -10,6 +10,7 @@ import { useAuthStore } from '../lib/store/useAuthStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
 import { computeHoverCardPosition, useProfileHoverStore } from '../lib/store/useProfileHoverStore'
 import { Avatar } from './Avatar'
+import { Nip05Badge } from './Nip05Badge'
 import { WotBadge } from './WotBadge'
 
 export function ProfileHoverCard() {
@@ -95,7 +96,7 @@ export function ProfileHoverCard() {
     profile?.display_name || profile?.name || `${npub.slice(0, 12)}…`
   const bannerUrl = sanitizePublicHttpsUrl(profile?.banner)
   const websiteUrl = sanitizePublicHttpsUrl(profile?.website)
-  const cleanNip05 = profile?.nip05 ? profile.nip05.replace(/^_@/, '') : null
+  const hasNip05 = Boolean(profile?.nip05?.trim())
   const isMe = Boolean(myPubkey && myPubkey.toLowerCase() === pubkey)
   const isFollowing = follows.some((p) => p.toLowerCase() === pubkey)
   const stats = statsCache[pubkey]
@@ -217,8 +218,8 @@ export function ProfileHoverCard() {
         </Link>
 
         <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[11px] text-[#9a9890]">
-          {cleanNip05 && <span className="text-[#ff8a3d] truncate max-w-[180px]">{cleanNip05}</span>}
-          {cleanNip05 && <span className="text-[#5d5b55]">·</span>}
+          {hasNip05 && <Nip05Badge nip05={profile?.nip05} pubkey={pubkey} compact />}
+          {hasNip05 && <span className="text-[#5d5b55]">·</span>}
           <span className="font-mono text-[10px] text-[#7c7a72]">{npub.slice(0, 14)}…</span>
           {profile?.lud16 && (
             <span

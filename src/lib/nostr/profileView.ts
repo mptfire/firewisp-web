@@ -2,6 +2,7 @@ import * as nip19 from 'nostr-tools/nip19'
 import { verifyEvent, type Event } from 'nostr-tools/pure'
 import { isValidHex64, sanitizeHttpUrl } from '../sanitize'
 import { parseNoteContent, type MediaAttachment } from './content'
+import { parseBolt11AmountSats } from './nip57'
 import type { CachedRelayList } from './relayHealth'
 import { cleanTrackingUrl } from './urlClean'
 
@@ -254,4 +255,189 @@ export function parseBioSegments(about: string): BioSegment[] {
   }
 
   return segments
+}
+
+export interface ProfileRelayRow {
+  url: string
+  read: boolean
+  write: boolean
+  mode: 'both' | 'write' | 'read'
+}
+
+export interface ProfileZapEntry {
+  id: string
+  createdAt: number
+  senderPubkey: string
+  sats: number
+  comment?: string
+  targetEventId?: string
+}
+
+export function extractPinnedNoteIds(pinListEvent: Event | null, maxPins = 10): string[] {
+  if (!pinListEvent || !Array.isArray(pinListEvent.tags)) return []
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const tag of pinListEvent.tags) {
+    if (tag[0] !== 'e' || typeof tag[1] !== 'string') continue
+    const clean = tag[1].trim().toLowerCase()
+    if (!isValidHex64(clean) || seen.has(clean)) continue
+    seen.add(clean)
+    out.push(clean)
+    if (out.length >= maxPins) break
+  }
+  return out
+}
+
+export function buildUpdatedPinListEvent(
+  latestPinEvent: Event | null,
+  targetEventId: string,
+  pin: boolean,
+  nowSec = Math.floor(Date.now() / 1000),
+): { kind: number; created_at: number; tags: string[][]; content: string } {
+  const cleanTarget = targetEventId.trim().toLowerCase()
+  const nonETags: string[][] = []
+  const existingETags: string[][] = []
+  const seenE = new Set<string>()
+
+  if (latestPinEvent && Array.isArray(latestPinEvent.tags)) {
+    for (const tag of latestPinEvent.tags) {
+      if (!Array.isArray(tag) || tag.length === 0) continue
+      if (tag[0] === 'e' && typeof tag[1] === 'string') {
+        const clean = tag[1].trim().toLowerCase()
+        if (!isValidHex64(clean) || clean === cleanTarget || seenE.has(clean)) continue
+        seenE.add(clean)
+        existingETags.push(['e', clean])
+      } else {
+        nonETags.push([...tag])
+      }
+    }
+  }
+
+  const nextETags =
+    pin && isValidHex64(cleanTarget)
+      ? [['e', cleanTarget], ...existingETags].slice(0, 10)
+      : existingETags.slice(0, 10)
+
+  return {
+    kind: 10001,
+    created_at: Math.max(nowSec, (latestPinEvent?.created_at ?? 0) + 1),
+    tags: [...nonETags, ...nextETags],
+    content: latestPinEvent?.content ?? '',
+  }
+}
+
+export function buildProfileRelayRows(relayList: CachedRelayList | null): ProfileRelayRow[] {
+  if (!relayList) return []
+  const map = new Map<string, { read: boolean; write: boolean }>()
+
+  for (const raw of relayList.read) {
+    const url = normalizeRelayKey(raw)
+    if (!url) continue
+    const cur = map.get(url) ?? { read: false, write: false }
+    cur.read = true
+    map.set(url, cur)
+  }
+  for (const raw of relayList.write) {
+    const url = normalizeRelayKey(raw)
+    if (!url) continue
+    const cur = map.get(url) ?? { read: false, write: false }
+    cur.write = true
+    map.set(url, cur)
+  }
+
+  const rows: ProfileRelayRow[] = []
+  for (const [url, flags] of map.entries()) {
+    const mode: ProfileRelayRow['mode'] =
+      flags.read && flags.write ? 'both' : flags.write ? 'write' : 'read'
+    rows.push({ url, read: flags.read, write: flags.write, mode })
+  }
+
+  const rank: Record<ProfileRelayRow['mode'], number> = { both: 0, write: 1, read: 2 }
+  rows.sort((a, b) => rank[a.mode] - rank[b.mode] || a.url.localeCompare(b.url))
+  return rows
+}
+
+export function buildProfileZapEntries(
+  zapEvents: readonly Event[],
+  targetPubkey: string,
+): { entries: ProfileZapEntry[]; totalSats: number } {
+  const targetClean = targetPubkey.trim().toLowerCase()
+  if (!isValidHex64(targetClean)) return { entries: [], totalSats: 0 }
+
+  const seen = new Set<string>()
+  const entries: ProfileZapEntry[] = []
+  let totalSats = 0
+
+  for (const ev of zapEvents) {
+    if (!ev || ev.kind !== 9735 || seen.has(ev.id)) continue
+    seen.add(ev.id)
+
+    const targetsUser = ev.tags.some(
+      (t) => t[0] === 'p' && typeof t[1] === 'string' && t[1].trim().toLowerCase() === targetClean,
+    )
+    if (!targetsUser || !verifyEvent(ev)) continue
+
+    const bolt11 = ev.tags.find((t) => t[0] === 'bolt11' && t[1])?.[1]
+    const rawSats = bolt11 ? (parseBolt11AmountSats(bolt11) ?? 0) : 0
+    if (rawSats <= 0) continue
+
+    let sats = rawSats
+    let senderPubkey = ev.pubkey.toLowerCase()
+    let comment: string | undefined
+    let targetEventId = ev.tags
+      .find((t) => t[0] === 'e' && typeof t[1] === 'string' && isValidHex64(t[1]))?.[1]
+      ?.trim()
+      .toLowerCase()
+
+    const desc = ev.tags.find((t) => t[0] === 'description' && t[1])?.[1]
+    if (desc) {
+      try {
+        const parsed = JSON.parse(desc) as { pubkey?: unknown; content?: unknown; tags?: unknown }
+        if (typeof parsed.pubkey === 'string' && isValidHex64(parsed.pubkey)) {
+          senderPubkey = parsed.pubkey.trim().toLowerCase()
+        }
+        if (typeof parsed.content === 'string' && parsed.content.trim()) {
+          comment = parsed.content.trim()
+        }
+        if (Array.isArray(parsed.tags)) {
+          for (const t of parsed.tags) {
+            if (!Array.isArray(t) || typeof t[0] !== 'string') continue
+            if (t[0] === 'amount' && typeof t[1] === 'string') {
+              const msats = Number(t[1])
+              if (Number.isFinite(msats) && msats > 0) {
+                const reqSats = Math.floor(msats / 1000)
+                if (Math.abs(reqSats - rawSats) > 1) {
+                  sats = 0
+                }
+              }
+            } else if (
+              !targetEventId &&
+              t[0] === 'e' &&
+              typeof t[1] === 'string' &&
+              isValidHex64(t[1])
+            ) {
+              targetEventId = t[1].trim().toLowerCase()
+            }
+          }
+        }
+      } catch {
+        // ignore invalid description JSON
+      }
+    }
+
+    if (sats <= 0) continue
+
+    totalSats += sats
+    entries.push({
+      id: ev.id,
+      createdAt: ev.created_at,
+      senderPubkey,
+      sats,
+      comment,
+      targetEventId,
+    })
+  }
+
+  entries.sort((a, b) => b.createdAt - a.createdAt)
+  return { entries, totalSats }
 }
