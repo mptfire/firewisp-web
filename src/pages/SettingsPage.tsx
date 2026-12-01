@@ -1553,6 +1553,21 @@ export function SettingsPage() {
           </button>
         </div>
 
+        <label className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl bg-[#15161c] border border-[#232530] text-xs cursor-pointer">
+          <div>
+            <div className="font-medium text-white">NIP-65 Outbox Routing</div>
+            <div className="text-[#8c8a82]">
+              Route feeds and replies using authors&apos; declared NIP-65 write/read relays. Turn OFF for Strict Read Relays Only.
+            </div>
+          </div>
+          <input
+            type="checkbox"
+            checked={settings.outboxRoutingEnabled}
+            onChange={(e) => settings.setOutboxRoutingEnabled(e.target.checked)}
+            className="accent-[#e8590c]"
+          />
+        </label>
+
         <div className="space-y-1.5">
           {settings.relays.map((r) => {
             const st = relayStatuses[r.url]

@@ -35,6 +35,7 @@ export function useStableFeedSubscription(params: {
   userReadRelays: readonly string[]
   followedHashtags: readonly string[]
   extendedAuthors: readonly string[]
+  outboxRoutingEnabled?: boolean
   forYouMixKey: string
   activeListSyncKey: string
   feedRefreshTick: number
@@ -57,6 +58,7 @@ export function useStableFeedSubscription(params: {
     relaysKey,
     hashtagsKey,
     extendedKey,
+    params.outboxRoutingEnabled,
     params.forYouMixKey,
     params.activeListSyncKey,
     params.feedRefreshTick,

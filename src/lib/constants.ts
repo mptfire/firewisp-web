@@ -76,3 +76,13 @@ export const ENGAGEMENT_DEBOUNCE_MS = 250
 export const ENGAGEMENT_CHUNK_SIZE = 50
 
 export const MUTE_DECRYPT_TIMEOUT_MS = 1_500
+
+// Speed Pass Part #3 — NIP-65 Outbox-Model Relay Routing
+export const MAX_OUTBOX_SOCKETS = 12
+export const MAX_RELAYS_PER_USER = 6
+export const MAX_CACHED_RELAY_LISTS_IDB = 3_000
+export const IDB_RELAY_LIST_PRUNE_TARGET = 2_700
+export const RELAY_LIST_TTL_MS = 24 * 60 * 60 * 1000 // 24h
+export const MAX_DELTA_OUTBOX_RELAYS = 4
+export const MAX_PUBLISH_RELAYS = 10
+export const MAX_ENGAGEMENT_RELAYS = 6

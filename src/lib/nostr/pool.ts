@@ -242,6 +242,14 @@ export class FireWispPool {
     return out
   }
 
+  getConnectedRelays(): Set<string> {
+    const out = new Set<string>()
+    for (const [url, status] of this.statuses) {
+      if (status === 'connected') out.add(url)
+    }
+    return out
+  }
+
   onStatusChange(fn: (statuses: Record<string, RelayStatus>) => void): () => void {
     this.statusListeners.add(fn)
     fn(this.getStatuses())

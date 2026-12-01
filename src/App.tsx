@@ -138,6 +138,7 @@ export function App() {
   const forYouIncludeWotZapped = useSettingsStore((s) => s.forYouIncludeWotZapped)
   const forYouIncludeTrending = useSettingsStore((s) => s.forYouIncludeTrending)
   const wotMinVouches = useSettingsStore((s) => s.wotMinVouches)
+  const outboxRoutingEnabled = useSettingsStore((s) => s.outboxRoutingEnabled)
   const wotEntries = useWotStore((s) => s.entries)
   const forYouMixKey =
     activeFeedTab === 'foryou'
@@ -199,6 +200,7 @@ export function App() {
     userReadRelays,
     followedHashtags,
     extendedAuthors,
+    outboxRoutingEnabled,
     forYouMixKey,
     activeListSyncKey,
     feedRefreshTick,

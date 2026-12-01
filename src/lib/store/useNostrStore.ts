@@ -3,6 +3,21 @@ import { verifyEvent, type Event, type UnsignedEvent } from 'nostr-tools/pure'
 import type { Filter } from 'nostr-tools/filter'
 import { nostrPool, type RelayStatus } from '../nostr/pool'
 import { profileLocalCache } from '../nostr/localCache'
+import { relayHealth, type CachedRelayList } from '../nostr/relayHealth'
+import {
+  computeDeltaOutboxPlan,
+  planOutboxFeedRouting,
+  selectEngagementRelays,
+  startOutboxFeedSubscription,
+} from '../nostr/outboxRouter'
+import {
+  fetchProfilesAndRelayListsStreamed,
+  fetchRelayListsBackfill,
+} from '../nostr/outboxFetcher'
+import {
+  buildNotificationsInboxQuery,
+  publishWithOutboxFanout,
+} from '../nostr/publishOutbox'
 import {
   applyDeletionEvent,
   createEmptyDeletionState,
@@ -23,7 +38,6 @@ import {
 import { areStringSetsEqual } from '../../hooks/useStableFeedSubscription'
 import {
   createAuthorProfileBatcher,
-  fetchProfilesStreamed,
   normalizeHashtags,
   pickLatestParameterizedReplaceable,
   pickLatestReplaceable,
@@ -164,6 +178,7 @@ export interface NostrState {
   relayStatuses: Record<string, RelayStatus>
   events: Record<string, Event>
   profiles: Record<string, NostrProfile>
+  relayLists: Record<string, CachedRelayList>
   follows: string[]
   followedHashtags: string[]
   userReadRelays: string[]
@@ -414,6 +429,14 @@ const inFlightProfilePubkeys = new Set<string>()
 let activeUserGraphAbort: AbortController | null = null
 let activeProfilesAbort: AbortController | null = null
 let activeFeedCleanup: (() => void) | null = null
+let activeOutboxDeltaSession: {
+  activeRelays: Set<string>
+  fallbackAuthors: string[]
+  since: number
+  limitPerRelay: number
+  signal: AbortSignal
+  onDeltaEvents: (events: Event[]) => void
+} | null = null
 
 const replySeen = new Set<string>()
 const reactionSeen = new Set<string>()
@@ -846,6 +869,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
   relayStatuses: {},
   events: {},
   profiles: loadCachedProfiles(),
+  relayLists: {},
   follows: [],
   followedHashtags: [],
   userReadRelays: [],
@@ -1016,6 +1040,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       }
       activeFeedCleanup = null
     }
+    activeOutboxDeltaSession = null
     seenDmWraps.clear()
     requestedProfilesAt.clear()
     inFlightProfilePubkeys.clear()
@@ -1030,6 +1055,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       clearTimeout(profileSaveTimer)
       profileSaveTimer = null
     }
+    relayHealth.clear()
     void profileLocalCache.clear()
     decryptedMuteListCache = null
     const settings = useSettingsStore.getState()
@@ -1048,6 +1074,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     }
     set((s) => ({
       profiles: {},
+      relayLists: {},
       follows: [],
       followsLoaded: false,
       rawFollowsEvent: null,
@@ -1559,20 +1586,41 @@ export const useNostrStore = create<NostrState>((set, get) => ({
 
   hydrateProfilesFromCache: async () => {
     const startEpoch = profileLocalCache.getEpoch()
-    const cached = await profileLocalCache.getAll()
-    if (profileLocalCache.getEpoch() !== startEpoch || cached.length === 0) return
+    const [cached, cachedRelayLists] = await Promise.all([
+      profileLocalCache.getAll(),
+      profileLocalCache.loadAllRelayLists(),
+    ])
+    const cachedRelayEntries = Object.values(cachedRelayLists)
+    if (profileLocalCache.getEpoch() !== startEpoch) return
+    if (cached.length === 0 && cachedRelayEntries.length === 0) return
+
     set((s) => {
       if (profileLocalCache.getEpoch() !== startEpoch) return s
-      let changed = false
+      let profilesChanged = false
       const nextProfiles = { ...s.profiles }
       for (const prof of cached) {
         const prev = nextProfiles[prof.pubkey]
         if (!prev || prof.updatedAt > prev.updatedAt) {
           nextProfiles[prof.pubkey] = prof
-          changed = true
+          profilesChanged = true
         }
       }
-      return changed ? { profiles: nextProfiles } : s
+
+      let listsChanged = false
+      const nextRelayLists = { ...s.relayLists }
+      for (const rl of cachedRelayEntries) {
+        const prev = nextRelayLists[rl.pubkey]
+        if (!prev || rl.created_at > prev.created_at) {
+          nextRelayLists[rl.pubkey] = rl
+          listsChanged = true
+        }
+      }
+
+      if (!profilesChanged && !listsChanged) return s
+      return {
+        ...(profilesChanged ? { profiles: nextProfiles } : {}),
+        ...(listsChanged ? { relayLists: nextRelayLists } : {}),
+      }
     })
   },
 
@@ -1585,17 +1633,34 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     if (!activeProfilesAbort || activeProfilesAbort.signal.aborted) {
       activeProfilesAbort = new AbortController()
     }
-    await fetchProfilesStreamed({
+    await fetchProfilesAndRelayListsStreamed({
       pubkeys,
-      existingProfiles: get().profiles,
-      inFlight: inFlightProfilePubkeys,
-      requestedAt: requestedProfilesAt,
       readRelays: useSettingsStore.getState().getReadRelays(),
       userReadRelays: get().userReadRelays,
-      pool: nostrPool,
+      existingProfiles: get().profiles,
+      existingRelayLists: get().relayLists,
+      inFlightPubkeys: inFlightProfilePubkeys,
+      requestedAt: requestedProfilesAt,
       force: options?.force,
+      pool: nostrPool,
       signal: activeProfilesAbort.signal,
-      onBatch: (evs) => get().ingestEventsBatch(evs),
+      onProfileBatch: (evs) => get().ingestEventsBatch(evs),
+      onRelayListsUpdated: (lists) => {
+        if (lists.length === 0 || activeProfilesAbort?.signal.aborted) return
+        profileLocalCache.queueRelayLists(lists)
+        set((s) => {
+          let changed = false
+          const next = { ...s.relayLists }
+          for (const rl of lists) {
+            const prev = next[rl.pubkey]
+            if (!prev || rl.created_at > prev.created_at) {
+              next[rl.pubkey] = rl
+              changed = true
+            }
+          }
+          return changed ? { relayLists: next } : s
+        })
+      },
     })
   },
 
@@ -1846,6 +1911,82 @@ export const useNostrStore = create<NostrState>((set, get) => ({
 
       if (nextFollows && nextFollows.length > 0) {
         void get().fetchProfiles([pubkey, ...nextFollows.slice(0, 100)])
+        if (!activeProfilesAbort || activeProfilesAbort.signal.aborted) {
+          activeProfilesAbort = new AbortController()
+        }
+        const backfillSignal = activeProfilesAbort.signal
+        void fetchRelayListsBackfill({
+          pubkeys: nextFollows,
+          existingRelayLists: get().relayLists,
+          pool: nostrPool,
+          signal: backfillSignal,
+          onRelayListsUpdated: (lists) => {
+            if (lists.length === 0 || !isSameAccount() || backfillSignal.aborted) return
+            profileLocalCache.queueRelayLists(lists)
+            set((s) => {
+              let changed = false
+              const next = { ...s.relayLists }
+              for (const rl of lists) {
+                const prev = next[rl.pubkey]
+                if (!prev || rl.created_at > prev.created_at) {
+                  next[rl.pubkey] = rl
+                  changed = true
+                }
+              }
+              return changed ? { relayLists: next } : s
+            })
+          },
+        }).then((updatedLists) => {
+          if (
+            updatedLists.length === 0 ||
+            !isSameAccount() ||
+            backfillSignal.aborted ||
+            !activeOutboxDeltaSession ||
+            activeOutboxDeltaSession.signal.aborted
+          ) {
+            return
+          }
+          const sess = activeOutboxDeltaSession
+          const deltaPlan = computeDeltaOutboxPlan({
+            previouslyFallbackAuthors: sess.fallbackAuthors,
+            activeRelays: sess.activeRelays,
+            updatedRelayLists: get().relayLists,
+            getHealthWeight: (u) => relayHealth.getHealthWeight(u),
+            kinds: [1, 6, 20, 21, 22],
+            since: sess.since,
+            limitPerRelay: sess.limitPerRelay,
+          })
+          if (deltaPlan.size === 0) return
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(
+              new CustomEvent('fw:outbox-delta', {
+                detail: { phase: 'start', relays: Array.from(deltaPlan.keys()) },
+              }),
+            )
+          }
+          const deltaTasks: Promise<void>[] = []
+          for (const [relayUrl, filters] of deltaPlan) {
+            deltaTasks.push(
+              nostrPool
+                .queryFast([relayUrl], filters, {
+                  maxWaitMs: 3000,
+                  eoseGraceMs: 350,
+                  signal: sess.signal,
+                })
+                .then((evs) => {
+                  if (!sess.signal.aborted && evs.length > 0) {
+                    sess.onDeltaEvents(evs as Event[])
+                  }
+                })
+                .catch(() => {}),
+            )
+          }
+          void Promise.allSettled(deltaTasks).then(() => {
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(new CustomEvent('fw:outbox-delta', { detail: { phase: 'end' } }))
+            }
+          })
+        })
       } else {
         void get().fetchProfiles([pubkey])
       }
@@ -2990,6 +3131,69 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       }
     })()
 
+    const useOutboxModel =
+      useSettingsStore.getState().outboxRoutingEnabled &&
+      (tab === 'following' || (tab === 'foryou' && Boolean(myPubkey)) || Boolean(listDTag))
+
+    let outboxSince = Math.floor(Date.now() / 1000) - getFollowWindowSeconds(follows.length)
+    let outboxLimitPerRelay = 60
+    const outboxPlan = useOutboxModel
+      ? (() => {
+          if (tab === 'foryou') {
+            outboxLimitPerRelay = 40
+            return planOutboxFeedRouting({
+              ownPubkey: forYouIncludeFollows ? myPubkey : null,
+              directFollows: forYouIncludeFollows ? follows : [],
+              extendedAuthors: forYouIncludeExtended ? extendedAuthors.slice(0, 150) : [],
+              mutedPubkeys: getCompiledMuteSets().mutedPubkeys,
+              relayLists: get().relayLists,
+              fallbackReadRelays: mergedFollowingRelays,
+              connectedRelays: nostrPool.getConnectedRelays(),
+              getHealthWeight: (u) => relayHealth.getHealthWeight(u),
+              kinds: [1, 6, 20, 21, 22],
+              since: outboxSince,
+              limitPerRelay: outboxLimitPerRelay,
+            })
+          }
+          if (tab === 'following') {
+            outboxLimitPerRelay = 60
+            return planOutboxFeedRouting({
+              ownPubkey: myPubkey,
+              directFollows: follows,
+              extendedAuthors: [],
+              mutedPubkeys: getCompiledMuteSets().mutedPubkeys,
+              relayLists: get().relayLists,
+              fallbackReadRelays: mergedFollowingRelays,
+              connectedRelays: nostrPool.getConnectedRelays(),
+              getHealthWeight: (u) => relayHealth.getHealthWeight(u),
+              kinds: [1, 6, 20, 21, 22],
+              since: outboxSince,
+              limitPerRelay: outboxLimitPerRelay,
+            })
+          }
+          // listDTag
+          outboxSince = Math.floor(Date.now() / 1000) - 7 * 86400
+          outboxLimitPerRelay = 60
+          return planOutboxFeedRouting({
+            ownPubkey: null,
+            directFollows: listState.lists[listDTag!]?.members ?? [],
+            extendedAuthors: [],
+            mutedPubkeys: getCompiledMuteSets().mutedPubkeys,
+            relayLists: get().relayLists,
+            fallbackReadRelays: mergedFollowingRelays,
+            connectedRelays: nostrPool.getConnectedRelays(),
+            getHealthWeight: (u) => relayHealth.getHealthWeight(u),
+            kinds: [1, 6, 20, 21, 22],
+            since: outboxSince,
+            limitPerRelay: outboxLimitPerRelay,
+          })
+        })()
+      : null
+
+    const hasPrimaryFeedQueries = outboxPlan
+      ? outboxPlan.livePlanByRelay.size > 0 || outboxPlan.oneShotPlanByRelay.size > 0
+      : liveFilters.length > 0 || oneShotFilters.length > 0
+
     const hasForYouSupp =
       tab === 'foryou' &&
       (!myPubkey ||
@@ -2997,7 +3201,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         forYouIncludeTrending ||
         (forYouIncludeTopics && followedHashtags.length > 0))
 
-    if (liveFilters.length === 0 && oneShotFilters.length === 0 && !hasForYouSupp) {
+    if (!hasPrimaryFeedQueries && !hasForYouSupp) {
       set({ loadingFeed: false })
       return () => {}
     }
@@ -3143,35 +3347,108 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       })
     }
 
-    const feedSub = startFeedSubscription({
-      pool: nostrPool,
-      relays: primaryRelays,
-      liveFilters,
-      oneShotFilters,
-      signal: feedSignal,
-      onEventsBatch: handleEventsBatch,
-      onInitialSettled: () => {
-        if (feedSignal.aborted) return
-        authorBatcher.flushNow()
-        set({ loadingFeed: false })
-      },
-      onHydrateEngagement: (noteIds, engSignal) => {
-        if (engSignal.aborted || noteIds.length === 0) return
-        const engagementRelays = tab === 'trending' ? mergedFollowingRelays : targetRelays
-        void nostrPool
-          .queryFast(
-            engagementRelays,
-            [{ kinds: [1, 5, 6, 7, 1111, 9735], '#e': noteIds, limit: 300 }],
-            { maxWaitMs: 3000, eoseGraceMs: 300, signal: engSignal },
-          )
-          .then((metaEvents) => {
-            if (!engSignal.aborted) {
-              get().ingestEventsBatch(metaEvents as Event[])
+    const isAllowedFeedEvent = (ev: Event): boolean => {
+      if (allowedForYouAuthors && !allowedForYouAuthors.has(ev.pubkey.toLowerCase())) return false
+      if (allowedFollowingAuthors && !allowedFollowingAuthors.has(ev.pubkey.toLowerCase())) return false
+      if (allowedExtendedAuthors && !allowedExtendedAuthors.has(ev.pubkey.toLowerCase())) return false
+      if (allowedListAuthors && !allowedListAuthors.has(ev.pubkey.toLowerCase())) return false
+      if (
+        allowedInterestHashtags &&
+        !extractEventHashtags(ev).some((h) => allowedInterestHashtags.has(h))
+      ) {
+        return false
+      }
+      return true
+    }
+
+    if (outboxPlan) {
+      activeOutboxDeltaSession = {
+        activeRelays: new Set(outboxPlan.livePlanByRelay.keys()),
+        fallbackAuthors: outboxPlan.fallbackAuthors,
+        since: outboxSince,
+        limitPerRelay: outboxLimitPerRelay,
+        signal: feedSignal,
+        onDeltaEvents: (evs) => handleEventsBatch(evs, { isPostEoseLive: false }),
+      }
+    }
+
+    const feedSub = outboxPlan
+      ? startOutboxFeedSubscription({
+          livePlanByRelay: outboxPlan.livePlanByRelay,
+          oneShotPlanByRelay: outboxPlan.oneShotPlanByRelay,
+          signal: feedSignal,
+          pool: nostrPool,
+          health: relayHealth,
+          isAllowedEvent: isAllowedFeedEvent,
+          onInitialBatchFlush: (evs, clearLoading) => {
+            if (feedSignal.aborted) return
+            handleEventsBatch(evs, { isPostEoseLive: false })
+            if (clearLoading) {
+              authorBatcher.flushNow()
+              set({ loadingFeed: false })
             }
-          })
-          .catch(() => {})
-      },
-    })
+          },
+          onLivePostEoseEvent: (ev) => {
+            if (!feedSignal.aborted) {
+              handleEventsBatch([ev], { isPostEoseLive: true })
+            }
+          },
+          onHydrateEngagements: (noteIds, originRelays, engSignal) => {
+            if (engSignal.aborted || noteIds.length === 0) return
+            const engagementRelays = selectEngagementRelays({
+              userReadRelays: mergedFollowingRelays,
+              noteOriginRelays: originRelays,
+              getHealthWeight: (u) => relayHealth.getHealthWeight(u),
+            })
+            const fallbackRelays = engagementRelays.length > 0 ? engagementRelays : targetRelays
+            void nostrPool
+              .queryFast(
+                fallbackRelays,
+                [{ kinds: [1, 5, 6, 7, 1111, 9735], '#e': noteIds, limit: 300 }],
+                { maxWaitMs: 3000, eoseGraceMs: 300, signal: engSignal },
+              )
+              .then((metaEvents) => {
+                if (!engSignal.aborted) {
+                  get().ingestEventsBatch(metaEvents as Event[])
+                }
+              })
+              .catch(() => {})
+          },
+          onLoadingCleared: () => {
+            if (feedSignal.aborted) return
+            authorBatcher.flushNow()
+            set({ loadingFeed: false })
+          },
+        })
+      : startFeedSubscription({
+          pool: nostrPool,
+          relays: primaryRelays,
+          liveFilters,
+          oneShotFilters,
+          signal: feedSignal,
+          onEventsBatch: handleEventsBatch,
+          onInitialSettled: () => {
+            if (feedSignal.aborted) return
+            authorBatcher.flushNow()
+            set({ loadingFeed: false })
+          },
+          onHydrateEngagement: (noteIds, engSignal) => {
+            if (engSignal.aborted || noteIds.length === 0) return
+            const engagementRelays = tab === 'trending' ? mergedFollowingRelays : targetRelays
+            void nostrPool
+              .queryFast(
+                engagementRelays,
+                [{ kinds: [1, 5, 6, 7, 1111, 9735], '#e': noteIds, limit: 300 }],
+                { maxWaitMs: 3000, eoseGraceMs: 300, signal: engSignal },
+              )
+              .then((metaEvents) => {
+                if (!engSignal.aborted) {
+                  get().ingestEventsBatch(metaEvents as Event[])
+                }
+              })
+              .catch(() => {})
+          },
+        })
 
     // For Trending tab, also pull cryptographically verified global 4h most-zapped + 24h trending notes
     if (tab === 'trending') {
@@ -3404,7 +3681,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         for (const r of results) {
           if (r.status === 'fulfilled') suppEvents.push(...r.value)
         }
-        if (liveFilters.length === 0 && oneShotFilters.length === 0) {
+        if (!hasPrimaryFeedQueries) {
           set({ loadingFeed: false })
         }
         if (suppEvents.length === 0) return
@@ -3429,6 +3706,9 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       feedAbort.abort()
       authorBatcher.cancel()
       feedSub.close()
+      if (activeOutboxDeltaSession?.signal === feedSignal) {
+        activeOutboxDeltaSession = null
+      }
       if (activeFeedCleanup === cleanupFeed) activeFeedCleanup = null
     }
     activeFeedCleanup = cleanupFeed
@@ -3471,9 +3751,11 @@ export const useNostrStore = create<NostrState>((set, get) => ({
           : stored.lastSeenAt,
       readNotificationIds: { ...stored.readIds, ...s.readNotificationIds },
     }))
-    const relays = [
-      ...new Set([...useSettingsStore.getState().getReadRelays(), ...get().userReadRelays]),
-    ].slice(0, 10)
+    const inboxQuery = buildNotificationsInboxQuery({
+      ownPubkey: pubkey,
+      userReadRelays: [...useSettingsStore.getState().getReadRelays(), ...get().userReadRelays],
+      limit: 80,
+    })
     const pendingActors = new Set<string>()
     let actorTimer: ReturnType<typeof setTimeout> | null = null
     const queueActorProfile = (pk: string) => {
@@ -3488,8 +3770,8 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       }
     }
     const sub = nostrPool.subscribe(
-      relays,
-      { kinds: [1, 6, 7, 1111, 9735], '#p': [pubkey], limit: 60 },
+      inboxQuery.relays,
+      inboxQuery.filter,
       {
         onevent: (ev) => {
           const actorPubkey =
@@ -3628,8 +3910,25 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     })
 
     const writeRelays = [...new Set([...settings.getWriteRelays(), ...get().userWriteRelays])]
-    const results = await nostrPool.publish(writeRelays, signed)
-    const okCount = results.filter((r) => r.ok).length
+    const hasRecipientP = signed.tags.some((t) => t[0] === 'p' && t[1])
+    let okCount = 0
+    let targetCount = writeRelays.length
+    if (settings.outboxRoutingEnabled && hasRecipientP) {
+      const fanout = await publishWithOutboxFanout({
+        event: signed,
+        ownPubkey: signer.pubkey,
+        userWriteRelays: writeRelays,
+        relayLists: get().relayLists,
+        replyTargetPubkey: replyTo?.pubkey,
+        pool: nostrPool,
+        health: relayHealth,
+      })
+      okCount = fanout.confirmed ? 1 : 0
+      targetCount = fanout.targetRelays.length || writeRelays.length
+    } else {
+      const results = await nostrPool.publish(writeRelays, signed)
+      okCount = results.filter((r) => r.ok).length
+    }
 
     get().ingestEvent(signed)
     set((s) => {
@@ -3642,7 +3941,9 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         globalFeedIds: insertSortedUnique(s.globalFeedIds, signed, eventsMap),
         toastMessage:
           okCount > 0
-            ? `Published to ${okCount}/${writeRelays.length} relays`
+            ? settings.outboxRoutingEnabled && hasRecipientP
+              ? `Published (outbox fan-out to ${targetCount} relays)`
+              : `Published to ${okCount}/${writeRelays.length} relays`
             : 'Warning: relays did not confirm publish',
       }
     })
@@ -3702,7 +4003,19 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     })
     get().ingestEvent(signed)
     const writeRelays = [...new Set([...settings.getWriteRelays(), ...get().userWriteRelays])]
-    await nostrPool.publish(writeRelays, signed)
+    if (settings.outboxRoutingEnabled) {
+      await publishWithOutboxFanout({
+        event: signed,
+        ownPubkey: signer.pubkey,
+        userWriteRelays: writeRelays,
+        relayLists: get().relayLists,
+        replyTargetPubkey: target.pubkey,
+        pool: nostrPool,
+        health: relayHealth,
+      })
+    } else {
+      await nostrPool.publish(writeRelays, signed)
+    }
   },
 
   toggleRepost: async (target) => {
@@ -3742,7 +4055,19 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       content: JSON.stringify(target),
     })
     get().ingestEvent(repost)
-    await nostrPool.publish(writeRelays, repost)
+    if (settings.outboxRoutingEnabled) {
+      await publishWithOutboxFanout({
+        event: repost,
+        ownPubkey: signer.pubkey,
+        userWriteRelays: writeRelays,
+        relayLists: get().relayLists,
+        replyTargetPubkey: target.pubkey,
+        pool: nostrPool,
+        health: relayHealth,
+      })
+    } else {
+      await nostrPool.publish(writeRelays, repost)
+    }
     set({ toastMessage: 'Reposted' })
   },
 

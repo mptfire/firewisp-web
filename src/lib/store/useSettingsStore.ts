@@ -134,6 +134,7 @@ export interface SettingsState {
   privateMutedWords: string[]
   dmAutoLoadMedia: boolean
   clientTagEnabled: boolean
+  outboxRoutingEnabled: boolean
   spamFilterEnabled: boolean
   hideRepliesInExplore: boolean
   requirePowInExplore: boolean
@@ -207,6 +208,7 @@ export interface SettingsState {
 
   setDmAutoLoadMedia: (enabled: boolean) => void
   setClientTagEnabled: (enabled: boolean) => void
+  setOutboxRoutingEnabled: (enabled: boolean) => void
   setSpamFilterEnabled: (enabled: boolean) => void
   setHideRepliesInExplore: (enabled: boolean) => void
   setRequirePowInExplore: (enabled: boolean) => void
@@ -268,6 +270,7 @@ interface PersistedSettings {
   mutedWords: string[]
   dmAutoLoadMedia: boolean
   clientTagEnabled: boolean
+  outboxRoutingEnabled: boolean
   spamFilterEnabled: boolean
   hideRepliesInExplore: boolean
   requirePowInExplore: boolean
@@ -357,6 +360,7 @@ function loadInitial(): PersistedSettings & {
     privateMutedWords: [],
     dmAutoLoadMedia: false,
     clientTagEnabled: true,
+    outboxRoutingEnabled: true,
     spamFilterEnabled: true,
     hideRepliesInExplore: true,
     requirePowInExplore: false,
@@ -581,6 +585,7 @@ function persist(state: SettingsState) {
     mutedWords: state.mutedWords,
     dmAutoLoadMedia: state.dmAutoLoadMedia,
     clientTagEnabled: state.clientTagEnabled,
+    outboxRoutingEnabled: state.outboxRoutingEnabled,
     spamFilterEnabled: state.spamFilterEnabled,
     hideRepliesInExplore: state.hideRepliesInExplore,
     requirePowInExplore: state.requirePowInExplore,
@@ -915,6 +920,10 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   },
   setClientTagEnabled: (clientTagEnabled) => {
     set({ clientTagEnabled })
+    persist(get())
+  },
+  setOutboxRoutingEnabled: (outboxRoutingEnabled) => {
+    set({ outboxRoutingEnabled })
     persist(get())
   },
   setSpamFilterEnabled: (spamFilterEnabled) => {
