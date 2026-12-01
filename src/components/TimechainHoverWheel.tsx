@@ -1,6 +1,5 @@
 import { forwardRef, useId, useMemo } from 'react'
 import { createPortal } from 'react-dom'
-import { ExternalLink } from 'lucide-react'
 import {
   clockArcPoint,
   computeTimechainMetrics,
@@ -9,7 +8,7 @@ import {
 
 const CENTER = 110
 const CARD_WIDTH = 324
-const ESTIMATED_CARD_HEIGHT = 408
+const ESTIMATED_CARD_HEIGHT = 254
 
 const DIAL_TICKS = Array.from({ length: 120 }, (_, index) => {
   const major = index % 10 === 0
@@ -104,7 +103,7 @@ export const TimechainHoverWheel = forwardRef<HTMLElement, TimechainHoverWheelPr
               TO HALVING
             </span>
             <strong className="text-[12px] font-semibold text-[#eeedf0] tabular-nums">
-              {metrics.blocksToHalving.toLocaleString('en-US')} blks
+              {metrics.blocksToHalving.toLocaleString('en-US')}
             </strong>
             <span className="text-[9px] text-[#9c9eac]">est. {metrics.estHalvingLabel}</span>
           </div>
@@ -116,7 +115,7 @@ export const TimechainHoverWheel = forwardRef<HTMLElement, TimechainHoverWheelPr
               TO ADJUST
             </span>
             <strong className="text-[12px] font-semibold text-[#eeedf0] tabular-nums">
-              {metrics.blocksToAdjust.toLocaleString('en-US')} blks
+              {metrics.blocksToAdjust.toLocaleString('en-US')}
             </strong>
             <span className="text-[9px] text-[#9c9eac]">~{metrics.adjustDays.toFixed(1)}d</span>
           </div>
@@ -236,44 +235,6 @@ export const TimechainHoverWheel = forwardRef<HTMLElement, TimechainHoverWheelPr
             </strong>
             <span className="text-[9px] text-[#9c9eac]">next {metrics.nextSubsidyBtc}</span>
           </div>
-        </div>
-
-        {/* Halving Calendar Strip */}
-        <div className="border-t border-[#20222c] px-3.5 py-2.5 space-y-1.5">
-          <div className="font-mono text-[8px] font-bold tracking-[0.1em] text-[#7d7f8e]">
-            HALVING CALENDAR
-          </div>
-          <div className="space-y-1">
-            {metrics.upcomingHalvings.map((item, idx) => (
-              <div
-                key={item.height}
-                className={`flex items-center justify-between gap-2 px-2 py-1 rounded-md font-mono text-[10px] tabular-nums ${
-                  idx === 0
-                    ? 'bg-[#e8590c]/10 border border-[#e8590c]/20 text-[#f5f3f0]'
-                    : 'text-[#b5b7c2]'
-                }`}
-              >
-                <span className="font-semibold text-[#ff9235]">#{item.number}</span>
-                <span className="text-[#d4d2cb]">{item.height.toLocaleString('en-US')}</span>
-                <span className="text-[#f3be70]">{item.subsidyBtc} BTC</span>
-                <span className="text-[#9c9eac]">~{item.estDate}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Footer */}
-        <div className="border-t border-[#1b1d27] px-3.5 py-2 flex items-center justify-between text-[10px]">
-          <span className="text-[#7d7f8e]">Bitcoin consensus clock</span>
-          <a
-            href="https://timechaincalendar.com/en"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 text-[#ff9145] hover:text-[#ffd43b] transition font-medium"
-          >
-            timechaincalendar.com
-            <ExternalLink className="w-2.5 h-2.5" />
-          </a>
         </div>
       </section>
     )
