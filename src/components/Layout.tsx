@@ -417,7 +417,7 @@ export function Layout({ children }: { children: ReactNode }) {
                     className={({ isActive }) =>
                       `flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-sm font-medium border transition-[background-color,border-color,color] duration-500 ease-out ${
                         isActive
-                          ? 'bg-[#e8590c]/15 text-[#ff922b] border-[#e8590c]/25'
+                          ? 'bg-transparent text-[#ff922b] border-[#e8590c]/35'
                           : isFeedSweep
                             ? 'bg-transparent border-transparent text-[#ea580c] font-semibold hover:bg-white/5'
                             : isNotifSweep
