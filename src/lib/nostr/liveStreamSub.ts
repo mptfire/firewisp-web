@@ -37,7 +37,7 @@ export function startLiveStreamSubscription(config: StartLiveStreamSubConfig): S
     pool = nostrPool,
   } = config
 
-  const relays = normalizeRelayUrls(streamRelays, 6)
+  const relays = normalizeRelayUrls(streamRelays, 8)
   if (relays.length === 0) return { close: () => {} }
 
   const seenIds = new Set<string>()
@@ -89,7 +89,7 @@ export function startLiveStreamSubscription(config: StartLiveStreamSubConfig): S
     const chatFilter: Filter = {
       kinds: [1311, 9735],
       '#a': [streamCoord],
-      limit: isResync ? 80 : 120,
+      limit: isResync ? 100 : 250,
     }
     if (isResync && newestChatTs > 0) {
       chatFilter.since = Math.max(0, newestChatTs - 30)

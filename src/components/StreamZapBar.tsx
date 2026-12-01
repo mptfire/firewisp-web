@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import QRCode from 'qrcode'
 import { Check, Copy, ExternalLink, Loader2, QrCode, Wallet, X, Zap } from 'lucide-react'
+import { FIREWISP_RELAY } from '../lib/constants'
 import {
   payInvoiceWithNwc,
   payInvoiceWithWebln,
   requestZapInvoice,
 } from '../lib/nostr/nip57'
+import { nostrPool } from '../lib/nostr/pool'
 import { stripTrackingParamsInText } from '../lib/nostr/urlClean'
 import { useAuthStore } from '../lib/store/useAuthStore'
 import { useLiveStore } from '../lib/store/useLiveStore'
@@ -35,12 +37,14 @@ export function StreamZapBar({
   const activeChatRelays = useLiveStore((s) => s.activeChatRelays)
 
   const zapRelays = useMemo(
-    () => [
-      ...new Set([
-        ...activeChatRelays,
-        ...relays.filter((r) => r.read).map((r) => r.url),
-      ]),
-    ].slice(0, 8),
+    () =>
+      [
+        ...new Set([
+          FIREWISP_RELAY,
+          ...activeChatRelays,
+          ...relays.filter((r) => r.read).map((r) => r.url),
+        ]),
+      ].slice(0, 8),
     [activeChatRelays, relays],
   )
 
@@ -55,6 +59,7 @@ export function StreamZapBar({
 
   const paidTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const backfillTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const hasWebln = typeof window !== 'undefined' && Boolean(window.webln)
 
   const parsedAmount = parseInt(amountInput, 10)
@@ -73,6 +78,7 @@ export function StreamZapBar({
     return () => {
       if (paidTimerRef.current) clearTimeout(paidTimerRef.current)
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
+      if (backfillTimerRef.current) clearTimeout(backfillTimerRef.current)
     }
   }, [])
 
@@ -122,6 +128,28 @@ export function StreamZapBar({
         await payInvoiceWithWebln(pr)
       } else {
         await payInvoiceWithNwc(nwcUri, pr)
+      }
+
+      if (eventATag) {
+        const paidAt = Math.floor(Date.now() / 1000)
+        const targetCoord = eventATag
+        const queryList = [...zapRelays]
+        if (backfillTimerRef.current) clearTimeout(backfillTimerRef.current)
+        backfillTimerRef.current = setTimeout(() => {
+          backfillTimerRef.current = null
+          void nostrPool
+            .queryFast(
+              queryList,
+              { kinds: [9735], '#a': [targetCoord], since: paidAt - 15, limit: 15 },
+              { maxWaitMs: 3000, eoseGraceMs: 300 },
+            )
+            .then((evs) => {
+              if (evs.length > 0) {
+                useLiveStore.getState().ingestLiveZapEvents(targetCoord, evs)
+              }
+            })
+            .catch(() => {})
+        }, 2500)
       }
 
       setInvoice(null)

@@ -23,7 +23,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { useEmoteInput } from '../hooks/useEmoteInput'
-import { extractNip30EmojiMap } from '../lib/emotes/nip30'
+import { buildEmojiMapFromRecord, extractNip30EmojiMap } from '../lib/emotes/nip30'
 import { EmoteAutocomplete } from '../components/emotes/EmoteAutocomplete'
 import { EmotePicker } from '../components/emotes/EmotePicker'
 import { EmoteText } from '../components/emotes/EmoteText'
@@ -299,7 +299,11 @@ const ChatBubble = memo(function ChatBubble({
           <div className="flex items-center gap-1.5 text-[#f59f00] font-semibold min-w-0">
             <Zap className="w-3.5 h-3.5 fill-[#f59f00] shrink-0" />
             <Link to={`/p/${msg.senderPubkey}`} className="hover:underline truncate">
-              {name}
+              <EmoteText
+                text={name}
+                emojiMap={buildEmojiMapFromRecord(profile?.emojis)}
+                sizeClass="w-3.5 h-3.5 mx-0.5"
+              />
             </Link>
             <span className="shrink-0">zapped {(msg.zapAmountSats || 0).toLocaleString()} sats</span>
           </div>
@@ -335,7 +339,11 @@ const ChatBubble = memo(function ChatBubble({
                 to={`/p/${msg.senderPubkey}`}
                 className="text-xs font-semibold text-[#ff922b] hover:underline truncate"
               >
-                {name}
+                <EmoteText
+                  text={name}
+                  emojiMap={buildEmojiMapFromRecord(profile?.emojis)}
+                  sizeClass="w-3.5 h-3.5 mx-0.5"
+                />
               </Link>
               <span className="text-[10px] text-[#6f6d66] shrink-0">
                 {formatChatTime(msg.createdAt)}

@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import type { Event } from 'nostr-tools/pure'
+import { FIREWISP_RELAY } from '../constants'
 import { nostrPool } from '../nostr/pool'
 import { startLiveStreamSubscription } from '../nostr/liveStreamSub'
 import {
@@ -104,6 +105,7 @@ interface LiveState {
     replyToId?: string,
     extraTags?: string[][],
   ) => Promise<void>
+  ingestLiveZapEvents: (aTag: string, events: readonly Event[]) => void
 }
 
 const pendingChatters = new Map<string, Set<string>>()
@@ -698,8 +700,13 @@ export const useLiveStore = create<LiveState>((set, get) => ({
         const safeNaddrRelays = naddrRelays
           .map((r) => sanitizePublicRelayUrl(r))
           .filter((r): r is string => Boolean(r))
+        const relayAuthors =
+          cached?.streamerPubkey && cached.streamerPubkey.toLowerCase() !== cleanHost
+            ? [cleanHost, cached.streamerPubkey.toLowerCase()]
+            : [cleanHost]
         const baseRelays = [
           ...new Set([
+            FIREWISP_RELAY,
             ...safeNaddrRelays,
             ...(cached?.relayHints || []),
             ...LIVE_DISCOVERY_RELAYS,
@@ -709,17 +716,17 @@ export const useLiveStore = create<LiveState>((set, get) => ({
 
         const relayListEvs = await nostrPool.query(
           baseRelays,
-          { kinds: [10002], authors: [cleanHost], limit: 1 },
+          { kinds: [10002], authors: relayAuthors, limit: relayAuthors.length * 2 },
           2500,
         )
         if (!active) return
 
         const hostRelays: string[] = []
-        if (relayListEvs.length > 0) {
-          for (const t of relayListEvs[0].tags) {
+        for (const ev of relayListEvs) {
+          for (const t of ev.tags) {
             if (t[0] !== 'r' || !t[1]) continue
             const clean = sanitizePublicRelayUrl(t[1])
-            if (clean) hostRelays.push(clean)
+            if (clean && !hostRelays.includes(clean)) hostRelays.push(clean)
           }
         }
 
@@ -728,12 +735,15 @@ export const useLiveStore = create<LiveState>((set, get) => ({
           get().liveStreams[aTag]?.activity ||
           cached
 
+        const userReads = useSettingsStore.getState().getReadRelays()
         const chatRelays = [
           ...new Set([
+            FIREWISP_RELAY,
             ...safeNaddrRelays,
             ...(latestCached?.relayHints || []),
-            ...hostRelays.slice(0, 4),
+            ...hostRelays.slice(0, 3),
             ...LIVE_DISCOVERY_RELAYS,
+            ...userReads,
           ]),
         ].slice(0, 8)
         set((s) => (s.focusedChatATag === aTag ? { activeChatRelays: chatRelays } : s))
@@ -762,7 +772,7 @@ export const useLiveStore = create<LiveState>((set, get) => ({
           onChatOrZapBatch: (batch: Event[]) => {
             if (!active || batch.length === 0) return
             const newMessages: LiveChatMessage[] = []
-            const zapEvents: Array<{ senderPubkey: string; sats: number; createdAt: number }> = []
+            const zapEvents: Array<{ id: string; senderPubkey: string; sats: number; createdAt: number }> = []
 
             for (const ev of batch) {
               if (ev.kind === KIND_LIVE_CHAT_MESSAGE) {
@@ -789,6 +799,7 @@ export const useLiveStore = create<LiveState>((set, get) => ({
                 if (info.sats <= 0) continue
                 queueProfile(info.senderPubkey)
                 zapEvents.push({
+                  id: zapKey,
                   senderPubkey: info.senderPubkey,
                   sats: info.sats,
                   createdAt: ev.created_at,
@@ -817,11 +828,12 @@ export const useLiveStore = create<LiveState>((set, get) => ({
                       .slice(-300)
                   : s.currentChatMessages
 
+              const freshZaps = zapEvents.filter((z) => !existingSet.has(z.id))
               let nextZapTotal = s.streamZapTotal
               let nextZappers = s.streamZappers
-              if (zapEvents.length > 0) {
+              if (freshZaps.length > 0) {
                 nextZappers = { ...s.streamZappers }
-                for (const z of zapEvents) {
+                for (const z of freshZaps) {
                   nextZapTotal += z.sats
                   const prev = nextZappers[z.senderPubkey]
                   nextZappers[z.senderPubkey] = {
@@ -898,6 +910,7 @@ export const useLiveStore = create<LiveState>((set, get) => ({
       .filter((r): r is string => Boolean(r))
     const chatRelays = [
       ...new Set([
+        FIREWISP_RELAY,
         ...safeNaddrRelays,
         ...(cached?.relayHints || []),
         ...get().miniChatRelays,
@@ -1002,7 +1015,10 @@ export const useLiveStore = create<LiveState>((set, get) => ({
         ? state.activeChatRelays
         : state.miniPlayer?.aTag === aTag && state.miniChatRelays.length > 0
           ? state.miniChatRelays
-          : [...LIVE_DISCOVERY_RELAYS, ...useSettingsStore.getState().getWriteRelays()].slice(0, 6)
+          : [FIREWISP_RELAY, ...LIVE_DISCOVERY_RELAYS, ...useSettingsStore.getState().getWriteRelays()].slice(
+              0,
+              8,
+            )
 
     const tags: string[][] = [
       ['a', aTag, relays[0] || ''],
@@ -1053,5 +1069,92 @@ export const useLiveStore = create<LiveState>((set, get) => ({
       }))
       throw new Error('Could not deliver chat message to any relay')
     }
+  },
+
+  ingestLiveZapEvents: (aTag, events) => {
+    if (!aTag || events.length === 0) return
+    const ns = useNostrStore.getState()
+    const parsedZaps: Array<{
+      id: string
+      senderPubkey: string
+      sats: number
+      createdAt: number
+      msg: LiveChatMessage
+    }> = []
+    const senderPubkeys = new Set<string>()
+
+    const seenBatch = new Set<string>()
+    for (const ev of events) {
+      if (!ev || ev.kind !== 9735 || seenBatch.has(ev.id)) continue
+      seenBatch.add(ev.id)
+      if (ns.isEventMuted(ev) || ns.isEventDeleted(ev)) continue
+      const info = parseZapReceiptInfo(ev)
+      if (info.sats <= 0) continue
+
+      const zapKey = `zap-${ev.id}`
+      senderPubkeys.add(info.senderPubkey)
+      parsedZaps.push({
+        id: zapKey,
+        senderPubkey: info.senderPubkey,
+        sats: info.sats,
+        createdAt: ev.created_at,
+        msg: {
+          id: zapKey,
+          senderPubkey: info.senderPubkey,
+          content: info.comment || '',
+          tags: info.tags || [],
+          createdAt: ev.created_at,
+          isZapAnnouncement: true,
+          zapAmountSats: info.sats,
+        },
+      })
+    }
+
+    if (parsedZaps.length === 0) return
+    const profilesMap = ns.profiles
+    const missingSenders = [...senderPubkeys].filter((pk) => !profilesMap[pk])
+    if (missingSenders.length > 0) {
+      void ns.fetchProfiles(missingSenders)
+    }
+
+    set((s) => {
+      const next: Partial<LiveState> = {}
+
+      if (s.focusedChatATag === aTag) {
+        const existingSet = new Set(s.currentChatMessages.map((m) => m.id))
+        const fresh = parsedZaps.filter((z) => !existingSet.has(z.id))
+        if (fresh.length > 0) {
+          next.currentChatMessages = [...s.currentChatMessages, ...fresh.map((f) => f.msg)]
+            .sort((a, b) => a.createdAt - b.createdAt)
+            .slice(-300)
+          let nextTotal = s.streamZapTotal
+          const nextZappers = { ...s.streamZappers }
+          for (const z of fresh) {
+            nextTotal += z.sats
+            const prev = nextZappers[z.senderPubkey]
+            nextZappers[z.senderPubkey] = {
+              pubkey: z.senderPubkey,
+              totalSats: (prev?.totalSats || 0) + z.sats,
+              zapCount: (prev?.zapCount || 0) + 1,
+              lastZapAt: Math.max(prev?.lastZapAt || 0, z.createdAt),
+            }
+          }
+          next.streamZapTotal = nextTotal
+          next.streamZappers = nextZappers
+        }
+      }
+
+      if (s.miniPlayer?.aTag === aTag) {
+        const existingMini = new Set(s.miniChatMessages.map((m) => m.id))
+        const freshMini = parsedZaps.filter((z) => !existingMini.has(z.id)).map((f) => f.msg)
+        if (freshMini.length > 0) {
+          next.miniChatMessages = [...s.miniChatMessages, ...freshMini]
+            .sort((a, b) => a.createdAt - b.createdAt)
+            .slice(-150)
+        }
+      }
+
+      return next
+    })
   },
 }))
