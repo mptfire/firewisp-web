@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Ban, Bell, CheckCheck, Heart, Repeat2, MessageCircle, Zap, Loader2, UserPlus, UserMinus, ShieldCheck } from 'lucide-react'
+import { Ban, Bell, CheckCheck, Heart, Quote, Repeat2, MessageCircle, Zap, Loader2, UserPlus, UserMinus, ShieldCheck } from 'lucide-react'
 import { formatRelativeTime } from '../lib/format'
 import { useAuthStore } from '../lib/store/useAuthStore'
 import { getBuiltinEmoteByKey, resolveReactionEmoteSrc } from '../lib/nostr/customEmotes'
+import { isQuoteNotification, stripTrailingQuoteUris } from '../lib/nostr/quote'
 import { normalizeReactionEmoji, parseZapReceiptInfo, useNostrStore } from '../lib/store/useNostrStore'
 import { evaluateNoteSpam } from '../lib/nostr/spamFilter'
 import { evaluateWotStatus } from '../lib/nostr/wot'
@@ -214,6 +215,7 @@ export function NotificationsPage() {
                 ? `/e/${targetId}`
                 : `/p/${actorPubkey}`
 
+          const quoteInfo = isQuoteNotification(ev, pubkey, events)
           const Icon =
             ev.kind === 7
               ? Heart
@@ -221,11 +223,13 @@ export function NotificationsPage() {
                 ? Repeat2
                 : ev.kind === 9735
                   ? Zap
-                  : MessageCircle
+                  : quoteInfo.isQuote
+                    ? Quote
+                    : MessageCircle
           const iconColor =
             ev.kind === 7
               ? 'text-rose-400'
-              : ev.kind === 6
+              : ev.kind === 6 || quoteInfo.isQuote
                 ? 'text-emerald-400'
                 : ev.kind === 9735
                   ? 'text-[#f59f00]'
@@ -251,10 +255,18 @@ export function NotificationsPage() {
                   ? zapInfo && zapInfo.sats > 0
                     ? `zapped ${zapInfo.sats.toLocaleString()} sats`
                     : 'zapped your note'
-                  : 'replied or mentioned you'
+                  : quoteInfo.isQuote
+                    ? 'quoted your note'
+                    : 'replied or mentioned you'
 
           const previewText =
-            ev.kind === 9735 ? zapInfo?.comment : ev.kind === 1 || ev.kind === 1111 ? ev.content : undefined
+            ev.kind === 9735
+              ? zapInfo?.comment
+              : ev.kind === 1 || ev.kind === 1111
+                ? quoteInfo.isQuote
+                  ? stripTrailingQuoteUris(ev.content)
+                  : ev.content
+                : undefined
 
           const isUnread =
             notificationsLastSeenAt > 0 &&

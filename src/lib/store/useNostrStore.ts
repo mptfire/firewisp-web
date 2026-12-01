@@ -3,10 +3,11 @@ import { verifyEvent, type Event, type UnsignedEvent } from 'nostr-tools/pure'
 import type { SubCloser } from 'nostr-tools/pool'
 import { nostrPool, type RelayStatus } from '../nostr/pool'
 import { CLIENT_TAG_VALUE, CURATED_EXPLORE_RELAYS, DEFAULT_RELAYS, FIREWISP_RELAY, TRENDING_RELAY, type RelayEntry } from '../constants'
-import { sanitizePublicHttpsUrl, sanitizePublicRelayUrl } from '../sanitize'
+import { isValidHex64, sanitizePublicHttpsUrl, sanitizePublicRelayUrl } from '../sanitize'
 import { minePowAsync } from '../crypto/nip13'
 import { extractEventHashtags, extractReplyRefs } from '../nostr/content'
 import { extractNip30EmojiUrl, extractShortcode, getBuiltinEmoteByKey } from '../nostr/customEmotes'
+import { extractQuoteTagsFromContent } from '../nostr/quote'
 import {
   applyMuteListMutations,
   buildBud03BlossomListTags,
@@ -151,6 +152,7 @@ export interface NostrState {
   userLiked: Record<string, boolean>
   userReactions: Record<string, Record<string, true>>
   repostCounts: Record<string, number>
+  quoteCounts: Record<string, number>
   // targetEventId -> array of the current user's kind-6 repost event IDs (enables NIP-09 undo repost!)
   userRepostIds: Record<string, string[]>
   deletedEventIds: Record<string, boolean>
@@ -373,6 +375,7 @@ const requestedProfilesAt = new Map<string, number>()
 const replySeen = new Set<string>()
 const reactionSeen = new Set<string>()
 const repostSeen = new Set<string>()
+const quoteSeen = new Set<string>()
 const zapSeen = new Set<string>()
 const seenDmWraps = new Set<string>()
 const MAX_KIND5_SEEN = 5000
@@ -757,6 +760,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
   userLiked: {},
   userReactions: {},
   repostCounts: {},
+  quoteCounts: {},
   userRepostIds: {},
   deletedEventIds: {},
   deletedByAuthor: {},
@@ -901,6 +905,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     replySeen.clear()
     reactionSeen.clear()
     repostSeen.clear()
+    quoteSeen.clear()
     zapSeen.clear()
     kind5Seen.clear()
     lastMutedPubkeysRef = null
@@ -1202,21 +1207,53 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       return
     }
 
-    // Standard notes / gallery / comments — also count replies cleanly
-    if ((event.kind === 1 || event.kind === 1111) && !replySeen.has(event.id)) {
-      const refs = extractReplyRefs(event)
-      const directTarget = refs.replyId || refs.rootId
-      if (directTarget) {
-        replySeen.add(event.id)
-        set((s) => ({
-          events: s.events[event.id] ? s.events : { ...s.events, [event.id]: event },
-          replyCounts: {
-            ...s.replyCounts,
-            [directTarget]: (s.replyCounts[directTarget] || 0) + 1,
-          },
-        }))
-        return
+    // Standard notes / gallery / comments — count replies and NIP-18 quote references cleanly
+    if (event.kind === 1 || event.kind === 1111) {
+      const nextQuoteIncrements: string[] = []
+      if (!get().isEventDeleted(event)) {
+        const seenTargetsInEvent = new Set<string>()
+        for (const t of event.tags) {
+          if (t[0] !== 'q' || !t[1] || !isValidHex64(t[1])) continue
+          const targetId = t[1].toLowerCase()
+          if (seenTargetsInEvent.has(targetId)) continue
+          seenTargetsInEvent.add(targetId)
+          const seenKey = `${event.id}:${targetId}`
+          if (!quoteSeen.has(seenKey)) {
+            quoteSeen.add(seenKey)
+            nextQuoteIncrements.push(targetId)
+          }
+        }
       }
+
+      let directTarget: string | undefined
+      if (!replySeen.has(event.id)) {
+        const refs = extractReplyRefs(event)
+        directTarget = refs.replyId || refs.rootId
+        if (directTarget) {
+          replySeen.add(event.id)
+        }
+      }
+
+      if (directTarget || nextQuoteIncrements.length > 0 || !state.events[event.id]) {
+        set((s) => {
+          const nextQuoteCounts =
+            nextQuoteIncrements.length > 0 ? { ...s.quoteCounts } : s.quoteCounts
+          for (const targetId of nextQuoteIncrements) {
+            nextQuoteCounts[targetId] = (nextQuoteCounts[targetId] || 0) + 1
+          }
+          return {
+            events: s.events[event.id] ? s.events : { ...s.events, [event.id]: event },
+            replyCounts: directTarget
+              ? {
+                  ...s.replyCounts,
+                  [directTarget]: (s.replyCounts[directTarget] || 0) + 1,
+                }
+              : s.replyCounts,
+            quoteCounts: nextQuoteCounts,
+          }
+        })
+      }
+      return
     }
 
     if (!state.events[event.id]) {
@@ -3075,6 +3112,20 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         }
       }
       for (const p of pSet) tags.push(['p', p])
+    }
+
+    // Extract NIP-18 `q` + `p` tags from inline `nostr:nevent1...` / `nostr:note1...` quotes (never emit reply `e` tags)
+    const quoteRefs = extractQuoteTagsFromContent(cleanedContent, get().events, FIREWISP_RELAY)
+    for (const ref of quoteRefs) {
+      if (!tags.some((t) => t[0] === 'q' && t[1]?.toLowerCase() === ref.eventId)) {
+        tags.push(ref.qTag)
+      }
+      if (
+        ref.authorPubkey &&
+        !tags.some((t) => t[0] === 'p' && t[1]?.toLowerCase() === ref.authorPubkey)
+      ) {
+        tags.push(['p', ref.authorPubkey])
+      }
     }
 
     // Extract #hashtags into `t` tags (strip URLs first so #fragments aren't tagged)

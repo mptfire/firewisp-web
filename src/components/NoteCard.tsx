@@ -16,6 +16,7 @@ import {
   CornerDownRight,
   PictureInPicture2,
   Play,
+  Quote,
   Radio,
   SmilePlus,
   UserMinus,
@@ -54,6 +55,9 @@ const MuteWordModal = lazy(() =>
 )
 const SaveToBookmarkSetMenu = lazy(() =>
   import('./SaveToBookmarkSetMenu').then((m) => ({ default: m.SaveToBookmarkSetMenu })),
+)
+const QuoteNoteModal = lazy(() =>
+  import('./QuoteNoteModal').then((m) => ({ default: m.QuoteNoteModal })),
 )
 
 const requestedQuotes = new Set<string>()
@@ -735,6 +739,7 @@ export const NoteCard = memo(function NoteCard({
     (s) => s.userReactions[event.id] ?? EMPTY_USER_REACTIONS,
   )
   const repostCount = useNostrStore((s) => s.repostCounts[event.id] || 0)
+  const quoteCount = useNostrStore((s) => s.quoteCounts[event.id] || 0)
   const userReposted = useNostrStore((s) => (s.userRepostIds[event.id]?.length || 0) > 0)
   const zapSats = useNostrStore((s) => s.zapTotalsSats[event.id] || 0)
   const bookmarked = useNostrStore((s) => s.bookmarks.includes(event.id))
@@ -749,6 +754,8 @@ export const NoteCard = memo(function NoteCard({
     s.follows.includes(event.pubkey.toLowerCase()),
   )
   const myPubkey = useAuthStore((s) => s.pubkey)
+  const signer = useAuthStore((s) => s.signer)
+  const openAuthModal = useAuthStore((s) => s.openAuthModal)
   const isAuthorMuted = useSettingsStore((s) => {
     const pk = event.pubkey.toLowerCase()
     return s.mutedPubkeys.includes(pk) || s.privateMutedPubkeys.includes(pk)
@@ -760,11 +767,14 @@ export const NoteCard = memo(function NoteCard({
   const [zapOpen, setZapOpen] = useState(false)
   const [muteWordOpen, setMuteWordOpen] = useState(false)
   const [saveSetOpen, setSaveSetOpen] = useState(false)
+  const [quoteOpen, setQuoteOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [repostMenuOpen, setRepostMenuOpen] = useState(false)
   const [reactPickerOpen, setReactPickerOpen] = useState(false)
   const [expanded, setExpanded] = useState(false)
   const [followBusy, setFollowBusy] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
+  const repostMenuRef = useRef<HTMLDivElement>(null)
   const reactPickerRef = useRef<HTMLDivElement>(null)
 
   const npub = useMemo(() => {
@@ -875,6 +885,24 @@ export const NoteCard = memo(function NoteCard({
       window.removeEventListener('keydown', onKey)
     }
   }, [reactPickerOpen])
+
+  useEffect(() => {
+    if (!repostMenuOpen) return
+    const onPointerDown = (e: MouseEvent) => {
+      if (repostMenuRef.current && !repostMenuRef.current.contains(e.target as Node)) {
+        setRepostMenuOpen(false)
+      }
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setRepostMenuOpen(false)
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [repostMenuOpen])
 
   // Lazily fetch quoted events & mentioned author profiles
   useEffect(() => {
@@ -1402,20 +1430,63 @@ export const NoteCard = memo(function NoteCard({
               {replyCount > 0 && <span>{replyCount}</span>}
             </Link>
 
-            <button
-              type="button"
-              onClick={() => void toggleRepost(event)}
-              className={`flex items-center gap-1.5 text-xs transition p-1 rounded-lg cursor-pointer ${
-                userReposted
-                  ? 'text-emerald-400 hover:text-emerald-300'
-                  : 'hover:text-emerald-400'
-              }`}
-              title={userReposted ? 'Undo repost (NIP-09)' : 'Repost'}
-              aria-label={userReposted ? 'Undo repost' : 'Repost'}
-            >
-              <Repeat2 className="w-4 h-4" />
-              {repostCount > 0 && <span>{repostCount}</span>}
-            </button>
+            <div className="relative" ref={repostMenuRef}>
+              <button
+                type="button"
+                onClick={() => setRepostMenuOpen((o) => !o)}
+                aria-haspopup="menu"
+                aria-expanded={repostMenuOpen}
+                className={`flex items-center gap-1.5 text-xs transition p-1 rounded-lg cursor-pointer ${
+                  userReposted
+                    ? 'text-emerald-400 hover:text-emerald-300'
+                    : repostMenuOpen
+                      ? 'text-emerald-400 bg-white/5'
+                      : 'hover:text-emerald-400'
+                }`}
+                title="Repost or Quote Post"
+                aria-label="Repost or Quote Post"
+              >
+                <Repeat2 className="w-4 h-4" />
+                {repostCount + quoteCount > 0 && <span>{repostCount + quoteCount}</span>}
+              </button>
+
+              {repostMenuOpen && (
+                <div
+                  role="menu"
+                  aria-label="Repost options"
+                  className="absolute bottom-full left-0 mb-1.5 w-44 rounded-xl bg-[#1a1c26] border border-[#2c2f40] shadow-xl py-1 text-xs z-30"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setRepostMenuOpen(false)
+                      void toggleRepost(event)
+                    }}
+                    className="w-full px-3 py-2 text-left text-[#ece9e1] hover:bg-white/5 hover:text-emerald-400 font-medium flex items-center gap-2 cursor-pointer"
+                  >
+                    <Repeat2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                    {userReposted ? 'Undo Repost' : 'Repost'}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setRepostMenuOpen(false)
+                      if (!signer?.canSign) {
+                        openAuthModal()
+                        return
+                      }
+                      setQuoteOpen(true)
+                    }}
+                    className="w-full px-3 py-2 text-left text-[#ece9e1] hover:bg-white/5 hover:text-[#ff8a3d] font-medium flex items-center gap-2 cursor-pointer"
+                  >
+                    <Quote className="w-3.5 h-3.5 text-[#ff8a3d] shrink-0" />
+                    Quote Post
+                  </button>
+                </div>
+              )}
+            </div>
 
             <div className="relative flex items-center gap-1" ref={reactPickerRef}>
               {(() => {
@@ -1593,6 +1664,11 @@ export const NoteCard = memo(function NoteCard({
       {saveSetOpen && (
         <Suspense fallback={null}>
           <SaveToBookmarkSetMenu noteId={event.id} onClose={() => setSaveSetOpen(false)} />
+        </Suspense>
+      )}
+      {quoteOpen && (
+        <Suspense fallback={null}>
+          <QuoteNoteModal target={event} onClose={() => setQuoteOpen(false)} />
         </Suspense>
       )}
     </article>
