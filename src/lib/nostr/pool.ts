@@ -1,6 +1,7 @@
 import { SimplePool, type SubCloser } from 'nostr-tools/pool'
 import { verifyEvent, type Event } from 'nostr-tools/pure'
 import type { Filter } from 'nostr-tools/filter'
+import { MAX_VERIFIED_EVENTS } from '../constants'
 import { sanitizeRelayUrl } from '../sanitize'
 
 export type RelayStatus = 'connecting' | 'connected' | 'disconnected' | 'error'
@@ -11,18 +12,198 @@ export interface PublishResult {
   reason?: string
 }
 
+export interface SubHandle {
+  close: () => void
+}
+
+export interface QueryFastOptions {
+  maxWaitMs?: number
+  eoseGraceMs?: number
+  /** Minimum relays that must EOSE before starting the grace timer when events exist. Default: 1 */
+  minEoseRelays?: number
+  /** Minimum relays that must EOSE before starting grace timer when 0 events received. Default: 2 */
+  minEmptyEoseRelays?: number
+  onEvent?: (event: Readonly<Event>) => void
+  shouldStop?: () => boolean
+  signal?: AbortSignal
+}
+
+export type RelaySubscribeFn = (
+  relayUrl: string,
+  filters: Filter[],
+  callbacks: {
+    onevent: (ev: Event) => void
+    oneose: () => void
+    onclose: (reason?: string) => void
+  },
+) => Promise<SubHandle>
+
 const MAX_SUBSCRIBE_SEEN = 5000
 const IDLE_RELAY_TTL_MS = 15 * 60_000
+const HEX_64_RE = /^[0-9a-f]{64}$/i
 
-class FireWispPool {
+function freezeEvent(ev: Event): Readonly<Event> {
+  const clonedTags = Array.isArray(ev.tags)
+    ? ev.tags.map((row) => Object.freeze([...row]))
+    : []
+  Object.freeze(clonedTags)
+  const copy: Event = {
+    ...ev,
+    tags: clonedTags as string[][],
+  }
+  return Object.freeze(copy)
+}
+
+/**
+ * Tamper-proof LRU cache mapping event ID -> frozen cryptographically verified Event.
+ * Never returns an unverified incoming object when ev.id hits the cache.
+ */
+export class VerifiedEventCache {
+  private readonly cache = new Map<string, Readonly<Event>>()
+  private readonly maxSize: number
+
+  constructor(maxSize = MAX_VERIFIED_EVENTS) {
+    this.maxSize = maxSize
+  }
+
+  get size(): number {
+    return this.cache.size
+  }
+
+  has(id: string): boolean {
+    return this.cache.has(id)
+  }
+
+  clear(): void {
+    this.cache.clear()
+  }
+
+  getOrVerify(ev: Event | null | undefined): Readonly<Event> | null {
+    if (!ev || typeof ev.id !== 'string' || !HEX_64_RE.test(ev.id)) {
+      return null
+    }
+
+    const existing = this.cache.get(ev.id)
+    if (existing) {
+      this.cache.delete(ev.id)
+      this.cache.set(ev.id, existing)
+      return existing
+    }
+
+    let valid = false
+    try {
+      valid = verifyEvent(ev)
+    } catch {
+      return null
+    }
+    if (!valid) {
+      return null
+    }
+
+    const frozen = freezeEvent(ev)
+    this.cache.set(frozen.id, frozen)
+
+    if (this.cache.size > this.maxSize) {
+      const oldestKey = this.cache.keys().next().value
+      if (oldestKey !== undefined) {
+        this.cache.delete(oldestKey)
+      }
+    }
+
+    return frozen
+  }
+}
+
+const CASE_INSENSITIVE_TAG_FILTERS = new Set(['e', 'p', 'q', 't'])
+
+/**
+ * Lightweight NIP-01 filter check to guard against buggy or malicious relays returning off-filter events.
+ */
+export function matchesFilter(filter: Filter, ev: Event): boolean {
+  if (filter.ids && filter.ids.length > 0) {
+    const idLower = ev.id.toLowerCase()
+    if (!filter.ids.some((id) => id.toLowerCase() === idLower)) {
+      return false
+    }
+  }
+  if (filter.kinds && filter.kinds.length > 0) {
+    if (!filter.kinds.includes(ev.kind)) {
+      return false
+    }
+  }
+  if (filter.authors && filter.authors.length > 0) {
+    const pkLower = ev.pubkey.toLowerCase()
+    if (!filter.authors.some((a) => a.toLowerCase() === pkLower)) {
+      return false
+    }
+  }
+  if (typeof filter.since === 'number' && ev.created_at < filter.since) {
+    return false
+  }
+  if (typeof filter.until === 'number' && ev.created_at > filter.until) {
+    return false
+  }
+
+  for (const [key, allowedValues] of Object.entries(filter)) {
+    if (!key.startsWith('#') || key.length !== 2 || !Array.isArray(allowedValues)) continue
+    if (allowedValues.length === 0) return false
+    const tagName = key.slice(1)
+    const caseInsensitive = CASE_INSENSITIVE_TAG_FILTERS.has(tagName)
+    const allowedSet = new Set(
+      caseInsensitive ? allowedValues.map((v) => String(v).toLowerCase()) : allowedValues.map(String),
+    )
+    const matched = ev.tags.some((row) => {
+      if (row[0] !== tagName || row[1] === undefined) return false
+      const val = caseInsensitive ? row[1].toLowerCase() : row[1]
+      return allowedSet.has(val)
+    })
+    if (!matched) {
+      return false
+    }
+  }
+
+  return true
+}
+
+export function matchesAnyFilter(filters: readonly Filter[], ev: Event): boolean {
+  if (filters.length === 0) return false
+  for (const filter of filters) {
+    if (matchesFilter(filter, ev)) return true
+  }
+  return false
+}
+
+export function normalizeRelayUrls(relays: readonly string[], max?: number): string[] {
+  const set = new Set<string>()
+  for (const r of relays) {
+    const clean = sanitizeRelayUrl(r)
+    if (clean) set.add(clean)
+  }
+  const list = [...set]
+  return typeof max === 'number' && max >= 0 ? list.slice(0, max) : list
+}
+
+export interface FireWispPoolOptions {
+  subscribeRelayImpl?: RelaySubscribeFn
+  maxVerifiedEvents?: number
+}
+
+export class FireWispPool {
   private pool = new SimplePool()
   private statuses = new Map<string, RelayStatus>()
   private statusListeners = new Set<(statuses: Record<string, RelayStatus>) => void>()
   private probeSockets = new Map<string, number>()
   private lastUsedAt = new Map<string, number>()
+  private subscribeRelayImpl: RelaySubscribeFn
+  readonly verifiedCache: VerifiedEventCache
 
-  constructor() {
-    if (typeof window !== 'undefined') {
+  constructor(options?: FireWispPoolOptions) {
+    this.verifiedCache = new VerifiedEventCache(options?.maxVerifiedEvents ?? MAX_VERIFIED_EVENTS)
+    this.subscribeRelayImpl =
+      options?.subscribeRelayImpl ??
+      ((url, filters, callbacks) => this.defaultSubscribeRelay(url, filters, callbacks))
+
+    if (typeof window !== 'undefined' && !options?.subscribeRelayImpl) {
       const refreshStale = () => {
         if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
         const now = Date.now()
@@ -74,19 +255,62 @@ class FireWispPool {
     for (const fn of this.statusListeners) fn(snap)
   }
 
-  private normalizeRelays(relays: string[]): string[] {
-    const set = new Set<string>()
-    for (const r of relays) {
-      const clean = sanitizeRelayUrl(r)
-      if (clean) set.add(clean)
-    }
-    return [...set]
+  private normalizeRelays(relays: readonly string[]): string[] {
+    return normalizeRelayUrls(relays)
   }
 
-  private touchRelays(urls: string[]) {
+  private touchRelays(urls: readonly string[]) {
     const now = Date.now()
     for (const url of urls) {
       this.lastUsedAt.set(url, now)
+    }
+  }
+
+  private attachSocketLifecycle(url: string, relay: Awaited<ReturnType<SimplePool['ensureRelay']>>) {
+    this.setStatus(url, relay.connected ? 'connected' : 'disconnected')
+    if (!this.probeSockets.has(url)) {
+      this.probeSockets.set(url, 1)
+      const origOnClose = relay.onclose
+      relay.onclose = () => {
+        this.setStatus(url, 'disconnected')
+        this.probeSockets.delete(url)
+        origOnClose?.()
+      }
+    }
+  }
+
+  private async defaultSubscribeRelay(
+    url: string,
+    filters: Filter[],
+    callbacks: {
+      onevent: (ev: Event) => void
+      oneose: () => void
+      onclose: (reason?: string) => void
+    },
+  ): Promise<SubHandle> {
+    if (this.statuses.get(url) !== 'connected') {
+      this.setStatus(url, 'connecting')
+    }
+    try {
+      const relay = await this.pool.ensureRelay(url, { connectionTimeout: 6000 })
+      this.attachSocketLifecycle(url, relay)
+      const sub = relay.subscribe(filters, {
+        onevent: callbacks.onevent,
+        oneose: callbacks.oneose,
+        onclose: callbacks.onclose,
+      })
+      return {
+        close: () => {
+          try {
+            sub.close()
+          } catch {
+            // ignore close errors
+          }
+        },
+      }
+    } catch {
+      this.setStatus(url, 'error')
+      throw new Error(`Failed to connect to ${url}`)
     }
   }
 
@@ -99,21 +323,217 @@ class FireWispPool {
         this.setStatus(url, 'connecting')
         try {
           const relay = await this.pool.ensureRelay(url, { connectionTimeout: 6000 })
-          this.setStatus(url, relay.connected ? 'connected' : 'disconnected')
-          if (!this.probeSockets.has(url)) {
-            this.probeSockets.set(url, 1)
-            const origOnClose = relay.onclose
-            relay.onclose = () => {
-              this.setStatus(url, 'disconnected')
-              this.probeSockets.delete(url)
-              origOnClose?.()
-            }
-          }
+          this.attachSocketLifecycle(url, relay)
         } catch {
           this.setStatus(url, 'error')
         }
       }),
     )
+  }
+
+  /**
+   * One-shot query using independent per-relay subscriptions so fast relays settle
+   * without waiting for a slow/hung relay's EOSE or full maxWait timeout.
+   */
+  async queryFast(
+    relays: readonly string[],
+    filters: Filter | Filter[],
+    opts: QueryFastOptions = {},
+  ): Promise<Readonly<Event>[]> {
+    const urls = this.normalizeRelays(relays)
+    const filterList = Array.isArray(filters) ? filters : [filters]
+    if (urls.length === 0 || filterList.length === 0 || opts.signal?.aborted) {
+      return []
+    }
+
+    this.touchRelays(urls)
+
+    const maxWaitMs = Math.max(50, opts.maxWaitMs ?? 3000)
+    const eoseGraceMs = Math.max(0, opts.eoseGraceMs ?? 350)
+    const minEoseRelays = Math.max(1, Math.min(opts.minEoseRelays ?? 1, urls.length))
+    const minEmptyEoseRelays = Math.max(minEoseRelays, Math.min(opts.minEmptyEoseRelays ?? 2, urls.length))
+
+    return new Promise<Readonly<Event>[]>((resolve) => {
+      const results = new Map<string, Readonly<Event>>()
+      const handles = new Set<SubHandle>()
+      const completedRelays = new Set<number>()
+      let eoseCount = 0
+      let closedOrFailedCount = 0
+      let settled = false
+      let maxTimer: ReturnType<typeof setTimeout> | null = null
+      let graceTimer: ReturnType<typeof setTimeout> | null = null
+      let abortListener: (() => void) | null = null
+
+      const finish = () => {
+        if (settled) return
+        settled = true
+        if (maxTimer) clearTimeout(maxTimer)
+        if (graceTimer) clearTimeout(graceTimer)
+        if (opts.signal && abortListener) {
+          opts.signal.removeEventListener('abort', abortListener)
+        }
+        for (const handle of handles) {
+          try {
+            handle.close()
+          } catch {
+            // ignore handle close errors
+          }
+        }
+        handles.clear()
+        resolve([...results.values()].sort((a, b) => b.created_at - a.created_at))
+      }
+
+      const armGraceIfReady = () => {
+        if (settled) return
+        if (completedRelays.size >= urls.length) {
+          finish()
+          return
+        }
+        const requiredEose = results.size > 0 ? minEoseRelays : minEmptyEoseRelays
+        if (eoseCount >= requiredEose && !graceTimer) {
+          if (eoseGraceMs === 0) {
+            finish()
+          } else {
+            graceTimer = setTimeout(finish, eoseGraceMs)
+          }
+        }
+      }
+
+      maxTimer = setTimeout(finish, maxWaitMs)
+
+      if (opts.signal) {
+        abortListener = () => finish()
+        opts.signal.addEventListener('abort', abortListener, { once: true })
+        if (opts.signal.aborted) {
+          finish()
+          return
+        }
+      }
+
+      urls.forEach((url, idx) => {
+        let eosedThisRelay = false
+        let closedThisRelay = false
+
+        void this.subscribeRelayImpl(url, filterList, {
+          onevent: (ev) => {
+            if (settled) return
+            const verified = this.verifiedCache.getOrVerify(ev)
+            if (!verified) return
+            if (!matchesAnyFilter(filterList, verified)) return
+            if (results.has(verified.id)) return
+            results.set(verified.id, verified)
+            opts.onEvent?.(verified)
+            if (opts.shouldStop?.()) {
+              finish()
+              return
+            }
+            armGraceIfReady()
+          },
+          oneose: () => {
+            if (settled || eosedThisRelay || closedThisRelay) return
+            eosedThisRelay = true
+            eoseCount++
+            completedRelays.add(idx)
+            armGraceIfReady()
+          },
+          onclose: () => {
+            if (settled || eosedThisRelay || closedThisRelay) return
+            closedThisRelay = true
+            closedOrFailedCount++
+            completedRelays.add(idx)
+            if (eoseCount + closedOrFailedCount >= urls.length) {
+              finish()
+            } else {
+              armGraceIfReady()
+            }
+          },
+        })
+          .then((handle) => {
+            if (settled) {
+              try {
+                handle.close()
+              } catch {
+                // ignore late close
+              }
+              return
+            }
+            handles.add(handle)
+          })
+          .catch(() => {
+            if (settled || eosedThisRelay || closedThisRelay) return
+            closedThisRelay = true
+            closedOrFailedCount++
+            completedRelays.add(idx)
+            if (eoseCount + closedOrFailedCount >= urls.length) {
+              finish()
+            }
+          })
+      })
+    })
+  }
+
+  subscribeVerified(
+    relays: readonly string[],
+    filters: Filter | Filter[],
+    handlers: {
+      onevent: (event: Readonly<Event>) => void
+      oneose?: () => void
+    },
+  ): SubCloser {
+    const urls = this.normalizeRelays(relays)
+    const filterList = Array.isArray(filters) ? filters : [filters]
+    if (urls.length === 0 || filterList.length === 0) {
+      handlers.oneose?.()
+      return { close: () => {} }
+    }
+
+    this.touchRelays(urls)
+    void this.ensureConnected(urls)
+
+    const seen = new Set<string>()
+    let remainingEose = filterList.length
+    let eoseCalled = false
+
+    const handleIncoming = (ev: Event) => {
+      const verified = this.verifiedCache.getOrVerify(ev)
+      if (!verified) return
+      if (!matchesAnyFilter(filterList, verified)) return
+      if (seen.has(verified.id)) return
+      if (seen.size >= MAX_SUBSCRIBE_SEEN) {
+        const oldest = seen.values().next().value
+        if (oldest !== undefined) seen.delete(oldest)
+      }
+      seen.add(verified.id)
+      handlers.onevent(verified)
+    }
+
+    const handleEose = () => {
+      if (eoseCalled) return
+      remainingEose--
+      if (remainingEose <= 0) {
+        eoseCalled = true
+        handlers.oneose?.()
+      }
+    }
+
+    const closers = filterList.map((filter) =>
+      this.pool.subscribeMany(urls, filter, {
+        onevent: handleIncoming,
+        oneose: handleEose,
+      }),
+    )
+
+    return {
+      close: (reason?: string) => {
+        for (const c of closers) {
+          try {
+            c.close(reason)
+          } catch {
+            // ignore close errors
+          }
+        }
+      },
+    }
   }
 
   subscribe(
@@ -124,42 +544,20 @@ class FireWispPool {
       oneose?: () => void
     },
   ): SubCloser {
-    const urls = this.normalizeRelays(relays)
-    if (urls.length === 0) {
-      handlers.oneose?.()
-      return { close: () => {} }
-    }
-    this.touchRelays(urls)
-    void this.ensureConnected(urls)
-    const seen = new Set<string>()
-    return this.pool.subscribeMany(urls, filter, {
-      onevent: (ev) => {
-        if (seen.has(ev.id)) return
-        if (!verifyEvent(ev)) return
-        if (seen.size >= MAX_SUBSCRIBE_SEEN) {
-          const oldest = seen.values().next().value
-          if (oldest !== undefined) seen.delete(oldest)
-        }
-        seen.add(ev.id)
-        handlers.onevent(ev)
-      },
+    return this.subscribeVerified(relays, [filter], {
+      onevent: (ev) => handlers.onevent(ev as Event),
       oneose: handlers.oneose,
     })
   }
 
   async query(relays: string[], filter: Filter, maxWaitMs = 4500): Promise<Event[]> {
-    const urls = this.normalizeRelays(relays)
-    if (urls.length === 0) return []
-    this.touchRelays(urls)
-    void this.ensureConnected(urls)
-    const events = await this.pool.querySync(urls, filter, { maxWait: maxWaitMs })
-    const dedup = new Map<string, Event>()
-    for (const ev of events) {
-      if (!dedup.has(ev.id) && verifyEvent(ev)) {
-        dedup.set(ev.id, ev)
-      }
-    }
-    return [...dedup.values()].sort((a, b) => b.created_at - a.created_at)
+    const results = await this.queryFast(relays, [filter], {
+      maxWaitMs,
+      eoseGraceMs: 400,
+      minEoseRelays: 1,
+      minEmptyEoseRelays: 2,
+    })
+    return results.map((ev) => ev as Event)
   }
 
   async publish(relays: string[], event: Event): Promise<PublishResult[]> {
@@ -179,4 +577,5 @@ class FireWispPool {
   }
 }
 
+export const NostrPoolService = FireWispPool
 export const nostrPool = new FireWispPool()

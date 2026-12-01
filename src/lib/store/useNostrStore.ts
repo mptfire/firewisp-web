@@ -1,8 +1,35 @@
 import { create } from 'zustand'
 import { verifyEvent, type Event, type UnsignedEvent } from 'nostr-tools/pure'
-import type { SubCloser } from 'nostr-tools/pool'
+import type { Filter } from 'nostr-tools/filter'
 import { nostrPool, type RelayStatus } from '../nostr/pool'
-import { CLIENT_TAG_VALUE, CURATED_EXPLORE_RELAYS, DEFAULT_RELAYS, FIREWISP_RELAY, TRENDING_RELAY, type RelayEntry } from '../constants'
+import { profileLocalCache } from '../nostr/localCache'
+import {
+  applyDeletionEvent,
+  createEmptyDeletionState,
+  isEventDeleted as checkEventDeleted,
+  makeScopedDeletionKey,
+} from '../nostr/deletions'
+import {
+  CLIENT_TAG_VALUE,
+  CURATED_EXPLORE_RELAYS,
+  DEFAULT_RELAYS,
+  FIREWISP_RELAY,
+  MAX_FEED_RELAYS,
+  MUTE_DECRYPT_TIMEOUT_MS,
+  PROFILES_CACHE_KEY,
+  TRENDING_RELAY,
+  type RelayEntry,
+} from '../constants'
+import { areStringSetsEqual } from '../../hooks/useStableFeedSubscription'
+import {
+  createAuthorProfileBatcher,
+  fetchProfilesStreamed,
+  normalizeHashtags,
+  pickLatestParameterizedReplaceable,
+  pickLatestReplaceable,
+  prioritizeAndChunkAuthors,
+  startFeedSubscription,
+} from './speedPassHelpers'
 import { isValidHex64, sanitizePublicHttpsUrl, sanitizePublicRelayUrl } from '../sanitize'
 import { minePowAsync } from '../crypto/nip13'
 import { extractEventHashtags, extractReplyRefs } from '../nostr/content'
@@ -58,7 +85,6 @@ export interface NostrProfile {
 }
 
 const BOOKMARKS_KEY = 'firewisp_bookmarks_v1'
-const PROFILES_CACHE_KEY = 'firewisp_profiles_cache_v1'
 const SHOW_REPLIES_KEY = 'firewisp_show_replies_v1'
 const MAX_CACHED_PROFILES = 400
 
@@ -156,7 +182,11 @@ export interface NostrState {
   // targetEventId -> array of the current user's kind-6 repost event IDs (enables NIP-09 undo repost!)
   userRepostIds: Record<string, string[]>
   deletedEventIds: Record<string, boolean>
-  // NIP-09 author-verified deletions: targetEventId -> deleting author pubkeys[] (prevents forged pre-load deletions)
+  // Two-tier NIP-09 deletion state: confirmed bare IDs, pubkey-scoped unseen IDs, addressable ceilings
+  confirmedDeletedIds: Record<string, true>
+  pendingEventDeletions: Record<string, true>
+  addressDeletions: Record<string, number>
+  // NIP-09 author-verified deletions: reactive change signal for UI consumers
   deletedByAuthor: Record<string, string[]>
   zapTotalsSats: Record<string, number>
   followsLoaded: boolean
@@ -208,6 +238,9 @@ export interface NostrState {
   loadSidebarFeed: (mode: SidebarFeedMode, force?: boolean) => Promise<void>
   initPoolListener: () => () => void
   ingestEvent: (event: Event) => void
+  ingestEventsBatch: (events: readonly Event[]) => void
+  hydrateProfilesFromCache: () => Promise<void>
+  setExtendedAuthors: (authors: string[]) => void
   fetchProfiles: (pubkeys: string[], options?: { force?: boolean }) => Promise<void>
   loadUserGraph: (pubkey: string) => Promise<void>
   syncMuteList: (pubkey: string) => Promise<{
@@ -282,7 +315,12 @@ export interface NostrState {
   sendDm: (recipientPubkey: string, plaintext: string) => Promise<DecryptedDm>
 
   isEventMuted: (event: Event) => boolean
-  isEventDeleted: (event: Pick<Event, 'id' | 'pubkey'>) => boolean
+  isEventDeleted: (
+    event:
+      | Event
+      | (Pick<Event, 'id' | 'pubkey'> & Partial<Pick<Event, 'kind' | 'tags' | 'created_at'>>)
+      | string,
+  ) => boolean
 }
 
 const NOTIF_SEEN_STORAGE_KEY = 'firewisp_notif_seen_v1'
@@ -372,6 +410,11 @@ function saveNotifReadState(
 
 // Track last fetch timestamp per pubkey (60s miss cooldown so failed fetches can recover later)
 const requestedProfilesAt = new Map<string, number>()
+const inFlightProfilePubkeys = new Set<string>()
+let activeUserGraphAbort: AbortController | null = null
+let activeProfilesAbort: AbortController | null = null
+let activeFeedCleanup: (() => void) | null = null
+
 const replySeen = new Set<string>()
 const reactionSeen = new Set<string>()
 const repostSeen = new Set<string>()
@@ -743,6 +786,62 @@ function getFollowWindowSeconds(followCount: number): number {
   return 24 * 3600
 }
 
+function filterAllFeedSlices(
+  s: Pick<
+    NostrState,
+    | 'forYouFeedIds'
+    | 'firewispFeedIds'
+    | 'followingFeedIds'
+    | 'extendedFeedIds'
+    | 'trendingFeedIds'
+    | 'zappedFeedIds'
+    | 'globalFeedIds'
+    | 'listFeedIds'
+    | 'pendingFeedIds'
+  >,
+  keepId: (id: string) => boolean,
+): Partial<NostrState> {
+  const filterArr = (ids: string[]) => (ids.every(keepId) ? ids : ids.filter(keepId))
+  const patch: Partial<NostrState> = {}
+
+  const fy = filterArr(s.forYouFeedIds)
+  if (fy !== s.forYouFeedIds) patch.forYouFeedIds = fy
+  const fw = filterArr(s.firewispFeedIds)
+  if (fw !== s.firewispFeedIds) patch.firewispFeedIds = fw
+  const fl = filterArr(s.followingFeedIds)
+  if (fl !== s.followingFeedIds) patch.followingFeedIds = fl
+  const ex = filterArr(s.extendedFeedIds)
+  if (ex !== s.extendedFeedIds) patch.extendedFeedIds = ex
+  const tr = filterArr(s.trendingFeedIds)
+  if (tr !== s.trendingFeedIds) patch.trendingFeedIds = tr
+  const zp = filterArr(s.zappedFeedIds)
+  if (zp !== s.zappedFeedIds) patch.zappedFeedIds = zp
+  const gl = filterArr(s.globalFeedIds)
+  if (gl !== s.globalFeedIds) patch.globalFeedIds = gl
+
+  let nextListFeedIds: Record<string, string[]> | null = null
+  for (const [k, list] of Object.entries(s.listFeedIds)) {
+    const filtered = filterArr(list)
+    if (filtered !== list) {
+      nextListFeedIds ??= { ...s.listFeedIds }
+      nextListFeedIds[k] = filtered
+    }
+  }
+  if (nextListFeedIds) patch.listFeedIds = nextListFeedIds
+
+  let nextPendingFeedIds: Record<string, string[]> | null = null
+  for (const [k, list] of Object.entries(s.pendingFeedIds)) {
+    const filtered = filterArr(list)
+    if (filtered !== list) {
+      nextPendingFeedIds ??= { ...s.pendingFeedIds }
+      nextPendingFeedIds[k] = filtered
+    }
+  }
+  if (nextPendingFeedIds) patch.pendingFeedIds = nextPendingFeedIds
+
+  return patch
+}
+
 export const useNostrStore = create<NostrState>((set, get) => ({
   relayStatuses: {},
   events: {},
@@ -763,6 +862,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
   quoteCounts: {},
   userRepostIds: {},
   deletedEventIds: {},
+  ...createEmptyDeletionState(),
   deletedByAuthor: {},
   zapTotalsSats: {},
   followsLoaded: false,
@@ -900,8 +1000,25 @@ export const useNostrStore = create<NostrState>((set, get) => ({
   },
 
   resetUserState: () => {
+    if (activeUserGraphAbort) {
+      activeUserGraphAbort.abort()
+      activeUserGraphAbort = null
+    }
+    if (activeProfilesAbort) {
+      activeProfilesAbort.abort()
+      activeProfilesAbort = null
+    }
+    if (activeFeedCleanup) {
+      try {
+        activeFeedCleanup()
+      } catch {
+        // ignore feed cleanup error
+      }
+      activeFeedCleanup = null
+    }
     seenDmWraps.clear()
     requestedProfilesAt.clear()
+    inFlightProfilePubkeys.clear()
     replySeen.clear()
     reactionSeen.clear()
     repostSeen.clear()
@@ -913,6 +1030,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       clearTimeout(profileSaveTimer)
       profileSaveTimer = null
     }
+    void profileLocalCache.clear()
     decryptedMuteListCache = null
     const settings = useSettingsStore.getState()
     settings.clearPrivateSessionMutes()
@@ -942,6 +1060,9 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       userLiked: {},
       userReactions: {},
       userRepostIds: {},
+      deletedEventIds: {},
+      ...createEmptyDeletionState(),
+      deletedByAuthor: {},
       loadingFeed: false,
       loadingMore: false,
       loadingExtendedGraph: false,
@@ -1009,208 +1130,327 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     return false
   },
 
-  isEventDeleted: (event) => {
-    const deleters = get().deletedByAuthor[event.id]
-    if (!deleters || deleters.length === 0) return false
-    return deleters.includes(event.pubkey.toLowerCase())
+  isEventDeleted: (target) => {
+    const s = get()
+    return checkEventDeleted(target, {
+      confirmedDeletedIds: s.confirmedDeletedIds,
+      pendingEventDeletions: s.pendingEventDeletions,
+      addressDeletions: s.addressDeletions,
+    })
   },
 
   ingestEvent: (event) => {
+    get().ingestEventsBatch([event])
+  },
+
+  ingestEventsBatch: (events) => {
+    if (!events || events.length === 0) return
     const state = get()
     const myPubkey = useAuthStore.getState().pubkey?.toLowerCase()
 
-    // Kind 0: Profile metadata
-    if (event.kind === 0) {
-      const existing = state.profiles[event.pubkey]
-      if (existing && existing.updatedAt >= event.created_at) return
-      const parsed = parseProfileEvent(event)
-      if (!parsed) return
-      set((s) => {
-        const nextProfiles = { ...s.profiles, [event.pubkey]: parsed }
-        scheduleSaveProfiles()
-        return { profiles: nextProfiles }
-      })
-      return
+    let nextProfiles: Record<string, NostrProfile> | null = null
+    const newlyCachedProfiles: NostrProfile[] = []
+    let nextEvents: Record<string, Event> | null = null
+    let nextConfirmedDeleted: Record<string, true> | null = null
+    let nextPendingDeletions: Record<string, true> | null = null
+    let nextAddressDeletions: Record<string, number> | null = null
+    let nextUserReposts: Record<string, string[]> | null = null
+    let nextRepostCounts: Record<string, number> | null = null
+    let nextReactionCounts: Record<string, number> | null = null
+    let nextReactionEmojiCounts: Record<string, Record<string, number>> | null = null
+    let nextReactionEmojiUrls: Record<string, Record<string, string>> | null = null
+    let nextUserLiked: Record<string, boolean> | null = null
+    let nextUserReactions: Record<string, Record<string, true>> | null = null
+    let nextZapTotalsSats: Record<string, number> | null = null
+    let nextReplyCounts: Record<string, number> | null = null
+    let nextQuoteCounts: Record<string, number> | null = null
+
+    const ensureEvents = () => (nextEvents ??= { ...state.events })
+    const getConfirmed = () => (nextConfirmedDeleted ??= { ...state.confirmedDeletedIds })
+    const getPending = () => (nextPendingDeletions ??= { ...state.pendingEventDeletions })
+    const getAddress = () => (nextAddressDeletions ??= { ...state.addressDeletions })
+    const readConfirmed = () => nextConfirmedDeleted ?? state.confirmedDeletedIds
+    const readPending = () => nextPendingDeletions ?? state.pendingEventDeletions
+    const readAddress = () => nextAddressDeletions ?? state.addressDeletions
+    const ensureUserReposts = () => (nextUserReposts ??= { ...state.userRepostIds })
+    const ensureRepostCounts = () => (nextRepostCounts ??= { ...state.repostCounts })
+
+    const rollbackPurgedEvent = (purged: Event) => {
+      if (purged.kind === 7) {
+        const targetId = [...purged.tags].reverse().find((t) => t[0] === 'e' && t[1])?.[1]
+        if (!targetId) return
+        const prevTotal = (nextReactionCounts ?? state.reactionCounts)[targetId] || 0
+        if (prevTotal > 0) {
+          nextReactionCounts ??= { ...state.reactionCounts }
+          nextReactionCounts[targetId] = prevTotal - 1
+        }
+        const emoji = normalizeReactionEmoji(purged.content || '')
+        if (emoji) {
+          const curEmojiMap = (nextReactionEmojiCounts ?? state.reactionEmojiCounts)[targetId]
+          if (curEmojiMap && curEmojiMap[emoji] !== undefined) {
+            nextReactionEmojiCounts ??= { ...state.reactionEmojiCounts }
+            const updated = { ...curEmojiMap }
+            const nextCnt = updated[emoji] - 1
+            if (nextCnt <= 0) delete updated[emoji]
+            else updated[emoji] = nextCnt
+            nextReactionEmojiCounts[targetId] = updated
+          }
+          if (myPubkey && purged.pubkey.toLowerCase() === myPubkey) {
+            if (emoji === '+' && (nextUserLiked ?? state.userLiked)[targetId]) {
+              nextUserLiked ??= { ...state.userLiked }
+              delete nextUserLiked[targetId]
+            }
+            const curMine = (nextUserReactions ?? state.userReactions)[targetId]
+            if (curMine && curMine[emoji]) {
+              nextUserReactions ??= { ...state.userReactions }
+              const updatedMine = { ...curMine }
+              delete updatedMine[emoji]
+              nextUserReactions[targetId] = updatedMine
+            }
+          }
+        }
+        return
+      }
+
+      if (purged.kind === 6) {
+        const targetId = purged.tags.find((t) => t[0] === 'e' && t[1])?.[1]
+        if (!targetId) return
+        const curCnt = (nextRepostCounts ?? state.repostCounts)[targetId] || 0
+        if (curCnt > 0) {
+          const rc = ensureRepostCounts()
+          rc[targetId] = curCnt - 1
+        }
+        if (myPubkey && purged.pubkey.toLowerCase() === myPubkey) {
+          const curIds = (nextUserReposts ?? state.userRepostIds)[targetId]
+          if (curIds?.includes(purged.id)) {
+            ensureUserReposts()[targetId] = curIds.filter((id) => id !== purged.id)
+          }
+        }
+        return
+      }
+
+      if (purged.kind === 9735) {
+        const targetId = purged.tags.find((t) => t[0] === 'e' && t[1])?.[1]
+        const bolt11 = purged.tags.find((t) => t[0] === 'bolt11' && t[1])?.[1]
+        if (!targetId || !bolt11) return
+        const sats = parseBolt11Sats(bolt11)
+        if (sats > 0) {
+          const prevSats = (nextZapTotalsSats ?? state.zapTotalsSats)[targetId] || 0
+          if (prevSats > 0) {
+            nextZapTotalsSats ??= { ...state.zapTotalsSats }
+            nextZapTotalsSats[targetId] = Math.max(0, prevSats - sats)
+          }
+        }
+        return
+      }
+
+      if (purged.kind === 1 || purged.kind === 1111) {
+        const refs = extractReplyRefs(purged)
+        const directTarget = refs.replyId || refs.rootId
+        if (directTarget) {
+          const prevReplies = (nextReplyCounts ?? state.replyCounts)[directTarget] || 0
+          if (prevReplies > 0) {
+            nextReplyCounts ??= { ...state.replyCounts }
+            nextReplyCounts[directTarget] = prevReplies - 1
+          }
+        }
+        const seenQ = new Set<string>()
+        for (const t of purged.tags) {
+          if (t[0] !== 'q' || !t[1] || !isValidHex64(t[1])) continue
+          const qId = t[1].toLowerCase()
+          if (seenQ.has(qId)) continue
+          seenQ.add(qId)
+          const prevQuotes = (nextQuoteCounts ?? state.quoteCounts)[qId] || 0
+          if (prevQuotes > 0) {
+            nextQuoteCounts ??= { ...state.quoteCounts }
+            nextQuoteCounts[qId] = prevQuotes - 1
+          }
+        }
+      }
     }
 
-    // Kind 5: NIP-09 strictly author-verified deletion (prevents forged pre-load censorship!)
-    if (event.kind === 5) {
-      if (kind5Seen.has(event.id)) return
+    // Pass 1: Process NIP-09 kind-5 deletions first with pubkey-scoped unseen tracking & author-verified purges
+    const nonDeletions: Event[] = []
+    for (const event of events) {
+      if (!event?.id) continue
+      if (event.kind !== 5) {
+        nonDeletions.push(event)
+        continue
+      }
+      if (kind5Seen.has(event.id)) continue
       if (kind5Seen.size >= MAX_KIND5_SEEN) {
         const oldest = kind5Seen.values().next().value
         if (oldest !== undefined) kind5Seen.delete(oldest)
       }
       kind5Seen.add(event.id)
-      const targetIds = event.tags.filter((t) => t[0] === 'e' && t[1]).map((t) => t[1])
-      if (targetIds.length === 0) return
+
+      const applied = applyDeletionEvent(event, nextEvents ?? state.events, {
+        getConfirmed,
+        getPending,
+        getAddress,
+        readConfirmed,
+        readPending,
+        readAddress,
+      })
+
+      const purgedIdSet = new Set<string>()
+      for (const purged of applied.purgedEvents) {
+        purgedIdSet.add(purged.id)
+        delete ensureEvents()[purged.id]
+        rollbackPurgedEvent(purged)
+      }
+
       const deleterPk = event.pubkey.toLowerCase()
-      set((s) => {
-        const nextDeleted = { ...s.deletedEventIds }
-        const nextByAuthor = { ...s.deletedByAuthor }
-        const nextUserReposts = { ...s.userRepostIds }
-        const nextRepostCounts = { ...s.repostCounts }
-
-        for (const tid of targetIds) {
-          const existingDeleters = nextByAuthor[tid] || []
-          if (!existingDeleters.includes(deleterPk)) {
-            nextByAuthor[tid] = [...existingDeleters, deleterPk]
-          }
-
-          const targetEv = s.events[tid]
-          // Only set deletedEventIds[tid] when we can cryptographically confirm author ownership
-          if (targetEv) {
-            if (targetEv.pubkey.toLowerCase() !== deleterPk) continue
-            nextDeleted[tid] = true
-          }
-
-          // Only undo the current user's repost state if the deleter IS the current user
-          if (myPubkey && deleterPk === myPubkey) {
-            for (const [repostedTarget, ids] of Object.entries(nextUserReposts)) {
-              if (ids.includes(tid)) {
-                nextUserReposts[repostedTarget] = ids.filter((id) => id !== tid)
-                nextRepostCounts[repostedTarget] = Math.max(
-                  0,
-                  (nextRepostCounts[repostedTarget] || 1) - 1,
-                )
-              }
+      if (myPubkey && deleterPk === myPubkey) {
+        for (const tid of applied.eTagIds) {
+          if (purgedIdSet.has(tid)) continue
+          const curUserReposts = nextUserReposts ?? state.userRepostIds
+          for (const [repostedTarget, ids] of Object.entries(curUserReposts)) {
+            if (ids.includes(tid)) {
+              const ur = ensureUserReposts()
+              const rc = ensureRepostCounts()
+              ur[repostedTarget] = (ur[repostedTarget] || ids).filter((id) => id !== tid)
+              rc[repostedTarget] = Math.max(0, (rc[repostedTarget] || 1) - 1)
             }
           }
-        }
-        return {
-          deletedEventIds: nextDeleted,
-          deletedByAuthor: nextByAuthor,
-          userRepostIds: nextUserReposts,
-          repostCounts: nextRepostCounts,
-        }
-      })
-      return
-    }
-
-    // Kind 7: Reaction
-    if (event.kind === 7) {
-      if (reactionSeen.has(event.id)) return
-      reactionSeen.add(event.id)
-      const emoji = normalizeReactionEmoji(event.content || '')
-      if (!emoji) return
-      const targetId = [...event.tags].reverse().find((t) => t[0] === 'e' && t[1])?.[1]
-      if (!targetId) return
-      const builtinEmote = getBuiltinEmoteByKey(emoji)
-      const nip30Url = builtinEmote
-        ? builtinEmote.localSrc
-        : extractNip30EmojiUrl(event.tags, emoji)
-      set((s) => {
-        const prevEmojiMap = s.reactionEmojiCounts[targetId] || {}
-        const isMine = Boolean(myPubkey && event.pubkey.toLowerCase() === myPubkey)
-        const prevMineMap = s.userReactions[targetId] || {}
-        const prevUrlMap = s.reactionEmojiUrls[targetId] || {}
-        return {
-          events: { ...s.events, [event.id]: event },
-          reactionCounts: {
-            ...s.reactionCounts,
-            [targetId]: (s.reactionCounts[targetId] || 0) + 1,
-          },
-          reactionEmojiCounts: {
-            ...s.reactionEmojiCounts,
-            [targetId]: {
-              ...prevEmojiMap,
-              [emoji]: (prevEmojiMap[emoji] || 0) + 1,
-            },
-          },
-          reactionEmojiUrls:
-            nip30Url && !prevUrlMap[emoji]
-              ? {
-                  ...s.reactionEmojiUrls,
-                  [targetId]: {
-                    ...prevUrlMap,
-                    [emoji]: nip30Url,
-                  },
-                }
-              : s.reactionEmojiUrls,
-          userLiked:
-            isMine && emoji === '+' ? { ...s.userLiked, [targetId]: true } : s.userLiked,
-          userReactions: isMine
-            ? {
-                ...s.userReactions,
-                [targetId]: { ...prevMineMap, [emoji]: true },
-              }
-            : s.userReactions,
-        }
-      })
-      return
-    }
-
-    // Kind 6: Repost
-    if (event.kind === 6) {
-      if (get().isEventDeleted(event)) return
-      const targetId = event.tags.find((t) => t[0] === 'e' && t[1])?.[1]
-      // Also parse embedded reposted note ONLY if its cryptographic signature & ID match
-      if (event.content && event.content.startsWith('{')) {
-        try {
-          const inner = JSON.parse(event.content) as Event
-          const allowedKind =
-            inner?.kind === 1 || inner?.kind === 20 || inner?.kind === 21 || inner?.kind === 22
-          if (
-            inner?.id &&
-            inner?.pubkey &&
-            allowedKind &&
-            (!targetId || inner.id === targetId) &&
-            verifyEvent(inner)
-          ) {
-            if (!state.events[inner.id]) {
-              set((s) => ({ events: { ...s.events, [inner.id]: inner } }))
-            }
-          }
-        } catch {
-          // ignore invalid or forged embedded JSON
         }
       }
-      if (!targetId || repostSeen.has(event.id)) return
-      repostSeen.add(event.id)
-      set((s) => {
-        const isMine = Boolean(myPubkey && event.pubkey.toLowerCase() === myPubkey)
-        const existingMine = s.userRepostIds[targetId] || []
-        return {
-          events: { ...s.events, [event.id]: event },
-          repostCounts: {
-            ...s.repostCounts,
-            [targetId]: (s.repostCounts[targetId] || 0) + 1,
-          },
-          userRepostIds: isMine
-            ? {
-                ...s.userRepostIds,
-                [targetId]: existingMine.includes(event.id)
-                  ? existingMine
-                  : [...existingMine, event.id],
-              }
-            : s.userRepostIds,
+    }
+
+    // Pass 2: Ingest non-deletion events gated by two-tier pubkey-scoped NIP-09 checks
+    for (const event of nonDeletions) {
+      const deletionState = {
+        confirmedDeletedIds: readConfirmed(),
+        pendingEventDeletions: readPending(),
+        addressDeletions: readAddress(),
+      }
+      if (checkEventDeleted(event, deletionState)) {
+        if (!deletionState.confirmedDeletedIds[event.id]) {
+          getConfirmed()[event.id] = true
         }
-      })
-      return
-    }
+        const scopedKey = makeScopedDeletionKey(event.pubkey, event.id)
+        if (deletionState.pendingEventDeletions[scopedKey]) {
+          delete getPending()[scopedKey]
+        }
+        continue
+      }
 
-    // Kind 9735: Zap receipt
-    if (event.kind === 9735) {
-      if (zapSeen.has(event.id)) return
-      zapSeen.add(event.id)
-      const targetId = event.tags.find((t) => t[0] === 'e' && t[1])?.[1]
-      const bolt11 = event.tags.find((t) => t[0] === 'bolt11' && t[1])?.[1]
-      if (!targetId || !bolt11) return
-      const sats = parseBolt11Sats(bolt11)
-      if (sats <= 0) return
-      set((s) => ({
-        events: { ...s.events, [event.id]: event },
-        zapTotalsSats: {
-          ...s.zapTotalsSats,
-          [targetId]: (s.zapTotalsSats[targetId] || 0) + sats,
-        },
-      }))
-      return
-    }
+      // Kind 0: Profile metadata
+      if (event.kind === 0) {
+        const pk = event.pubkey.toLowerCase()
+        const curProfiles = nextProfiles ?? state.profiles
+        const existing = curProfiles[pk] ?? curProfiles[event.pubkey]
+        if (existing && existing.updatedAt >= event.created_at) continue
+        const parsed = parseProfileEvent(event)
+        if (!parsed) continue
+        const normalizedProfile: NostrProfile = { ...parsed, pubkey: pk }
+        nextProfiles ??= { ...state.profiles }
+        nextProfiles[pk] = normalizedProfile
+        newlyCachedProfiles.push(normalizedProfile)
+        continue
+      }
 
-    // Standard notes / gallery / comments — count replies and NIP-18 quote references cleanly
-    if (event.kind === 1 || event.kind === 1111) {
-      const nextQuoteIncrements: string[] = []
-      if (!get().isEventDeleted(event)) {
+      // Kind 7: Reaction
+      if (event.kind === 7) {
+        if (reactionSeen.has(event.id)) continue
+        reactionSeen.add(event.id)
+        const emoji = normalizeReactionEmoji(event.content || '')
+        if (!emoji) continue
+        const targetId = [...event.tags].reverse().find((t) => t[0] === 'e' && t[1])?.[1]
+        if (!targetId) continue
+        const builtinEmote = getBuiltinEmoteByKey(emoji)
+        const nip30Url = builtinEmote
+          ? builtinEmote.localSrc
+          : extractNip30EmojiUrl(event.tags, emoji)
+        ensureEvents()[event.id] = event
+        nextReactionCounts ??= { ...state.reactionCounts }
+        nextReactionCounts[targetId] = (nextReactionCounts[targetId] || 0) + 1
+        nextReactionEmojiCounts ??= { ...state.reactionEmojiCounts }
+        const prevEmojiMap = nextReactionEmojiCounts[targetId] || {}
+        nextReactionEmojiCounts[targetId] = {
+          ...prevEmojiMap,
+          [emoji]: (prevEmojiMap[emoji] || 0) + 1,
+        }
+        const prevUrlMap = (nextReactionEmojiUrls ?? state.reactionEmojiUrls)[targetId] || {}
+        if (nip30Url && !prevUrlMap[emoji]) {
+          nextReactionEmojiUrls ??= { ...state.reactionEmojiUrls }
+          nextReactionEmojiUrls[targetId] = {
+            ...prevUrlMap,
+            [emoji]: nip30Url,
+          }
+        }
+        const isMine = Boolean(myPubkey && event.pubkey.toLowerCase() === myPubkey)
+        if (isMine) {
+          if (emoji === '+') {
+            nextUserLiked ??= { ...state.userLiked }
+            nextUserLiked[targetId] = true
+          }
+          nextUserReactions ??= { ...state.userReactions }
+          const prevMine = nextUserReactions[targetId] || {}
+          nextUserReactions[targetId] = { ...prevMine, [emoji]: true }
+        }
+        continue
+      }
+
+      // Kind 6: Repost
+      if (event.kind === 6) {
+        const targetId = event.tags.find((t) => t[0] === 'e' && t[1])?.[1]
+        // Also parse embedded reposted note ONLY if its cryptographic signature & ID match
+        if (event.content && event.content.startsWith('{')) {
+          try {
+            const inner = JSON.parse(event.content) as Event
+            const allowedKind =
+              inner?.kind === 1 || inner?.kind === 20 || inner?.kind === 21 || inner?.kind === 22
+            if (
+              inner?.id &&
+              inner?.pubkey &&
+              allowedKind &&
+              (!targetId || inner.id === targetId) &&
+              verifyEvent(inner)
+            ) {
+              const evMap = nextEvents ?? state.events
+              if (!evMap[inner.id] && !checkEventDeleted(inner, deletionState)) {
+                ensureEvents()[inner.id] = inner
+              }
+            }
+          } catch {
+            // ignore invalid or forged embedded JSON
+          }
+        }
+        if (!targetId || repostSeen.has(event.id)) continue
+        repostSeen.add(event.id)
+        ensureEvents()[event.id] = event
+        const rc = ensureRepostCounts()
+        rc[targetId] = (rc[targetId] || 0) + 1
+        const isMine = Boolean(myPubkey && event.pubkey.toLowerCase() === myPubkey)
+        if (isMine) {
+          const ur = ensureUserReposts()
+          const existingMine = ur[targetId] || []
+          if (!existingMine.includes(event.id)) {
+            ur[targetId] = [...existingMine, event.id]
+          }
+        }
+        continue
+      }
+
+      // Kind 9735: Zap receipt
+      if (event.kind === 9735) {
+        if (zapSeen.has(event.id)) continue
+        zapSeen.add(event.id)
+        const targetId = event.tags.find((t) => t[0] === 'e' && t[1])?.[1]
+        const bolt11 = event.tags.find((t) => t[0] === 'bolt11' && t[1])?.[1]
+        if (!targetId || !bolt11) continue
+        const sats = parseBolt11Sats(bolt11)
+        if (sats <= 0) continue
+        ensureEvents()[event.id] = event
+        nextZapTotalsSats ??= { ...state.zapTotalsSats }
+        nextZapTotalsSats[targetId] = (nextZapTotalsSats[targetId] || 0) + sats
+        continue
+      }
+
+      // Standard notes / gallery / comments — count replies and NIP-18 quote references cleanly
+      if (event.kind === 1 || event.kind === 1111) {
+        const nextQuoteIncrements: string[] = []
         const seenTargetsInEvent = new Set<string>()
         for (const t of event.tags) {
           if (t[0] !== 'q' || !t[1] || !isValidHex64(t[1])) continue
@@ -1223,98 +1463,204 @@ export const useNostrStore = create<NostrState>((set, get) => ({
             nextQuoteIncrements.push(targetId)
           }
         }
-      }
 
-      let directTarget: string | undefined
-      if (!replySeen.has(event.id)) {
-        const refs = extractReplyRefs(event)
-        directTarget = refs.replyId || refs.rootId
-        if (directTarget) {
-          replySeen.add(event.id)
+        let directTarget: string | undefined
+        if (!replySeen.has(event.id)) {
+          const refs = extractReplyRefs(event)
+          directTarget = refs.replyId || refs.rootId
+          if (directTarget) {
+            replySeen.add(event.id)
+          }
         }
+
+        const evMap = nextEvents ?? state.events
+        if (directTarget || nextQuoteIncrements.length > 0 || !evMap[event.id]) {
+          if (!evMap[event.id]) {
+            ensureEvents()[event.id] = event
+          }
+          if (directTarget) {
+            nextReplyCounts ??= { ...state.replyCounts }
+            nextReplyCounts[directTarget] = (nextReplyCounts[directTarget] || 0) + 1
+          }
+          if (nextQuoteIncrements.length > 0) {
+            nextQuoteCounts ??= { ...state.quoteCounts }
+            for (const targetId of nextQuoteIncrements) {
+              nextQuoteCounts[targetId] = (nextQuoteCounts[targetId] || 0) + 1
+            }
+          }
+        }
+        continue
       }
 
-      if (directTarget || nextQuoteIncrements.length > 0 || !state.events[event.id]) {
-        set((s) => {
-          const nextQuoteCounts =
-            nextQuoteIncrements.length > 0 ? { ...s.quoteCounts } : s.quoteCounts
-          for (const targetId of nextQuoteIncrements) {
-            nextQuoteCounts[targetId] = (nextQuoteCounts[targetId] || 0) + 1
-          }
-          return {
-            events: s.events[event.id] ? s.events : { ...s.events, [event.id]: event },
-            replyCounts: directTarget
-              ? {
-                  ...s.replyCounts,
-                  [directTarget]: (s.replyCounts[directTarget] || 0) + 1,
-                }
-              : s.replyCounts,
-            quoteCounts: nextQuoteCounts,
-          }
-        })
+      const evMap = nextEvents ?? state.events
+      if (!evMap[event.id]) {
+        ensureEvents()[event.id] = event
       }
+    }
+
+    if (newlyCachedProfiles.length > 0) {
+      profileLocalCache.queuePutMany(newlyCachedProfiles)
+      scheduleSaveProfiles()
+    }
+
+    const deletionsMutated = Boolean(
+      nextConfirmedDeleted || nextPendingDeletions || nextAddressDeletions,
+    )
+
+    if (
+      !nextProfiles &&
+      !nextEvents &&
+      !deletionsMutated &&
+      !nextUserReposts &&
+      !nextRepostCounts &&
+      !nextReactionCounts &&
+      !nextReactionEmojiCounts &&
+      !nextReactionEmojiUrls &&
+      !nextUserLiked &&
+      !nextUserReactions &&
+      !nextZapTotalsSats &&
+      !nextReplyCounts &&
+      !nextQuoteCounts
+    ) {
       return
     }
 
-    if (!state.events[event.id]) {
-      set((s) => ({ events: { ...s.events, [event.id]: event } }))
-    }
+    set((s) => {
+      const feedPurgePatch = nextConfirmedDeleted
+        ? filterAllFeedSlices(s, (id) => !nextConfirmedDeleted![id])
+        : {}
+
+      return {
+        ...(nextProfiles ? { profiles: nextProfiles } : {}),
+        ...(nextEvents ? { events: nextEvents } : {}),
+        ...(nextConfirmedDeleted
+          ? {
+              confirmedDeletedIds: nextConfirmedDeleted,
+              deletedEventIds: nextConfirmedDeleted,
+            }
+          : {}),
+        ...(nextPendingDeletions ? { pendingEventDeletions: nextPendingDeletions } : {}),
+        ...(nextAddressDeletions ? { addressDeletions: nextAddressDeletions } : {}),
+        ...(deletionsMutated ? { deletedByAuthor: { ...s.deletedByAuthor } } : {}),
+        ...(nextUserReposts ? { userRepostIds: nextUserReposts } : {}),
+        ...(nextRepostCounts ? { repostCounts: nextRepostCounts } : {}),
+        ...(nextReactionCounts ? { reactionCounts: nextReactionCounts } : {}),
+        ...(nextReactionEmojiCounts ? { reactionEmojiCounts: nextReactionEmojiCounts } : {}),
+        ...(nextReactionEmojiUrls ? { reactionEmojiUrls: nextReactionEmojiUrls } : {}),
+        ...(nextUserLiked ? { userLiked: nextUserLiked } : {}),
+        ...(nextUserReactions ? { userReactions: nextUserReactions } : {}),
+        ...(nextZapTotalsSats ? { zapTotalsSats: nextZapTotalsSats } : {}),
+        ...(nextReplyCounts ? { replyCounts: nextReplyCounts } : {}),
+        ...(nextQuoteCounts ? { quoteCounts: nextQuoteCounts } : {}),
+        ...feedPurgePatch,
+      }
+    })
+  },
+
+  hydrateProfilesFromCache: async () => {
+    const startEpoch = profileLocalCache.getEpoch()
+    const cached = await profileLocalCache.getAll()
+    if (profileLocalCache.getEpoch() !== startEpoch || cached.length === 0) return
+    set((s) => {
+      if (profileLocalCache.getEpoch() !== startEpoch) return s
+      let changed = false
+      const nextProfiles = { ...s.profiles }
+      for (const prof of cached) {
+        const prev = nextProfiles[prof.pubkey]
+        if (!prev || prof.updatedAt > prev.updatedAt) {
+          nextProfiles[prof.pubkey] = prof
+          changed = true
+        }
+      }
+      return changed ? { profiles: nextProfiles } : s
+    })
+  },
+
+  setExtendedAuthors: (authors) => {
+    if (areStringSetsEqual(get().extendedAuthors, authors)) return
+    set({ extendedAuthors: authors })
   },
 
   fetchProfiles: async (pubkeys, options) => {
-    const existing = get().profiles
-    const now = Date.now()
-    const force = Boolean(options?.force)
-    const cooldownMs = force ? 30_000 : 60_000
-    const needed = [...new Set(pubkeys.map((p) => p.toLowerCase()))].filter((p) => {
-      if (!force && existing[p]) return false
-      const lastTry = requestedProfilesAt.get(p)
-      // Allow retrying profile misses (or forced live/profile refreshes) after cooldown
-      return !lastTry || now - lastTry > cooldownMs
-    })
-    if (needed.length === 0) return
-    const batch = needed.slice(0, 100)
-    for (const p of batch) requestedProfilesAt.set(p, now)
-
-    const relays = [
-      ...new Set([
-        ...useSettingsStore.getState().getReadRelays(),
-        ...get().userReadRelays,
-      ]),
-    ].slice(0, 8)
-    try {
-      const events = await nostrPool.query(
-        relays,
-        { kinds: [0], authors: batch },
-        3500,
-      )
-      for (const ev of events) {
-        get().ingestEvent(ev)
-      }
-    } catch {
-      // ignore
+    if (!activeProfilesAbort || activeProfilesAbort.signal.aborted) {
+      activeProfilesAbort = new AbortController()
     }
+    await fetchProfilesStreamed({
+      pubkeys,
+      existingProfiles: get().profiles,
+      inFlight: inFlightProfilePubkeys,
+      requestedAt: requestedProfilesAt,
+      readRelays: useSettingsStore.getState().getReadRelays(),
+      userReadRelays: get().userReadRelays,
+      pool: nostrPool,
+      force: options?.force,
+      signal: activeProfilesAbort.signal,
+      onBatch: (evs) => get().ingestEventsBatch(evs),
+    })
   },
 
   loadUserGraph: async (pubkey) => {
+    if (activeUserGraphAbort) {
+      activeUserGraphAbort.abort()
+    }
+    const controller = new AbortController()
+    activeUserGraphAbort = controller
+    const signal = controller.signal
+
     const expectedPk = pubkey.toLowerCase()
     const isSameAccount = () => useAuthStore.getState().pubkey?.toLowerCase() === expectedPk
     const relays = useSettingsStore.getState().getReadRelays()
+    let committedLoaded = false
+
     try {
-      const [contactEvents, bookmarkEvents, relayListEvents, interestEvents, muteEvents, blossomEvents] = await Promise.all([
-        nostrPool.query(relays, { kinds: [3], authors: [pubkey], limit: 3 }, 4000),
-        nostrPool.query(relays, { kinds: [10003], authors: [pubkey], limit: 2 }, 3500),
-        nostrPool.query(relays, { kinds: [10002], authors: [pubkey], limit: 3 }, 3500),
-        nostrPool.query(relays, { kinds: [10015, 30015], authors: [pubkey], limit: 25 }, 3500),
-        nostrPool.query(relays, { kinds: [10000], authors: [pubkey], limit: 2 }, 3500),
-        nostrPool.query(relays, { kinds: [10063], authors: [pubkey], limit: 3 }, 3500),
-      ])
+      // Fix A2 & A3: 2 filters inside 1 REQ so large kind-30015 sets cannot evict kind 3/10000/10002;
+      // require quorum of 2 fast relays before starting early-EOSE grace window.
+      const graphEvents = await nostrPool.queryFast(
+        relays,
+        [
+          {
+            kinds: [0, 3, 10000, 10002, 10003, 10015, 10063],
+            authors: [pubkey],
+            limit: 20,
+          },
+          {
+            kinds: [30015],
+            authors: [pubkey],
+            limit: 50,
+          },
+        ],
+        {
+          maxWaitMs: 3500,
+          eoseGraceMs: 650,
+          minEoseRelays: Math.min(2, relays.length),
+          minEmptyEoseRelays: Math.min(2, relays.length),
+          signal,
+        },
+      )
 
-      if (!isSameAccount()) return
+      if (!isSameAccount() || signal.aborted) return
 
-      // Sync BUD-03 kind-10063 Blossom media server list (user's published servers prioritized first)
-      if (blossomEvents.length > 0) {
-        const latestBlossom = [...blossomEvents].sort((a, b) => b.created_at - a.created_at)[0]
+      const byKind = new Map<number, Event[]>()
+      for (const ev of graphEvents) {
+        const arr = byKind.get(ev.kind)
+        if (arr) arr.push(ev as Event)
+        else byKind.set(ev.kind, [ev as Event])
+      }
+
+      const latestProfile = pickLatestReplaceable(byKind.get(0) ?? [])
+      const latestContacts = pickLatestReplaceable(byKind.get(3) ?? [])
+      const latestBookmark = pickLatestReplaceable(byKind.get(10003) ?? [])
+      const latestRelayList = pickLatestReplaceable(byKind.get(10002) ?? [])
+      const latestBlossom = pickLatestReplaceable(byKind.get(10063) ?? [])
+      const interestEvents = [...(byKind.get(10015) ?? []), ...(byKind.get(30015) ?? [])]
+      const initialMuteEvents = byKind.get(10000) ?? []
+
+      if (latestProfile) {
+        get().ingestEventsBatch([latestProfile])
+      }
+
+      // Sync BUD-03 kind-10063 Blossom media server list
+      if (latestBlossom) {
         const remoteServers = latestBlossom.tags
           .filter((t) => t[0] === 'server' && t[1])
           .map((t) => t[1].trim())
@@ -1324,9 +1670,9 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       }
 
       // Parse NIP-65 kind-10002 relays first so mute lists living on user's custom relays are never missed
-      let nip65Read: string[] = []
-      if (relayListEvents.length > 0) {
-        const latestRelayList = [...relayListEvents].sort((a, b) => b.created_at - a.created_at)[0]
+      let nip65Read: string[] | null = null
+      let nip65Write: string[] | null = null
+      if (latestRelayList) {
         const readList: string[] = []
         const writeList: string[] = []
         for (const t of latestRelayList.tags) {
@@ -1338,120 +1684,175 @@ export const useNostrStore = create<NostrState>((set, get) => ({
           if (!marker || marker === 'write') writeList.push(clean)
         }
         nip65Read = [...new Set(readList)].slice(0, 12)
-        if (!isSameAccount()) return
-        set({
-          userReadRelays: nip65Read,
-          userWriteRelays: [...new Set(writeList)].slice(0, 12),
-        })
+        nip65Write = [...new Set(writeList)].slice(0, 12)
       }
 
-      // If user has NIP-65 read relays beyond our initial query set, also check them for a newer kind-10000 mute list
-      let allMuteEvents = muteEvents
-      const extraMuteRelays = nip65Read.filter((r) => !relays.includes(r)).slice(0, 6)
+      let allMuteEvents = initialMuteEvents
+      const extraMuteRelays = (nip65Read ?? []).filter((r) => !relays.includes(r)).slice(0, 6)
       if (extraMuteRelays.length > 0) {
         try {
-          const extraMutes = await nostrPool.query(
+          const extraMutes = await nostrPool.queryFast(
             extraMuteRelays,
-            { kinds: [10000], authors: [pubkey], limit: 2 },
-            3500,
+            [{ kinds: [10000], authors: [pubkey], limit: 2 }],
+            { maxWaitMs: 1200, eoseGraceMs: 300, minEoseRelays: 1, signal },
           )
-          if (!isSameAccount()) return
+          if (!isSameAccount() || signal.aborted) return
           if (extraMutes.length > 0) {
-            allMuteEvents = [...muteEvents, ...extraMutes]
+            allMuteEvents = [...initialMuteEvents, ...extraMutes.map((e) => e as Event)]
           }
         } catch {
           // ignore extra relay query failure
         }
       }
 
-      // Sync NIP-51 kind-10000 mute list:
-      // Public tags go to persisted settings; decrypted private tags stay strictly in RAM!
-      if (allMuteEvents.length > 0) {
-        const latestMute = [...allMuteEvents].sort((a, b) => b.created_at - a.created_at)[0]
-        if (!isSameAccount()) return
-        set({ rawMuteListEvent: latestMute })
+      // Sync NIP-51 kind-10000 mute list with NIP-07 decryption timeout guard (Fix A5 + D1)
+      const latestMute = pickLatestReplaceable(allMuteEvents)
+      let muteListHasRemoteEncrypted = false
+      let muteListSyncStatus: 'idle' | 'syncing' | 'synced' | 'locked' | 'empty' = 'empty'
+
+      if (latestMute) {
         const pubItems = extractMuteItemsFromTags(latestMute.tags)
         if (pubItems.pubkeys.length > 0 || pubItems.hashtags.length > 0 || pubItems.words.length > 0) {
           useSettingsStore.getState().mergeRemoteMutes(pubItems)
         }
 
         if (latestMute.content && latestMute.content.trim()) {
-          set({ muteListHasRemoteEncrypted: true })
+          muteListHasRemoteEncrypted = true
           const signer = useAuthStore.getState().signer
-          const dec = await decryptMuteListContent(signer, pubkey, latestMute.content)
-          if (!isSameAccount()) return
-          if (dec) {
+          type DecryptRaceOutcome =
+            | { status: 'resolved'; result: Awaited<ReturnType<typeof decryptMuteListContent>> }
+            | { status: 'rejected' }
+            | { status: 'timedOut' }
+
+          const settledDecryptPromise: Promise<Exclude<DecryptRaceOutcome, { status: 'timedOut' }>> =
+            decryptMuteListContent(signer, pubkey, latestMute.content).then(
+              (result) => ({ status: 'resolved' as const, result }),
+              () => ({ status: 'rejected' as const }),
+            )
+
+          let timeoutHandle: ReturnType<typeof setTimeout> | null = null
+          const timeoutPromise = new Promise<DecryptRaceOutcome>((resolve) => {
+            timeoutHandle = setTimeout(() => resolve({ status: 'timedOut' }), MUTE_DECRYPT_TIMEOUT_MS)
+          })
+
+          const race = await Promise.race([settledDecryptPromise, timeoutPromise])
+          if (timeoutHandle) clearTimeout(timeoutHandle)
+          if (!isSameAccount() || signal.aborted) return
+
+          if (race.status === 'resolved' && race.result) {
             decryptedMuteListCache = {
               eventId: latestMute.id,
-              privateTags: dec.tags.map((t) => [...t]),
+              privateTags: race.result.tags.map((t) => [...t]),
             }
-            applyVerifiedMuteTagsToSettings(latestMute.tags, dec.tags)
-            set({ muteListSyncStatus: 'synced' })
+            applyVerifiedMuteTagsToSettings(latestMute.tags, race.result.tags)
+            muteListSyncStatus = 'synced'
           } else {
-            set({ muteListSyncStatus: 'locked' })
+            muteListSyncStatus = 'locked'
+            if (race.status === 'timedOut') {
+              void settledDecryptPromise.then((lateOutcome) => {
+                if (
+                  lateOutcome.status !== 'resolved' ||
+                  !lateOutcome.result ||
+                  !isSameAccount() ||
+                  signal.aborted
+                ) {
+                  return
+                }
+                const currentMute = get().rawMuteListEvent
+                if (currentMute && currentMute.id !== latestMute.id) return
+                decryptedMuteListCache = {
+                  eventId: latestMute.id,
+                  privateTags: lateOutcome.result.tags.map((t) => [...t]),
+                }
+                applyVerifiedMuteTagsToSettings(latestMute.tags, lateOutcome.result.tags)
+                set((s) => ({
+                  muteListSyncStatus: 'synced',
+                  ...filterAllFeedSlices(s, (id) => {
+                    const ev = s.events[id]
+                    return !ev || !get().isEventMuted(ev)
+                  }),
+                }))
+              })
+            }
           }
         } else {
           decryptedMuteListCache = { eventId: latestMute.id, privateTags: [] }
           useSettingsStore.getState().setPrivateMutes({ pubkeys: [], hashtags: [], words: [] })
-          set({ muteListHasRemoteEncrypted: false, muteListSyncStatus: 'synced' })
+          muteListHasRemoteEncrypted = false
+          muteListSyncStatus = 'synced'
         }
-      } else {
-        set({ muteListHasRemoteEncrypted: false, muteListSyncStatus: 'empty' })
       }
 
-      if (!isSameAccount()) return
+      if (!isSameAccount() || signal.aborted) return
 
+      let followedHashtags: string[] | null = null
       if (interestEvents.length > 0) {
-        // Keep only the latest replaceable event per (kind, dTag)
-        const latestInterest = new Map<string, Event>()
-        for (const ev of interestEvents) {
-          const dTag = ev.kind === 30015 ? ev.tags.find((t) => t[0] === 'd')?.[1] || '' : ''
-          const key = `${ev.kind}:${dTag}`
-          const prev = latestInterest.get(key)
-          if (!prev || ev.created_at > prev.created_at) latestInterest.set(key, ev)
-        }
+        const latestInterest = pickLatestParameterizedReplaceable(interestEvents)
         const tagSet = new Set<string>()
         for (const ev of latestInterest.values()) {
           for (const clean of extractEventHashtags(ev)) {
             tagSet.add(clean)
           }
         }
-        set({ followedHashtags: [...tagSet].slice(0, 40) })
+        followedHashtags = [...tagSet].slice(0, 40)
       }
 
-      if (contactEvents.length > 0) {
-        const latest = [...contactEvents].sort((a, b) => b.created_at - a.created_at)[0]
-        const follows = [
+      let nextFollows: string[] | null = null
+      if (latestContacts) {
+        nextFollows = [
           ...new Set(
-            latest.tags
+            latestContacts.tags
               .filter((t) => t[0] === 'p' && t[1] && /^[0-9a-f]{64}$/i.test(t[1]))
               .map((t) => t[1].toLowerCase()),
           ),
         ]
-        // Clear any signed-out For You notes when the user's real follow graph arrives
-        set({ follows, rawFollowsEvent: latest, forYouFeedIds: [], forYouSuppIds: {} })
-        void get().fetchProfiles([pubkey, ...follows.slice(0, 60)])
-      } else {
-        void get().fetchProfiles([pubkey])
       }
 
-      if (bookmarkEvents.length > 0) {
-        const latestBm = [...bookmarkEvents].sort((a, b) => b.created_at - a.created_at)[0]
-        const remoteIds = latestBm.tags
+      let nextBookmarks: string[] | null = null
+      if (latestBookmark) {
+        const remoteIds = latestBookmark.tags
           .filter((t) => t[0] === 'e' && t[1])
           .map((t) => t[1])
-        const merged = [...new Set([...remoteIds, ...get().bookmarks])]
-        set({ bookmarks: merged, rawBookmarksEvent: latestBm })
+        nextBookmarks = [...new Set([...remoteIds, ...get().bookmarks])]
         if (typeof localStorage !== 'undefined') {
           try {
-            localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(merged))
+            localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(nextBookmarks))
           } catch {
             // ignore quota errors
           }
         }
       }
+
+      committedLoaded = true
+      set((s) => ({
+        ...(nip65Read !== null ? { userReadRelays: nip65Read, userWriteRelays: nip65Write ?? s.userWriteRelays } : {}),
+        ...(latestMute ? { rawMuteListEvent: latestMute } : {}),
+        muteListHasRemoteEncrypted,
+        muteListSyncStatus,
+        ...(followedHashtags !== null ? { followedHashtags } : {}),
+        ...(latestContacts && nextFollows !== null
+          ? {
+              follows: nextFollows,
+              rawFollowsEvent: latestContacts,
+              forYouFeedIds: [],
+              forYouSuppIds: {},
+            }
+          : {}),
+        ...(latestBookmark && nextBookmarks !== null
+          ? { bookmarks: nextBookmarks, rawBookmarksEvent: latestBookmark }
+          : {}),
+        followsLoaded: true,
+      }))
+
+      if (nextFollows && nextFollows.length > 0) {
+        void get().fetchProfiles([pubkey, ...nextFollows.slice(0, 100)])
+      } else {
+        void get().fetchProfiles([pubkey])
+      }
     } finally {
-      if (isSameAccount()) set({ followsLoaded: true })
+      if (!committedLoaded && isSameAccount() && !signal.aborted) {
+        set({ followsLoaded: true })
+      }
     }
   },
 
@@ -1538,7 +1939,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       if ((useAuthStore.getState().pubkey?.toLowerCase() || '') !== startPk) {
         return []
       }
-      set({ extendedAuthors: qualified })
+      get().setExtendedAuthors(qualified)
       return qualified
     } finally {
       set({ loadingExtendedGraph: false })
@@ -1581,8 +1982,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
           nostrPool.query([TRENDING_RELAY], { kinds: [1], since: since48h, limit: 60 }, 4000),
         ])
 
-        for (const p of globalBundle.profiles) get().ingestEvent(p)
-        for (const z of globalBundle.zaps) get().ingestEvent(z)
+        get().ingestEventsBatch([...globalBundle.profiles, ...globalBundle.zaps])
 
         const mergedCandidates = mergeTrendingNotes({
           hotNotes: globalBundle.hotNotes,
@@ -1764,8 +2164,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
             .query(zappedRelays, { kinds: [9735], since: since12h, limit: 120 }, 4000)
             .catch(() => []),
         ])
-        for (const p of globalBundle.profiles) get().ingestEvent(p)
-        for (const z of globalBundle.zaps) get().ingestEvent(z)
+        get().ingestEventsBatch([...globalBundle.profiles, ...globalBundle.zaps])
         for (const z of recentZaps) get().ingestEvent(z)
 
         const zapTimeById = new Map<string, number>()
@@ -1844,8 +2243,8 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         }
       }
 
-      for (const ev of picked) get().ingestEvent(ev)
       if (picked.length > 0) {
+        get().ingestEventsBatch(picked)
         const missingProfilePks = picked
           .map((e) => e.pubkey)
           .filter((pk) => !get().profiles[pk])
@@ -1858,9 +2257,12 @@ export const useNostrStore = create<NostrState>((set, get) => ({
           ]),
         ].slice(0, 6)
         void nostrPool
-          .query(metaRelays, { kinds: [1, 6, 7, 9735], '#e': pickedIds, limit: 200 }, 3500)
+          .queryFast(metaRelays, [{ kinds: [1, 6, 7, 9735], '#e': pickedIds, limit: 200 }], {
+            maxWaitMs: 3000,
+            eoseGraceMs: 300,
+          })
           .then((meta) => {
-            for (const m of meta) get().ingestEvent(m)
+            get().ingestEventsBatch(meta as Event[])
           })
           .catch(() => {})
       }
@@ -2038,8 +2440,8 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         const zaps = await nostrPool.query(zappedRelays, { kinds: [9735], until, limit: 150 }, 4500)
         const existingSet = new Set(currentIds)
         const candidateIds: string[] = []
+        get().ingestEventsBatch(zaps)
         for (const z of zaps) {
-          get().ingestEvent(z)
           const parsed = parseLiveZapReceipt(z)
           if (parsed?.targetEventId && !existingSet.has(parsed.targetEventId)) {
             existingSet.add(parsed.targetEventId)
@@ -2078,8 +2480,8 @@ export const useNostrStore = create<NostrState>((set, get) => ({
 
       let added = 0
       const authors = new Set<string>()
+      get().ingestEventsBatch(fetched)
       for (const ev of fetched) {
-        get().ingestEvent(ev)
         authors.add(ev.pubkey)
       }
       if (authors.size > 0) void get().fetchProfiles([...authors])
@@ -2089,9 +2491,13 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       if (olderIds.length > 0) {
         const engagementRelays = tab === 'trending' ? mergedFollowingRelays : targetRelays
         void nostrPool
-          .query(engagementRelays, { kinds: [1, 5, 6, 7, 1111, 9735], '#e': olderIds, limit: 250 }, 3500)
+          .queryFast(
+            engagementRelays,
+            [{ kinds: [1, 5, 6, 7, 1111, 9735], '#e': olderIds, limit: 250 }],
+            { maxWaitMs: 3000, eoseGraceMs: 300 },
+          )
           .then((metaEvents) => {
-            for (const m of metaEvents) get().ingestEvent(m)
+            get().ingestEventsBatch(metaEvents as Event[])
           })
           .catch(() => {})
       }
@@ -2132,10 +2538,21 @@ export const useNostrStore = create<NostrState>((set, get) => ({
   },
 
   subscribeFeed: (tab) => {
+    if (activeFeedCleanup) {
+      try {
+        activeFeedCleanup()
+      } catch {
+        // ignore previous feed cleanup error
+      }
+      activeFeedCleanup = null
+    }
     set({ loadingFeed: true })
     const readRelays = useSettingsStore.getState().getReadRelays()
     const userReadRelays = get().userReadRelays
-    const mergedFollowingRelays = [...new Set([...readRelays, ...userReadRelays])].slice(0, 10)
+    const mergedFollowingRelays = [...new Set([...readRelays, ...userReadRelays])].slice(
+      0,
+      MAX_FEED_RELAYS,
+    )
     const follows = get().follows
     const followedHashtags = get().followedHashtags
     const extendedAuthors = get().extendedAuthors
@@ -2210,8 +2627,12 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     }
 
     if (tab === 'zapped') {
-      let cancelled = false
-      const zappedRelays = [...new Set([...mergedFollowingRelays, ...CURATED_EXPLORE_RELAYS])].slice(0, 8)
+      const zappedAbort = new AbortController()
+      const zappedSignal = zappedAbort.signal
+      const zappedRelays = [...new Set([...mergedFollowingRelays, ...CURATED_EXPLORE_RELAYS])].slice(
+        0,
+        MAX_FEED_RELAYS,
+      )
       const nowSec = Math.floor(Date.now() / 1000)
       const since12h = nowSec - 12 * 3600
 
@@ -2225,17 +2646,20 @@ export const useNostrStore = create<NostrState>((set, get) => ({
               zaps: [],
             })),
             nostrPool
-              .query(zappedRelays, { kinds: [9735], since: since12h, limit: 180 }, 4500)
+              .queryFast(zappedRelays, [{ kinds: [9735], since: since12h, limit: 180 }], {
+                maxWaitMs: 3500,
+                eoseGraceMs: 350,
+                signal: zappedSignal,
+              })
               .catch(() => []),
           ])
-          if (cancelled) return
+          if (zappedSignal.aborted) return
 
-          for (const p of globalBundle.profiles) get().ingestEvent(p)
-          for (const z of globalBundle.zaps) get().ingestEvent(z)
-          for (const z of zapReceipts) get().ingestEvent(z)
+          const zapEventsList = zapReceipts.map((e) => e as Event)
+          get().ingestEventsBatch([...globalBundle.profiles, ...globalBundle.zaps, ...zapEventsList])
 
           const zapTimeByNote = new Map<string, number>()
-          for (const z of [...globalBundle.zaps, ...zapReceipts]) {
+          for (const z of [...globalBundle.zaps, ...zapEventsList]) {
             const parsedZap = parseLiveZapReceipt(z, nowSec)
             if (!parsedZap?.targetEventId) continue
             const prev = zapTimeByNote.get(parsedZap.targetEventId) ?? 0
@@ -2268,12 +2692,16 @@ export const useNostrStore = create<NostrState>((set, get) => ({
             }
             if (missingIds.length > 0) {
               const fetchedNotes = await nostrPool
-                .query(zappedRelays, { ids: missingIds }, 4000)
+                .queryFast(zappedRelays, [{ ids: missingIds }], {
+                  maxWaitMs: 3000,
+                  eoseGraceMs: 300,
+                  signal: zappedSignal,
+                })
                 .catch(() => [])
-              if (cancelled) return
+              if (zappedSignal.aborted) return
               for (const ev of fetchedNotes) {
                 if (ev.kind === 1 || ev.kind === 20 || ev.kind === 21 || ev.kind === 22) {
-                  candidateMap.set(ev.id, ev)
+                  candidateMap.set(ev.id, ev as Event)
                 }
               }
             }
@@ -2288,12 +2716,9 @@ export const useNostrStore = create<NostrState>((set, get) => ({
             )
             .slice(0, 200)
 
-          const authors = new Set<string>()
-          for (const ev of resolvedNotes) {
-            get().ingestEvent(ev)
-            authors.add(ev.pubkey)
-          }
-          if (authors.size > 0) void get().fetchProfiles([...authors])
+          get().ingestEventsBatch(resolvedNotes)
+          const authors = [...new Set(resolvedNotes.map((ev) => ev.pubkey))]
+          if (authors.length > 0) void get().fetchProfiles(authors)
 
           set((s) => {
             const eventsMap = { ...s.events }
@@ -2308,18 +2733,18 @@ export const useNostrStore = create<NostrState>((set, get) => ({
           const topIds = resolvedNotes.slice(0, 45).map((e) => e.id)
           if (topIds.length > 0) {
             void nostrPool
-              .query(
+              .queryFast(
                 zappedRelays,
-                { kinds: [1, 5, 6, 7, 1111, 9735], '#e': topIds, limit: 250 },
-                3500,
+                [{ kinds: [1, 5, 6, 7, 1111, 9735], '#e': topIds, limit: 250 }],
+                { maxWaitMs: 3000, eoseGraceMs: 300, signal: zappedSignal },
               )
               .then((metaEvents) => {
-                for (const m of metaEvents) get().ingestEvent(m)
+                if (!zappedSignal.aborted) get().ingestEventsBatch(metaEvents as Event[])
               })
               .catch(() => {})
           }
         } finally {
-          if (!cancelled) set({ loadingFeed: false })
+          if (!zappedSignal.aborted) set({ loadingFeed: false })
         }
       })()
 
@@ -2329,24 +2754,24 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         { kinds: [9735], since: nowSec },
         {
           onevent: (zapEv) => {
-            if (cancelled) return
+            if (zappedSignal.aborted) return
             const parsedZap = parseLiveZapReceipt(zapEv)
             if (!parsedZap?.targetEventId) return
-            get().ingestEvent(zapEv)
+            get().ingestEventsBatch([zapEv])
             const targetId = parsedZap.targetEventId
             if (queuedNotes.has(targetId)) return
             queuedNotes.add(targetId)
 
             const enqueueNote = (noteEv: Event) => {
               if (
-                cancelled ||
+                zappedSignal.aborted ||
                 (noteEv.kind !== 1 && noteEv.kind !== 20 && noteEv.kind !== 21 && noteEv.kind !== 22) ||
                 get().isEventMuted(noteEv) ||
                 get().isEventDeleted(noteEv)
               ) {
                 return
               }
-              get().ingestEvent(noteEv)
+              get().ingestEventsBatch([noteEv])
               void get().fetchProfiles([noteEv.pubkey])
               set((s) => {
                 const pending = s.pendingFeedIds.zapped ?? []
@@ -2368,9 +2793,13 @@ export const useNostrStore = create<NostrState>((set, get) => ({
               enqueueNote(existing)
             } else {
               void nostrPool
-                .query(zappedRelays, { ids: [targetId] }, 3000)
+                .queryFast(zappedRelays, [{ ids: [targetId] }], {
+                  maxWaitMs: 2500,
+                  eoseGraceMs: 250,
+                  signal: zappedSignal,
+                })
                 .then((evs) => {
-                  if (!cancelled && evs[0]) enqueueNote(evs[0])
+                  if (!zappedSignal.aborted && evs[0]) enqueueNote(evs[0] as Event)
                 })
                 .catch(() => {})
             }
@@ -2378,10 +2807,13 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         },
       )
 
-      return () => {
-        cancelled = true
+      const cleanupZapped = () => {
+        zappedAbort.abort()
         sub.close()
+        if (activeFeedCleanup === cleanupZapped) activeFeedCleanup = null
       }
+      activeFeedCleanup = cleanupZapped
+      return cleanupZapped
     }
 
     // While signed in and still loading kind-3 follows, wait cleanly before subscribing;
@@ -2423,6 +2855,9 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       return () => {}
     }
 
+    const feedAbort = new AbortController()
+    const feedSignal = feedAbort.signal
+
     const wotForYouAuthors =
       tab === 'foryou' && myPubkey && follows.length > 0
         ? new Set([
@@ -2432,235 +2867,127 @@ export const useNostrStore = create<NostrState>((set, get) => ({
           ])
         : null
 
-    const forYouPrimaryAuthors =
+    const forYouChunked =
       tab === 'foryou' && myPubkey
-        ? [
-            ...new Set([
-              ...(forYouIncludeFollows
-                ? [myPubkey.toLowerCase(), ...follows.map((p) => p.toLowerCase())]
-                : []),
-              ...(forYouIncludeExtended
-                ? extendedAuthors.slice(0, 150).map((p) => p.toLowerCase())
-                : []),
-            ]),
-          ]
-        : []
-
-    const allowedForYouAuthors =
-      tab === 'foryou' && myPubkey ? new Set(forYouPrimaryAuthors) : null
-    const allowedFollowingAuthors =
-      tab === 'following'
-        ? new Set(
-            [...(myPubkey ? [myPubkey.toLowerCase()] : []), ...follows.map((p) => p.toLowerCase())],
-          )
+        ? prioritizeAndChunkAuthors({
+            ownPubkey: forYouIncludeFollows ? myPubkey : null,
+            directFollows: forYouIncludeFollows ? follows : [],
+            extendedAuthors: forYouIncludeExtended ? extendedAuthors.slice(0, 150) : [],
+          })
         : null
+
+    const followingChunked =
+      tab === 'following'
+        ? prioritizeAndChunkAuthors({
+            ownPubkey: myPubkey,
+            directFollows: follows,
+          })
+        : null
+
+    const listChunked = listDTag
+      ? prioritizeAndChunkAuthors({
+          directFollows: listState.lists[listDTag]?.members ?? [],
+        })
+      : null
+
+    const allowedForYouAuthors = forYouChunked ? new Set(forYouChunked.prioritized) : null
+    const allowedFollowingAuthors = followingChunked ? new Set(followingChunked.prioritized) : null
     const allowedExtendedAuthors =
       tab === 'extended'
         ? new Set(extendedAuthors.map((p) => p.toLowerCase()))
         : null
-    const allowedListAuthors = listDTag
-      ? new Set((listState.lists[listDTag]?.members ?? []).map((p) => p.toLowerCase()))
-      : null
-    const allowedInterestHashtags = interestDTag
-      ? new Set((listState.interestSets[interestDTag]?.items ?? []).map((t) => t.toLowerCase()))
-      : null
+    const allowedListAuthors = listChunked ? new Set(listChunked.prioritized) : null
+    const normalizedInterestTags = interestDTag
+      ? normalizeHashtags(listState.interestSets[interestDTag]?.items ?? [], 50)
+      : []
+    const allowedInterestHashtags = interestDTag ? new Set(normalizedInterestTags) : null
 
-    const authorBatch = new Set<string>()
-    let batchTimer: ReturnType<typeof setTimeout> | null = null
-
-    const flushAuthors = () => {
-      if (authorBatch.size === 0) return
-      const list = [...authorBatch]
-      authorBatch.clear()
-      void get().fetchProfiles(list)
-    }
-
-    let initialEoseDone = false
-    const handleEvent = (ev: Event) => {
-      // STRICT AUTHOR GATE: never allow buggy relays or race conditions to leak unfollowed spam into For You/Follows/Extended/Lists
-      if (allowedForYouAuthors && !allowedForYouAuthors.has(ev.pubkey.toLowerCase())) {
-        return
+    const authorBatcher = createAuthorProfileBatcher((list) => {
+      if (!feedSignal.aborted) {
+        void get().fetchProfiles(list)
       }
-      if (allowedFollowingAuthors && !allowedFollowingAuthors.has(ev.pubkey.toLowerCase())) {
-        return
-      }
-      if (allowedExtendedAuthors && !allowedExtendedAuthors.has(ev.pubkey.toLowerCase())) {
-        return
-      }
-      if (allowedListAuthors && !allowedListAuthors.has(ev.pubkey.toLowerCase())) {
-        return
-      }
-      if (
-        allowedInterestHashtags &&
-        !extractEventHashtags(ev).some((h) => allowedInterestHashtags.has(h))
-      ) {
-        return
-      }
+    })
 
-      get().ingestEvent(ev)
-      authorBatch.add(ev.pubkey)
-      if (!batchTimer) {
-        batchTimer = setTimeout(() => {
-          batchTimer = null
-          flushAuthors()
-        }, 400)
-      }
-
-      if (ev.kind === 1 || ev.kind === 20 || ev.kind === 21 || ev.kind === 22 || ev.kind === 6) {
-        set((s) => {
-          const eventsMap = { ...s.events, [ev.id]: ev }
-          const existingList = customStorageKey
-            ? (s.listFeedIds[customStorageKey] ?? [])
-            : tab === 'foryou'
-              ? s.forYouFeedIds
-              : tab === 'firewisp'
-                ? s.firewispFeedIds
-                : tab === 'following'
-                  ? s.followingFeedIds
-                  : tab === 'extended'
-                    ? s.extendedFeedIds
-                    : tab === 'trending'
-                      ? s.trendingFeedIds
-                      : s.globalFeedIds
-
-          // After initial EOSE, buffer newer live notes into pendingFeedIds so reading doesn't jump scroll!
-          if (initialEoseDone && existingList.length > 0 && !existingList.includes(ev.id)) {
-            const topTs = eventsMap[existingList[0]]?.created_at || 0
-            if (ev.created_at > topTs) {
-              const curPending = s.pendingFeedIds[tab] || []
-              if (curPending.includes(ev.id)) return { events: eventsMap }
-              return {
-                events: eventsMap,
-                pendingFeedIds: {
-                  ...s.pendingFeedIds,
-                  [tab]: [ev.id, ...curPending].slice(0, 100),
-                },
-              }
-            }
-          }
-
-          if (customStorageKey) {
-            return {
-              events: eventsMap,
-              listFeedIds: {
-                ...s.listFeedIds,
-                [customStorageKey]: insertSortedUnique(
-                  s.listFeedIds[customStorageKey] ?? [],
-                  ev,
-                  eventsMap,
-                ),
-              },
-            }
-          }
-          if (tab === 'foryou') {
-            return {
-              events: eventsMap,
-              forYouFeedIds: insertSortedUnique(s.forYouFeedIds, ev, eventsMap),
-            }
-          }
-          if (tab === 'firewisp') {
-            return {
-              events: eventsMap,
-              firewispFeedIds: insertSortedUnique(s.firewispFeedIds, ev, eventsMap),
-            }
-          }
-          if (tab === 'following') {
-            return {
-              events: eventsMap,
-              followingFeedIds: insertSortedUnique(s.followingFeedIds, ev, eventsMap),
-            }
-          }
-          if (tab === 'extended') {
-            return {
-              events: eventsMap,
-              extendedFeedIds: insertSortedUnique(s.extendedFeedIds, ev, eventsMap),
-            }
-          }
-          if (tab === 'trending') {
-            // Preserve trending relay order (newest/hottest first without letting stale items stick on refresh)
-            if (s.trendingFeedIds.includes(ev.id)) return { events: eventsMap }
-            const next = [...s.trendingFeedIds, ev.id].slice(0, 150)
-            return {
-              events: eventsMap,
-              trendingFeedIds: next,
-            }
-          }
-          return {
-            events: eventsMap,
-            globalFeedIds: insertSortedUnique(s.globalFeedIds, ev, eventsMap),
-          }
-        })
-      }
-    }
-
-    // Build filters — chunk large follow lists (e.g. 890+ follows) into batches of 250 authors
-    // so EVERY followed account's posts are fetched without hitting per-REQ filter limits.
-    const filters = (() => {
+    // Build live + one-shot filters (A6 & D3: max 3 live chunks of 400 authors = 1,200 live; remainder one-shot)
+    const { liveFilters, oneShotFilters } = (() => {
       if (tab === 'foryou') {
         const since = Math.floor(Date.now() / 1000) - getFollowWindowSeconds(follows.length)
-        if (myPubkey) {
-          if (forYouPrimaryAuthors.length === 0) return []
-          const chunks: Array<{ kinds: number[]; authors: string[]; since: number; limit: number }> = []
-          for (let i = 0; i < Math.min(forYouPrimaryAuthors.length, 2000); i += 250) {
-            chunks.push({
-              kinds: [1, 6, 20, 21, 22],
-              authors: forYouPrimaryAuthors.slice(i, i + 250),
-              since,
-              limit: 40,
-            })
+        if (forYouChunked) {
+          return {
+            liveFilters: forYouChunked.liveChunks.map(
+              (authors): Filter => ({ kinds: [1, 6, 20, 21, 22], authors, since, limit: 40 }),
+            ),
+            oneShotFilters: forYouChunked.oneShotChunks.map(
+              (authors): Filter => ({ kinds: [1, 6, 20, 21, 22], authors, since, limit: 35 }),
+            ),
           }
-          return chunks
         }
-        return [{ kinds: [1, 6, 20, 21, 22], limit: 40 }]
+        return {
+          liveFilters: [{ kinds: [1, 6, 20, 21, 22], limit: 40 }] as Filter[],
+          oneShotFilters: [] as Filter[],
+        }
       }
       if (tab === 'following') {
-        const allAuthors = [...(allowedFollowingAuthors || [])]
-        if (allAuthors.length === 0) return []
-        const since = Math.floor(Date.now() / 1000) - getFollowWindowSeconds(follows.length)
-        const chunks: Array<{ kinds: number[]; authors: string[]; since: number; limit: number }> = []
-        for (let i = 0; i < Math.min(allAuthors.length, 2000); i += 250) {
-          chunks.push({
-            kinds: [1, 6, 20, 21, 22],
-            authors: allAuthors.slice(i, i + 250),
-            since,
-            limit: 60,
-          })
+        if (!followingChunked || followingChunked.prioritized.length === 0) {
+          return { liveFilters: [] as Filter[], oneShotFilters: [] as Filter[] }
         }
-        return chunks
+        const since = Math.floor(Date.now() / 1000) - getFollowWindowSeconds(follows.length)
+        return {
+          liveFilters: followingChunked.liveChunks.map(
+            (authors): Filter => ({ kinds: [1, 6, 20, 21, 22], authors, since, limit: 60 }),
+          ),
+          oneShotFilters: followingChunked.oneShotChunks.map(
+            (authors): Filter => ({ kinds: [1, 6, 20, 21, 22], authors, since, limit: 40 }),
+          ),
+        }
       }
       if (listDTag) {
-        const allAuthors = [...(allowedListAuthors || [])]
-        if (allAuthors.length === 0) return []
-        const since = Math.floor(Date.now() / 1000) - 7 * 86400
-        const chunks: Array<{ kinds: number[]; authors: string[]; since: number; limit: number }> = []
-        for (let i = 0; i < Math.min(allAuthors.length, 2000); i += 250) {
-          chunks.push({
-            kinds: [1, 6, 20, 21, 22],
-            authors: allAuthors.slice(i, i + 250),
-            since,
-            limit: 60,
-          })
+        if (!listChunked || listChunked.prioritized.length === 0) {
+          return { liveFilters: [] as Filter[], oneShotFilters: [] as Filter[] }
         }
-        return chunks
+        const since = Math.floor(Date.now() / 1000) - 7 * 86400
+        return {
+          liveFilters: listChunked.liveChunks.map(
+            (authors): Filter => ({ kinds: [1, 6, 20, 21, 22], authors, since, limit: 60 }),
+          ),
+          oneShotFilters: listChunked.oneShotChunks.map(
+            (authors): Filter => ({ kinds: [1, 6, 20, 21, 22], authors, since, limit: 40 }),
+          ),
+        }
       }
       if (interestDTag) {
-        const allTags = [...(allowedInterestHashtags || [])].slice(0, 50)
-        if (allTags.length === 0) return []
+        if (normalizedInterestTags.length === 0) {
+          return { liveFilters: [] as Filter[], oneShotFilters: [] as Filter[] }
+        }
         const since = Math.floor(Date.now() / 1000) - 7 * 86400
-        return [{ kinds: [1, 6, 20, 21, 22], '#t': allTags, since, limit: 60 }]
+        return {
+          liveFilters: [{ kinds: [1, 6, 20, 21, 22], '#t': normalizedInterestTags, since, limit: 60 }] as Filter[],
+          oneShotFilters: [] as Filter[],
+        }
       }
       if (relaySetDTag) {
-        return [{ kinds: [1, 6, 20, 21, 22], limit: 60 }]
+        return {
+          liveFilters: [{ kinds: [1, 6, 20, 21, 22], limit: 60 }] as Filter[],
+          oneShotFilters: [] as Filter[],
+        }
       }
       if (tab === 'extended') {
-        return [{ kinds: [1, 20, 21, 22], authors: extendedAuthors.slice(0, 200), limit: 80 }]
+        return {
+          liveFilters: [{ kinds: [1, 20, 21, 22], authors: extendedAuthors.slice(0, 400), limit: 80 }] as Filter[],
+          oneShotFilters: [] as Filter[],
+        }
       }
       if (tab === 'trending') {
-        // Fetch live global 4h most-zapped + 24h trending (cryptographically verified) in parallel with trending.relays.land
         const since48h = Math.floor(Date.now() / 1000) - 48 * 3600
-        return [{ kinds: [1], since: since48h, limit: 80 }]
+        return {
+          liveFilters: [{ kinds: [1], since: since48h, limit: 80 }] as Filter[],
+          oneShotFilters: [] as Filter[],
+        }
       }
-      return [{ kinds: [1, 6, 20, 21, 22], limit: 60 }]
+      return {
+        liveFilters: [{ kinds: [1, 6, 20, 21, 22], limit: 60 }] as Filter[],
+        oneShotFilters: [] as Filter[],
+      }
     })()
 
     const hasForYouSupp =
@@ -2670,124 +2997,241 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         forYouIncludeTrending ||
         (forYouIncludeTopics && followedHashtags.length > 0))
 
-    if (filters.length === 0 && !hasForYouSupp) {
+    if (liveFilters.length === 0 && oneShotFilters.length === 0 && !hasForYouSupp) {
       set({ loadingFeed: false })
       return () => {}
     }
 
-    let eoseRemaining = filters.length
-    let eoseHandled = false
-    const finishInitialLoad = () => {
-      if (eoseHandled) return
-      eoseHandled = true
-      initialEoseDone = true
-      flushAuthors()
-      set({ loadingFeed: false })
-      const s = get()
-      const ids = customStorageKey
-        ? (s.listFeedIds[customStorageKey] ?? []).slice(0, 50)
-        : tab === 'foryou'
-          ? s.forYouFeedIds.slice(0, 50)
-          : tab === 'firewisp'
-            ? s.firewispFeedIds.slice(0, 40)
-            : tab === 'following'
-              ? s.followingFeedIds.slice(0, 50)
-              : tab === 'extended'
-                ? s.extendedFeedIds.slice(0, 40)
-                : tab === 'trending'
-                  ? s.trendingFeedIds.slice(0, 40)
-                  : s.globalFeedIds.slice(0, 40)
-      if (ids.length > 0) {
-        const engagementRelays = tab === 'trending' ? mergedFollowingRelays : targetRelays
-        void nostrPool
-          .query(engagementRelays, { kinds: [1, 5, 6, 7, 1111, 9735], '#e': ids, limit: 300 }, 3500)
-          .then((metaEvents) => {
-            for (const m of metaEvents) get().ingestEvent(m)
-          })
-          .catch(() => {})
-      }
-    }
-
-    // For Trending tab, also pull cryptographically verified global 4h most-zapped + 24h trending notes
-    let trendingCancelled = false
-    if (tab === 'trending') {
-      void fetchGlobalTrendingEvents(4500)
-        .then((bundle) => {
-        if (trendingCancelled) return
-        for (const p of bundle.profiles) get().ingestEvent(p)
-        for (const z of bundle.zaps) get().ingestEvent(z)
-
-        const relayNotes = get()
-          .trendingFeedIds.map((id) => get().events[id])
-          .filter((e): e is Event => Boolean(e))
-        const merged = mergeTrendingNotes({
-          hotNotes: bundle.hotNotes,
-          trending24hNotes: bundle.trending24hNotes,
-          relayTrendingNotes: relayNotes,
-          limit: 120,
-        })
-        if (merged.length === 0) return
-
-        for (const ev of merged) get().ingestEvent(ev)
-        const missingPks = merged
-          .map((e) => e.pubkey)
-          .filter((pk) => !get().profiles[pk])
-        if (missingPks.length > 0) void get().fetchProfiles(missingPks)
-
-        set((s) => {
-          const eventsMap = { ...s.events }
-          for (const ev of merged) eventsMap[ev.id] = ev
-          return {
-            events: eventsMap,
-            trendingFeedIds: merged.map((e) => e.id),
-            loadingFeed: false,
-          }
-        })
-
-        const topIds = merged.slice(0, 45).map((e) => e.id)
-        if (topIds.length > 0) {
-          void nostrPool
-            .query(
-              mergedFollowingRelays,
-              { kinds: [1, 5, 6, 7, 1111, 9735], '#e': topIds, limit: 300 },
-              3500,
-            )
-            .then((metaEvents) => {
-              for (const m of metaEvents) get().ingestEvent(m)
-            })
-            .catch(() => {})
-        }
-      })
-      .catch(() => {})
-    }
-
-    // Safety timeout so a single stalled relay never leaves the feed skeleton stuck
-    const eoseFallbackTimer = filters.length > 0 ? setTimeout(finishInitialLoad, 6000) : null
-
     const primaryRelays =
       tab === 'foryou' && (!myPubkey || follows.length === 0) ? CURATED_EXPLORE_RELAYS : targetRelays
 
-    const subs: SubCloser[] = filters.map((filter) =>
-      nostrPool.subscribe(primaryRelays, filter, {
-        onevent: handleEvent,
-        oneose: () => {
-          eoseRemaining--
-          if (eoseRemaining > 0) return
-          if (eoseFallbackTimer) clearTimeout(eoseFallbackTimer)
-          finishInitialLoad()
-        },
-      }),
-    )
+    const handleEventsBatch = (batch: Event[], { isPostEoseLive }: { isPostEoseLive: boolean }) => {
+      if (feedSignal.aborted || batch.length === 0) return
+      const accepted: Event[] = []
+      const displayNotes: Event[] = []
+
+      for (const ev of batch) {
+        // STRICT AUTHOR / HASHTAG GATE: never allow buggy relays to leak unfollowed notes
+        if (allowedForYouAuthors && !allowedForYouAuthors.has(ev.pubkey.toLowerCase())) continue
+        if (allowedFollowingAuthors && !allowedFollowingAuthors.has(ev.pubkey.toLowerCase())) continue
+        if (allowedExtendedAuthors && !allowedExtendedAuthors.has(ev.pubkey.toLowerCase())) continue
+        if (allowedListAuthors && !allowedListAuthors.has(ev.pubkey.toLowerCase())) continue
+        if (
+          allowedInterestHashtags &&
+          !extractEventHashtags(ev).some((h) => allowedInterestHashtags.has(h))
+        ) {
+          continue
+        }
+        accepted.push(ev)
+        if (ev.kind === 1 || ev.kind === 20 || ev.kind === 21 || ev.kind === 22 || ev.kind === 6) {
+          displayNotes.push(ev)
+        }
+      }
+
+      if (accepted.length === 0) return
+
+      get().ingestEventsBatch(accepted)
+      const liveAccepted = accepted.filter((ev) => ev.kind !== 5 && !get().isEventDeleted(ev) && !get().isEventMuted(ev))
+      if (liveAccepted.length > 0) {
+        authorBatcher.addMany(liveAccepted.map((ev) => ev.pubkey))
+      }
+
+      const liveDisplayNotes = displayNotes.filter((ev) => !get().isEventDeleted(ev) && !get().isEventMuted(ev))
+      if (liveDisplayNotes.length === 0) return
+
+      set((s) => {
+        const eventsMap = { ...s.events }
+        for (const ev of liveDisplayNotes) eventsMap[ev.id] = ev
+
+        const existingList = customStorageKey
+          ? (s.listFeedIds[customStorageKey] ?? [])
+          : tab === 'foryou'
+            ? s.forYouFeedIds
+            : tab === 'firewisp'
+              ? s.firewispFeedIds
+              : tab === 'following'
+                ? s.followingFeedIds
+                : tab === 'extended'
+                  ? s.extendedFeedIds
+                  : tab === 'trending'
+                    ? s.trendingFeedIds
+                    : s.globalFeedIds
+
+        const topTs = existingList.length > 0 ? eventsMap[existingList[0]]?.created_at || 0 : 0
+        let nextFeedList = existingList
+        let nextPendingList = s.pendingFeedIds[tab] || []
+        let pendingChanged = false
+        let feedChanged = false
+
+        if (tab === 'trending') {
+          const seen = new Set(existingList)
+          const addedIds: string[] = []
+          for (const ev of liveDisplayNotes) {
+            if (isPostEoseLive && existingList.length > 0 && ev.created_at > topTs && !seen.has(ev.id)) {
+              if (!nextPendingList.includes(ev.id)) {
+                nextPendingList = [ev.id, ...nextPendingList].slice(0, 100)
+                pendingChanged = true
+              }
+              continue
+            }
+            if (!seen.has(ev.id)) {
+              seen.add(ev.id)
+              addedIds.push(ev.id)
+            }
+          }
+          if (addedIds.length > 0) {
+            nextFeedList = [...existingList, ...addedIds].slice(0, 150)
+            feedChanged = true
+          }
+          return {
+            events: eventsMap,
+            ...(feedChanged ? { trendingFeedIds: nextFeedList } : {}),
+            ...(pendingChanged
+              ? { pendingFeedIds: { ...s.pendingFeedIds, [tab]: nextPendingList } }
+              : {}),
+          }
+        }
+
+        const directNotes: Event[] = []
+        for (const ev of liveDisplayNotes) {
+          if (isPostEoseLive && existingList.length > 0 && !existingList.includes(ev.id) && ev.created_at > topTs) {
+            if (!nextPendingList.includes(ev.id)) {
+              nextPendingList = [ev.id, ...nextPendingList].slice(0, 100)
+              pendingChanged = true
+            }
+          } else if (!existingList.includes(ev.id)) {
+            directNotes.push(ev)
+          }
+        }
+
+        if (directNotes.length > 0) {
+          const seen = new Set(existingList)
+          const merged = [...existingList]
+          for (const ev of directNotes) {
+            if (!seen.has(ev.id)) {
+              seen.add(ev.id)
+              merged.push(ev.id)
+            }
+          }
+          merged.sort((a, b) => (eventsMap[b]?.created_at || 0) - (eventsMap[a]?.created_at || 0))
+          nextFeedList = merged.slice(0, 500)
+          feedChanged = true
+        }
+
+        const pendingPatch = pendingChanged
+          ? { pendingFeedIds: { ...s.pendingFeedIds, [tab]: nextPendingList } }
+          : {}
+
+        if (!feedChanged) {
+          return { events: eventsMap, ...pendingPatch }
+        }
+        if (customStorageKey) {
+          return {
+            events: eventsMap,
+            ...pendingPatch,
+            listFeedIds: {
+              ...s.listFeedIds,
+              [customStorageKey]: nextFeedList,
+            },
+          }
+        }
+        if (tab === 'foryou') return { events: eventsMap, ...pendingPatch, forYouFeedIds: nextFeedList }
+        if (tab === 'firewisp') return { events: eventsMap, ...pendingPatch, firewispFeedIds: nextFeedList }
+        if (tab === 'following') return { events: eventsMap, ...pendingPatch, followingFeedIds: nextFeedList }
+        if (tab === 'extended') return { events: eventsMap, ...pendingPatch, extendedFeedIds: nextFeedList }
+        return { events: eventsMap, ...pendingPatch, globalFeedIds: nextFeedList }
+      })
+    }
+
+    const feedSub = startFeedSubscription({
+      pool: nostrPool,
+      relays: primaryRelays,
+      liveFilters,
+      oneShotFilters,
+      signal: feedSignal,
+      onEventsBatch: handleEventsBatch,
+      onInitialSettled: () => {
+        if (feedSignal.aborted) return
+        authorBatcher.flushNow()
+        set({ loadingFeed: false })
+      },
+      onHydrateEngagement: (noteIds, engSignal) => {
+        if (engSignal.aborted || noteIds.length === 0) return
+        const engagementRelays = tab === 'trending' ? mergedFollowingRelays : targetRelays
+        void nostrPool
+          .queryFast(
+            engagementRelays,
+            [{ kinds: [1, 5, 6, 7, 1111, 9735], '#e': noteIds, limit: 300 }],
+            { maxWaitMs: 3000, eoseGraceMs: 300, signal: engSignal },
+          )
+          .then((metaEvents) => {
+            if (!engSignal.aborted) {
+              get().ingestEventsBatch(metaEvents as Event[])
+            }
+          })
+          .catch(() => {})
+      },
+    })
+
+    // For Trending tab, also pull cryptographically verified global 4h most-zapped + 24h trending notes
+    if (tab === 'trending') {
+      void fetchGlobalTrendingEvents(4500)
+        .then((bundle) => {
+          if (feedSignal.aborted) return
+          get().ingestEventsBatch([...bundle.profiles, ...bundle.zaps])
+
+          const relayNotes = get()
+            .trendingFeedIds.map((id) => get().events[id])
+            .filter((e): e is Event => Boolean(e))
+          const merged = mergeTrendingNotes({
+            hotNotes: bundle.hotNotes,
+            trending24hNotes: bundle.trending24hNotes,
+            relayTrendingNotes: relayNotes,
+            limit: 120,
+          })
+          if (merged.length === 0) return
+
+          get().ingestEventsBatch(merged)
+          const missingPks = merged
+            .map((e) => e.pubkey)
+            .filter((pk) => !get().profiles[pk])
+          if (missingPks.length > 0) void get().fetchProfiles(missingPks)
+
+          set((s) => {
+            const eventsMap = { ...s.events }
+            for (const ev of merged) eventsMap[ev.id] = ev
+            return {
+              events: eventsMap,
+              trendingFeedIds: merged.map((e) => e.id),
+              loadingFeed: false,
+            }
+          })
+
+          const topIds = merged.slice(0, 45).map((e) => e.id)
+          if (topIds.length > 0) {
+            void nostrPool
+              .queryFast(
+                mergedFollowingRelays,
+                [{ kinds: [1, 5, 6, 7, 1111, 9735], '#e': topIds, limit: 300 }],
+                { maxWaitMs: 3000, eoseGraceMs: 300, signal: feedSignal },
+              )
+              .then((metaEvents) => {
+                if (!feedSignal.aborted) get().ingestEventsBatch(metaEvents as Event[])
+              })
+              .catch(() => {})
+          }
+        })
+        .catch(() => {})
+    }
 
     // Wisp Android For You supplementary sources: modular toggles for WoT Zapped notes,
     // strictly spam-filtered Trending (24h, max 5), and followed NIP-51 hashtags (max 10)
-    let cancelled = false
     if (tab === 'foryou') {
       const nowSec = Math.floor(Date.now() / 1000)
       const since24h = nowSec - 86400
       const suppSeenContent = new Map<string, Set<string>>()
       const suppAuthorCounts = new Map<string, number>()
-      const filterCleanSupp = (evs: Event[], cap: number, minTextLen = 30) => {
+      const filterCleanSupp = (evs: readonly Event[], cap: number, minTextLen = 30) => {
         const out: Event[] = []
         for (const e of evs) {
           if (e.created_at < since24h) continue
@@ -2830,26 +3274,27 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         const wotAuthorsList = [...wotForYouAuthors].slice(0, 150)
         const wotZappedPromise = Promise.all([
           nostrPool
-            .query(
+            .queryFast(
               mergedFollowingRelays,
-              { kinds: [9735], '#p': wotAuthorsList, since: since24h, limit: 150 },
-              4000,
+              [{ kinds: [9735], '#p': wotAuthorsList, since: since24h, limit: 150 }],
+              { maxWaitMs: 3200, eoseGraceMs: 300, signal: feedSignal },
             )
             .catch(() => []),
           nostrPool
-            .query(
+            .queryFast(
               mergedFollowingRelays,
-              { kinds: [9735], since: since24h, limit: 150 },
-              4000,
+              [{ kinds: [9735], since: since24h, limit: 150 }],
+              { maxWaitMs: 3200, eoseGraceMs: 300, signal: feedSignal },
             )
             .catch(() => []),
         ])
           .then(async ([receivedZaps, recentZaps]) => {
-            if (cancelled) return []
+            if (feedSignal.aborted) return []
             const dedupZaps = new Map<string, Event>()
             for (const z of [...receivedZaps, ...recentZaps]) {
-              if (!dedupZaps.has(z.id)) dedupZaps.set(z.id, z)
+              if (!dedupZaps.has(z.id)) dedupZaps.set(z.id, z as Event)
             }
+            const acceptedZaps: Event[] = []
             const byTarget = new Map<
               string,
               { satsTotal: number; latestAt: number; senderInWot: boolean }
@@ -2860,7 +3305,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
               const senderInWot = wotForYouAuthors.has(parsedZap.senderPubkey)
               const recipientInWot = wotForYouAuthors.has(parsedZap.recipientPubkey)
               if (!senderInWot && !recipientInWot) continue
-              get().ingestEvent(z)
+              acceptedZaps.push(z)
               const cur = byTarget.get(parsedZap.targetEventId) || {
                 satsTotal: 0,
                 latestAt: 0,
@@ -2871,6 +3316,8 @@ export const useNostrStore = create<NostrState>((set, get) => ({
               if (senderInWot) cur.senderInWot = true
               byTarget.set(parsedZap.targetEventId, cur)
             }
+            if (acceptedZaps.length > 0) get().ingestEventsBatch(acceptedZaps)
+
             const targetIds = [...byTarget.entries()]
               .sort(
                 (a, b) =>
@@ -2892,11 +3339,15 @@ export const useNostrStore = create<NostrState>((set, get) => ({
             }
             if (missingIds.length > 0) {
               const fetchedNotes = await nostrPool
-                .query(mergedFollowingRelays, { ids: missingIds }, 3500)
+                .queryFast(mergedFollowingRelays, [{ ids: missingIds }], {
+                  maxWaitMs: 3000,
+                  eoseGraceMs: 300,
+                  signal: feedSignal,
+                })
                 .catch(() => [])
-              if (cancelled) return []
+              if (feedSignal.aborted) return []
               for (const ev of fetchedNotes) {
-                if (isTopLevelNote(ev)) notesById.set(ev.id, ev)
+                if (isTopLevelNote(ev)) notesById.set(ev.id, ev as Event)
               }
             }
             const orderedNotes = targetIds
@@ -2911,7 +3362,11 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       if (!myPubkey || forYouIncludeTrending) {
         suppQueries.push(
           nostrPool
-            .query([TRENDING_RELAY], { kinds: [1], limit: 20 }, 4000)
+            .queryFast([TRENDING_RELAY], [{ kinds: [1], limit: 20 }], {
+              maxWaitMs: 3200,
+              eoseGraceMs: 300,
+              signal: feedSignal,
+            })
             .then((evs) => filterCleanSupp(evs, 5)),
         )
       }
@@ -2921,10 +3376,10 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         for (let i = 0; i < Math.min(followedHashtags.length, 20); i += 10) {
           suppQueries.push(
             nostrPool
-              .query(
+              .queryFast(
                 curatedTagRelays,
-                { kinds: [1], '#t': followedHashtags.slice(i, i + 10), since: since24h, limit: 20 },
-                4500,
+                [{ kinds: [1], '#t': followedHashtags.slice(i, i + 10), since: since24h, limit: 20 }],
+                { maxWaitMs: 3500, eoseGraceMs: 300, signal: feedSignal },
               )
               .then((evs) => filterCleanSupp(evs, 5)),
           )
@@ -2933,26 +3388,29 @@ export const useNostrStore = create<NostrState>((set, get) => ({
 
       if (!myPubkey) {
         suppQueries.push(
-          nostrPool.query([FIREWISP_RELAY], { kinds: [1, 20, 21, 22], limit: 20 }, 3500),
+          nostrPool
+            .queryFast([FIREWISP_RELAY], [{ kinds: [1, 20, 21, 22], limit: 20 }], {
+              maxWaitMs: 3000,
+              eoseGraceMs: 300,
+              signal: feedSignal,
+            })
+            .then((evs) => evs.map((e) => e as Event)),
         )
       }
 
       void Promise.allSettled(suppQueries).then((results) => {
-        if (cancelled) return
+        if (feedSignal.aborted) return
         const suppEvents: Event[] = []
         for (const r of results) {
           if (r.status === 'fulfilled') suppEvents.push(...r.value)
         }
-        if (filters.length === 0) {
+        if (liveFilters.length === 0 && oneShotFilters.length === 0) {
           set({ loadingFeed: false })
         }
         if (suppEvents.length === 0) return
-        const suppAuthors = new Set<string>()
-        for (const ev of suppEvents) {
-          get().ingestEvent(ev)
-          suppAuthors.add(ev.pubkey)
-        }
-        if (suppAuthors.size > 0) void get().fetchProfiles([...suppAuthors])
+        get().ingestEventsBatch(suppEvents)
+        const suppAuthors = [...new Set(suppEvents.map((ev) => ev.pubkey))]
+        if (suppAuthors.length > 0) void get().fetchProfiles(suppAuthors)
         set((st) => {
           const eventsMap = { ...st.events }
           const nextSuppIds = { ...st.forYouSuppIds }
@@ -2967,13 +3425,14 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       })
     }
 
-    return () => {
-      cancelled = true
-      trendingCancelled = true
-      if (eoseFallbackTimer) clearTimeout(eoseFallbackTimer)
-      if (batchTimer) clearTimeout(batchTimer)
-      for (const s of subs) s.close()
+    const cleanupFeed = () => {
+      feedAbort.abort()
+      authorBatcher.cancel()
+      feedSub.close()
+      if (activeFeedCleanup === cleanupFeed) activeFeedCleanup = null
     }
+    activeFeedCleanup = cleanupFeed
+    return cleanupFeed
   },
 
   markNotificationRead: (pubkey, eventId) => {

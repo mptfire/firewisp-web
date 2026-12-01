@@ -45,3 +45,34 @@ export const NIP49_MAX_LOG_N = 20
 
 export const MAX_BLOSSOM_UPLOAD_BYTES = 10 * 1024 * 1024 // 10 MB
 export const CLIENT_TAG_VALUE = 'Fire Wisp'
+export const PROFILES_CACHE_KEY = 'firewisp_profiles_cache_v1'
+
+// Speed-pass cache, relay, batching, and quorum constants
+export const PROFILE_INDEXER_RELAYS = [
+  'wss://purplepag.es',
+  'wss://relay.primal.net',
+  FIREWISP_RELAY,
+] as const
+
+export const MAX_VERIFIED_EVENTS = 10_000
+export const MAX_CACHED_PROFILES_IDB = 3_000
+export const IDB_PROFILE_PRUNE_TARGET = 2_700
+
+export const MAX_PROFILE_RELAYS = 6
+export const MAX_FEED_RELAYS = 6
+
+export const PROFILE_CHUNK_SIZE = 100
+export const PROFILE_CHUNK_CONCURRENCY = 2
+export const FEED_AUTHOR_DEBOUNCE_MS = 80
+export const PROFILE_STREAM_FLUSH_MS = 60
+
+export const FEED_AUTHOR_CHUNK_SIZE = 400
+export const FEED_MAX_LIVE_CHUNKS = 3
+export const FEED_INITIAL_BATCH_MS = 50
+export const FEED_LOADING_FALLBACK_MS = 3_000
+
+export const ENGAGEMENT_MIN_NOTES = 15
+export const ENGAGEMENT_DEBOUNCE_MS = 250
+export const ENGAGEMENT_CHUNK_SIZE = 50
+
+export const MUTE_DECRYPT_TIMEOUT_MS = 1_500

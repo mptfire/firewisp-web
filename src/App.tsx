@@ -4,6 +4,7 @@ import { parseSharedQueryParams } from './lib/shareTarget'
 import { getListFeedDTag } from './lib/nostr/followSets'
 import { getInterestFeedDTag, getRelaySetFeedDTag } from './lib/nostr/nip51Sets'
 import { getWotAuthorsForThreshold } from './lib/nostr/wot'
+import { useStableFeedSubscription } from './hooks/useStableFeedSubscription'
 import { useAuthStore } from './lib/store/useAuthStore'
 import { useListsStore } from './lib/store/useListsStore'
 import { useLiveStore } from './lib/store/useLiveStore'
@@ -146,6 +147,7 @@ export function App() {
   const setToast = useNostrStore((s) => s.setToast)
 
   useEffect(() => {
+    void useNostrStore.getState().hydrateProfilesFromCache()
     void restoreSession()
     const unsubPool = initPoolListener()
     const unsubLive = subscribeLiveDiscovery()
@@ -167,9 +169,9 @@ export function App() {
   }, [pubkey, loadUserGraph])
 
   useEffect(() => {
-    useNostrStore.setState({
-      extendedAuthors: getWotAuthorsForThreshold(wotEntries, wotMinVouches, 250),
-    })
+    useNostrStore
+      .getState()
+      .setExtendedAuthors(getWotAuthorsForThreshold(wotEntries, wotMinVouches, 250))
   }, [wotEntries, wotMinVouches])
 
   // Background stale-while-revalidate 2-hop WoT crawl after initial load settles
@@ -187,24 +189,21 @@ export function App() {
     return () => clearTimeout(timer)
   }, [sessionRestored, pubkey, followsLoaded, follows, userReadRelays])
 
-  // Keep active feed subscribed globally so new-note counts update live while browsing Live/Notifications/Settings
-  useEffect(() => {
-    if (!sessionRestored) return
-    return subscribeFeed(activeFeedTab)
-  }, [
+  // Keep active feed subscribed globally with order-independent keys so re-ordered arrays never tear down WS sockets
+  useStableFeedSubscription({
     sessionRestored,
     activeFeedTab,
     pubkey,
     followsLoaded,
     follows,
-    followedHashtags,
     userReadRelays,
+    followedHashtags,
     extendedAuthors,
     forYouMixKey,
     activeListSyncKey,
     feedRefreshTick,
     subscribeFeed,
-  ])
+  })
 
   // Keep notifications subscribed globally while signed in so unread badge updates live on every page
   useEffect(() => {
