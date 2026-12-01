@@ -30,7 +30,7 @@ Public roadmap for the **Fire Wisp** Nostr ecosystem (Web/PWA, Android APK, PoW 
 - [ ] **Encrypted Direct Messages UI (NIP-17)**: wire the fail-closed NIP-17 gift-wrap/seal engine in `src/lib/nostr/nip17.ts` into a full DM inbox & thread view.
 - [ ] **Live NIP-05 Verification Checkmark**: verify `user@domain` via `/.well-known/nostr.json` with caching and show a verified badge on profiles & hover preview cards.
 - [ ] **Long-Form Articles (`kind: 30023`) & NIP-69 Zap Polls**: clean Markdown article reader and interactive zap-weighted poll voting/creation.
-- [ ] **Domain Migration Helper**: one-click encrypted vault/settings export-import prompt when moving users from `firewisp.rtard.de` → `firewisp.de` (and optional 301 redirect afterward).
+- [x] ~~**Domain Migration Helper**~~: skipped migration wizard; `firewisp.rtard.de` permanently redirects (`301`) to `https://firewisp.de`.
 - [ ] **Optional Privacy HLS Liveness Probe**: opt-in stream liveness check to filter stale streams that ended without an updated NIP-53 `status: ended` tag.
 
 ### Android Parity (`v1.3.0-fork.4+`, Paused)
