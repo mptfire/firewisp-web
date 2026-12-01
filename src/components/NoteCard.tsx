@@ -995,12 +995,15 @@ export const NoteCard = memo(function NoteCard({
                 {formatRelativeTime(event.created_at)}
               </Link>
               {blockHeight !== null && (
-                <span
-                  className="inline-flex items-center text-[10px] font-mono tabular-nums px-1.5 py-0.5 rounded bg-[#f59f00]/10 text-[#f59f00] border border-[#f59f00]/20"
-                  title={`Bitcoin block height #${blockHeight.toLocaleString()} when published`}
-                >
-                  {blockHeight.toLocaleString()}
-                </span>
+                <>
+                  <span className="text-xs text-[#6f6d66]" aria-hidden="true">·</span>
+                  <span
+                    className="text-[11px] font-mono tabular-nums text-[#7c7a72] hover:text-[#d4a359] transition-colors"
+                    title={`Published at Bitcoin block ${blockHeight.toLocaleString()}`}
+                  >
+                    {blockHeight.toLocaleString()}
+                  </span>
+                </>
               )}
               {powBits >= 12 && (
                 <span

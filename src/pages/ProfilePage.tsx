@@ -1748,12 +1748,15 @@ export function ProfilePage() {
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
                         {r.blockHeight != null && (
-                          <span
-                            className="inline-flex items-center text-[10px] font-mono tabular-nums px-1.5 py-0.5 rounded bg-[#f59f00]/10 text-[#f59f00] border border-[#f59f00]/20"
-                            title={`Bitcoin block height #${r.blockHeight.toLocaleString()} when reacted`}
-                          >
-                            {r.blockHeight.toLocaleString()}
-                          </span>
+                          <>
+                            <span
+                              className="text-[11px] font-mono tabular-nums text-[#7c7a72] hover:text-[#d4a359] transition-colors"
+                              title={`Reacted at Bitcoin block ${r.blockHeight.toLocaleString()}`}
+                            >
+                              {r.blockHeight.toLocaleString()}
+                            </span>
+                            <span className="text-[11px] text-[#55544e]" aria-hidden="true">·</span>
+                          </>
                         )}
                         <span className="text-[11px] text-[#7c7a72] tabular-nums">
                           {formatRelativeTime(r.createdAt)}
