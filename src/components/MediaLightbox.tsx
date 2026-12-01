@@ -1,15 +1,17 @@
 import { useEffect } from 'react'
-import { X, ExternalLink } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { X, ExternalLink, MessageSquare } from 'lucide-react'
 import type { MediaAttachment } from '../lib/nostr/content'
 import { formatAudioSourceLabel } from '../lib/mediaAudio'
 import { FireWispVideoPlayer } from './FireWispVideoPlayer'
 
 interface MediaLightboxProps {
   media: MediaAttachment | null
+  threadEventId?: string
   onClose: () => void
 }
 
-export function MediaLightbox({ media, onClose }: MediaLightboxProps) {
+export function MediaLightbox({ media, threadEventId, onClose }: MediaLightboxProps) {
   useEffect(() => {
     if (!media) return
     const onKey = (e: KeyboardEvent) => {
@@ -30,6 +32,20 @@ export function MediaLightbox({ media, onClose }: MediaLightboxProps) {
       aria-label="Media preview"
     >
       <div className="absolute top-4 right-4 flex items-center gap-2">
+        {threadEventId && (
+          <Link
+            to={`/e/${threadEventId}`}
+            onClick={(e) => {
+              e.stopPropagation()
+              onClose()
+            }}
+            className="px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-medium inline-flex items-center gap-1.5 transition"
+            title="View note thread"
+          >
+            <MessageSquare className="w-3.5 h-3.5" />
+            <span>View note</span>
+          </Link>
+        )}
         <a
           href={media.url}
           target="_blank"
