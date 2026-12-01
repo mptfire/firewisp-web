@@ -14,6 +14,7 @@ import {
 } from '../nostr/relayHealth'
 import {
   computeDeltaOutboxPlan,
+  computeOutboxChunkLimit,
   MAX_LIVE_REQS_PER_RELAY,
   planOutboxFeedRouting,
   selectEngagementRelays,
@@ -564,5 +565,167 @@ describe('Fire Wisp Speed Pass Part #3 — NIP-65 Outbox Routing', () => {
     })
     expect(inbox.relays).toEqual(['wss://me.inbox.com'])
     expect(inbox.filter['#p']).toEqual([mePub])
+  })
+
+  // Part #3.1 Regression A (Q1 + S1): Cold boot uses up to 4 healthy content fallbacks & skips purplepag.es
+  it('cold boot with empty relayLists uses up to 4 healthy content fallbacks and excludes purplepag.es', () => {
+    const follows = Array.from({ length: 120 }, (_, i) => (i + 1).toString(16).padStart(64, '0'))
+
+    const plan = planOutboxFeedRouting({
+      directFollows: follows,
+      extendedAuthors: [],
+      mutedPubkeys: new Set(),
+      relayLists: {},
+      fallbackReadRelays: [
+        'wss://purplepag.es',
+        'wss://relay.firewisp.de',
+        'wss://relay.damus.io',
+        'wss://relay.primal.net',
+        'wss://nos.lol',
+        'wss://extra.example.com',
+      ],
+      getHealthWeight: () => 1.0,
+    })
+
+    expect(plan.livePlanByRelay.has('wss://purplepag.es')).toBe(false)
+    expect(plan.livePlanByRelay.size).toBe(4)
+    expect(Array.from(plan.livePlanByRelay.keys())).toEqual([
+      'wss://relay.firewisp.de',
+      'wss://relay.damus.io',
+      'wss://relay.primal.net',
+      'wss://nos.lol',
+    ])
+  })
+
+  // Part #3.1 Regression B (Q2 + S3): Dynamic chunk limit scales up for hubs and down for niche relays
+  it('scales chunk limit up to 160 for large hub chunks and down to 20 for tiny niche relays', () => {
+    expect(computeOutboxChunkLimit(2, 80)).toBe(20)
+    expect(computeOutboxChunkLimit(10, 80)).toBe(60)
+    expect(computeOutboxChunkLimit(200, 80)).toBe(100)
+    expect(computeOutboxChunkLimit(350, 80)).toBe(160)
+    expect(computeOutboxChunkLimit(400, 100)).toBe(160)
+
+    const hubFollows = Array.from({ length: 320 }, (_, i) =>
+      (i + 1_000).toString(16).padStart(64, '0'),
+    )
+    const nicheFollow = 'f'.repeat(64)
+    const relayLists: Record<string, CachedRelayList> = {}
+    for (const pk of hubFollows) {
+      relayLists[pk] = makeRelayList(pk, ['wss://hub.example.com'])
+    }
+    relayLists[nicheFollow] = makeRelayList(nicheFollow, ['wss://niche.example.com'])
+
+    const plan = planOutboxFeedRouting({
+      directFollows: [...hubFollows, nicheFollow],
+      extendedAuthors: [],
+      mutedPubkeys: new Set(),
+      relayLists,
+      fallbackReadRelays: ['wss://fallback.example.com'],
+      getHealthWeight: () => 1.0,
+      limitPerRelay: 80,
+    })
+
+    expect(plan.livePlanByRelay.get('wss://hub.example.com')?.[0].limit).toBe(160)
+    expect(plan.livePlanByRelay.get('wss://niche.example.com')?.[0].limit).toBe(20)
+  })
+
+  // Part #3.1 Regression C (Q3 + S2): Slow relay historical backfill merges directly; post-EOSE goes to onLivePostEoseEvent
+  it('merges slow-relay historical backfill into onInitialBatchFlush after global quorum, then routes post-EOSE to onLivePostEoseEvent', async () => {
+    vi.useFakeTimers()
+    const sk = generateSecretKey()
+    const fastNote = signed(sk, 1, 'fast note', [], 500)
+    const slowHistNote = signed(sk, 1, 'slow historical note', [], 501)
+    const slowLiveNote = signed(sk, 1, 'slow live note', [], 502)
+
+    const mockPool = new FireWispPool()
+    vi.spyOn(mockPool, 'subscribeVerified').mockImplementation((relays, _filter, handlers) => {
+      const url = relays[0]
+      if (url === 'wss://slow.example.com') {
+        // Arrives at 900ms — AFTER 3 fast relays already triggered global EOSE quorum + 450ms grace
+        setTimeout(() => handlers.onevent(slowHistNote), 900)
+        setTimeout(() => handlers.oneose?.(), 950)
+        // Arrives AFTER slow relay emitted its own EOSE -> truly live
+        setTimeout(() => handlers.onevent(slowLiveNote), 1_200)
+      } else {
+        setTimeout(() => {
+          if (url === 'wss://fast1.example.com') handlers.onevent(fastNote)
+          handlers.oneose?.()
+        }, 40)
+      }
+      return { close: vi.fn() }
+    })
+
+    const directFlushed: string[] = []
+    const postEoseLive: string[] = []
+    const hydratedIds: string[] = []
+
+    const livePlan = new Map<string, Filter[]>([
+      ['wss://fast1.example.com', [{ kinds: [1], authors: [fastNote.pubkey], limit: 20 }]],
+      ['wss://fast2.example.com', [{ kinds: [1], authors: ['b'.repeat(64)], limit: 20 }]],
+      ['wss://fast3.example.com', [{ kinds: [1], authors: ['c'.repeat(64)], limit: 20 }]],
+      ['wss://slow.example.com', [{ kinds: [1], authors: [slowHistNote.pubkey], limit: 20 }]],
+    ])
+
+    const sub = startOutboxFeedSubscription({
+      livePlanByRelay: livePlan,
+      oneShotPlanByRelay: new Map(),
+      isAllowedEvent: () => true,
+      onInitialBatchFlush: (evs) => directFlushed.push(...evs.map((e) => e.id)),
+      onLivePostEoseEvent: (ev) => postEoseLive.push(ev.id),
+      onHydrateEngagements: (ids) => hydratedIds.push(...ids),
+      onLoadingCleared: () => {},
+      pool: mockPool,
+    })
+
+    // Global quorum finishes at 40 + 450 = 490ms
+    await vi.advanceTimersByTimeAsync(600)
+    expect(directFlushed).toEqual([fastNote.id])
+
+    // Slow relay historical note at 900ms merges directly (NOT pendingFeedIds) + hydrates engagement
+    await vi.advanceTimersByTimeAsync(700)
+    expect(directFlushed).toEqual([fastNote.id, slowHistNote.id])
+    expect(postEoseLive).toEqual([slowLiveNote.id])
+    expect(hydratedIds).toContain(slowHistNote.id)
+    sub.close()
+  })
+
+  // Part #3.1 Regression D (Q4): Delta catch-up covers direct follows with only 1 active overlap + broadens backfill relays
+  it('delta catch-up still targets direct follows with only 1 active cold-boot overlap and backfill includes read relays', async () => {
+    const alice = 'a'.repeat(64)
+    const updatedLists: Record<string, CachedRelayList> = {
+      [alice]: makeRelayList(alice, ['wss://relay.damus.io', 'wss://alice.nostr.de']),
+    }
+
+    const delta = computeDeltaOutboxPlan({
+      previouslyFallbackAuthors: [alice],
+      activeRelays: new Set(['wss://relay.damus.io']), // only 1 of 2 coverage pips active
+      updatedRelayLists: updatedLists,
+      directFollows: new Set([alice]),
+      getHealthWeight: () => 1.0,
+    })
+
+    expect(delta.has('wss://alice.nostr.de')).toBe(true)
+    expect(delta.get('wss://alice.nostr.de')?.[0].authors).toEqual([alice])
+
+    // Verify fetchRelayListsBackfill queries user read relays behind indexers (capped at 6)
+    const queriedRelays = new Set<string>()
+    const mockSub: RelaySubscribeFn = async (url, _filters, cbs) => {
+      queriedRelays.add(url)
+      setTimeout(() => cbs.oneose(), 5)
+      return { close: () => {} }
+    }
+
+    await fetchRelayListsBackfill({
+      pubkeys: [alice],
+      existingRelayLists: {},
+      userReadRelays: ['wss://relay.damus.io', 'wss://nos.lol'],
+      defaultRelays: ['wss://relay.primal.net'],
+      pool: new FireWispPool({ subscribeRelayImpl: mockSub }),
+      onRelayListsUpdated: () => {},
+    })
+
+    expect(queriedRelays.has('wss://relay.damus.io')).toBe(true)
+    expect(queriedRelays.has('wss://nos.lol')).toBe(true)
+    expect(queriedRelays.size).toBeLessThanOrEqual(6)
   })
 })

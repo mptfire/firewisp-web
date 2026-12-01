@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { verifyEvent, type Event, type UnsignedEvent } from 'nostr-tools/pure'
 import type { Filter } from 'nostr-tools/filter'
-import { nostrPool, type RelayStatus } from '../nostr/pool'
+import { normalizeRelayUrls, nostrPool, type RelayStatus } from '../nostr/pool'
 import { profileLocalCache } from '../nostr/localCache'
 import { relayHealth, type CachedRelayList } from '../nostr/relayHealth'
 import {
@@ -1918,6 +1918,8 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         void fetchRelayListsBackfill({
           pubkeys: nextFollows,
           existingRelayLists: get().relayLists,
+          userReadRelays: get().userReadRelays,
+          defaultRelays: DEFAULT_RELAYS.filter((r) => r.read).map((r) => r.url),
           pool: nostrPool,
           signal: backfillSignal,
           onRelayListsUpdated: (lists) => {
@@ -1951,10 +1953,11 @@ export const useNostrStore = create<NostrState>((set, get) => ({
             previouslyFallbackAuthors: sess.fallbackAuthors,
             activeRelays: sess.activeRelays,
             updatedRelayLists: get().relayLists,
+            directFollows: new Set(get().follows.map((p) => p.toLowerCase())),
             getHealthWeight: (u) => relayHealth.getHealthWeight(u),
             kinds: [1, 6, 20, 21, 22],
             since: sess.since,
-            limitPerRelay: sess.limitPerRelay,
+            limitPerRelay: Math.max(80, sess.limitPerRelay),
           })
           if (deltaPlan.size === 0) return
           if (typeof window !== 'undefined') {
@@ -2694,6 +2697,8 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       0,
       MAX_FEED_RELAYS,
     )
+    // S4: Prioritize user NIP-65 read relays ahead of defaults so fallback reads never starve on low-traffic defaults
+    const fallbackReadCandidates = normalizeRelayUrls([...userReadRelays, ...readRelays])
     const follows = get().follows
     const followedHashtags = get().followedHashtags
     const extendedAuthors = get().extendedAuthors
@@ -3136,18 +3141,18 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       (tab === 'following' || (tab === 'foryou' && Boolean(myPubkey)) || Boolean(listDTag))
 
     let outboxSince = Math.floor(Date.now() / 1000) - getFollowWindowSeconds(follows.length)
-    let outboxLimitPerRelay = 60
+    let outboxLimitPerRelay = 80
     const outboxPlan = useOutboxModel
       ? (() => {
           if (tab === 'foryou') {
-            outboxLimitPerRelay = 40
+            outboxLimitPerRelay = 80
             return planOutboxFeedRouting({
               ownPubkey: forYouIncludeFollows ? myPubkey : null,
               directFollows: forYouIncludeFollows ? follows : [],
               extendedAuthors: forYouIncludeExtended ? extendedAuthors.slice(0, 150) : [],
               mutedPubkeys: getCompiledMuteSets().mutedPubkeys,
               relayLists: get().relayLists,
-              fallbackReadRelays: mergedFollowingRelays,
+              fallbackReadRelays: fallbackReadCandidates,
               connectedRelays: nostrPool.getConnectedRelays(),
               getHealthWeight: (u) => relayHealth.getHealthWeight(u),
               kinds: [1, 6, 20, 21, 22],
@@ -3156,14 +3161,14 @@ export const useNostrStore = create<NostrState>((set, get) => ({
             })
           }
           if (tab === 'following') {
-            outboxLimitPerRelay = 60
+            outboxLimitPerRelay = 100
             return planOutboxFeedRouting({
               ownPubkey: myPubkey,
               directFollows: follows,
               extendedAuthors: [],
               mutedPubkeys: getCompiledMuteSets().mutedPubkeys,
               relayLists: get().relayLists,
-              fallbackReadRelays: mergedFollowingRelays,
+              fallbackReadRelays: fallbackReadCandidates,
               connectedRelays: nostrPool.getConnectedRelays(),
               getHealthWeight: (u) => relayHealth.getHealthWeight(u),
               kinds: [1, 6, 20, 21, 22],
@@ -3173,14 +3178,14 @@ export const useNostrStore = create<NostrState>((set, get) => ({
           }
           // listDTag
           outboxSince = Math.floor(Date.now() / 1000) - 7 * 86400
-          outboxLimitPerRelay = 60
+          outboxLimitPerRelay = 80
           return planOutboxFeedRouting({
             ownPubkey: null,
             directFollows: listState.lists[listDTag!]?.members ?? [],
             extendedAuthors: [],
             mutedPubkeys: getCompiledMuteSets().mutedPubkeys,
             relayLists: get().relayLists,
-            fallbackReadRelays: mergedFollowingRelays,
+            fallbackReadRelays: fallbackReadCandidates,
             connectedRelays: nostrPool.getConnectedRelays(),
             getHealthWeight: (u) => relayHealth.getHealthWeight(u),
             kinds: [1, 6, 20, 21, 22],

@@ -5,12 +5,16 @@ import {
   ENGAGEMENT_DEBOUNCE_MS,
   ENGAGEMENT_MIN_NOTES,
   FEED_AUTHOR_CHUNK_SIZE,
+  FEED_EXCLUDED_INDEXER_RELAYS,
   FEED_INITIAL_BATCH_MS,
   FEED_LOADING_FALLBACK_MS,
   FEED_MAX_LIVE_CHUNKS,
   MAX_DELTA_OUTBOX_RELAYS,
   MAX_ENGAGEMENT_RELAYS,
+  MAX_FALLBACK_READ_RELAYS,
   MAX_OUTBOX_SOCKETS,
+  OUTBOX_MAX_CHUNK_LIMIT,
+  RELAY_BACKFILL_MAX_MS,
 } from '../constants'
 import { nostrPool, normalizeRelayUrls, type FireWispPool, type SubHandle } from './pool'
 import {
@@ -26,6 +30,33 @@ export const WOT_AUTHOR_COVERAGE = 1
 export const STICKY_RELAY_BONUS = 0.15
 const OUTBOX_EOSE_GRACE_MS = 450
 const HEX_64_RE = /^[0-9a-f]{64}$/i
+
+const EXCLUDED_FEED_RELAY_SET = new Set<string>(
+  FEED_EXCLUDED_INDEXER_RELAYS.map((u) => sanitizeOutboxRelayUrl(u)).filter(
+    (u): u is string => Boolean(u),
+  ),
+)
+
+export function isFeedContentRelay(relayUrl: string): boolean {
+  const clean = sanitizeOutboxRelayUrl(relayUrl)
+  return Boolean(clean && !EXCLUDED_FEED_RELAY_SET.has(clean))
+}
+
+/**
+ * S3 + Q2: Scales per-chunk REQ limit down for tiny niche relays (avoiding ancient history bloat)
+ * and up to 160 for 300-400 author hub chunks (preventing reply filtering from emptying the feed).
+ */
+export function computeOutboxChunkLimit(
+  authorCount: number,
+  baseLimit: number,
+  maxLimit = OUTBOX_MAX_CHUNK_LIMIT,
+): number {
+  if (authorCount <= 0) return 0
+  if (authorCount <= 15) {
+    return Math.min(baseLimit, Math.max(20, authorCount * 6))
+  }
+  return Math.min(maxLimit, Math.max(baseLimit, Math.ceil(authorCount * 0.5)))
+}
 
 export interface OutboxPlanInput {
   ownPubkey?: string | null
@@ -69,7 +100,7 @@ export function planOutboxFeedRouting(input: OutboxPlanInput): OutboxFeedPlan {
     getHealthWeight,
     kinds = [1, 6],
     since,
-    limitPerRelay = 40,
+    limitPerRelay = 80,
     maxSockets = MAX_OUTBOX_SOCKETS,
   } = input
 
@@ -111,7 +142,8 @@ export function planOutboxFeedRouting(input: OutboxPlanInput): OutboxFeedPlan {
     if (list && list.write.length > 0) {
       for (const rawRelay of list.write) {
         const relay = sanitizeOutboxRelayUrl(rawRelay)
-        if (!relay || getHealthWeight(relay) <= 0) continue
+        // S1: Exclude metadata-only indexers (e.g. purplepag.es) from content feed routing
+        if (!relay || EXCLUDED_FEED_RELAY_SET.has(relay) || getHealthWeight(relay) <= 0) continue
         let set = relayToAuthors.get(relay)
         if (!set) {
           set = new Set<string>()
@@ -126,14 +158,23 @@ export function planOutboxFeedRouting(input: OutboxPlanInput): OutboxFeedPlan {
     }
   }
 
+  // Q1 + S1: Exclude indexer-only relays and allow up to 4 healthy content fallbacks on cold/sparse boot
   const healthyFallbacks = normalizeRelayUrls(fallbackReadRelays)
     .map((u) => sanitizeOutboxRelayUrl(u))
-    .filter((u): u is string => u !== null && getHealthWeight(u) > 0)
-    .slice(0, 2)
+    .filter(
+      (u): u is string =>
+        u !== null && !EXCLUDED_FEED_RELAY_SET.has(u) && getHealthWeight(u) > 0,
+    )
+    .slice(0, MAX_FALLBACK_READ_RELAYS)
+
+  const uncachedRatio =
+    liveAuthors.length > 0 ? authorsWithoutHealthyWriteRelay / liveAuthors.length : 0
+  const reservedFallbackCap = uncachedRatio >= 0.25 ? MAX_FALLBACK_READ_RELAYS : 2
+  const reservedFallbacks = healthyFallbacks.slice(0, reservedFallbackCap)
 
   // Reserve fallback slots upfront if any live authors lack healthy write relays
   const fallbackReserve =
-    authorsWithoutHealthyWriteRelay > 0 ? Math.min(healthyFallbacks.length, maxSockets) : 0
+    authorsWithoutHealthyWriteRelay > 0 ? Math.min(reservedFallbacks.length, maxSockets) : 0
   const greedyBudget = Math.max(0, maxSockets - fallbackReserve)
 
   const selectedRelayAuthors = new Map<string, string[]>()
@@ -190,7 +231,7 @@ export function planOutboxFeedRouting(input: OutboxPlanInput): OutboxFeedPlan {
 
   // Reclaim reserved fallback slots if greedy already covered fallback relays
   while (selectedRelays.size < maxSockets) {
-    const missingFallbacks = healthyFallbacks.filter((fb) => !selectedRelays.has(fb)).length
+    const missingFallbacks = reservedFallbacks.filter((fb) => !selectedRelays.has(fb)).length
     const neededReserve = authorsWithoutHealthyWriteRelay > 0 ? missingFallbacks : 0
     if (selectedRelays.size + neededReserve >= maxSockets) break
     const next = pickNextRelay()
@@ -213,8 +254,11 @@ export function planOutboxFeedRouting(input: OutboxPlanInput): OutboxFeedPlan {
   }
 
   if (fallbackAuthors.length > 0 && healthyFallbacks.length > 0) {
+    // Merge fallback authors into reserved fallbacks + any other healthyFallback already picked
     for (const fbRelay of healthyFallbacks) {
-      if (!selectedRelayAuthors.has(fbRelay) && selectedRelayAuthors.size >= maxSockets) {
+      const alreadySelected = selectedRelayAuthors.has(fbRelay)
+      const isReserved = reservedFallbacks.includes(fbRelay)
+      if (!alreadySelected && (!isReserved || selectedRelayAuthors.size >= maxSockets)) {
         continue
       }
       const existing = selectedRelayAuthors.get(fbRelay) ?? []
@@ -223,10 +267,12 @@ export function planOutboxFeedRouting(input: OutboxPlanInput): OutboxFeedPlan {
   }
 
   // 5. Build per-relay filters strictly enforcing MAX_LIVE_REQS_PER_RELAY
-  const buildFilter = (authors: string[]): Filter =>
-    typeof since === 'number'
-      ? { kinds, authors, since, limit: limitPerRelay }
-      : { kinds, authors, limit: limitPerRelay }
+  const buildFilter = (authors: string[]): Filter => {
+    const limit = computeOutboxChunkLimit(authors.length, limitPerRelay)
+    return typeof since === 'number'
+      ? { kinds, authors, since, limit }
+      : { kinds, authors, limit }
+  }
 
   const livePlanByRelay = new Map<string, Filter[]>()
   const oneShotPlanByRelay = new Map<string, Filter[]>()
@@ -292,6 +338,7 @@ export function computeDeltaOutboxPlan(params: {
   previouslyFallbackAuthors: readonly string[]
   activeRelays: ReadonlySet<string>
   updatedRelayLists: Readonly<Record<string, CachedRelayList>>
+  directFollows?: ReadonlySet<string>
   getHealthWeight: (relayUrl: string) => number
   kinds?: number[]
   since?: number
@@ -302,10 +349,11 @@ export function computeDeltaOutboxPlan(params: {
     previouslyFallbackAuthors,
     activeRelays,
     updatedRelayLists,
+    directFollows,
     getHealthWeight,
     kinds = [1, 6],
     since,
-    limitPerRelay = 30,
+    limitPerRelay = 60,
     maxDeltaRelays = MAX_DELTA_OUTBOX_RELAYS,
   } = params
 
@@ -315,11 +363,27 @@ export function computeDeltaOutboxPlan(params: {
     const pk = rawPk.toLowerCase()
     const list = updatedRelayLists[pk]
     if (!list || list.write.length === 0) continue
-    if (list.write.some((r) => activeRelays.has(r))) continue
+
+    // Q4: Require full target coverage (2 active write relays for direct follows, 1 for WoT)
+    // instead of skipping on a single cold-boot fallback overlap (e.g. damus.io)
+    const targetCoverage =
+      !directFollows || directFollows.has(pk) ? DIRECT_FOLLOW_COVERAGE : WOT_AUTHOR_COVERAGE
+    const activeWriteHits = list.write.filter((raw) => {
+      const clean = sanitizeOutboxRelayUrl(raw)
+      return Boolean(clean && !EXCLUDED_FEED_RELAY_SET.has(clean) && activeRelays.has(clean))
+    }).length
+    if (activeWriteHits >= targetCoverage) continue
 
     for (const rawRelay of list.write) {
       const relay = sanitizeOutboxRelayUrl(rawRelay)
-      if (!relay || activeRelays.has(relay) || getHealthWeight(relay) <= 0) continue
+      if (
+        !relay ||
+        EXCLUDED_FEED_RELAY_SET.has(relay) ||
+        activeRelays.has(relay) ||
+        getHealthWeight(relay) <= 0
+      ) {
+        continue
+      }
       let set = candidateRelayToAuthors.get(relay)
       if (!set) {
         set = new Set<string>()
@@ -363,10 +427,11 @@ export function computeDeltaOutboxPlan(params: {
       const filters: Filter[] = []
       for (let i = 0; i < assigned.length; i += FEED_AUTHOR_CHUNK_SIZE) {
         const chunk = assigned.slice(i, i + FEED_AUTHOR_CHUNK_SIZE)
+        const limit = computeOutboxChunkLimit(chunk.length, limitPerRelay)
         filters.push(
           typeof since === 'number'
-            ? { kinds, authors: chunk, since, limit: limitPerRelay }
-            : { kinds, authors: chunk, limit: limitPerRelay },
+            ? { kinds, authors: chunk, since, limit }
+            : { kinds, authors: chunk, limit },
         )
       }
       deltaPlan.set(bestRelay, filters)
@@ -480,6 +545,7 @@ export function startOutboxFeedSubscription(config: OutboxFeedSubConfig): SubHan
   const totalLiveRelays = livePlanByRelay.size
   const eoseQuorum = Math.min(3, totalLiveRelays)
 
+  const relayEosed = new Set<string>() // Q3: keyed by `${relayUrl}#${filterIdx}`
   const seenFeedIds = new Set<string>()
   const batchBuffer: Event[] = []
   const hydratedNoteIds = new Set<string>()
@@ -560,13 +626,27 @@ export function startOutboxFeedSubscription(config: OutboxFeedSubConfig): SubHan
     scheduleEngagementHydration([])
   }
 
-  const handleIncoming = (ev: Event, relayUrl: string, source: 'live' | 'oneshot') => {
+  const handleIncoming = (
+    ev: Event,
+    relayUrl: string,
+    source: 'live' | 'oneshot',
+    subKey: string | null,
+    subStartedAt: number,
+  ) => {
     if (closed || abortController.signal.aborted || seenFeedIds.has(ev.id)) return
     if (!isAllowedEvent(ev)) return
     seenFeedIds.add(ev.id)
     noteOriginRelays.push(relayUrl)
 
-    if (!initialEoseDone || source === 'oneshot') {
+    // Q3 + S2: Route slow-relay historical backfill into direct feed merge + engagement hydration
+    // until THAT specific relay sub emits EOSE (capped at RELAY_BACKFILL_MAX_MS to prevent late scroll jumps)
+    const isHistoricalBackfill =
+      source === 'oneshot' ||
+      (subKey !== null &&
+        !relayEosed.has(subKey) &&
+        Date.now() - subStartedAt < RELAY_BACKFILL_MAX_MS)
+
+    if (isHistoricalBackfill) {
       batchBuffer.push(ev)
       if (batchFlushTimer === null) {
         batchFlushTimer = setTimeout(() => flushBatchBuffer(false), FEED_INITIAL_BATCH_MS)
@@ -610,11 +690,13 @@ export function startOutboxFeedSubscription(config: OutboxFeedSubConfig): SubHan
     const startedAt = Date.now()
     let relayFiltersDone = 0
 
-    for (const filter of filters) {
+    filters.forEach((filter, filterIdx) => {
+      const subKey = `${relayUrl}#${filterIdx}`
       const handle = pool.subscribeVerified([relayUrl], filter, {
-        onevent: (ev) => handleIncoming(ev as Event, relayUrl, 'live'),
+        onevent: (ev) => handleIncoming(ev as Event, relayUrl, 'live', subKey, startedAt),
         oneose: () => {
-          if (closed) return
+          if (closed || relayEosed.has(subKey)) return
+          relayEosed.add(subKey)
           relayFiltersDone++
           if (relayFiltersDone === filters.length) {
             health.recordSuccess(relayUrl, Date.now() - startedAt)
@@ -628,7 +710,7 @@ export function startOutboxFeedSubscription(config: OutboxFeedSubConfig): SubHan
         },
       })
       handles.push(handle)
-    }
+    })
   }
 
   // 2. Run per-relay one-shot tasks (overflow chunks or delta catch-up), concurrency 2
@@ -644,7 +726,7 @@ export function startOutboxFeedSubscription(config: OutboxFeedSubConfig): SubHan
             maxWaitMs: 3_000,
             eoseGraceMs: 400,
             signal: abortController.signal,
-            onEvent: (ev) => handleIncoming(ev as Event, relayUrl, 'oneshot'),
+            onEvent: (ev) => handleIncoming(ev as Event, relayUrl, 'oneshot', null, startedAt),
           })
           health.recordSuccess(relayUrl, Date.now() - startedAt)
         } catch {

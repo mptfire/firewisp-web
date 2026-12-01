@@ -177,6 +177,8 @@ export async function fetchProfilesAndRelayListsStreamed(options: {
 export async function fetchRelayListsBackfill(options: {
   pubkeys: readonly string[]
   existingRelayLists: Record<string, CachedRelayList>
+  userReadRelays?: readonly string[]
+  defaultRelays?: readonly string[]
   onRelayListsUpdated: (lists: CachedRelayList[]) => void
   pool?: FireWispPool
   signal?: AbortSignal
@@ -184,6 +186,8 @@ export async function fetchRelayListsBackfill(options: {
   const {
     pubkeys,
     existingRelayLists,
+    userReadRelays = [],
+    defaultRelays = [],
     onRelayListsUpdated,
     pool = nostrPool,
     signal,
@@ -203,7 +207,11 @@ export async function fetchRelayListsBackfill(options: {
   }
   if (needed.length === 0) return []
 
-  const relays = normalizeRelayUrls([...PROFILE_INDEXER_RELAYS])
+  // Q4: Include user read relays + defaults behind indexers (capped at MAX_PROFILE_RELAYS = 6)
+  const relays = normalizeRelayUrls(
+    [...PROFILE_INDEXER_RELAYS, ...userReadRelays, ...defaultRelays],
+    MAX_PROFILE_RELAYS,
+  )
   if (relays.length === 0) return []
 
   const chunks: string[][] = []

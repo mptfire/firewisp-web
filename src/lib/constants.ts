@@ -86,3 +86,7 @@ export const RELAY_LIST_TTL_MS = 24 * 60 * 60 * 1000 // 24h
 export const MAX_DELTA_OUTBOX_RELAYS = 4
 export const MAX_PUBLISH_RELAYS = 10
 export const MAX_ENGAGEMENT_RELAYS = 6
+export const MAX_FALLBACK_READ_RELAYS = 4
+export const OUTBOX_MAX_CHUNK_LIMIT = 160
+export const RELAY_BACKFILL_MAX_MS = 8_000
+export const FEED_EXCLUDED_INDEXER_RELAYS = ['wss://purplepag.es'] as const
