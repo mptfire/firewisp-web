@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import type { Event } from 'nostr-tools/pure'
 import { nostrPool } from '../nostr/pool'
+import { startLiveStreamSubscription } from '../nostr/liveStreamSub'
 import {
   buildLiveATag,
   getChatActivityRef,
@@ -737,86 +738,114 @@ export const useLiveStore = create<LiveState>((set, get) => ({
         ].slice(0, 8)
         set((s) => (s.focusedChatATag === aTag ? { activeChatRelays: chatRelays } : s))
 
-        // Subscribe live to chat (kind 1311) & stream zaps (kind 9735) for the focused stream
-        const chatSub = nostrPool.subscribe(
-          chatRelays,
-          { kinds: [KIND_LIVE_CHAT_MESSAGE], '#a': [aTag], limit: 150 },
-          {
-            onevent: (ev: Event) => {
-              if (!active || seenIds.has(ev.id)) return
-              seenIds.add(ev.id)
-              const replyToId = ev.tags.find(
-                (t) => t[0] === 'e' && t[1] && (!t[3] || t[3] === 'reply'),
-              )?.[1]
-              const msg: LiveChatMessage = {
-                id: ev.id,
-                senderPubkey: ev.pubkey.toLowerCase(),
-                content: ev.content || '',
-                tags: ev.tags || [],
-                createdAt: ev.created_at,
-                replyToId,
-              }
-              queueProfile(msg.senderPubkey)
-              set((s) => {
-                if (s.focusedChatATag !== aTag) return s
-                if (s.currentChatMessages.some((m) => m.id === msg.id)) return s
-                const next = [...s.currentChatMessages, msg]
-                  .sort((a, b) => a.createdAt - b.createdAt)
-                  .slice(-300)
-                return { currentChatMessages: next }
-              })
-            },
+        // Split NIP-53 live subscription: unclamped kind:30311 metadata + 30s-overlap kind:1311 chat & kind:9735 zaps
+        const streamSub = startLiveStreamSubscription({
+          streamCoord: aTag,
+          hostPubkey: cleanHost,
+          dTag,
+          streamRelays: chatRelays,
+          domainId: 'livestream',
+          isAllowedEvent: (ev) => {
+            const ns = useNostrStore.getState()
+            return !ns.isEventMuted(ev) && !ns.isEventDeleted(ev)
           },
-        )
-        closers.push(chatSub)
+          onActivityUpdate: (ev: Event) => {
+            if (!active) return
+            const parsed = parseLiveActivity(ev)
+            if (!parsed) return
+            set((s) => {
+              if (s.activeATag !== aTag) return s
+              if (!shouldAcceptLiveActivityUpdate(s.activeActivity || undefined, parsed)) return s
+              return { activeActivity: parsed }
+            })
+          },
+          onChatOrZapBatch: (batch: Event[]) => {
+            if (!active || batch.length === 0) return
+            const newMessages: LiveChatMessage[] = []
+            const zapEvents: Array<{ senderPubkey: string; sats: number; createdAt: number }> = []
 
-        const zapSub = nostrPool.subscribe(
-          chatRelays,
-          { kinds: [9735], '#a': [aTag], limit: 250 },
-          {
-            onevent: (ev: Event) => {
-              const zapKey = `zap-${ev.id}`
-              if (!active || seenIds.has(zapKey)) return
-              seenIds.add(zapKey)
-              const info = parseZapReceiptInfo(ev)
-              if (info.sats <= 0) return
-              queueProfile(info.senderPubkey)
-              const msg: LiveChatMessage = {
-                id: zapKey,
-                senderPubkey: info.senderPubkey,
-                content: info.comment || '',
-                tags: info.tags || [],
-                createdAt: ev.created_at,
-                isZapAnnouncement: true,
-                zapAmountSats: info.sats,
+            for (const ev of batch) {
+              if (ev.kind === KIND_LIVE_CHAT_MESSAGE) {
+                if (seenIds.has(ev.id)) continue
+                seenIds.add(ev.id)
+                const replyToId = ev.tags.find(
+                  (t) => t[0] === 'e' && t[1] && (!t[3] || t[3] === 'reply'),
+                )?.[1]
+                const senderPubkey = ev.pubkey.toLowerCase()
+                queueProfile(senderPubkey)
+                newMessages.push({
+                  id: ev.id,
+                  senderPubkey,
+                  content: ev.content || '',
+                  tags: ev.tags || [],
+                  createdAt: ev.created_at,
+                  replyToId,
+                })
+              } else if (ev.kind === 9735) {
+                const zapKey = `zap-${ev.id}`
+                if (seenIds.has(zapKey)) continue
+                seenIds.add(zapKey)
+                const info = parseZapReceiptInfo(ev)
+                if (info.sats <= 0) continue
+                queueProfile(info.senderPubkey)
+                zapEvents.push({
+                  senderPubkey: info.senderPubkey,
+                  sats: info.sats,
+                  createdAt: ev.created_at,
+                })
+                newMessages.push({
+                  id: zapKey,
+                  senderPubkey: info.senderPubkey,
+                  content: info.comment || '',
+                  tags: info.tags || [],
+                  createdAt: ev.created_at,
+                  isZapAnnouncement: true,
+                  zapAmountSats: info.sats,
+                })
               }
-              set((s) => {
-                if (s.focusedChatATag !== aTag) return s
-                const prevZapper = s.streamZappers[info.senderPubkey]
-                const updatedZappers = {
-                  ...s.streamZappers,
-                  [info.senderPubkey]: {
-                    pubkey: info.senderPubkey,
-                    totalSats: (prevZapper?.totalSats || 0) + info.sats,
-                    zapCount: (prevZapper?.zapCount || 0) + 1,
-                    lastZapAt: Math.max(prevZapper?.lastZapAt || 0, ev.created_at),
-                  },
-                }
-                const nextMessages = s.currentChatMessages.some((m) => m.id === msg.id)
-                  ? s.currentChatMessages
-                  : [...s.currentChatMessages, msg]
+            }
+
+            if (newMessages.length === 0 && zapEvents.length === 0) return
+            set((s) => {
+              if (s.focusedChatATag !== aTag) return s
+              const existingSet = new Set(s.currentChatMessages.map((m) => m.id))
+              const toAppend = newMessages.filter((m) => !existingSet.has(m.id))
+              const nextMessages =
+                toAppend.length > 0
+                  ? [...s.currentChatMessages, ...toAppend]
                       .sort((a, b) => a.createdAt - b.createdAt)
                       .slice(-300)
-                return {
-                  currentChatMessages: nextMessages,
-                  streamZapTotal: s.streamZapTotal + info.sats,
-                  streamZappers: updatedZappers,
+                  : s.currentChatMessages
+
+              let nextZapTotal = s.streamZapTotal
+              let nextZappers = s.streamZappers
+              if (zapEvents.length > 0) {
+                nextZappers = { ...s.streamZappers }
+                for (const z of zapEvents) {
+                  nextZapTotal += z.sats
+                  const prev = nextZappers[z.senderPubkey]
+                  nextZappers[z.senderPubkey] = {
+                    pubkey: z.senderPubkey,
+                    totalSats: (prev?.totalSats || 0) + z.sats,
+                    zapCount: (prev?.zapCount || 0) + 1,
+                    lastZapAt: Math.max(prev?.lastZapAt || 0, z.createdAt),
+                  }
                 }
-              })
-            },
+              }
+
+              return {
+                currentChatMessages: nextMessages,
+                streamZapTotal: nextZapTotal,
+                streamZappers: nextZappers,
+              }
+            })
           },
-        )
-        closers.push(zapSub)
+          registerLivenessDomain: (domain) =>
+            useNostrStore.getState().registerLivenessDomain(domain),
+          notifyRelayDrop: (domainId, relayUrl) =>
+            useNostrStore.getState().notifyLivenessRelayDrop(domainId, relayUrl),
+        })
+        closers.push(streamSub)
       } catch {
         // Ignore transient relay lookup failures
       }
@@ -879,72 +908,75 @@ export const useLiveStore = create<LiveState>((set, get) => ({
 
     set({ miniChatRelays: chatRelays })
 
-    const chatSub = nostrPool.subscribe(
-      chatRelays,
-      { kinds: [KIND_LIVE_CHAT_MESSAGE], '#a': [aTag], limit: 100 },
-      {
-        onevent: (ev: Event) => {
-          if (!active || seenIds.has(ev.id)) return
-          seenIds.add(ev.id)
-          const replyToId = ev.tags.find(
-            (t) => t[0] === 'e' && t[1] && (!t[3] || t[3] === 'reply'),
-          )?.[1]
-          const msg: LiveChatMessage = {
-            id: ev.id,
-            senderPubkey: ev.pubkey.toLowerCase(),
-            content: ev.content || '',
-            tags: ev.tags || [],
-            createdAt: ev.created_at,
-            replyToId,
-          }
-          queueProfile(msg.senderPubkey)
-          set((s) => {
-            if (s.miniPlayer?.aTag !== aTag) return s
-            if (s.miniChatMessages.some((m) => m.id === msg.id)) return s
-            return {
-              miniChatMessages: [...s.miniChatMessages, msg]
-                .sort((a, b) => a.createdAt - b.createdAt)
-                .slice(-150),
-            }
-          })
-        },
+    const miniSub = startLiveStreamSubscription({
+      streamCoord: aTag,
+      hostPubkey: cleanHost,
+      dTag,
+      streamRelays: chatRelays,
+      domainId: 'livestream-mini',
+      isAllowedEvent: (ev) => {
+        const ns = useNostrStore.getState()
+        return !ns.isEventMuted(ev) && !ns.isEventDeleted(ev)
       },
-    )
-
-    const zapSub = nostrPool.subscribe(
-      chatRelays,
-      { kinds: [9735], '#a': [aTag], limit: 60 },
-      {
-        onevent: (ev: Event) => {
-          const zapKey = `zap-${ev.id}`
-          if (!active || seenIds.has(zapKey)) return
-          seenIds.add(zapKey)
-          const info = parseZapReceiptInfo(ev)
-          if (info.sats <= 0) return
-          queueProfile(info.senderPubkey)
-          const msg: LiveChatMessage = {
-            id: zapKey,
-            senderPubkey: info.senderPubkey,
-            content: info.comment || '',
-            tags: info.tags || [],
-            createdAt: ev.created_at,
-            isZapAnnouncement: true,
-            zapAmountSats: info.sats,
+      onActivityUpdate: () => {},
+      onChatOrZapBatch: (batch: Event[]) => {
+        if (!active || batch.length === 0) return
+        const added: LiveChatMessage[] = []
+        for (const ev of batch) {
+          if (ev.kind === KIND_LIVE_CHAT_MESSAGE) {
+            if (seenIds.has(ev.id)) continue
+            seenIds.add(ev.id)
+            const replyToId = ev.tags.find(
+              (t) => t[0] === 'e' && t[1] && (!t[3] || t[3] === 'reply'),
+            )?.[1]
+            const senderPubkey = ev.pubkey.toLowerCase()
+            queueProfile(senderPubkey)
+            added.push({
+              id: ev.id,
+              senderPubkey,
+              content: ev.content || '',
+              tags: ev.tags || [],
+              createdAt: ev.created_at,
+              replyToId,
+            })
+          } else if (ev.kind === 9735) {
+            const zapKey = `zap-${ev.id}`
+            if (seenIds.has(zapKey)) continue
+            seenIds.add(zapKey)
+            const info = parseZapReceiptInfo(ev)
+            if (info.sats <= 0) continue
+            queueProfile(info.senderPubkey)
+            added.push({
+              id: zapKey,
+              senderPubkey: info.senderPubkey,
+              content: info.comment || '',
+              tags: info.tags || [],
+              createdAt: ev.created_at,
+              isZapAnnouncement: true,
+              zapAmountSats: info.sats,
+            })
           }
-          set((s) => {
-            if (s.miniPlayer?.aTag !== aTag) return s
-            if (s.miniChatMessages.some((m) => m.id === msg.id)) return s
-            return {
-              miniChatMessages: [...s.miniChatMessages, msg]
-                .sort((a, b) => a.createdAt - b.createdAt)
-                .slice(-150),
-            }
-          })
-        },
+        }
+        if (added.length === 0) return
+        set((s) => {
+          if (s.miniPlayer?.aTag !== aTag) return s
+          const existingSet = new Set(s.miniChatMessages.map((m) => m.id))
+          const fresh = added.filter((m) => !existingSet.has(m.id))
+          if (fresh.length === 0) return s
+          return {
+            miniChatMessages: [...s.miniChatMessages, ...fresh]
+              .sort((a, b) => a.createdAt - b.createdAt)
+              .slice(-150),
+          }
+        })
       },
-    )
+      registerLivenessDomain: (domain) =>
+        useNostrStore.getState().registerLivenessDomain(domain),
+      notifyRelayDrop: (domainId, relayUrl) =>
+        useNostrStore.getState().notifyLivenessRelayDrop(domainId, relayUrl),
+    })
 
-    closers.push(chatSub, zapSub)
+    closers.push(miniSub)
 
     return () => {
       active = false

@@ -29,6 +29,8 @@ export const DIRECT_FOLLOW_COVERAGE = 2
 export const WOT_AUTHOR_COVERAGE = 1
 export const STICKY_RELAY_BONUS = 0.15
 const OUTBOX_EOSE_GRACE_MS = 450
+const LIVE_RELAY_HANDSHAKE_TIMEOUT_MS = 6_000
+const RATE_LIMIT_REASON_RE = /too many|concurrent|rate|limit|slow/i
 const HEX_64_RE = /^[0-9a-f]{64}$/i
 
 const EXCLUDED_FEED_RELAY_SET = new Set<string>(
@@ -497,10 +499,14 @@ export interface OutboxFeedSubConfig {
   oneShotPlanByRelay: Map<string, Filter[]>
   engagementMinNotes?: number
   isAllowedEvent: (ev: Event) => boolean
+  /** S4: Prevents clearing loadingFeed early on a batch containing only hidden replies */
+  isVisibleNote?: (ev: Event) => boolean
   onInitialBatchFlush: (events: Event[], clearLoading: boolean) => void
   onLivePostEoseEvent: (ev: Event) => void
   onHydrateEngagements: (noteIds: string[], originRelays: string[], signal: AbortSignal) => void
   onLoadingCleared: () => void
+  /** F1 + F2: Notifies FeedLivenessWatcher when a live relay socket drops unexpectedly */
+  onRelayDrop?: (relayUrl: string, reasons: string[]) => void
   pool?: FireWispPool
   health?: RelayHealthTracker
   signal?: AbortSignal
@@ -517,10 +523,12 @@ export function startOutboxFeedSubscription(config: OutboxFeedSubConfig): SubHan
     oneShotPlanByRelay,
     engagementMinNotes = ENGAGEMENT_MIN_NOTES,
     isAllowedEvent,
+    isVisibleNote = () => true,
     onInitialBatchFlush,
     onLivePostEoseEvent,
     onHydrateEngagements,
     onLoadingCleared,
+    onRelayDrop,
     pool = nostrPool,
     health = relayHealth,
     signal: parentSignal,
@@ -551,6 +559,7 @@ export function startOutboxFeedSubscription(config: OutboxFeedSubConfig): SubHan
   const hydratedNoteIds = new Set<string>()
   const pendingHydrateIds = new Set<string>()
   const noteOriginRelays: string[] = []
+  const handshakeTimers: Array<ReturnType<typeof setTimeout>> = []
 
   let batchFlushTimer: ReturnType<typeof setTimeout> | null = null
   let eoseGraceTimer: ReturnType<typeof setTimeout> | null = null
@@ -604,7 +613,9 @@ export function startOutboxFeedSubscription(config: OutboxFeedSubConfig): SubHan
     }
 
     const batch = batchBuffer.splice(0, batchBuffer.length)
-    const shouldClearLoading = !loadingCleared
+    // S4: Only clear loadingFeed early if batch holds >= 1 visible note (or forced on EOSE/fallback)
+    const hasVisible = batch.some((ev) => isVisibleNote(ev))
+    const shouldClearLoading = !loadingCleared && (forceClearLoading || hasVisible)
     if (shouldClearLoading) loadingCleared = true
 
     onInitialBatchFlush(batch, shouldClearLoading)
@@ -666,6 +677,8 @@ export function startOutboxFeedSubscription(config: OutboxFeedSubConfig): SubHan
     if (eoseGraceTimer !== null) clearTimeout(eoseGraceTimer)
     if (engagementTimer !== null) clearTimeout(engagementTimer)
     if (fallbackLoadingTimer !== null) clearTimeout(fallbackLoadingTimer)
+    for (const t of handshakeTimers) clearTimeout(t)
+    handshakeTimers.length = 0
     batchBuffer.length = 0
     pendingHydrateIds.clear()
     for (const h of handles) {
@@ -689,24 +702,62 @@ export function startOutboxFeedSubscription(config: OutboxFeedSubConfig): SubHan
   for (const [relayUrl, filters] of livePlanByRelay) {
     const startedAt = Date.now()
     let relayFiltersDone = 0
+    let relaySawActivity = false
+
+    // S3: Penalize silently hung live outbox relays so dead sockets don't stay at health=1.0
+    const handshakeTimer = setTimeout(() => {
+      if (!closed && !relaySawActivity) {
+        health.recordFailure(relayUrl)
+        onRelayDrop?.(relayUrl, ['handshake-timeout'])
+      }
+    }, LIVE_RELAY_HANDSHAKE_TIMEOUT_MS)
+    handshakeTimers.push(handshakeTimer)
+
+    const markRelayComplete = (failed: boolean) => {
+      clearTimeout(handshakeTimer)
+      relayFiltersDone++
+      if (relayFiltersDone === filters.length) {
+        if (!failed) {
+          health.recordSuccess(relayUrl, Date.now() - startedAt)
+        }
+        completedRelays++
+        if (completedRelays >= totalLiveRelays) {
+          finishInitialLoad()
+        } else if (completedRelays >= eoseQuorum && eoseGraceTimer === null) {
+          eoseGraceTimer = setTimeout(finishInitialLoad, OUTBOX_EOSE_GRACE_MS)
+        }
+      }
+    }
 
     filters.forEach((filter, filterIdx) => {
       const subKey = `${relayUrl}#${filterIdx}`
       const handle = pool.subscribeVerified([relayUrl], filter, {
-        onevent: (ev) => handleIncoming(ev as Event, relayUrl, 'live', subKey, startedAt),
+        signal: abortController.signal,
+        onevent: (ev) => {
+          relaySawActivity = true
+          handleIncoming(ev as Event, relayUrl, 'live', subKey, startedAt)
+        },
         oneose: () => {
-          if (closed || relayEosed.has(subKey)) return
+          if (closed) return
+          relaySawActivity = true
+          if (relayEosed.has(subKey)) return
           relayEosed.add(subKey)
-          relayFiltersDone++
-          if (relayFiltersDone === filters.length) {
-            health.recordSuccess(relayUrl, Date.now() - startedAt)
-            completedRelays++
-            if (completedRelays >= totalLiveRelays) {
-              finishInitialLoad()
-            } else if (completedRelays >= eoseQuorum && eoseGraceTimer === null) {
-              eoseGraceTimer = setTimeout(finishInitialLoad, OUTBOX_EOSE_GRACE_MS)
-            }
+          markRelayComplete(false)
+        },
+        onclose: (_url, reasons) => {
+          if (closed) return
+          clearTimeout(handshakeTimer)
+          const joined = reasons.join(' ')
+          if (RATE_LIMIT_REASON_RE.test(joined)) {
+            health.recordRateLimit(relayUrl)
+          } else {
+            health.recordFailure(relayUrl)
           }
+          if (!relayEosed.has(subKey)) {
+            relayEosed.add(subKey)
+            markRelayComplete(true)
+          }
+          onRelayDrop?.(relayUrl, reasons)
         },
       })
       handles.push(handle)

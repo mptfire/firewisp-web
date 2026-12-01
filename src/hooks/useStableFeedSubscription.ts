@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import type { FeedTab } from '../lib/store/useNostrStore'
 
 /**
@@ -35,6 +35,8 @@ export function useStableFeedSubscription(params: {
   userReadRelays: readonly string[]
   followedHashtags: readonly string[]
   extendedAuthors: readonly string[]
+  /** F2: When true on 'foryou' with populated items, background WoT updates won't tear down active sockets */
+  freezeExtendedAuthors?: boolean
   outboxRoutingEnabled?: boolean
   forYouMixKey: string
   activeListSyncKey: string
@@ -44,7 +46,15 @@ export function useStableFeedSubscription(params: {
   const followsKey = useMemo(() => hashStringSet(params.follows), [params.follows])
   const relaysKey = useMemo(() => hashStringSet(params.userReadRelays), [params.userReadRelays])
   const hashtagsKey = useMemo(() => hashStringSet(params.followedHashtags), [params.followedHashtags])
-  const extendedKey = useMemo(() => hashStringSet(params.extendedAuthors), [params.extendedAuthors])
+  const rawExtendedKey = useMemo(
+    () => hashStringSet(params.extendedAuthors),
+    [params.extendedAuthors],
+  )
+  const latchedExtendedKeyRef = useRef(rawExtendedKey)
+  if (!params.freezeExtendedAuthors || latchedExtendedKeyRef.current === '0:0') {
+    latchedExtendedKeyRef.current = rawExtendedKey
+  }
+  const extendedKey = latchedExtendedKeyRef.current
 
   useEffect(() => {
     if (!params.sessionRestored) return

@@ -34,13 +34,21 @@ export type RelaySubscribeFn = (
   callbacks: {
     onevent: (ev: Event) => void
     oneose: () => void
-    onclose: (reason?: string) => void
+    onclose: (reason?: string | string[]) => void
   },
 ) => Promise<SubHandle>
 
 const MAX_SUBSCRIBE_SEEN = 5000
 const IDLE_RELAY_TTL_MS = 15 * 60_000
 const HEX_64_RE = /^[0-9a-f]{64}$/i
+const INTENTIONAL_CLOSE_RE =
+  /^(closed by caller|unsubscribed|aborted|relay connection closed by us)$/i
+
+function normalizeCloseReasons(raw?: string | string[]): string[] {
+  if (Array.isArray(raw)) return raw.filter((r): r is string => typeof r === 'string')
+  if (typeof raw === 'string' && raw.length > 0) return [raw]
+  return []
+}
 
 function freezeEvent(ev: Event): Readonly<Event> {
   const clonedTags = Array.isArray(ev.tags)
@@ -189,13 +197,29 @@ export interface FireWispPoolOptions {
 }
 
 export class FireWispPool {
-  private pool = new SimplePool()
+  // F1: Auto-reconnect dropped sockets + replay openSubs with since=lastEmitted;
+  // enablePing detects silent zombie WebSockets on long-open windows.
+  private pool = new SimplePool({
+    enableReconnect: true,
+    enablePing: true,
+  })
   private statuses = new Map<string, RelayStatus>()
   private statusListeners = new Set<(statuses: Record<string, RelayStatus>) => void>()
   private probeSockets = new Map<string, number>()
   private lastUsedAt = new Map<string, number>()
   private subscribeRelayImpl: RelaySubscribeFn
   readonly verifiedCache: VerifiedEventCache
+
+  /** Returns true only if the relay has an active, currently OPEN WebSocket. */
+  isRelayOpen(relayUrl: string): boolean {
+    const clean = normalizeRelayUrls([relayUrl])[0]
+    if (!clean) return false
+    const relayMap = (this.pool as unknown as { relays?: Map<string, { connected?: boolean }> })
+      .relays
+    if (!relayMap) return false
+    const direct = relayMap.get(clean) ?? relayMap.get(`${clean}/`)
+    return Boolean(direct?.connected)
+  }
 
   constructor(options?: FireWispPoolOptions) {
     this.verifiedCache = new VerifiedEventCache(options?.maxVerifiedEvents ?? MAX_VERIFIED_EVENTS)
@@ -207,28 +231,31 @@ export class FireWispPool {
       const refreshStale = () => {
         if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return
         const now = Date.now()
-        const activeUrls: string[] = []
-        let pruned = false
+        const reconnectUrls: string[] = []
+        let updated = false
         for (const url of [...this.statuses.keys()]) {
           const last = this.lastUsedAt.get(url) ?? 0
           if (last > 0 && now - last > IDLE_RELAY_TTL_MS) {
             this.statuses.delete(url)
             this.lastUsedAt.delete(url)
             this.probeSockets.delete(url)
-            pruned = true
+            updated = true
             continue
           }
-          if (this.statuses.get(url) === 'connected') {
-            this.statuses.set(url, 'disconnected')
+          if (!this.isRelayOpen(url)) {
+            if (this.statuses.get(url) === 'connected') {
+              this.statuses.set(url, 'disconnected')
+              updated = true
+            }
+            reconnectUrls.push(url)
           }
-          activeUrls.push(url)
         }
-        if (pruned) {
+        if (updated) {
           const snap = this.getStatuses()
           for (const fn of this.statusListeners) fn(snap)
         }
-        if (activeUrls.length > 0) {
-          void this.ensureConnected(activeUrls)
+        if (reconnectUrls.length > 0) {
+          void this.ensureConnected(reconnectUrls)
         }
       }
       document.addEventListener('visibilitychange', refreshStale)
@@ -293,14 +320,14 @@ export class FireWispPool {
     callbacks: {
       onevent: (ev: Event) => void
       oneose: () => void
-      onclose: (reason?: string) => void
+      onclose: (reason?: string | string[]) => void
     },
   ): Promise<SubHandle> {
     if (this.statuses.get(url) !== 'connected') {
       this.setStatus(url, 'connecting')
     }
     try {
-      const relay = await this.pool.ensureRelay(url, { connectionTimeout: 6000 })
+      const relay = await this.pool.ensureRelay(url, { connectionTimeout: 3000 })
       this.attachSocketLifecycle(url, relay)
       const sub = relay.subscribe(filters, {
         onevent: callbacks.onevent,
@@ -486,62 +513,109 @@ export class FireWispPool {
     handlers: {
       onevent: (event: Readonly<Event>) => void
       oneose?: () => void
+      onclose?: (relayUrl: string, reasons: string[]) => void
+      signal?: AbortSignal
     },
   ): SubCloser {
     const urls = this.normalizeRelays(relays)
     const filterList = Array.isArray(filters) ? filters : [filters]
-    if (urls.length === 0 || filterList.length === 0) {
+    if (urls.length === 0 || filterList.length === 0 || handlers.signal?.aborted) {
       handlers.oneose?.()
       return { close: () => {} }
     }
 
     this.touchRelays(urls)
-    void this.ensureConnected(urls)
 
+    // F2 + S2: Per-relay subscription with instant AbortSignal cancellation
+    // (does not block close() on hung handshakes) + real per-relay onclose telemetry.
+    let closed = false
+    let eoseRemaining = urls.length
+    const handles: SubHandle[] = []
     const seen = new Set<string>()
-    let remainingEose = filterList.length
-    let eoseCalled = false
 
-    const handleIncoming = (ev: Event) => {
-      const verified = this.verifiedCache.getOrVerify(ev)
-      if (!verified) return
-      if (!matchesAnyFilter(filterList, verified)) return
-      if (seen.has(verified.id)) return
-      if (seen.size >= MAX_SUBSCRIBE_SEEN) {
-        const oldest = seen.values().next().value
-        if (oldest !== undefined) seen.delete(oldest)
+    const closeAll = () => {
+      if (closed) return
+      closed = true
+      handlers.signal?.removeEventListener('abort', closeAll)
+      for (const h of handles) {
+        try {
+          h.close()
+        } catch {
+          // ignore close errors
+        }
       }
-      seen.add(verified.id)
-      handlers.onevent(verified)
+      handles.length = 0
     }
 
-    const handleEose = () => {
-      if (eoseCalled) return
-      remainingEose--
-      if (remainingEose <= 0) {
-        eoseCalled = true
+    handlers.signal?.addEventListener('abort', closeAll, { once: true })
+
+    const markEose = () => {
+      if (closed) return
+      eoseRemaining--
+      if (eoseRemaining <= 0) {
         handlers.oneose?.()
       }
     }
 
-    const closers = filterList.map((filter) =>
-      this.pool.subscribeMany(urls, filter, {
-        onevent: handleIncoming,
-        oneose: handleEose,
-      }),
-    )
-
-    return {
-      close: (reason?: string) => {
-        for (const c of closers) {
-          try {
-            c.close(reason)
-          } catch {
-            // ignore close errors
+    for (const url of urls) {
+      let relayEosed = false
+      this.subscribeRelayImpl(url, filterList, {
+        onevent: (ev) => {
+          if (closed) return
+          const verified = this.verifiedCache.getOrVerify(ev)
+          if (!verified) return
+          if (!matchesAnyFilter(filterList, verified)) return
+          if (seen.has(verified.id)) return
+          if (seen.size >= MAX_SUBSCRIBE_SEEN) {
+            const oldest = seen.values().next().value
+            if (oldest !== undefined) seen.delete(oldest)
           }
-        }
-      },
+          seen.add(verified.id)
+          handlers.onevent(verified)
+        },
+        oneose: () => {
+          if (closed || relayEosed) return
+          relayEosed = true
+          markEose()
+        },
+        onclose: (rawReasons) => {
+          const reasons = normalizeCloseReasons(rawReasons)
+          if (!relayEosed && !closed) {
+            relayEosed = true
+            markEose()
+          }
+          if (closed) return
+          // L3: Ignore intentional local close reasons so route/tab switches never poison relayHealth
+          const isIntentional =
+            reasons.length > 0 &&
+            reasons.every((r) => !r || INTENTIONAL_CLOSE_RE.test(r.trim()))
+          if (isIntentional) return
+          handlers.onclose?.(url, reasons)
+        },
+      })
+        .then((handle) => {
+          if (closed) {
+            try {
+              handle.close()
+            } catch {
+              // ignore late close
+            }
+          } else {
+            handles.push(handle)
+          }
+        })
+        .catch((err: unknown) => {
+          if (!relayEosed && !closed) {
+            relayEosed = true
+            markEose()
+          }
+          if (closed) return
+          const msg = err instanceof Error ? err.message : 'connection failed'
+          handlers.onclose?.(url, [msg])
+        })
     }
+
+    return { close: closeAll }
   }
 
   subscribe(

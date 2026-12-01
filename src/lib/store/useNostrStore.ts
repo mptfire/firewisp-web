@@ -3,6 +3,11 @@ import { verifyEvent, type Event, type UnsignedEvent } from 'nostr-tools/pure'
 import type { Filter } from 'nostr-tools/filter'
 import { normalizeRelayUrls, nostrPool, type RelayStatus } from '../nostr/pool'
 import { profileLocalCache } from '../nostr/localCache'
+import {
+  createMultiDomainLivenessWatcher,
+  type LivenessDomain,
+  type MultiDomainLivenessController,
+} from '../nostr/feedLiveness'
 import { relayHealth, type CachedRelayList } from '../nostr/relayHealth'
 import {
   computeDeltaOutboxPlan,
@@ -28,6 +33,8 @@ import {
   CLIENT_TAG_VALUE,
   CURATED_EXPLORE_RELAYS,
   DEFAULT_RELAYS,
+  FEED_AUTHOR_CHUNK_SIZE,
+  FEED_LOADING_FALLBACK_MS,
   FIREWISP_RELAY,
   MAX_FEED_RELAYS,
   MUTE_DECRYPT_TIMEOUT_MS,
@@ -228,6 +235,7 @@ export interface NostrState {
   globalFeedIds: string[]
   listFeedIds: Record<string, string[]>
   pendingFeedIds: Record<string, string[]>
+  oldestFetchedAtByTab: Record<string, number>
   extendedAuthors: string[]
   loadingExtendedGraph: boolean
   loadingMore: boolean
@@ -255,6 +263,11 @@ export interface NostrState {
   loadOlderFeed: (tab: FeedTab) => Promise<number>
   loadSidebarFeed: (mode: SidebarFeedMode, force?: boolean) => Promise<void>
   initPoolListener: () => () => void
+  startLivenessWatcher: () => () => void
+  registerLivenessDomain: (domain: LivenessDomain) => () => void
+  notifyLivenessRelayDrop: (domainId: string, relayUrl: string) => void
+  resyncLiveSubscriptions: (reason?: string) => void
+  resyncNotifications: () => void
   ingestEvent: (event: Event) => void
   ingestEventsBatch: (events: readonly Event[]) => void
   hydrateProfilesFromCache: () => Promise<void>
@@ -269,8 +282,14 @@ export interface NostrState {
   loadExtendedNetwork: () => Promise<string[]>
   clearFeedTab: (tab: FeedTab) => void
   resetUserState: () => void
-  subscribeFeed: (tab: FeedTab) => () => void
-  subscribeNotifications: (pubkey: string) => () => void
+  subscribeFeed: (
+    tab: FeedTab,
+    opts?: { preserveFeed?: boolean; since?: number },
+  ) => () => void
+  subscribeNotifications: (
+    pubkey: string,
+    opts?: { preserveState?: boolean; since?: number },
+  ) => () => void
   markNotificationRead: (pubkey: string, eventId: string) => void
   markNotificationsRead: (pubkey: string, latestSec?: number) => void
   subscribeDms: () => () => void
@@ -429,9 +448,16 @@ function saveNotifReadState(
 // Track last fetch timestamp per pubkey (60s miss cooldown so failed fetches can recover later)
 const requestedProfilesAt = new Map<string, number>()
 const inFlightProfilePubkeys = new Set<string>()
+const MAX_PENDING_FEED_IDS = 200
+const MAX_FEED_IDS_CAP = 2_000
+
 let activeUserGraphAbort: AbortController | null = null
 let activeProfilesAbort: AbortController | null = null
 let activeFeedCleanup: (() => void) | null = null
+let activeNotifCleanup: (() => void) | null = null
+let activeFeedRelays: string[] = []
+let activeNotifRelays: string[] = []
+let livenessWatcher: MultiDomainLivenessController | null = null
 let activeOutboxDeltaSession: {
   activeRelays: Set<string>
   fallbackAuthors: string[]
@@ -921,6 +947,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     following: [],
     extended: [],
   },
+  oldestFetchedAtByTab: {},
   extendedAuthors: [],
   loadingExtendedGraph: false,
   loadingMore: false,
@@ -1011,20 +1038,44 @@ export const useNostrStore = create<NostrState>((set, get) => ({
   clearFeedTab: (tab) => {
     set((s) => {
       const nextPending = { ...s.pendingFeedIds, [tab]: [] }
+      const nextOldest = { ...s.oldestFetchedAtByTab }
+      delete nextOldest[tab]
       if (isAnyCustomFeedKey(tab)) {
         const storageKey = getCustomFeedStorageKey(tab)
         return {
           listFeedIds: { ...s.listFeedIds, [storageKey]: [] },
           pendingFeedIds: nextPending,
+          oldestFetchedAtByTab: nextOldest,
         }
       }
-      if (tab === 'foryou') return { forYouFeedIds: [], forYouSuppIds: {}, pendingFeedIds: nextPending }
-      if (tab === 'firewisp') return { firewispFeedIds: [], pendingFeedIds: nextPending }
-      if (tab === 'following') return { followingFeedIds: [], pendingFeedIds: nextPending }
-      if (tab === 'extended') return { extendedFeedIds: [], pendingFeedIds: nextPending }
-      if (tab === 'trending') return { trendingFeedIds: [], pendingFeedIds: nextPending }
-      if (tab === 'zapped') return { zappedFeedIds: [], pendingFeedIds: nextPending }
-      return { globalFeedIds: [], pendingFeedIds: nextPending }
+      if (tab === 'foryou') {
+        return {
+          forYouFeedIds: [],
+          forYouSuppIds: {},
+          pendingFeedIds: nextPending,
+          oldestFetchedAtByTab: nextOldest,
+        }
+      }
+      if (tab === 'firewisp') {
+        return { firewispFeedIds: [], pendingFeedIds: nextPending, oldestFetchedAtByTab: nextOldest }
+      }
+      if (tab === 'following') {
+        return {
+          followingFeedIds: [],
+          pendingFeedIds: nextPending,
+          oldestFetchedAtByTab: nextOldest,
+        }
+      }
+      if (tab === 'extended') {
+        return { extendedFeedIds: [], pendingFeedIds: nextPending, oldestFetchedAtByTab: nextOldest }
+      }
+      if (tab === 'trending') {
+        return { trendingFeedIds: [], pendingFeedIds: nextPending, oldestFetchedAtByTab: nextOldest }
+      }
+      if (tab === 'zapped') {
+        return { zappedFeedIds: [], pendingFeedIds: nextPending, oldestFetchedAtByTab: nextOldest }
+      }
+      return { globalFeedIds: [], pendingFeedIds: nextPending, oldestFetchedAtByTab: nextOldest }
     })
   },
 
@@ -1045,6 +1096,16 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       }
       activeFeedCleanup = null
     }
+    if (activeNotifCleanup) {
+      try {
+        activeNotifCleanup()
+      } catch {
+        // ignore notification cleanup error
+      }
+      activeNotifCleanup = null
+    }
+    activeFeedRelays = []
+    activeNotifRelays = []
     activeOutboxDeltaSession = null
     seenDmWraps.clear()
     requestedProfilesAt.clear()
@@ -1106,6 +1167,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       followingFeedIds: [],
       extendedFeedIds: [],
       listFeedIds: {},
+      oldestFetchedAtByTab: {},
       extendedAuthors: [],
       sidebarFeedIds: {
         trending: s.sidebarFeedIds.trending ?? [],
@@ -1142,6 +1204,82 @@ export const useNostrStore = create<NostrState>((set, get) => ({
 
   initPoolListener: () => {
     return nostrPool.onStatusChange((relayStatuses) => set({ relayStatuses }))
+  },
+
+  startLivenessWatcher: () => {
+    livenessWatcher?.dispose()
+    const watcher = createMultiDomainLivenessWatcher({
+      isRelayOpen: (url) => nostrPool.isRelayOpen(url),
+    })
+    livenessWatcher = watcher
+    const unregFeed = watcher.registerDomain({
+      id: 'feed',
+      getRelays: () => activeFeedRelays,
+      deadRatioThreshold: 0.4,
+      onResync: (reason) => get().resyncLiveSubscriptions(reason),
+    })
+    const unregNotif = watcher.registerDomain({
+      id: 'notifications',
+      getRelays: () => activeNotifRelays,
+      deadRatioThreshold: 0.5,
+      onResync: () => get().resyncNotifications(),
+    })
+    return () => {
+      unregFeed()
+      unregNotif()
+      watcher.dispose()
+      if (livenessWatcher === watcher) livenessWatcher = null
+    }
+  },
+
+  registerLivenessDomain: (domain) => {
+    if (!livenessWatcher) return () => {}
+    return livenessWatcher.registerDomain(domain)
+  },
+
+  notifyLivenessRelayDrop: (domainId, relayUrl) => {
+    livenessWatcher?.notifyRelayDrop(domainId, relayUrl)
+  },
+
+  resyncLiveSubscriptions: (_reason) => {
+    const s = get()
+    const tab = s.activeFeedTab
+    const customStorageKey = isAnyCustomFeedKey(tab) ? getCustomFeedStorageKey(tab) : null
+    const currentIds = customStorageKey
+      ? (s.listFeedIds[customStorageKey] ?? [])
+      : tab === 'foryou'
+        ? s.forYouFeedIds
+        : tab === 'firewisp'
+          ? s.firewispFeedIds
+          : tab === 'following'
+            ? s.followingFeedIds
+            : tab === 'extended'
+              ? s.extendedFeedIds
+              : tab === 'trending'
+                ? s.trendingFeedIds
+                : tab === 'zapped'
+                  ? s.zappedFeedIds
+                  : s.globalFeedIds
+    const newestTs = currentIds.reduce(
+      (max, id) => Math.max(max, s.events[id]?.created_at ?? 0),
+      0,
+    )
+    const catchUpSince =
+      newestTs > 0 ? Math.max(0, newestTs - 60) : Math.floor(Date.now() / 1000) - 900
+    get().subscribeFeed(tab, { preserveFeed: true, since: catchUpSince })
+  },
+
+  resyncNotifications: () => {
+    const pubkey = useAuthStore.getState().pubkey
+    if (!pubkey) return
+    const s = get()
+    const newestNotifTs = s.notificationIds.reduce(
+      (max, id) => Math.max(max, s.events[id]?.created_at ?? 0),
+      0,
+    )
+    const catchUpSince =
+      newestNotifTs > 0 ? Math.max(0, newestNotifTs - 60) : Math.floor(Date.now() / 1000) - 900
+    get().subscribeNotifications(pubkey, { preserveState: true, since: catchUpSince })
   },
 
   isEventMuted: (event) => {
@@ -2464,13 +2602,16 @@ export const useNostrStore = create<NostrState>((set, get) => ({
                   : s.globalFeedIds
     if (currentIds.length === 0) return 0
 
-    let oldest = Math.floor(Date.now() / 1000)
-    for (const id of currentIds) {
-      const ts = s.events[id]?.created_at
-      if (ts && ts < oldest) oldest = ts
+    let cursor = s.oldestFetchedAtByTab[tab] || 0
+    if (!cursor) {
+      let oldest = Math.floor(Date.now() / 1000)
+      for (const id of currentIds) {
+        const ts = s.events[id]?.created_at
+        if (ts && ts < oldest) oldest = ts
+      }
+      cursor = oldest
     }
-    const until = oldest - 1
-    if (until <= 0) return 0
+    if (cursor <= 1) return 0
 
     const readRelays = useSettingsStore.getState().getReadRelays()
     const mergedFollowingRelays = [...new Set([...readRelays, ...s.userReadRelays])].slice(0, 10)
@@ -2489,13 +2630,54 @@ export const useNostrStore = create<NostrState>((set, get) => ({
               : mergedFollowingRelays
 
     const myPubkey = useAuthStore.getState().pubkey
+    const showReplies = s.showRepliesInFollows
     set({ loadingMore: true })
     try {
-      let fetched: Event[] = []
-      if (tab === 'foryou') {
-        if (myPubkey) {
+      const fetchAuthorChunksSerialized = async (
+        authorsList: readonly string[],
+        relaysList: readonly string[],
+        untilTs: number,
+        limitPerChunk: number,
+      ): Promise<Event[]> => {
+        const chunks: string[][] = []
+        const capped = authorsList.slice(0, 2000)
+        for (let i = 0; i < capped.length; i += FEED_AUTHOR_CHUNK_SIZE) {
+          chunks.push(capped.slice(i, i + FEED_AUTHOR_CHUNK_SIZE))
+        }
+        if (chunks.length === 0) return []
+        const outMap = new Map<string, Event>()
+        let idx = 0
+        const runWorker = async () => {
+          while (idx < chunks.length) {
+            const chunk = chunks[idx++]
+            const evs = await nostrPool.queryFast(
+              relaysList,
+              { kinds: [1, 6, 20, 21, 22], authors: chunk, until: untilTs, limit: limitPerChunk },
+              { maxWaitMs: 3_000, eoseGraceMs: 450 },
+            )
+            for (const ev of evs) {
+              if (!outMap.has(ev.id)) outMap.set(ev.id, ev as Event)
+            }
+          }
+        }
+        await Promise.all(
+          Array.from({ length: Math.min(2, chunks.length) }, () => runWorker()),
+        )
+        return [...outMap.values()]
+      }
+
+      const canAutoAdvanceReplies =
+        tab === 'foryou' || tab === 'following' || Boolean(listDTag)
+
+      if (canAutoAdvanceReplies && (tab !== 'foryou' || myPubkey)) {
+        const olderRelays =
+          activeFeedRelays.length > 0
+            ? activeFeedRelays.slice(0, 6)
+            : mergedFollowingRelays.slice(0, 6)
+        let authorPool: string[] = []
+        if (tab === 'foryou' && myPubkey) {
           const { forYouIncludeFollows, forYouIncludeExtended } = useSettingsStore.getState()
-          const allAuthors = [
+          authorPool = [
             ...new Set([
               ...(forYouIncludeFollows
                 ? [myPubkey.toLowerCase(), ...s.follows.map((p) => p.toLowerCase())]
@@ -2505,61 +2687,104 @@ export const useNostrStore = create<NostrState>((set, get) => ({
                 : []),
             ]),
           ]
-          if (allAuthors.length === 0) {
-            fetched = []
-          } else {
-            const queries: Promise<Event[]>[] = []
-            for (let i = 0; i < Math.min(allAuthors.length, 2000); i += 250) {
-              queries.push(
-                nostrPool.query(
-                  mergedFollowingRelays,
-                  { kinds: [1, 6, 20, 21, 22], authors: allAuthors.slice(i, i + 250), until, limit: 35 },
-                  4500,
-                ),
-              )
+        } else if (tab === 'following') {
+          authorPool = [
+            ...new Set([
+              ...(myPubkey ? [myPubkey.toLowerCase()] : []),
+              ...s.follows.map((p) => p.toLowerCase()),
+            ]),
+          ]
+        } else if (listDTag) {
+          const listObj = useListsStore.getState().lists[listDTag]
+          if (!listObj || listObj.members.length === 0) return 0
+          authorPool = [...new Set(listObj.members.map((p) => p.toLowerCase()))]
+        }
+
+        if (authorPool.length === 0) return 0
+        const allowed = new Set(authorPool)
+        let totalAdded = 0
+        let visibleAdded = 0
+        let pagesFetched = 0
+
+        while (pagesFetched < 2 && visibleAdded === 0 && cursor > 1) {
+          pagesFetched++
+          const until = cursor - 1
+          const batch = (await fetchAuthorChunksSerialized(authorPool, olderRelays, until, 80)).filter(
+            (ev) => allowed.has(ev.pubkey.toLowerCase()),
+          )
+          if (batch.length === 0) break
+
+          const oldestInBatch = batch.reduce((min, ev) => Math.min(min, ev.created_at), cursor)
+          cursor = oldestInBatch < cursor ? oldestInBatch : cursor - 3600
+
+          get().ingestEventsBatch(batch)
+          const authors = new Set<string>()
+          for (const ev of batch) {
+            authors.add(ev.pubkey)
+            if (showReplies || ev.kind !== 1 || isTopLevelNote(ev)) {
+              visibleAdded++
             }
-            const results = await Promise.all(queries)
-            fetched = results.flat()
           }
-        } else {
-          fetched = await nostrPool.query(
-            CURATED_EXPLORE_RELAYS,
-            { kinds: [1, 6, 20, 21, 22], until, limit: 50 },
-            4500,
-          )
+          if (authors.size > 0) void get().fetchProfiles([...authors])
+
+          const olderIds = batch.slice(0, 40).map((e) => e.id)
+          if (olderIds.length > 0) {
+            void nostrPool
+              .queryFast(
+                olderRelays,
+                [{ kinds: [1, 5, 6, 7, 1111, 9735], '#e': olderIds, limit: 250 }],
+                { maxWaitMs: 3000, eoseGraceMs: 300 },
+              )
+              .then((metaEvents) => {
+                get().ingestEventsBatch(metaEvents as Event[])
+              })
+              .catch(() => {})
+          }
+
+          let addedThisPage = 0
+          set((st) => {
+            const eventsMap = { ...st.events }
+            for (const ev of batch) eventsMap[ev.id] = ev
+            const mergeOlder = (ids: string[]) => {
+              const existing = new Set(ids)
+              const fresh = batch.map((e) => e.id).filter((id) => !existing.has(id))
+              addedThisPage = fresh.length
+              const merged = [...ids, ...fresh]
+              merged.sort((a, b) => (eventsMap[b]?.created_at || 0) - (eventsMap[a]?.created_at || 0))
+              return merged.slice(0, MAX_FEED_IDS_CAP)
+            }
+            const oldestPatch = {
+              oldestFetchedAtByTab: { ...st.oldestFetchedAtByTab, [tab]: cursor },
+            }
+            if (customStorageKey) {
+              return {
+                events: eventsMap,
+                ...oldestPatch,
+                listFeedIds: {
+                  ...st.listFeedIds,
+                  [customStorageKey]: mergeOlder(st.listFeedIds[customStorageKey] ?? []),
+                },
+              }
+            }
+            if (tab === 'foryou') {
+              return { events: eventsMap, ...oldestPatch, forYouFeedIds: mergeOlder(st.forYouFeedIds) }
+            }
+            return { events: eventsMap, ...oldestPatch, followingFeedIds: mergeOlder(st.followingFeedIds) }
+          })
+          totalAdded += addedThisPage
         }
-      } else if (tab === 'following') {
-        const allAuthors = [...new Set([...(myPubkey ? [myPubkey.toLowerCase()] : []), ...s.follows.map((p) => p.toLowerCase())])]
-        const allowed = new Set(allAuthors)
-        const queries: Promise<Event[]>[] = []
-        for (let i = 0; i < Math.min(allAuthors.length, 2000); i += 250) {
-          queries.push(
-            nostrPool.query(
-              targetRelays,
-              { kinds: [1, 6, 20, 21, 22], authors: allAuthors.slice(i, i + 250), until, limit: 40 },
-              4500,
-            ),
-          )
-        }
-        const results = await Promise.all(queries)
-        fetched = results.flat().filter((ev) => allowed.has(ev.pubkey.toLowerCase()))
-      } else if (listDTag) {
-        const listObj = useListsStore.getState().lists[listDTag]
-        if (!listObj || listObj.members.length === 0) return 0
-        const allAuthors = [...new Set(listObj.members.map((p) => p.toLowerCase()))]
-        const allowed = new Set(allAuthors)
-        const queries: Promise<Event[]>[] = []
-        for (let i = 0; i < Math.min(allAuthors.length, 2000); i += 250) {
-          queries.push(
-            nostrPool.query(
-              targetRelays,
-              { kinds: [1, 6, 20, 21, 22], authors: allAuthors.slice(i, i + 250), until, limit: 40 },
-              4500,
-            ),
-          )
-        }
-        const results = await Promise.all(queries)
-        fetched = results.flat().filter((ev) => allowed.has(ev.pubkey.toLowerCase()))
+
+        return totalAdded
+      }
+
+      const until = cursor - 1
+      let fetched: Event[] = []
+      if (tab === 'foryou') {
+        fetched = await nostrPool.query(
+          CURATED_EXPLORE_RELAYS,
+          { kinds: [1, 6, 20, 21, 22], until, limit: 50 },
+          4500,
+        )
       } else if (interestDTag) {
         const setObj = useListsStore.getState().interestSets[interestDTag]
         if (!setObj || setObj.items.length === 0) return 0
@@ -2628,6 +2853,11 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         )
       }
 
+      if (fetched.length > 0) {
+        const oldestInBatch = fetched.reduce((min, ev) => Math.min(min, ev.created_at), cursor)
+        cursor = oldestInBatch < cursor ? oldestInBatch : cursor - 3600
+      }
+
       let added = 0
       const authors = new Set<string>()
       get().ingestEventsBatch(fetched)
@@ -2636,7 +2866,6 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       }
       if (authors.size > 0) void get().fetchProfiles([...authors])
 
-      // Background-fetch engagement counts for the older batch
       const olderIds = fetched.slice(0, 40).map((e) => e.id)
       if (olderIds.length > 0) {
         const engagementRelays = tab === 'trending' ? mergedFollowingRelays : targetRelays
@@ -2661,24 +2890,27 @@ export const useNostrStore = create<NostrState>((set, get) => ({
           added = fresh.length
           const merged = [...ids, ...fresh]
           merged.sort((a, b) => (eventsMap[b]?.created_at || 0) - (eventsMap[a]?.created_at || 0))
-          return merged.slice(0, 800)
+          return merged.slice(0, MAX_FEED_IDS_CAP)
+        }
+        const oldestPatch = {
+          oldestFetchedAtByTab: { ...st.oldestFetchedAtByTab, [tab]: cursor },
         }
         if (customStorageKey) {
           return {
             events: eventsMap,
+            ...oldestPatch,
             listFeedIds: {
               ...st.listFeedIds,
               [customStorageKey]: mergeOlder(st.listFeedIds[customStorageKey] ?? []),
             },
           }
         }
-        if (tab === 'foryou') return { events: eventsMap, forYouFeedIds: mergeOlder(st.forYouFeedIds) }
-        if (tab === 'firewisp') return { events: eventsMap, firewispFeedIds: mergeOlder(st.firewispFeedIds) }
-        if (tab === 'following') return { events: eventsMap, followingFeedIds: mergeOlder(st.followingFeedIds) }
-        if (tab === 'extended') return { events: eventsMap, extendedFeedIds: mergeOlder(st.extendedFeedIds) }
-        if (tab === 'trending') return { events: eventsMap, trendingFeedIds: mergeOlder(st.trendingFeedIds) }
-        if (tab === 'zapped') return { events: eventsMap, zappedFeedIds: mergeOlder(st.zappedFeedIds) }
-        return { events: eventsMap, globalFeedIds: mergeOlder(st.globalFeedIds) }
+        if (tab === 'foryou') return { events: eventsMap, ...oldestPatch, forYouFeedIds: mergeOlder(st.forYouFeedIds) }
+        if (tab === 'firewisp') return { events: eventsMap, ...oldestPatch, firewispFeedIds: mergeOlder(st.firewispFeedIds) }
+        if (tab === 'extended') return { events: eventsMap, ...oldestPatch, extendedFeedIds: mergeOlder(st.extendedFeedIds) }
+        if (tab === 'trending') return { events: eventsMap, ...oldestPatch, trendingFeedIds: mergeOlder(st.trendingFeedIds) }
+        if (tab === 'zapped') return { events: eventsMap, ...oldestPatch, zappedFeedIds: mergeOlder(st.zappedFeedIds) }
+        return { events: eventsMap, ...oldestPatch, globalFeedIds: mergeOlder(st.globalFeedIds) }
       })
 
       return added
@@ -2687,7 +2919,9 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     }
   },
 
-  subscribeFeed: (tab) => {
+  subscribeFeed: (tab, opts) => {
+    const preserveFeed = Boolean(opts?.preserveFeed)
+    const overrideSince = opts?.since
     if (activeFeedCleanup) {
       try {
         activeFeedCleanup()
@@ -2696,7 +2930,9 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       }
       activeFeedCleanup = null
     }
-    set({ loadingFeed: true })
+    if (!preserveFeed) {
+      set({ loadingFeed: true })
+    }
     const readRelays = useSettingsStore.getState().getReadRelays()
     const userReadRelays = get().userReadRelays
     const mergedFollowingRelays = [...new Set([...readRelays, ...userReadRelays])].slice(
@@ -2785,8 +3021,12 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         0,
         MAX_FEED_RELAYS,
       )
+      activeFeedRelays = zappedRelays
       const nowSec = Math.floor(Date.now() / 1000)
-      const since12h = nowSec - 12 * 3600
+      const since12h = typeof overrideSince === 'number' ? overrideSince : nowSec - 12 * 3600
+      const zappedFallbackTimer = setTimeout(() => {
+        if (!zappedSignal.aborted) set({ loadingFeed: false })
+      }, FEED_LOADING_FALLBACK_MS)
 
       void (async () => {
         try {
@@ -2896,16 +3136,20 @@ export const useNostrStore = create<NostrState>((set, get) => ({
               .catch(() => {})
           }
         } finally {
+          clearTimeout(zappedFallbackTimer)
           if (!zappedSignal.aborted) set({ loadingFeed: false })
         }
       })()
 
       const queuedNotes = new Set<string>()
-      const sub = nostrPool.subscribe(
+      const sub = nostrPool.subscribeVerified(
         zappedRelays,
-        { kinds: [9735], since: nowSec },
+        { kinds: [9735], since: typeof overrideSince === 'number' ? overrideSince : nowSec },
         {
-          onevent: (zapEv) => {
+          signal: zappedSignal,
+          onclose: (relayUrl) => livenessWatcher?.notifyRelayDrop('feed', relayUrl),
+          onevent: (rawZapEv) => {
+            const zapEv = rawZapEv as Event
             if (zappedSignal.aborted) return
             const parsedZap = parseLiveZapReceipt(zapEv)
             if (!parsedZap?.targetEventId) return
@@ -2960,9 +3204,13 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       )
 
       const cleanupZapped = () => {
+        clearTimeout(zappedFallbackTimer)
         zappedAbort.abort()
         sub.close()
-        if (activeFeedCleanup === cleanupZapped) activeFeedCleanup = null
+        if (activeFeedCleanup === cleanupZapped) {
+          activeFeedCleanup = null
+          activeFeedRelays = []
+        }
       }
       activeFeedCleanup = cleanupZapped
       return cleanupZapped
@@ -3000,7 +3248,13 @@ export const useNostrStore = create<NostrState>((set, get) => ({
 
     if (tab === 'extended' && extendedAuthors.length === 0) {
       if (follows.length > 0) {
-        void get().loadExtendedNetwork()
+        void get()
+          .loadExtendedNetwork()
+          .finally(() => {
+            if (get().activeFeedTab === 'extended' && get().extendedAuthors.length === 0) {
+              set({ loadingFeed: false })
+            }
+          })
       } else {
         set({ loadingFeed: false })
       }
@@ -3063,19 +3317,26 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     // Build live + one-shot filters (A6 & D3: max 3 live chunks of 400 authors = 1,200 live; remainder one-shot)
     const { liveFilters, oneShotFilters } = (() => {
       if (tab === 'foryou') {
-        const since = Math.floor(Date.now() / 1000) - getFollowWindowSeconds(follows.length)
+        const since =
+          typeof overrideSince === 'number'
+            ? overrideSince
+            : Math.floor(Date.now() / 1000) - getFollowWindowSeconds(follows.length)
         if (forYouChunked) {
           return {
             liveFilters: forYouChunked.liveChunks.map(
-              (authors): Filter => ({ kinds: [1, 6, 20, 21, 22], authors, since, limit: 40 }),
+              (authors): Filter => ({ kinds: [1, 6, 20, 21, 22], authors, since, limit: 80 }),
             ),
             oneShotFilters: forYouChunked.oneShotChunks.map(
-              (authors): Filter => ({ kinds: [1, 6, 20, 21, 22], authors, since, limit: 35 }),
+              (authors): Filter => ({ kinds: [1, 6, 20, 21, 22], authors, since, limit: 40 }),
             ),
           }
         }
         return {
-          liveFilters: [{ kinds: [1, 6, 20, 21, 22], limit: 40 }] as Filter[],
+          liveFilters: [
+            typeof overrideSince === 'number'
+              ? { kinds: [1, 6, 20, 21, 22], since: overrideSince, limit: 40 }
+              : { kinds: [1, 6, 20, 21, 22], limit: 40 },
+          ] as Filter[],
           oneShotFilters: [] as Filter[],
         }
       }
@@ -3083,13 +3344,16 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         if (!followingChunked || followingChunked.prioritized.length === 0) {
           return { liveFilters: [] as Filter[], oneShotFilters: [] as Filter[] }
         }
-        const since = Math.floor(Date.now() / 1000) - getFollowWindowSeconds(follows.length)
+        const since =
+          typeof overrideSince === 'number'
+            ? overrideSince
+            : Math.floor(Date.now() / 1000) - getFollowWindowSeconds(follows.length)
         return {
           liveFilters: followingChunked.liveChunks.map(
-            (authors): Filter => ({ kinds: [1, 6, 20, 21, 22], authors, since, limit: 60 }),
+            (authors): Filter => ({ kinds: [1, 6, 20, 21, 22], authors, since, limit: 100 }),
           ),
           oneShotFilters: followingChunked.oneShotChunks.map(
-            (authors): Filter => ({ kinds: [1, 6, 20, 21, 22], authors, since, limit: 40 }),
+            (authors): Filter => ({ kinds: [1, 6, 20, 21, 22], authors, since, limit: 60 }),
           ),
         }
       }
@@ -3097,13 +3361,16 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         if (!listChunked || listChunked.prioritized.length === 0) {
           return { liveFilters: [] as Filter[], oneShotFilters: [] as Filter[] }
         }
-        const since = Math.floor(Date.now() / 1000) - 7 * 86400
+        const since =
+          typeof overrideSince === 'number'
+            ? overrideSince
+            : Math.floor(Date.now() / 1000) - 7 * 86400
         return {
           liveFilters: listChunked.liveChunks.map(
-            (authors): Filter => ({ kinds: [1, 6, 20, 21, 22], authors, since, limit: 60 }),
+            (authors): Filter => ({ kinds: [1, 6, 20, 21, 22], authors, since, limit: 80 }),
           ),
           oneShotFilters: listChunked.oneShotChunks.map(
-            (authors): Filter => ({ kinds: [1, 6, 20, 21, 22], authors, since, limit: 40 }),
+            (authors): Filter => ({ kinds: [1, 6, 20, 21, 22], authors, since, limit: 60 }),
           ),
         }
       }
@@ -3111,7 +3378,10 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         if (normalizedInterestTags.length === 0) {
           return { liveFilters: [] as Filter[], oneShotFilters: [] as Filter[] }
         }
-        const since = Math.floor(Date.now() / 1000) - 7 * 86400
+        const since =
+          typeof overrideSince === 'number'
+            ? overrideSince
+            : Math.floor(Date.now() / 1000) - 7 * 86400
         return {
           liveFilters: [{ kinds: [1, 6, 20, 21, 22], '#t': normalizedInterestTags, since, limit: 60 }] as Filter[],
           oneShotFilters: [] as Filter[],
@@ -3119,25 +3389,38 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       }
       if (relaySetDTag) {
         return {
-          liveFilters: [{ kinds: [1, 6, 20, 21, 22], limit: 60 }] as Filter[],
+          liveFilters: [
+            typeof overrideSince === 'number'
+              ? { kinds: [1, 6, 20, 21, 22], since: overrideSince, limit: 60 }
+              : { kinds: [1, 6, 20, 21, 22], limit: 60 },
+          ] as Filter[],
           oneShotFilters: [] as Filter[],
         }
       }
       if (tab === 'extended') {
         return {
-          liveFilters: [{ kinds: [1, 20, 21, 22], authors: extendedAuthors.slice(0, 400), limit: 80 }] as Filter[],
+          liveFilters: [
+            typeof overrideSince === 'number'
+              ? { kinds: [1, 20, 21, 22], authors: extendedAuthors.slice(0, 400), since: overrideSince, limit: 80 }
+              : { kinds: [1, 20, 21, 22], authors: extendedAuthors.slice(0, 400), limit: 80 },
+          ] as Filter[],
           oneShotFilters: [] as Filter[],
         }
       }
       if (tab === 'trending') {
-        const since48h = Math.floor(Date.now() / 1000) - 48 * 3600
+        const since48h =
+          typeof overrideSince === 'number' ? overrideSince : Math.floor(Date.now() / 1000) - 48 * 3600
         return {
           liveFilters: [{ kinds: [1], since: since48h, limit: 80 }] as Filter[],
           oneShotFilters: [] as Filter[],
         }
       }
       return {
-        liveFilters: [{ kinds: [1, 6, 20, 21, 22], limit: 60 }] as Filter[],
+        liveFilters: [
+          typeof overrideSince === 'number'
+            ? { kinds: [1, 6, 20, 21, 22], since: overrideSince, limit: 60 }
+            : { kinds: [1, 6, 20, 21, 22], limit: 60 },
+        ] as Filter[],
         oneShotFilters: [] as Filter[],
       }
     })()
@@ -3146,7 +3429,10 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       useSettingsStore.getState().outboxRoutingEnabled &&
       (tab === 'following' || (tab === 'foryou' && Boolean(myPubkey)) || Boolean(listDTag))
 
-    let outboxSince = Math.floor(Date.now() / 1000) - getFollowWindowSeconds(follows.length)
+    let outboxSince =
+      typeof overrideSince === 'number'
+        ? overrideSince
+        : Math.floor(Date.now() / 1000) - getFollowWindowSeconds(follows.length)
     let outboxLimitPerRelay = 80
     const outboxPlan = useOutboxModel
       ? (() => {
@@ -3183,7 +3469,10 @@ export const useNostrStore = create<NostrState>((set, get) => ({
             })
           }
           // listDTag
-          outboxSince = Math.floor(Date.now() / 1000) - 7 * 86400
+          outboxSince =
+            typeof overrideSince === 'number'
+              ? overrideSince
+              : Math.floor(Date.now() / 1000) - 7 * 86400
           outboxLimitPerRelay = 80
           return planOutboxFeedRouting({
             ownPubkey: null,
@@ -3308,10 +3597,20 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         }
 
         const directNotes: Event[] = []
+        const replyGated =
+          !get().showRepliesInFollows &&
+          (tab === 'following' ||
+            tab === 'foryou' ||
+            tab === 'extended' ||
+            tab === 'firewisp' ||
+            Boolean(customStorageKey))
         for (const ev of liveDisplayNotes) {
           if (isPostEoseLive && existingList.length > 0 && !existingList.includes(ev.id) && ev.created_at > topTs) {
+            if (replyGated && ev.kind === 1 && !isTopLevelNote(ev)) {
+              continue
+            }
             if (!nextPendingList.includes(ev.id)) {
-              nextPendingList = [ev.id, ...nextPendingList].slice(0, 100)
+              nextPendingList = [ev.id, ...nextPendingList].slice(0, MAX_PENDING_FEED_IDS)
               pendingChanged = true
             }
           } else if (!existingList.includes(ev.id)) {
@@ -3383,6 +3682,8 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       }
     }
 
+    activeFeedRelays = outboxPlan ? Array.from(outboxPlan.livePlanByRelay.keys()) : [...primaryRelays]
+
     const feedSub = outboxPlan
       ? startOutboxFeedSubscription({
           livePlanByRelay: outboxPlan.livePlanByRelay,
@@ -3391,10 +3692,12 @@ export const useNostrStore = create<NostrState>((set, get) => ({
           pool: nostrPool,
           health: relayHealth,
           isAllowedEvent: isAllowedFeedEvent,
+          isVisibleNote: (ev) => get().showRepliesInFollows || ev.kind !== 1 || isTopLevelNote(ev),
+          onRelayDrop: (relayUrl) => livenessWatcher?.notifyRelayDrop('feed', relayUrl),
           onInitialBatchFlush: (evs, clearLoading) => {
             if (feedSignal.aborted) return
-            handleEventsBatch(evs, { isPostEoseLive: false })
-            if (clearLoading) {
+            handleEventsBatch(evs, { isPostEoseLive: preserveFeed })
+            if (clearLoading && !preserveFeed) {
               authorBatcher.flushNow()
               set({ loadingFeed: false })
             }
@@ -3428,7 +3731,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
           onLoadingCleared: () => {
             if (feedSignal.aborted) return
             authorBatcher.flushNow()
-            set({ loadingFeed: false })
+            if (!preserveFeed) set({ loadingFeed: false })
           },
         })
       : startFeedSubscription({
@@ -3437,11 +3740,12 @@ export const useNostrStore = create<NostrState>((set, get) => ({
           liveFilters,
           oneShotFilters,
           signal: feedSignal,
-          onEventsBatch: handleEventsBatch,
+          onEventsBatch: (batch, meta) =>
+            handleEventsBatch(batch, { isPostEoseLive: preserveFeed || meta.isPostEoseLive }),
           onInitialSettled: () => {
             if (feedSignal.aborted) return
             authorBatcher.flushNow()
-            set({ loadingFeed: false })
+            if (!preserveFeed) set({ loadingFeed: false })
           },
           onHydrateEngagement: (noteIds, engSignal) => {
             if (engSignal.aborted || noteIds.length === 0) return
@@ -3720,7 +4024,10 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       if (activeOutboxDeltaSession?.signal === feedSignal) {
         activeOutboxDeltaSession = null
       }
-      if (activeFeedCleanup === cleanupFeed) activeFeedCleanup = null
+      if (activeFeedCleanup === cleanupFeed) {
+        activeFeedCleanup = null
+        activeFeedRelays = []
+      }
     }
     activeFeedCleanup = cleanupFeed
     return cleanupFeed
@@ -3752,21 +4059,39 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     set({ notificationsLastSeenAt: next, readNotificationIds: {} })
   },
 
-  subscribeNotifications: (pubkey) => {
+  subscribeNotifications: (pubkey, opts) => {
+    const preserveState = Boolean(opts?.preserveState)
+    const overrideSince = opts?.since
+    if (activeNotifCleanup) {
+      try {
+        activeNotifCleanup()
+      } catch {
+        // ignore previous notification cleanup
+      }
+      activeNotifCleanup = null
+    }
+
     const cleanPk = pubkey.toLowerCase()
-    const stored = loadNotifReadState(cleanPk)
-    set((s) => ({
-      notificationsLastSeenAt:
-        s.notificationsLastSeenAt > stored.lastSeenAt
-          ? s.notificationsLastSeenAt
-          : stored.lastSeenAt,
-      readNotificationIds: { ...stored.readIds, ...s.readNotificationIds },
-    }))
+    if (!preserveState) {
+      const stored = loadNotifReadState(cleanPk)
+      set((s) => ({
+        notificationsLastSeenAt:
+          s.notificationsLastSeenAt > stored.lastSeenAt
+            ? s.notificationsLastSeenAt
+            : stored.lastSeenAt,
+        readNotificationIds: { ...stored.readIds, ...s.readNotificationIds },
+      }))
+    }
     const inboxQuery = buildNotificationsInboxQuery({
       ownPubkey: pubkey,
       userReadRelays: [...useSettingsStore.getState().getReadRelays(), ...get().userReadRelays],
-      limit: 80,
+      limit: preserveState ? 40 : 80,
     })
+    if (typeof overrideSince === 'number') {
+      inboxQuery.filter.since = overrideSince
+    }
+    activeNotifRelays = inboxQuery.relays
+    const notifAbort = new AbortController()
     const pendingActors = new Set<string>()
     let actorTimer: ReturnType<typeof setTimeout> | null = null
     const queueActorProfile = (pk: string) => {
@@ -3780,31 +4105,43 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         }, 300)
       }
     }
-    const sub = nostrPool.subscribe(
+    const sub = nostrPool.subscribeVerified(
       inboxQuery.relays,
       inboxQuery.filter,
       {
-        onevent: (ev) => {
+        signal: notifAbort.signal,
+        onclose: (relayUrl) => livenessWatcher?.notifyRelayDrop('notifications', relayUrl),
+        onevent: (rawEv) => {
+          if (notifAbort.signal.aborted) return
+          const ev = rawEv as Event
           const actorPubkey =
             ev.kind === 9735 ? parseZapReceiptInfo(ev).senderPubkey : ev.pubkey.toLowerCase()
-          if (actorPubkey === pubkey.toLowerCase()) return
-          get().ingestEvent(ev)
+          if (actorPubkey === cleanPk) return
+          if (get().isEventMuted(ev) || get().isEventDeleted(ev)) return
+          get().ingestEventsBatch([ev])
           queueActorProfile(actorPubkey)
-          set((s) => ({
-            events: { ...s.events, [ev.id]: ev },
-            notificationIds: insertSortedUnique(
-              s.notificationIds,
-              ev,
-              { ...s.events, [ev.id]: ev },
-            ),
-          }))
+          set((s) => {
+            if (s.notificationIds.includes(ev.id)) return s
+            const eventsMap = { ...s.events, [ev.id]: ev }
+            return {
+              events: eventsMap,
+              notificationIds: insertSortedUnique(s.notificationIds, ev, eventsMap),
+            }
+          })
         },
       },
     )
-    return () => {
+    const cleanupNotif = () => {
+      notifAbort.abort()
       if (actorTimer) clearTimeout(actorTimer)
       sub.close()
+      if (activeNotifCleanup === cleanupNotif) {
+        activeNotifCleanup = null
+        activeNotifRelays = []
+      }
     }
+    activeNotifCleanup = cleanupNotif
+    return cleanupNotif
   },
 
   subscribeDms: () => {

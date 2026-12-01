@@ -130,6 +130,7 @@ export function App() {
   const follows = useNostrStore((s) => s.follows)
   const followedHashtags = useNostrStore((s) => s.followedHashtags)
   const extendedAuthors = useNostrStore((s) => s.extendedAuthors)
+  const forYouHasItems = useNostrStore((s) => s.forYouFeedIds.length > 0)
   const feedRefreshTick = useNostrStore((s) => s.feedRefreshTick)
   const userReadRelays = useNostrStore((s) => s.userReadRelays)
   const forYouIncludeFollows = useSettingsStore((s) => s.forYouIncludeFollows)
@@ -152,7 +153,9 @@ export function App() {
     void restoreSession()
     const unsubPool = initPoolListener()
     const unsubLive = subscribeLiveDiscovery()
+    const unsubLiveness = useNostrStore.getState().startLivenessWatcher()
     return () => {
+      unsubLiveness()
       unsubPool()
       unsubLive()
     }
@@ -200,6 +203,7 @@ export function App() {
     userReadRelays,
     followedHashtags,
     extendedAuthors,
+    freezeExtendedAuthors: activeFeedTab === 'foryou' && forYouHasItems,
     outboxRoutingEnabled,
     forYouMixKey,
     activeListSyncKey,
