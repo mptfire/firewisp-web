@@ -778,11 +778,19 @@ export function SettingsPage() {
           />
         </label>
 
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-[#15161c] border border-[#232530] cursor-pointer">
-          <div>
-            <div className="font-medium text-white">Play streams &amp; YouTube inline</div>
+        <label className="flex items-center justify-between gap-3 text-xs p-3 rounded-xl bg-[#15161c] border border-[#232530] cursor-pointer">
+          <div className="space-y-0.5">
+            <div className="font-medium text-white flex items-center gap-2 flex-wrap">
+              <span>Play streams, YouTube &amp; music previews inline</span>
+              {!settings.inlineMediaPlayback && (
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-semibold text-emerald-300">
+                  <ShieldCheck className="w-3 h-3" />
+                  Privacy mode
+                </span>
+              )}
+            </div>
             <div className="text-[#8c8a82]">
-              Plays streams and YouTube embeds right inside notes when clicked (Out opens the full player / new tab).
+              Turn OFF (Privacy / Out) to block passive YouTube thumbnails, oEmbed, Google iframes, and Apple iTunes lookups—links open in a new tab instead.
             </div>
           </div>
           <input

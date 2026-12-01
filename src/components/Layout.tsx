@@ -11,6 +11,7 @@ import {
   MessageSquare,
   Play,
   Share,
+  ShieldCheck,
   X,
 } from 'lucide-react'
 import {
@@ -540,25 +541,29 @@ export function Layout({ children }: { children: ReactNode }) {
                 <div className="pt-1.5 mt-1.5 border-t border-[#222532] space-y-2">
                   <div
                     className="w-full flex items-center justify-between gap-1.5 pt-0.5 text-[10px] text-[#c2bfb7]"
-                    title="Choose whether streams & YouTube videos play inline inside notes or open in the full player"
+                    title="Privacy switch: Inline loads stream, YouTube & music previews inside notes; Out (Private) blocks Google/Apple requests until you open links"
                   >
                     <span className="flex items-center gap-1 min-w-0">
-                      <Play className="w-3 h-3 text-[#f59f00] shrink-0" />
-                      <span className="truncate">Play streams &amp; YT</span>
+                      {!inlineMediaPlayback ? (
+                        <ShieldCheck className="w-3 h-3 text-emerald-400 shrink-0" />
+                      ) : (
+                        <Play className="w-3 h-3 text-[#f59f00] shrink-0" />
+                      )}
+                      <span className="truncate">Streams &amp; YT</span>
                     </span>
                     <div
                       role="group"
-                      aria-label="Stream and YouTube playback mode"
+                      aria-label="Stream and YouTube privacy playback mode"
                       className="inline-flex items-center rounded-lg bg-[#0e0e11] border border-[#262938] p-0.5 gap-0.5 shrink-0"
                     >
                       <button
                         type="button"
                         aria-pressed={inlineMediaPlayback}
                         onClick={() => setInlineMediaPlayback(true)}
-                        title="Play streams & YouTube inline inside notes"
+                        title="Play streams, YouTube & music previews inline inside notes"
                         className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold border transition cursor-pointer ${
                           inlineMediaPlayback
-                            ? 'bg-emerald-600/25 border-emerald-500/50 text-emerald-300'
+                            ? 'bg-[#e8590c]/25 border-[#e8590c]/50 text-[#ff922b]'
                             : 'border-transparent text-[#7c7a72] hover:text-[#d4d2cb]'
                         }`}
                       >
@@ -568,14 +573,15 @@ export function Layout({ children }: { children: ReactNode }) {
                         type="button"
                         aria-pressed={!inlineMediaPlayback}
                         onClick={() => setInlineMediaPlayback(false)}
-                        title="Open streams & YouTube in full player / new tab"
-                        className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold border transition cursor-pointer ${
+                        title="Privacy mode: blocks passive YouTube/Google & Apple iTunes requests until you open links"
+                        className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold border transition cursor-pointer inline-flex items-center gap-0.5 ${
                           !inlineMediaPlayback
-                            ? 'bg-red-600/25 border-red-500/50 text-red-300'
+                            ? 'bg-emerald-600/25 border-emerald-500/50 text-emerald-300'
                             : 'border-transparent text-[#7c7a72] hover:text-[#d4d2cb]'
                         }`}
                       >
-                        Out
+                        <ShieldCheck className="w-2.5 h-2.5 shrink-0" />
+                        <span>Out</span>
                       </button>
                     </div>
                   </div>

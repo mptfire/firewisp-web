@@ -1,5 +1,5 @@
 import { memo, useEffect, useState } from 'react'
-import { ExternalLink, Play } from 'lucide-react'
+import { ExternalLink, Play, ShieldCheck } from 'lucide-react'
 import {
   fetchYouTubeMeta,
   formatYouTubeTimestamp,
@@ -37,7 +37,7 @@ export const YouTubeCard = memo(function YouTubeCard({
     setThumbSrc(video.thumbnailUrl)
     setThumbFailed(false)
     setPlaying(false)
-    if (mobileDataSaving) return
+    if (!inlineMediaPlayback || mobileDataSaving) return
     let active = true
     void fetchYouTubeMeta(video.videoId).then((res) => {
       if (active && res) setMeta(res)
@@ -45,7 +45,7 @@ export const YouTubeCard = memo(function YouTubeCard({
     return () => {
       active = false
     }
-  }, [video.videoId, video.thumbnailUrl, mobileDataSaving])
+  }, [video.videoId, video.thumbnailUrl, inlineMediaPlayback, mobileDataSaving])
 
   useEffect(() => {
     if (!inlineMediaPlayback) setPlaying(false)
@@ -96,7 +96,7 @@ export const YouTubeCard = memo(function YouTubeCard({
               : `Open ${meta?.title || 'YouTube video'} on YouTube`
           }
         >
-          {!thumbFailed ? (
+          {inlineMediaPlayback && !thumbFailed ? (
             <img
               src={thumbSrc}
               alt={meta?.title || 'YouTube video preview'}
@@ -137,6 +137,12 @@ export const YouTubeCard = memo(function YouTubeCard({
               </span>
             )}
           </div>
+          {!inlineMediaPlayback && (
+            <span className="absolute top-2 right-2 px-1.5 py-0.5 rounded-md bg-black/80 text-[10px] font-semibold text-emerald-300 border border-emerald-500/35 inline-flex items-center gap-1">
+              <ShieldCheck className="w-3 h-3" />
+              Private
+            </span>
+          )}
         </button>
       )}
 
@@ -157,9 +163,11 @@ export const YouTubeCard = memo(function YouTubeCard({
             {meta?.title || 'Watch on YouTube'}
           </p>
           <p className="text-[11px] text-[#8c8a82] truncate">
-            {meta?.authorName
-              ? `${meta.authorName} · youtu.be/${video.videoId}`
-              : `youtu.be/${video.videoId}`}
+            {!inlineMediaPlayback
+              ? `No Google requests · youtu.be/${video.videoId}`
+              : meta?.authorName
+                ? `${meta.authorName} · youtu.be/${video.videoId}`
+                : `youtu.be/${video.videoId}`}
           </p>
         </div>
         <ExternalLink className="w-3.5 h-3.5 text-[#8c8a82] group-hover:text-[#ff8a3d] shrink-0 transition" />

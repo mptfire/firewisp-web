@@ -42,7 +42,7 @@ export function SongLinkCard({
 
   const [meta, setMeta] = useState<ItunesTrackMeta | null>(null)
   const [metaRequested, setMetaRequested] = useState(
-    () => Boolean(song.itunesTrackId) && !mobileDataSaving,
+    () => Boolean(song.itunesTrackId) && inlineMediaPlayback && !mobileDataSaving,
   )
   const [loadingMeta, setLoadingMeta] = useState(false)
   const [playing, setPlaying] = useState(false)
@@ -58,7 +58,26 @@ export function SongLinkCard({
   }, [])
 
   useEffect(() => {
-    if (!song.itunesTrackId || !metaRequested) return
+    if (!inlineMediaPlayback) {
+      const el = audioRef.current
+      if (el) {
+        if (!el.paused) el.pause()
+        reportVideoSoundActive(el, false)
+      }
+      releaseFeedVideoFocus(playerId)
+      setPlaying(false)
+      setMeta(null)
+      setMetaRequested(false)
+      setLoadingMeta(false)
+      return
+    }
+    if (!mobileDataSaving && song.itunesTrackId) {
+      setMetaRequested(true)
+    }
+  }, [inlineMediaPlayback, mobileDataSaving, song.itunesTrackId, playerId])
+
+  useEffect(() => {
+    if (!song.itunesTrackId || !metaRequested || !inlineMediaPlayback) return
     let cancelled = false
     setLoadingMeta(true)
     fetchItunesTrackMeta(song.itunesTrackId)
@@ -72,7 +91,7 @@ export function SongLinkCard({
     return () => {
       cancelled = true
     }
-  }, [song.itunesTrackId, metaRequested])
+  }, [song.itunesTrackId, metaRequested, inlineMediaPlayback])
 
   // Sync Global Audio volume / mute changes while loaded
   useEffect(() => {
@@ -183,7 +202,7 @@ export function SongLinkCard({
             </span>
           </div>
 
-          {song.itunesTrackId && mobileDataSaving && !metaRequested && (
+          {song.itunesTrackId && inlineMediaPlayback && mobileDataSaving && !metaRequested && (
             <button
               type="button"
               onClick={() => setMetaRequested(true)}
@@ -285,13 +304,13 @@ export function SongLinkCard({
 
           <div className="flex items-center justify-between gap-2 pt-0.5">
             <span className="text-[10px] text-[#76746c]">
-              {meta?.previewUrl
-                ? inlineMediaPlayback
+              {!inlineMediaPlayback
+                ? 'Private mode · no Apple lookup'
+                : meta?.previewUrl
                   ? '30s iTunes preview'
-                  : 'Inline audio disabled in Settings'
-                : song.itunesTrackId && loadingMeta
-                  ? 'Checking preview…'
-                  : 'Multi-platform music link'}
+                  : song.itunesTrackId && loadingMeta
+                    ? 'Checking preview…'
+                    : 'Multi-platform music link'}
             </span>
             <a
               href={song.url}
