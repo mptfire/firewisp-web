@@ -588,8 +588,15 @@ export function ProfileSidebar({ pubkey: rawPubkey }: ProfileSidebarProps) {
                       <span className="text-[11px] font-semibold text-[#e8e5dd] truncate">
                         {authorLabel}
                       </span>
-                      <span className="text-[10px] text-[#7c7a72] shrink-0">
-                        {formatRelativeTime(r.createdAt)}
+                      <span className="inline-flex items-center gap-1 shrink-0">
+                        {r.blockHeight != null && (
+                          <span className="text-[9px] font-mono tabular-nums px-1 py-0.5 rounded bg-[#f59f00]/10 text-[#f59f00] border border-[#f59f00]/20">
+                            ₿{r.blockHeight.toLocaleString()}
+                          </span>
+                        )}
+                        <span className="text-[10px] text-[#7c7a72]">
+                          {formatRelativeTime(r.createdAt)}
+                        </span>
                       </span>
                     </div>
                     <p className="text-[11px] text-[#9a9890] truncate">{snippet}</p>

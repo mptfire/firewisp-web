@@ -135,6 +135,7 @@ export interface SettingsState {
   dmAutoLoadMedia: boolean
   asciiEmoticonsEnabled: boolean
   clientTagEnabled: boolean
+  blockHeightTagEnabled: boolean
   outboxRoutingEnabled: boolean
   spamFilterEnabled: boolean
   hideRepliesInExplore: boolean
@@ -210,6 +211,7 @@ export interface SettingsState {
   setDmAutoLoadMedia: (enabled: boolean) => void
   setAsciiEmoticonsEnabled: (enabled: boolean) => void
   setClientTagEnabled: (enabled: boolean) => void
+  setBlockHeightTagEnabled: (enabled: boolean) => void
   setOutboxRoutingEnabled: (enabled: boolean) => void
   setSpamFilterEnabled: (enabled: boolean) => void
   setHideRepliesInExplore: (enabled: boolean) => void
@@ -273,6 +275,7 @@ interface PersistedSettings {
   dmAutoLoadMedia: boolean
   asciiEmoticonsEnabled: boolean
   clientTagEnabled: boolean
+  blockHeightTagEnabled: boolean
   outboxRoutingEnabled: boolean
   spamFilterEnabled: boolean
   hideRepliesInExplore: boolean
@@ -364,6 +367,7 @@ function loadInitial(): PersistedSettings & {
     dmAutoLoadMedia: false,
     asciiEmoticonsEnabled: true,
     clientTagEnabled: true,
+    blockHeightTagEnabled: true,
     outboxRoutingEnabled: true,
     spamFilterEnabled: true,
     hideRepliesInExplore: true,
@@ -496,6 +500,10 @@ function loadInitial(): PersistedSettings & {
       typeof parsed.asciiEmoticonsEnabled === 'boolean'
         ? parsed.asciiEmoticonsEnabled
         : defaults.asciiEmoticonsEnabled
+    const blockHeightTagEnabled =
+      typeof parsed.blockHeightTagEnabled === 'boolean'
+        ? parsed.blockHeightTagEnabled
+        : defaults.blockHeightTagEnabled
 
     const mediaVolume =
       typeof parsed.mediaVolume === 'number' && Number.isFinite(parsed.mediaVolume)
@@ -547,6 +555,7 @@ function loadInitial(): PersistedSettings & {
       hoverProfilePreview,
       showBlockClock,
       asciiEmoticonsEnabled,
+      blockHeightTagEnabled,
       forYouIncludeFollows,
       forYouIncludeExtended,
       mediaVolume,
@@ -595,6 +604,7 @@ function persist(state: SettingsState) {
     dmAutoLoadMedia: state.dmAutoLoadMedia,
     asciiEmoticonsEnabled: state.asciiEmoticonsEnabled,
     clientTagEnabled: state.clientTagEnabled,
+    blockHeightTagEnabled: state.blockHeightTagEnabled,
     outboxRoutingEnabled: state.outboxRoutingEnabled,
     spamFilterEnabled: state.spamFilterEnabled,
     hideRepliesInExplore: state.hideRepliesInExplore,
@@ -934,6 +944,10 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   },
   setClientTagEnabled: (clientTagEnabled) => {
     set({ clientTagEnabled })
+    persist(get())
+  },
+  setBlockHeightTagEnabled: (blockHeightTagEnabled) => {
+    set({ blockHeightTagEnabled })
     persist(get())
   },
   setOutboxRoutingEnabled: (outboxRoutingEnabled) => {

@@ -321,16 +321,18 @@
   .nav-kitt-sweep-notif {
     background-image: linear-gradient(
       90deg,
-      rgba(22, 163, 74, 0.58) 0%,
-      rgba(74, 222, 128, 0.52) 37%,
-      rgba(74, 222, 128, 0.94) 45%,
+      rgba(21, 128, 61, 0.78) 0%,
+      rgba(22, 163, 74, 0.72) 34%,
+      #22c55e 43%,
+      #4ade80 47%,
       #ecfdf5 50%,
-      rgba(74, 222, 128, 0.94) 55%,
-      rgba(74, 222, 128, 0.52) 63%,
-      rgba(22, 163, 74, 0.58) 100%
+      #4ade80 53%,
+      #22c55e 57%,
+      rgba(22, 163, 74, 0.72) 66%,
+      rgba(21, 128, 61, 0.78) 100%
     );
-    animation: kitt-text-sweep 4.8s cubic-bezier(0.45, 0.05, 0.55, 0.95) -1.6s infinite;
-    filter: drop-shadow(0 0 7px rgba(74, 222, 128, 0.28));
+    animation: kitt-text-sweep 3.2s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+    filter: drop-shadow(0 0 8px rgba(74, 222, 128, 0.45));
   }
 }
 

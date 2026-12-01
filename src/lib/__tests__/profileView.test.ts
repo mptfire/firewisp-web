@@ -4,6 +4,7 @@ import { finalizeEvent, generateSecretKey, getPublicKey, type Event } from 'nost
 import {
   buildProfileQueryRelays,
   buildProfileReactionEntries,
+  buildProfileReceivedAndSentZaps,
   buildProfileRelayRows,
   buildProfileZapActivity,
   buildProfileZapEntries,
@@ -527,5 +528,60 @@ describe('profileView helpers (P0)', () => {
       direction: 'received',
       sats: 1000,
     })
+  })
+
+  it('buildProfileReactionEntries captures optional valid blockHeight and buildProfileReceivedAndSentZaps splits received/sent columns', () => {
+    const skAlice = generateSecretKey()
+    const pkAlice = getPublicKey(skAlice)
+    const skRelay = generateSecretKey()
+    const fanPk = getPublicKey(generateSecretKey())
+    const creatorPk = getPublicKey(generateSecretKey())
+    const targetId = 'e'.repeat(64)
+
+    const stampedReact = signEv(
+      skAlice,
+      7,
+      '+',
+      [
+        ['e', targetId],
+        ['p', creatorPk],
+        ['blockheight', '978241'],
+      ],
+      1_700_000_500,
+    )
+    const [reactEntry] = buildProfileReactionEntries([stampedReact], pkAlice, 10)
+    expect(reactEntry?.blockHeight).toBe(978241)
+
+    const recdZap = signEv(
+      skRelay,
+      9735,
+      '',
+      [
+        ['p', pkAlice],
+        ['bolt11', 'lnbc50u1p3recd'],
+        ['description', JSON.stringify({ pubkey: fanPk, content: 'Great post', tags: [['amount', '5000000']] })],
+      ],
+      2_000,
+    )
+    const sentZap = signEv(
+      skRelay,
+      9735,
+      '',
+      [
+        ['p', creatorPk],
+        ['P', pkAlice],
+        ['bolt11', 'lnbc21u1p3sent'],
+        ['description', JSON.stringify({ pubkey: pkAlice, content: 'Nice!', tags: [['amount', '2100000']] })],
+      ],
+      3_000,
+    )
+
+    const cols = buildProfileReceivedAndSentZaps([recdZap, recdZap], [sentZap], pkAlice)
+    expect(cols.receivedSats).toBe(5000)
+    expect(cols.sentSats).toBe(2100)
+    expect(cols.received).toHaveLength(1)
+    expect(cols.sent).toHaveLength(1)
+    expect(cols.received[0]?.counterpartyPubkey).toBe(fanPk)
+    expect(cols.sent[0]?.counterpartyPubkey).toBe(creatorPk)
   })
 })

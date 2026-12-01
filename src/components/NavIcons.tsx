@@ -1,0 +1,258 @@
+import { useId } from 'react'
+
+export interface NavIconProps {
+  className?: string
+  highlighted?: boolean
+}
+
+function normalizeId(raw: string): string {
+  return raw.replace(/[^a-zA-Z0-9_-]/g, '')
+}
+
+export function NavFeedIcon({ className = 'w-4 h-4', highlighted = false }: NavIconProps) {
+  const uid = normalizeId(useId())
+  const outerId = `fw-nav-feed-outer-${uid}`
+  const innerId = `fw-nav-feed-inner-${uid}`
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id={outerId} x1="12" y1="2" x2="12" y2="22" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor={highlighted ? '#ffd43b' : '#ff922b'} />
+          <stop offset="55%" stopColor="#e8590c" />
+          <stop offset="100%" stopColor="#b91c1c" />
+        </linearGradient>
+        <linearGradient id={innerId} x1="12" y1="9" x2="12" y2="21" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#fff9db" />
+          <stop offset="55%" stopColor="#ffd43b" />
+          <stop offset="100%" stopColor="#f59f00" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M12.6 2.3c.5 2.7-.8 4.8-2.3 6.3-1.4-1.1-1.9-2.7-1.6-4.2C6 6.4 4.5 9.8 4.5 13a7.5 7.5 0 0 0 15 0c0-4.6-2.9-8.3-6.9-10.7Z"
+        fill={`url(#${outerId})`}
+      />
+      <path
+        d="M12.2 10.6c.4 1.6-.4 2.8-1.4 3.7-.7-.6-1-1.4-.9-2.2-1.4 1.1-2.2 2.7-2.2 4.3a4.3 4.3 0 0 0 8.6 0c0-2.5-1.5-4.4-4.1-5.8Z"
+        fill={`url(#${innerId})`}
+      />
+    </svg>
+  )
+}
+
+export function NavNotificationsIcon({ className = 'w-4 h-4', highlighted = false }: NavIconProps) {
+  const uid = normalizeId(useId())
+  const bellId = `fw-nav-notif-bell-${uid}`
+  const dotId = `fw-nav-notif-dot-${uid}`
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id={bellId} x1="12" y1="3" x2="12" y2="19" gradientUnits="userSpaceOnUse">
+          {highlighted ? (
+            <>
+              <stop offset="0%" stopColor="#bbf7d0" />
+              <stop offset="50%" stopColor="#4ade80" />
+              <stop offset="100%" stopColor="#16a34a" />
+            </>
+          ) : (
+            <>
+              <stop offset="0%" stopColor="#ffe066" />
+              <stop offset="55%" stopColor="#f59f00" />
+              <stop offset="100%" stopColor="#d9480f" />
+            </>
+          )}
+        </linearGradient>
+        <linearGradient id={dotId} x1="12" y1="18" x2="12" y2="22" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor={highlighted ? '#86efac' : '#ff8787'} />
+          <stop offset="100%" stopColor={highlighted ? '#15803d' : '#e03131'} />
+        </linearGradient>
+      </defs>
+      <path
+        d="M12 2.5a1.25 1.25 0 0 1 1.25 1.25v.6A6.25 6.25 0 0 1 18.25 10.5v4.1l1.55 2.15a1 1 0 0 1-.81 1.58H5.01a1 1 0 0 1-.81-1.58l1.55-2.15v-4.1a6.25 6.25 0 0 1 5-6.15v-.6A1.25 1.25 0 0 1 12 2.5Z"
+        fill={`url(#${bellId})`}
+      />
+      <path
+        d="M9.6 18.8h4.8a2.4 2.4 0 0 1-4.8 0Z"
+        fill={`url(#${dotId})`}
+      />
+      <path
+        d="M9.2 7.1a3.7 3.7 0 0 0-1.9 3.2v2.4"
+        stroke={highlighted ? '#ecfdf5' : '#fff9db'}
+        strokeWidth="1.4"
+        strokeLinecap="round"
+        strokeOpacity="0.7"
+      />
+    </svg>
+  )
+}
+
+export function NavSearchIcon({ className = 'w-4 h-4' }: NavIconProps) {
+  const uid = normalizeId(useId())
+  const lensId = `fw-nav-search-lens-${uid}`
+  const ringId = `fw-nav-search-ring-${uid}`
+  const handleId = `fw-nav-search-handle-${uid}`
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id={lensId} x1="4" y1="4" x2="17" y2="17" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#74c0fc" stopOpacity="0.9" />
+          <stop offset="100%" stopColor="#3b5bdb" stopOpacity="0.85" />
+        </linearGradient>
+        <linearGradient id={ringId} x1="4" y1="4" x2="17" y2="17" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#38bdf8" />
+          <stop offset="100%" stopColor="#6366f1" />
+        </linearGradient>
+        <linearGradient id={handleId} x1="15" y1="15" x2="21" y2="21" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#ffd43b" />
+          <stop offset="100%" stopColor="#e8590c" />
+        </linearGradient>
+      </defs>
+      <circle cx="10.5" cy="10.5" r="6.5" fill={`url(#${lensId})`} stroke={`url(#${ringId})`} strokeWidth="2.2" />
+      <path d="M7.6 8.6a3.4 3.4 0 0 1 3.7-1.9" stroke="#e0f2fe" strokeWidth="1.5" strokeLinecap="round" />
+      <path d="m15.6 15.6 4.7 4.7" stroke={`url(#${handleId})`} strokeWidth="2.8" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+export function NavLiveIcon({ className = 'w-4 h-4' }: NavIconProps) {
+  const uid = normalizeId(useId())
+  const coreId = `fw-nav-live-core-${uid}`
+  const outerArcId = `fw-nav-live-arc-${uid}`
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id={coreId} x1="9" y1="9" x2="15" y2="15" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#ff6b6b" />
+          <stop offset="100%" stopColor="#c92a2a" />
+        </linearGradient>
+        <linearGradient id={outerArcId} x1="3" y1="5" x2="21" y2="19" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#ff922b" />
+          <stop offset="50%" stopColor="#f03e3e" />
+          <stop offset="100%" stopColor="#e64980" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M5.1 6.3a9 9 0 0 0 0 11.4M18.9 6.3a9 9 0 0 1 0 11.4"
+        stroke={`url(#${outerArcId})`}
+        strokeWidth="2.1"
+        strokeLinecap="round"
+      />
+      <path
+        d="M8.1 8.9a5.1 5.1 0 0 0 0 6.2M15.9 8.9a5.1 5.1 0 0 1 0 6.2"
+        stroke="#ff922b"
+        strokeWidth="2.1"
+        strokeLinecap="round"
+      />
+      <circle cx="12" cy="12" r="2.7" fill={`url(#${coreId})`} />
+      <circle cx="11.3" cy="11.3" r="0.8" fill="#ffe3e3" />
+    </svg>
+  )
+}
+
+export function NavBookmarksIcon({ className = 'w-4 h-4' }: NavIconProps) {
+  const uid = normalizeId(useId())
+  const ribbonId = `fw-nav-bm-ribbon-${uid}`
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id={ribbonId} x1="6" y1="3" x2="18" y2="21" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#a855f7" />
+          <stop offset="60%" stopColor="#ec4899" />
+          <stop offset="100%" stopColor="#f43f5e" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M6.5 4.2A2.2 2.2 0 0 1 8.7 2h6.6a2.2 2.2 0 0 1 2.2 2.2v16.7a.7.7 0 0 1-1.12.56L12 18.2l-4.38 3.26A.7.7 0 0 1 6.5 20.9V4.2Z"
+        fill={`url(#${ribbonId})`}
+      />
+      <path
+        d="m12 6.8.92 1.86 2.05.3-1.48 1.45.35 2.04L12 11.48l-1.84.97.35-2.04L9.03 8.96l2.05-.3L12 6.8Z"
+        fill="#ffd43b"
+      />
+    </svg>
+  )
+}
+
+export function NavListsIcon({ className = 'w-4 h-4' }: NavIconProps) {
+  const uid = normalizeId(useId())
+  const bar1Id = `fw-nav-list-1-${uid}`
+  const bar2Id = `fw-nav-list-2-${uid}`
+  const bar3Id = `fw-nav-list-3-${uid}`
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id={bar1Id} x1="8" y1="6" x2="21" y2="6" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#38bdf8" />
+          <stop offset="100%" stopColor="#818cf8" />
+        </linearGradient>
+        <linearGradient id={bar2Id} x1="8" y1="12" x2="21" y2="12" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#4ade80" />
+          <stop offset="100%" stopColor="#2dd4bf" />
+        </linearGradient>
+        <linearGradient id={bar3Id} x1="8" y1="18" x2="21" y2="18" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#ffd43b" />
+          <stop offset="100%" stopColor="#f97316" />
+        </linearGradient>
+      </defs>
+      <circle cx="4.5" cy="6.2" r="1.7" fill="#38bdf8" />
+      <rect x="8.2" y="4.8" width="12.3" height="2.8" rx="1.4" fill={`url(#${bar1Id})`} />
+      <circle cx="4.5" cy="12" r="1.7" fill="#4ade80" />
+      <rect x="8.2" y="10.6" width="12.3" height="2.8" rx="1.4" fill={`url(#${bar2Id})`} />
+      <circle cx="4.5" cy="17.8" r="1.7" fill="#ffd43b" />
+      <rect x="8.2" y="16.4" width="12.3" height="2.8" rx="1.4" fill={`url(#${bar3Id})`} />
+    </svg>
+  )
+}
+
+export function NavProfileIcon({ className = 'w-4 h-4' }: NavIconProps) {
+  const uid = normalizeId(useId())
+  const bgId = `fw-nav-prof-bg-${uid}`
+  const fgId = `fw-nav-prof-fg-${uid}`
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id={bgId} x1="3" y1="3" x2="21" y2="21" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#38bdf8" />
+          <stop offset="100%" stopColor="#6366f1" />
+        </linearGradient>
+        <linearGradient id={fgId} x1="12" y1="6" x2="12" y2="20" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#fff3bf" />
+          <stop offset="100%" stopColor="#ff922b" />
+        </linearGradient>
+      </defs>
+      <circle cx="12" cy="12" r="9.5" fill={`url(#${bgId})`} />
+      <circle cx="12" cy="9.4" r="3.1" fill={`url(#${fgId})`} />
+      <path
+        d="M6.4 18.2a6.4 6.4 0 0 1 11.2 0 9.4 9.4 0 0 1-11.2 0Z"
+        fill={`url(#${fgId})`}
+      />
+    </svg>
+  )
+}
+
+export function NavSettingsIcon({ className = 'w-4 h-4' }: NavIconProps) {
+  const uid = normalizeId(useId())
+  const gearId = `fw-nav-set-gear-${uid}`
+  const coreId = `fw-nav-set-core-${uid}`
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id={gearId} x1="3" y1="3" x2="21" y2="21" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#ffd43b" />
+          <stop offset="55%" stopColor="#f59f00" />
+          <stop offset="100%" stopColor="#e8590c" />
+        </linearGradient>
+        <linearGradient id={coreId} x1="9" y1="9" x2="15" y2="15" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#38bdf8" />
+          <stop offset="100%" stopColor="#4f46e5" />
+        </linearGradient>
+      </defs>
+      <path
+        fillRule="evenodd"
+        clipRule="evenodd"
+        d="M10.4 2.4a1.6 1.6 0 0 1 3.2 0l.3 1.47a7.8 7.8 0 0 1 1.94.8l1.26-.82a1.6 1.6 0 0 1 2.26 2.26l-.82 1.26c.34.61.61 1.26.8 1.94l1.47.3a1.6 1.6 0 0 1 0 3.2l-1.47.3a7.8 7.8 0 0 1-.8 1.94l.82 1.26a1.6 1.6 0 0 1-2.26 2.26l-1.26-.82a7.8 7.8 0 0 1-1.94.8l-.3 1.47a1.6 1.6 0 0 1-3.2 0l-.3-1.47a7.8 7.8 0 0 1-1.94-.8l-1.26.82a1.6 1.6 0 0 1-2.26-2.26l.82-1.26a7.8 7.8 0 0 1-.8-1.94l-1.47-.3a1.6 1.6 0 0 1 0-3.2l1.47-.3a7.8 7.8 0 0 1 .8-1.94l-.82-1.26a1.6 1.6 0 0 1 2.26-2.26l1.26.82c.61-.34 1.26-.61 1.94-.8l.3-1.47ZM12 8.7a3.3 3.3 0 1 0 0 6.6 3.3 3.3 0 0 0 0-6.6Z"
+        fill={`url(#${gearId})`}
+      />
+      <circle cx="12" cy="12" r="2.2" fill={`url(#${coreId})`} />
+    </svg>
+  )
+}

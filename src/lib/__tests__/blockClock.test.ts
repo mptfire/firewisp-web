@@ -1,5 +1,11 @@
-import { describe, expect, it, vi } from 'vitest'
-import { formatBlockTiles, parseBlockHeight } from '../blockClock'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  extractEventBlockHeight,
+  formatBlockTiles,
+  getBlockHeightForTag,
+  parseBlockHeight,
+  resetBlockHeightCacheForTests,
+} from '../blockClock'
 
 describe('parseBlockHeight', () => {
   it('accepts a valid 6-digit height', () => {
@@ -95,14 +101,51 @@ describe('formatBlockTiles', () => {
   })
 })
 
-describe('useSettingsStore showBlockClock', () => {
-  it('defaults showBlockClock to true and setShowBlockClock updates state cleanly', async () => {
+describe('useSettingsStore showBlockClock & blockHeightTagEnabled', () => {
+  it('defaults showBlockClock and blockHeightTagEnabled to true and updates cleanly', async () => {
     vi.resetModules()
     const { useSettingsStore } = await import('../store/useSettingsStore')
     expect(useSettingsStore.getState().showBlockClock).toBe(true)
+    expect(useSettingsStore.getState().blockHeightTagEnabled).toBe(true)
     useSettingsStore.getState().setShowBlockClock(false)
+    useSettingsStore.getState().setBlockHeightTagEnabled(false)
     expect(useSettingsStore.getState().showBlockClock).toBe(false)
+    expect(useSettingsStore.getState().blockHeightTagEnabled).toBe(false)
     useSettingsStore.getState().setShowBlockClock(true)
+    useSettingsStore.getState().setBlockHeightTagEnabled(true)
     expect(useSettingsStore.getState().showBlockClock).toBe(true)
+    expect(useSettingsStore.getState().blockHeightTagEnabled).toBe(true)
+  })
+})
+
+describe('extractEventBlockHeight & getBlockHeightForTag', () => {
+  beforeEach(() => {
+    resetBlockHeightCacheForTests()
+    vi.restoreAllMocks()
+  })
+
+  it('extracts valid blockheight tags and rejects malformed values', () => {
+    expect(extractEventBlockHeight({ tags: [['blockheight', '978241']] })).toBe(978241)
+    expect(extractEventBlockHeight({ tags: [['block_height', '1000000']] })).toBe(1000000)
+    expect(extractEventBlockHeight({ tags: [['blockheight', '<script>']] })).toBeNull()
+    expect(extractEventBlockHeight({ tags: [['blockheight', '42']] })).toBeNull()
+    expect(extractEventBlockHeight({ tags: [['t', 'bitcoin']] })).toBeNull()
+    expect(extractEventBlockHeight(null)).toBeNull()
+  })
+
+  it('fetches once and caches valid block height, failing silently on errors', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      text: async () => '978242\n',
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    expect(await getBlockHeightForTag()).toBe(978242)
+    expect(await getBlockHeightForTag()).toBe(978242)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    resetBlockHeightCacheForTests()
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
+    expect(await getBlockHeightForTag()).toBeNull()
   })
 })

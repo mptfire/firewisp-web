@@ -23,6 +23,7 @@ import {
   UserPlus,
 } from 'lucide-react'
 import { formatRelativeTime } from '../lib/format'
+import { extractEventBlockHeight } from '../lib/blockClock'
 import { extractReplyRefs, parseNoteContent, type MediaAttachment } from '../lib/nostr/content'
 import {
   CUSTOM_REACTION_EMOTES,
@@ -797,6 +798,7 @@ export const NoteCard = memo(function NoteCard({
   const displayName =
     profile?.display_name || profile?.name || `${npub.slice(0, 12)}…`
   const powBits = useMemo(() => verifyEventPow(event.id, event.tags), [event.id, event.tags])
+  const blockHeight = useMemo(() => extractEventBlockHeight(event), [event])
   const parsed = useMemo(() => parseNoteContent(event), [event])
   const eventEmojiMap = useMemo(() => extractNip30EmojiMap(event.tags), [event.tags])
   const authorEmojiMap = useMemo(
@@ -992,6 +994,15 @@ export const NoteCard = memo(function NoteCard({
               >
                 {formatRelativeTime(event.created_at)}
               </Link>
+              {blockHeight !== null && (
+                <span
+                  className="inline-flex items-center gap-0.5 text-[10px] font-mono tabular-nums px-1.5 py-0.5 rounded bg-[#f59f00]/10 text-[#f59f00] border border-[#f59f00]/20"
+                  title={`Bitcoin block height #${blockHeight.toLocaleString()} when published`}
+                >
+                  <span aria-hidden="true">₿</span>
+                  {blockHeight.toLocaleString()}
+                </span>
+              )}
               {powBits >= 12 && (
                 <span
                   className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded bg-[#f59f00]/10 text-[#f59f00] border border-[#f59f00]/20"

@@ -1,5 +1,6 @@
 import * as nip19 from 'nostr-tools/nip19'
 import { verifyEvent, type Event } from 'nostr-tools/pure'
+import { extractEventBlockHeight } from '../blockClock'
 import { isValidHex64, sanitizeHttpUrl } from '../sanitize'
 import { parseNoteContent, type MediaAttachment } from './content'
 import { parseBolt11AmountSats } from './nip57'
@@ -373,6 +374,7 @@ export interface ProfileReactionEntry {
   emoji: string
   targetEventId: string
   targetPubkey?: string
+  blockHeight?: number | null
 }
 
 export interface ProfileZapActivityEntry {
@@ -623,12 +625,14 @@ export function buildProfileReactionEntries(
           ? '👎'
           : rawContent.slice(0, 16)
 
+    const blockHeight = extractEventBlockHeight(ev)
     entries.push({
       id: ev.id,
       createdAt: ev.created_at,
       emoji,
       targetEventId,
       targetPubkey,
+      ...(blockHeight !== null ? { blockHeight } : {}),
     })
   }
 
@@ -695,4 +699,72 @@ export function buildProfileZapActivity(
 
   all.sort((a, b) => b.createdAt - a.createdAt)
   return { entries: all.slice(0, limit), receivedSats, sentSats }
+}
+
+export function buildProfileReceivedAndSentZaps(
+  receivedEvents: readonly Event[],
+  sentEvents: readonly Event[],
+  profilePubkey: string,
+): {
+  received: ProfileZapActivityEntry[]
+  sent: ProfileZapActivityEntry[]
+  receivedSats: number
+  sentSats: number
+} {
+  const profileClean = profilePubkey.trim().toLowerCase()
+  if (!isValidHex64(profileClean)) {
+    return { received: [], sent: [], receivedSats: 0, sentSats: 0 }
+  }
+
+  const seenReceived = new Set<string>()
+  const received: ProfileZapActivityEntry[] = []
+  let receivedSats = 0
+
+  for (const ev of receivedEvents) {
+    if (!ev || ev.kind !== 9735 || seenReceived.has(ev.id)) continue
+    seenReceived.add(ev.id)
+    const targetsUser = ev.tags.some(
+      (t) => t[0] === 'p' && typeof t[1] === 'string' && t[1].trim().toLowerCase() === profileClean,
+    )
+    if (!targetsUser) continue
+    const parsed = parseVerifiedZapReceipt(ev)
+    if (!parsed) continue
+    receivedSats += parsed.sats
+    received.push({
+      id: parsed.id,
+      createdAt: parsed.createdAt,
+      direction: 'received',
+      counterpartyPubkey: parsed.senderPubkey,
+      sats: parsed.sats,
+      comment: parsed.comment,
+      targetEventId: parsed.targetEventId,
+    })
+  }
+
+  const seenSent = new Set<string>()
+  const sent: ProfileZapActivityEntry[] = []
+  let sentSats = 0
+
+  for (const ev of sentEvents) {
+    if (!ev || ev.kind !== 9735 || seenSent.has(ev.id)) continue
+    seenSent.add(ev.id)
+    const parsed = parseVerifiedZapReceipt(ev)
+    if (!parsed) continue
+    if (parsed.senderPubkey !== profileClean || !parsed.recipientPubkey) continue
+    sentSats += parsed.sats
+    sent.push({
+      id: parsed.id,
+      createdAt: parsed.createdAt,
+      direction: 'sent',
+      counterpartyPubkey: parsed.recipientPubkey,
+      sats: parsed.sats,
+      comment: parsed.comment,
+      targetEventId: parsed.targetEventId,
+    })
+  }
+
+  received.sort((a, b) => b.createdAt - a.createdAt)
+  sent.sort((a, b) => b.createdAt - a.createdAt)
+
+  return { received, sent, receivedSats, sentSats }
 }

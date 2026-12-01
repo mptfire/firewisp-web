@@ -1,13 +1,6 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { Link, NavLink, matchPath, useLocation } from 'react-router-dom'
 import {
-  Flame,
-  Search,
-  Bell,
-  Bookmark,
-  List,
-  Settings,
-  User,
   Smartphone,
   LogOut,
   LogIn,
@@ -20,6 +13,17 @@ import {
   Share,
   X,
 } from 'lucide-react'
+import {
+  NavBookmarksIcon,
+  NavFeedIcon,
+  NavListsIcon,
+  NavLiveIcon,
+  NavNotificationsIcon,
+  NavProfileIcon,
+  NavSearchIcon,
+  NavSettingsIcon,
+  type NavIconProps,
+} from './NavIcons'
 import {
   ANDROID_APP_URL,
   FIREWISP_RELAY,
@@ -176,14 +180,13 @@ export function Layout({ children }: { children: ReactNode }) {
 
   const followSet = useMemo(() => new Set(follows.map((f) => f.toLowerCase())), [follows])
 
-  const { unreadNotificationCount, latestUnreadNotifKey } = useMemo(() => {
+  const unreadNotificationCount = useMemo(() => {
     if (!pubkey || notificationsLastSeenAt <= 0) {
-      return { unreadNotificationCount: 0, latestUnreadNotifKey: null as string | null }
+      return 0
     }
     const allMutedPks =
       privateMutedPubkeys.length > 0 ? [...mutedPubkeys, ...privateMutedPubkeys] : mutedPubkeys
     let count = 0
-    let latestKey: string | null = null
     for (const id of notificationIds) {
       const ev = events[id]
       if (!ev) continue
@@ -200,10 +203,9 @@ export function Layout({ children }: { children: ReactNode }) {
       ) {
         continue
       }
-      if (!latestKey) latestKey = ev.id
       count++
     }
-    return { unreadNotificationCount: count, latestUnreadNotifKey: latestKey }
+    return count
   }, [
     pubkey,
     notificationIds,
@@ -223,19 +225,13 @@ export function Layout({ children }: { children: ReactNode }) {
     followSet,
   ])
 
-  const [notifWispAckKey, setNotifWispAckKey] = useState<string | null>(null)
-
   const feedSweepActive = pendingFeedCount > 0
-  const notifSweepActive =
-    unreadNotificationCount > 0 && latestUnreadNotifKey !== notifWispAckKey
+  const notifSweepActive = unreadNotificationCount > 0
 
-  // Clicking Feed flushes any queued new posts; clicking Notifications acknowledges unread sweep
+  // Clicking Feed flushes any queued new posts
   const scrollTopIfCurrent = (e: MouseEvent, to: string) => {
     if (to === '/' && pendingFeedCount > 0) {
       flushPendingFeed(activeFeedTab)
-    }
-    if (to === '/notifications' && notifSweepActive && latestUnreadNotifKey) {
-      setNotifWispAckKey(latestUnreadNotifKey)
     }
     if (location.pathname === to && !location.search && !location.hash) {
       e.preventDefault()
@@ -335,7 +331,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const navItems: Array<{
     to: string
     label: string
-    icon: typeof Flame
+    icon: (props: NavIconProps) => ReactNode
     end?: boolean
     badge?: string | number
     badgeTone?: 'red' | 'green' | 'orange'
@@ -343,7 +339,7 @@ export function Layout({ children }: { children: ReactNode }) {
     {
       to: '/',
       label: 'Feed',
-      icon: Flame,
+      icon: NavFeedIcon,
       end: true,
       badge:
         pendingFeedCount > 0
@@ -356,7 +352,7 @@ export function Layout({ children }: { children: ReactNode }) {
     {
       to: '/notifications',
       label: 'Notifications',
-      icon: Bell,
+      icon: NavNotificationsIcon,
       badge:
         unreadNotificationCount > 0
           ? unreadNotificationCount > 99
@@ -365,18 +361,18 @@ export function Layout({ children }: { children: ReactNode }) {
           : undefined,
       badgeTone: 'green',
     },
-    { to: '/search', label: 'Search', icon: Search },
+    { to: '/search', label: 'Search', icon: NavSearchIcon },
     {
       to: '/live',
       label: 'Live',
-      icon: Radio,
+      icon: NavLiveIcon,
       badge: liveCount > 0 ? liveCount : undefined,
       badgeTone: 'red',
     },
-    ...(showBookmarksNav ? [{ to: '/bookmarks', label: 'Bookmarks', icon: Bookmark }] : []),
-    ...(pubkey ? [{ to: '/lists', label: 'Lists', icon: List }] : []),
-    ...(pubkey ? [{ to: `/p/${pubkey}`, label: 'Profile', icon: User }] : []),
-    { to: '/settings', label: 'Settings', icon: Settings },
+    ...(showBookmarksNav ? [{ to: '/bookmarks', label: 'Bookmarks', icon: NavBookmarksIcon }] : []),
+    ...(pubkey ? [{ to: '/lists', label: 'Lists', icon: NavListsIcon }] : []),
+    ...(pubkey ? [{ to: `/p/${pubkey}`, label: 'Profile', icon: NavProfileIcon }] : []),
+    { to: '/settings', label: 'Settings', icon: NavSettingsIcon },
   ]
 
   return (
@@ -428,27 +424,24 @@ export function Layout({ children }: { children: ReactNode }) {
                     onClick={(e) => scrollTopIfCurrent(e, to)}
                     className={({ isActive }) =>
                       `flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-sm font-medium border transition-[background-color,border-color,color] duration-500 ease-out ${
-                        isActive
-                          ? 'bg-transparent text-[#ff922b] border-[#e8590c]/35'
+                        isNotifSweep
+                          ? isActive
+                            ? 'bg-transparent text-emerald-400 border-emerald-500/45 font-semibold'
+                            : 'bg-transparent border-transparent text-emerald-400 font-semibold hover:bg-white/5'
                           : isFeedSweep
-                            ? 'bg-transparent border-transparent text-[#ea580c] font-semibold hover:bg-white/5'
-                            : isNotifSweep
-                              ? 'bg-transparent border-transparent text-emerald-400 hover:bg-white/5'
+                            ? isActive
+                              ? 'bg-transparent text-[#ea580c] border-[#e8590c]/45 font-semibold'
+                              : 'bg-transparent border-transparent text-[#ea580c] font-semibold hover:bg-white/5'
+                            : isActive
+                              ? 'bg-transparent text-[#ff922b] border-[#e8590c]/35'
                               : 'bg-transparent border-transparent text-[#c2bfb7] hover:bg-white/5 hover:text-white'
                       }`
                     }
                   >
                     <span className="flex items-center gap-3 min-w-0">
                       <Icon
-                        className={`w-4 h-4 shrink-0 ${
-                          badge && badgeTone === 'red'
-                            ? 'text-red-500'
-                            : badge && badgeTone === 'green'
-                              ? 'text-emerald-400'
-                              : isFeedSweep
-                                ? 'text-[#ea580c]'
-                                : ''
-                        }`}
+                        className="w-4 h-4 shrink-0"
+                        highlighted={isFeedSweep || isNotifSweep}
                       />
                       <span
                         className={`truncate ${
@@ -779,7 +772,7 @@ export function Layout({ children }: { children: ReactNode }) {
         {[
           {
             to: '/',
-            icon: Flame,
+            icon: NavFeedIcon,
             label: 'Feed',
             end: true,
             badge:
@@ -790,11 +783,11 @@ export function Layout({ children }: { children: ReactNode }) {
                 : (undefined as string | number | undefined),
             tone: 'orange' as 'red' | 'green' | 'orange' | undefined,
           },
-          { to: '/search', icon: Search, label: 'Search' },
-          { to: '/live', icon: Radio, label: 'Live', badge: liveCount > 0 ? liveCount : undefined, tone: 'red' as const },
+          { to: '/search', icon: NavSearchIcon, label: 'Search' },
+          { to: '/live', icon: NavLiveIcon, label: 'Live', badge: liveCount > 0 ? liveCount : undefined, tone: 'red' as const },
           {
             to: '/notifications',
-            icon: Bell,
+            icon: NavNotificationsIcon,
             label: 'Notifications',
             badge:
               unreadNotificationCount > 0
@@ -804,8 +797,8 @@ export function Layout({ children }: { children: ReactNode }) {
                 : undefined,
             tone: 'green' as const,
           },
-          ...(showBookmarksNav ? [{ to: '/bookmarks', icon: Bookmark, label: 'Bookmarks' }] : []),
-          { to: '/settings', icon: Settings, label: 'Settings' },
+          ...(showBookmarksNav ? [{ to: '/bookmarks', icon: NavBookmarksIcon, label: 'Bookmarks' }] : []),
+          { to: '/settings', icon: NavSettingsIcon, label: 'Settings' },
         ].map(({ to, icon: Icon, label, end, badge, tone }) => {
           const isFeedSweep = to === '/' && feedSweepActive
           const isNotifSweep = to === '/notifications' && notifSweepActive
@@ -828,11 +821,7 @@ export function Layout({ children }: { children: ReactNode }) {
               }
             >
               <span className="relative inline-flex">
-                <Icon
-                  className={`w-5 h-5 ${
-                    isFeedSweep ? 'text-[#ea580c] fill-[#ea580c]/30' : ''
-                  }`}
-                />
+                <Icon className="w-5 h-5" highlighted={isFeedSweep || isNotifSweep} />
                 {badge !== undefined && (
                   <span
                     className={`absolute -top-1.5 -right-2.5 px-1 min-w-[16px] h-4 rounded-full text-[9px] font-bold flex items-center justify-center tabular-nums leading-none ${

@@ -53,6 +53,7 @@ import {
 } from './speedPassHelpers'
 import { isValidHex64, sanitizePublicHttpsUrl, sanitizePublicRelayUrl } from '../sanitize'
 import { minePowAsync } from '../crypto/nip13'
+import { getBlockHeightForTag } from '../blockClock'
 import { extractEventHashtags, extractReplyRefs } from '../nostr/content'
 import { extractNip30EmojiUrl, extractShortcode, getBuiltinEmoteByKey } from '../nostr/customEmotes'
 import { extractProfileNip30Emojis } from '../emotes/nip30'
@@ -4231,6 +4232,13 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     if (settings.clientTagEnabled) {
       tags.push(['client', CLIENT_TAG_VALUE])
     }
+    if (
+      settings.blockHeightTagEnabled &&
+      !tags.some((t) => t[0]?.toLowerCase() === 'blockheight')
+    ) {
+      const bh = await getBlockHeightForTag()
+      if (bh !== null) tags.push(['blockheight', String(bh)])
+    }
 
     let unsigned: UnsignedEvent = {
       kind,
@@ -4324,6 +4332,10 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         tags.push(['emoji', shortcode, tagUrl])
       }
     }
+    if (settings.blockHeightTagEnabled) {
+      const bh = await getBlockHeightForTag()
+      if (bh !== null) tags.push(['blockheight', String(bh)])
+    }
 
     let unsigned: UnsignedEvent = {
       kind: 7,
@@ -4395,6 +4407,10 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       ['p', target.pubkey],
     ]
     if (settings.clientTagEnabled) tags.push(['client', CLIENT_TAG_VALUE])
+    if (settings.blockHeightTagEnabled) {
+      const bh = await getBlockHeightForTag()
+      if (bh !== null) tags.push(['blockheight', String(bh)])
+    }
 
     const repost = await signer.signEvent({
       kind: 6,

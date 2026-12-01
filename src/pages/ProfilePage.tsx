@@ -3,7 +3,9 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import * as nip19 from 'nostr-tools/nip19'
 import { verifyEvent, type Event } from 'nostr-tools/pure'
 import {
+  ArrowDownLeft,
   ArrowLeft,
+  ArrowUpRight,
   Ban,
   Check,
   Copy,
@@ -33,8 +35,9 @@ import { isRelayListFresh } from '../lib/nostr/outboxFetcher'
 import { parseNip65RelayListEvent, type CachedRelayList } from '../lib/nostr/relayHealth'
 import {
   buildProfileQueryRelays,
+  buildProfileReactionEntries,
+  buildProfileReceivedAndSentZaps,
   buildProfileRelayRows,
-  buildProfileZapEntries,
   buildUpdatedPinListEvent,
   computeFollowOverlap,
   extractFollowingPubkeys,
@@ -46,6 +49,8 @@ import {
   resolveProfileHexPubkey,
   selectLatestReplaceableEvent,
   type ProfileMediaTile,
+  type ProfileReactionEntry,
+  type ProfileZapActivityEntry,
 } from '../lib/nostr/profileView'
 import { isTopLevelNote } from '../lib/nostr/spamFilter'
 import { sanitizePublicHttpsUrl } from '../lib/sanitize'
@@ -77,6 +82,164 @@ const ProfileQrModal = lazy(() =>
 )
 
 type ProfileTab = 'feed' | 'notes' | 'replies' | 'media' | 'zaps'
+
+function stripReactionSnippet(raw: string): string {
+  return raw
+    .replace(/https?:\/\/[^\s]+/gi, '')
+    .replace(/nostr:[0-9a-z]+/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function formatCounterpartyName(
+  pk: string,
+  profiles: ReturnType<typeof useNostrStore.getState>['profiles'],
+): string {
+  const p = profiles[pk]
+  if (p?.display_name) return p.display_name
+  if (p?.name) return p.name
+  try {
+    return `${nip19.npubEncode(pk).slice(0, 14)}…`
+  } catch {
+    return `${pk.slice(0, 12)}…`
+  }
+}
+
+function ProfileZapColumn({
+  direction,
+  entries,
+  totalSats,
+  loadingMore,
+  noMoreOlder,
+  onLoadOlder,
+  profiles,
+}: {
+  direction: 'received' | 'sent'
+  entries: ProfileZapActivityEntry[]
+  totalSats: number
+  loadingMore: boolean
+  noMoreOlder: boolean
+  onLoadOlder: () => void
+  profiles: ReturnType<typeof useNostrStore.getState>['profiles']
+}) {
+  const isReceived = direction === 'received'
+  return (
+    <div className="flex flex-col min-w-0">
+      <div className="px-4 py-2.5 bg-[#0e0f14] border-b border-[#20222c] flex items-center justify-between gap-2 text-xs">
+        <span
+          className={`inline-flex items-center gap-1.5 font-semibold ${
+            isReceived ? 'text-emerald-300' : 'text-[#ff922b]'
+          }`}
+        >
+          {isReceived ? (
+            <ArrowDownLeft className="w-3.5 h-3.5" />
+          ) : (
+            <ArrowUpRight className="w-3.5 h-3.5" />
+          )}
+          <span>{isReceived ? 'Received' : 'Sent'}</span>
+          <span className="text-[11px] font-normal text-[#8c8a82]">({entries.length})</span>
+        </span>
+        <span
+          className={`font-bold tabular-nums ${
+            isReceived ? 'text-emerald-300' : 'text-[#ff922b]'
+          }`}
+        >
+          {totalSats.toLocaleString()} sats
+        </span>
+      </div>
+
+      {entries.length === 0 ? (
+        <div className="py-10 px-4 text-center text-xs text-[#7c7a72]">
+          No {direction} zaps loaded.
+        </div>
+      ) : (
+        <div className="divide-y divide-[#20222c]">
+          {entries.map((zap) => {
+            const cp = profiles[zap.counterpartyPubkey]
+            const cpName = formatCounterpartyName(zap.counterpartyPubkey, profiles)
+            return (
+              <div key={`${direction}-${zap.id}`} className="px-4 py-3 flex items-start gap-2.5 hover:bg-white/[0.02]">
+                <Link to={`/p/${zap.counterpartyPubkey}`} className="shrink-0 mt-0.5">
+                  <Avatar
+                    src={cp?.picture}
+                    pubkey={zap.counterpartyPubkey}
+                    name={cpName}
+                    size="sm"
+                  />
+                </Link>
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-[10px] text-[#7c7a72] shrink-0">
+                        {isReceived ? 'From' : 'To'}
+                      </span>
+                      <Link
+                        to={`/p/${zap.counterpartyPubkey}`}
+                        className="text-xs font-semibold text-white hover:underline truncate"
+                      >
+                        <EmoteText
+                          text={cpName}
+                          emojiMap={buildEmojiMapFromRecord(cp?.emojis)}
+                        />
+                      </Link>
+                      <span className="text-[11px] text-[#7c7a72] shrink-0">
+                        {formatRelativeTime(zap.createdAt)}
+                      </span>
+                    </div>
+                    <span
+                      className={`px-2 py-0.5 rounded-full border text-[11px] font-bold tabular-nums inline-flex items-center gap-1 shrink-0 ${
+                        isReceived
+                          ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                          : 'bg-[#f59f00]/15 border-[#f59f00]/35 text-[#f59f00]'
+                      }`}
+                    >
+                      <Zap className="w-3 h-3" />
+                      {zap.sats.toLocaleString()}
+                    </span>
+                  </div>
+                  {zap.comment && (
+                    <p className="text-xs text-[#d4d2cb] break-words">
+                      <EmoteText
+                        text={zap.comment}
+                        emojiMap={buildEmojiMapFromRecord(cp?.emojis)}
+                      />
+                    </p>
+                  )}
+                  {zap.targetEventId && (
+                    <Link
+                      to={`/e/${zap.targetEventId}`}
+                      className="inline-block text-[11px] text-[#ff8a3d] hover:underline"
+                    >
+                      View zapped note →
+                    </Link>
+                  )}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      )}
+
+      {entries.length > 0 && (
+        <div className="py-4 flex justify-center border-t border-[#20222c]/60 mt-auto">
+          {noMoreOlder ? (
+            <span className="text-[11px] text-[#6f6d66]">No older {direction} zaps</span>
+          ) : (
+            <button
+              type="button"
+              disabled={loadingMore}
+              onClick={onLoadOlder}
+              className="px-4 py-1.5 rounded-xl bg-[#161820] hover:bg-[#1e212c] border border-[#2a2d3a] text-[11px] font-medium text-[#d4d2cb] disabled:opacity-50 inline-flex items-center gap-1.5 transition cursor-pointer"
+            >
+              {loadingMore && <Loader2 className="w-3 h-3 animate-spin text-[#e8590c]" />}
+              {loadingMore ? `Loading older ${direction}…` : `Load older ${direction}`}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
 
 function MediaGridTile({
   tile,
@@ -226,6 +389,7 @@ export function ProfilePage() {
   )
 
   const [rawEvents, setRawEvents] = useState<Event[]>([])
+  const [reactionEvents, setReactionEvents] = useState<Event[]>([])
   const [profileRelays, setProfileRelays] = useState<string[]>([])
   const [resolvedRelayList, setResolvedRelayList] = useState<CachedRelayList | null>(null)
   const [followingPubkeys, setFollowingPubkeys] = useState<string[]>([])
@@ -233,11 +397,14 @@ export function ProfilePage() {
   const [latestPinEvent, setLatestPinEvent] = useState<Event | null>(null)
   const [pinnedNoteIds, setPinnedNoteIds] = useState<string[]>([])
   const [pinBusyId, setPinBusyId] = useState<string | null>(null)
-  const [zapEvents, setZapEvents] = useState<Event[]>([])
+  const [receivedZapEvents, setReceivedZapEvents] = useState<Event[]>([])
+  const [sentZapEvents, setSentZapEvents] = useState<Event[]>([])
   const [zapsLoaded, setZapsLoaded] = useState(false)
   const [zapsLoading, setZapsLoading] = useState(false)
-  const [zapsLoadingMore, setZapsLoadingMore] = useState(false)
-  const [noMoreOlderZaps, setNoMoreOlderZaps] = useState(false)
+  const [receivedZapsLoadingMore, setReceivedZapsLoadingMore] = useState(false)
+  const [sentZapsLoadingMore, setSentZapsLoadingMore] = useState(false)
+  const [noMoreOlderReceivedZaps, setNoMoreOlderReceivedZaps] = useState(false)
+  const [noMoreOlderSentZaps, setNoMoreOlderSentZaps] = useState(false)
   const [copiedRelayUrl, setCopiedRelayUrl] = useState<string | null>(null)
 
   const [tab, setTab] = useState<ProfileTab>('feed')
@@ -370,17 +537,21 @@ export function ProfilePage() {
         setNoMoreOlder(false)
         setTab('feed')
         setRawEvents(cachedEvents)
+        setReactionEvents([])
         setResolvedRelayList(cachedRelayList ?? null)
         setFollowingPubkeys([])
         setFollowingLoaded(false)
         setLatestPinEvent(null)
         setPinnedNoteIds([])
         setPinBusyId(null)
-        setZapEvents([])
+        setReceivedZapEvents([])
+        setSentZapEvents([])
         setZapsLoaded(false)
         setZapsLoading(false)
-        setZapsLoadingMore(false)
-        setNoMoreOlderZaps(false)
+        setReceivedZapsLoadingMore(false)
+        setSentZapsLoadingMore(false)
+        setNoMoreOlderReceivedZaps(false)
+        setNoMoreOlderSentZaps(false)
         void fetchProfiles([hexPubkey], { force: true })
       }
 
@@ -415,7 +586,7 @@ export function ProfilePage() {
         const metaRelays = [...new Set([...readRelays, ...queryRelays])].slice(0, 12)
         setProfileRelays(queryRelays)
 
-        const [evs, metaProfileEvs, contactEvs, pinEvs] = await Promise.all([
+        const [evs, metaProfileEvs, contactEvs, pinEvs, reactEvs] = await Promise.all([
           nostrPool.queryFast(
             queryRelays,
             { kinds: [1, 6, 20, 21, 22], authors: [hexPubkey], limit: 100 },
@@ -436,8 +607,14 @@ export function ProfilePage() {
             { kinds: [10001], authors: [hexPubkey], limit: 2 },
             { maxWaitMs: 2500, eoseGraceMs: 250, signal },
           ),
+          nostrPool.queryFast(
+            queryRelays,
+            { kinds: [7], authors: [hexPubkey], limit: 40 },
+            { maxWaitMs: 3000, eoseGraceMs: 300, signal },
+          ),
         ])
         if (signal.aborted || loadGenRef.current !== gen) return
+        setReactionEvents(reactEvs as Event[])
 
         const repostTargetAuthors = new Set<string>()
         const verifiedRepostTargets: Event[] = []
@@ -465,6 +642,49 @@ export function ProfilePage() {
         }
         if (repostTargetAuthors.size > 0) {
           void fetchProfiles([...repostTargetAuthors])
+        }
+
+        // Batch-fetch target notes and author profiles for author's Feed reactions (kind: 7)
+        const reactParsed = buildProfileReactionEntries(reactEvs as Event[], hexPubkey, 40)
+        if (reactParsed.length > 0) {
+          const storeEventsNow = useNostrStore.getState().events
+          const storeProfilesNow = useNostrStore.getState().profiles
+          const reactAuthors = [
+            ...new Set(
+              reactParsed
+                .map((r) => r.targetPubkey)
+                .filter((pk): pk is string => Boolean(pk) && !storeProfilesNow[pk!]),
+            ),
+          ]
+          if (reactAuthors.length > 0) void fetchProfiles(reactAuthors)
+
+          const missingReactTargets = [
+            ...new Set(reactParsed.map((r) => r.targetEventId).filter((id) => !storeEventsNow[id])),
+          ].slice(0, 30)
+          if (missingReactTargets.length > 0) {
+            void nostrPool
+              .queryFast(
+                queryRelays,
+                {
+                  kinds: [1, 20, 21, 22],
+                  ids: missingReactTargets,
+                  limit: missingReactTargets.length,
+                },
+                { maxWaitMs: 2800, eoseGraceMs: 250, signal },
+              )
+              .then((noteEvs) => {
+                if (signal.aborted || loadGenRef.current !== gen || noteEvs.length === 0) return
+                ingestEventsBatch(noteEvs as Event[])
+                const missingTargetAuthors = [
+                  ...new Set(
+                    (noteEvs as Event[])
+                      .map((n) => n.pubkey.toLowerCase())
+                      .filter((pk) => !useNostrStore.getState().profiles[pk]),
+                  ),
+                ]
+                if (missingTargetAuthors.length > 0) void fetchProfiles(missingTargetAuthors)
+              })
+          }
         }
 
         const latestContactList = selectLatestReplaceableEvent(contactEvs, hexPubkey, 3)
@@ -558,7 +778,7 @@ export function ProfilePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hexPubkey])
 
-  // Lazy-load incoming zaps (kind: 9735) only when the Zaps tab is opened
+  // Lazy-load received (#p) and sent (#P) zaps (kind: 9735) only when the Zaps tab is opened
   useEffect(() => {
     if (tab !== 'zaps' || !hexPubkey || zapsLoaded) return
     const gen = loadGenRef.current
@@ -573,23 +793,40 @@ export function ProfilePage() {
 
     let active = true
     setZapsLoading(true)
-    void nostrPool
-      .queryFast(
+    void Promise.all([
+      nostrPool.queryFast(
         targetRelays,
-        { kinds: [9735], '#p': [hexPubkey], limit: 50 },
+        { kinds: [9735], '#p': [hexPubkey], limit: 40 },
         { maxWaitMs: 3500, eoseGraceMs: 350, signal },
-      )
-      .then((evs) => {
+      ),
+      nostrPool.queryFast(
+        targetRelays,
+        { kinds: [9735], '#P': [hexPubkey], limit: 40 },
+        { maxWaitMs: 3500, eoseGraceMs: 350, signal },
+      ),
+    ])
+      .then(([recd, sent]) => {
         if (!active || signal?.aborted || loadGenRef.current !== gen) return
-        setZapEvents(evs as Event[])
+        setReceivedZapEvents(recd as Event[])
+        setSentZapEvents(sent as Event[])
         setZapsLoaded(true)
-        setNoMoreOlderZaps(evs.length === 0)
-        const { entries } = buildProfileZapEntries(evs as Event[], hexPubkey)
+        setNoMoreOlderReceivedZaps(recd.length === 0)
+        setNoMoreOlderSentZaps(sent.length === 0)
+
+        const parsed = buildProfileReceivedAndSentZaps(
+          recd as Event[],
+          sent as Event[],
+          hexPubkey,
+        )
         const existingProfiles = useNostrStore.getState().profiles
-        const missingSenders = [
-          ...new Set(entries.map((e) => e.senderPubkey).filter((pk) => !existingProfiles[pk])),
+        const missingCounterparties = [
+          ...new Set(
+            [...parsed.received, ...parsed.sent]
+              .map((e) => e.counterpartyPubkey)
+              .filter((pk) => !existingProfiles[pk]),
+          ),
         ]
-        if (missingSenders.length > 0) void fetchProfiles(missingSenders)
+        if (missingCounterparties.length > 0) void fetchProfiles(missingCounterparties)
       })
       .finally(() => {
         if (active && loadGenRef.current === gen) setZapsLoading(false)
@@ -644,39 +881,62 @@ export function ProfilePage() {
     }
   }
 
-  const handleLoadOlderZaps = async () => {
-    if (zapsLoadingMore || zapEvents.length === 0 || !hexPubkey) return
-    const oldest = zapEvents.reduce((min, ev) => Math.min(min, ev.created_at), Infinity)
+  const handleLoadOlderZaps = async (direction: 'received' | 'sent') => {
+    if (!hexPubkey) return
+    const isReceived = direction === 'received'
+    const currentList = isReceived ? receivedZapEvents : sentZapEvents
+    const isBusy = isReceived ? receivedZapsLoadingMore : sentZapsLoadingMore
+    if (isBusy || currentList.length === 0) return
+    const oldest = currentList.reduce((min, ev) => Math.min(min, ev.created_at), Infinity)
     if (!Number.isFinite(oldest) || oldest <= 1) return
+
     const gen = loadGenRef.current
     const signal = abortRef.current?.signal
-    setZapsLoadingMore(true)
+    if (isReceived) setReceivedZapsLoadingMore(true)
+    else setSentZapsLoadingMore(true)
+
     try {
       const targetRelays = [
         ...new Set([...readRelays, ...(resolvedRelayList?.read ?? []), ...profileRelays]),
       ].slice(0, 12)
-      const older = await nostrPool.queryFast(
-        targetRelays,
-        { kinds: [9735], '#p': [hexPubkey], until: oldest - 1, limit: 50 },
-        { maxWaitMs: 3500, eoseGraceMs: 350, signal },
-      )
+      const filter = isReceived
+        ? { kinds: [9735], '#p': [hexPubkey], until: oldest - 1, limit: 40 }
+        : { kinds: [9735], '#P': [hexPubkey], until: oldest - 1, limit: 40 }
+      const older = await nostrPool.queryFast(targetRelays, filter, {
+        maxWaitMs: 3500,
+        eoseGraceMs: 350,
+        signal,
+      })
       if (signal?.aborted || loadGenRef.current !== gen) return
-      const existingIds = new Set(zapEvents.map((e) => e.id))
+
+      const existingIds = new Set(currentList.map((e) => e.id))
       const fresh = older.filter((e) => !existingIds.has(e.id)) as Event[]
       if (fresh.length === 0) {
-        setNoMoreOlderZaps(true)
+        if (isReceived) setNoMoreOlderReceivedZaps(true)
+        else setNoMoreOlderSentZaps(true)
         return
       }
-      const nextList = [...zapEvents, ...fresh].sort((a, b) => b.created_at - a.created_at)
-      setZapEvents(nextList)
-      const { entries } = buildProfileZapEntries(fresh, hexPubkey)
+
+      const merged = [...currentList, ...fresh].sort((a, b) => b.created_at - a.created_at)
+      if (isReceived) setReceivedZapEvents(merged)
+      else setSentZapEvents(merged)
+
+      const parsed = buildProfileReceivedAndSentZaps(
+        isReceived ? fresh : [],
+        isReceived ? [] : fresh,
+        hexPubkey,
+      )
       const existingProfiles = useNostrStore.getState().profiles
-      const missingSenders = [
-        ...new Set(entries.map((e) => e.senderPubkey).filter((pk) => !existingProfiles[pk])),
+      const newEntries = isReceived ? parsed.received : parsed.sent
+      const missingCounterparties = [
+        ...new Set(newEntries.map((e) => e.counterpartyPubkey).filter((pk) => !existingProfiles[pk])),
       ]
-      if (missingSenders.length > 0) void fetchProfiles(missingSenders)
+      if (missingCounterparties.length > 0) void fetchProfiles(missingCounterparties)
     } finally {
-      if (loadGenRef.current === gen) setZapsLoadingMore(false)
+      if (loadGenRef.current === gen) {
+        if (isReceived) setReceivedZapsLoadingMore(false)
+        else setSentZapsLoadingMore(false)
+      }
     }
   }
 
@@ -780,7 +1040,7 @@ export function ProfilePage() {
   }, [pinnedEvents, profileSearchQuery])
 
   const baseDisplayItems = useMemo(() => {
-    const out: Array<{ event: Event; repostedBy?: string }> = []
+    const out: Array<{ event: Event; repostedBy?: string; sortAt: number }> = []
     const seen = new Set<string>()
 
     for (const ev of rawEvents) {
@@ -800,7 +1060,6 @@ export function ProfilePage() {
       if (seen.has(key)) continue
 
       if (tab === 'feed') {
-        if (!repostedBy && target.kind === 1 && !isTopLevelNote(target)) continue
         if (!repostedBy && pinnedIdSet.has(target.id)) continue
       } else if (tab === 'notes') {
         if (repostedBy) continue
@@ -811,7 +1070,7 @@ export function ProfilePage() {
       }
 
       seen.add(key)
-      out.push({ event: target, repostedBy })
+      out.push({ event: target, repostedBy, sortAt: ev.created_at })
     }
     return out
   }, [rawEvents, tab, eventsMap, deletedByAuthor, isEventDeleted, pinnedIdSet])
@@ -827,17 +1086,55 @@ export function ProfilePage() {
     return baseDisplayItems.filter((item) => matchIds.has(item.event.id))
   }, [baseDisplayItems, profileSearchQuery])
 
+  const profileReactions = useMemo(
+    () => (tab === 'feed' && hexPubkey ? buildProfileReactionEntries(reactionEvents, hexPubkey, 40) : []),
+    [tab, reactionEvents, hexPubkey],
+  )
+
+  const feedTimelineItems = useMemo(() => {
+    if (tab !== 'feed') return []
+    const items: Array<
+      | { kind: 'note'; sortAt: number; event: Event; repostedBy?: string }
+      | { kind: 'reaction'; sortAt: number; reaction: ProfileReactionEntry }
+    > = displayItems.map((item) => ({
+      kind: 'note' as const,
+      sortAt: item.sortAt,
+      event: item.event,
+      repostedBy: item.repostedBy,
+    }))
+
+    const terms = profileSearchQuery
+      .trim()
+      .toLowerCase()
+      .split(/\s+/)
+      .filter(Boolean)
+
+    for (const r of profileReactions) {
+      if (terms.length > 0) {
+        const targetNote = eventsMap[r.targetEventId]
+        const targetPk = targetNote?.pubkey.toLowerCase() ?? r.targetPubkey
+        const targetAuthor = targetPk ? formatCounterpartyName(targetPk, profiles) : ''
+        const haystack = `${r.emoji} ${targetAuthor} ${targetNote?.content || ''}`.toLowerCase()
+        if (!terms.every((t) => haystack.includes(t))) continue
+      }
+      items.push({ kind: 'reaction', sortAt: r.createdAt, reaction: r })
+    }
+
+    items.sort((a, b) => b.sortAt - a.sortAt)
+    return items
+  }, [tab, displayItems, profileReactions, profileSearchQuery, eventsMap, profiles])
+
   const mediaTiles = useMemo(
     () => (tab === 'media' ? extractProfileMediaGridItems(displayItems) : []),
     [tab, displayItems],
   )
 
-  const zapSummary = useMemo(
+  const zapColumns = useMemo(
     () =>
       tab === 'zaps' && hexPubkey
-        ? buildProfileZapEntries(zapEvents, hexPubkey)
-        : { entries: [], totalSats: 0 },
-    [tab, zapEvents, hexPubkey],
+        ? buildProfileReceivedAndSentZaps(receivedZapEvents, sentZapEvents, hexPubkey)
+        : { received: [], sent: [], receivedSats: 0, sentSats: 0 },
+    [tab, receivedZapEvents, sentZapEvents, hexPubkey],
   )
 
   const relayRows = useMemo(() => buildProfileRelayRows(resolvedRelayList), [resolvedRelayList])
@@ -858,7 +1155,9 @@ export function ProfilePage() {
   const searchMatchCount =
     tab === 'media'
       ? mediaTiles.length
-      : displayItems.length + (showPinnedSection ? visiblePinnedEvents.length : 0)
+      : tab === 'feed'
+        ? feedTimelineItems.length + (showPinnedSection ? visiblePinnedEvents.length : 0)
+        : displayItems.length + (showPinnedSection ? visiblePinnedEvents.length : 0)
 
   if (!hexPubkey) {
     return (
@@ -1261,11 +1560,11 @@ export function ProfilePage() {
       )}
 
       {tab === 'zaps' ? (
-        zapsLoading && zapSummary.entries.length === 0 ? (
+        zapsLoading && zapColumns.received.length === 0 && zapColumns.sent.length === 0 ? (
           <div className="py-16 flex justify-center">
             <Loader2 className="w-6 h-6 animate-spin text-[#e8590c]" />
           </div>
-        ) : zapSummary.entries.length === 0 ? (
+        ) : zapColumns.received.length === 0 && zapColumns.sent.length === 0 ? (
           <div className="py-12 px-4 text-center space-y-3">
             <p className="text-sm text-[#8c8a82]">No verified Lightning zaps found for this profile yet.</p>
             {profile?.lud16 && (
@@ -1281,15 +1580,21 @@ export function ProfilePage() {
           </div>
         ) : (
           <div>
-            <div className="px-4 py-3 bg-[#111218] border-b border-[#20222c] flex items-center justify-between gap-2 text-xs">
-              <div className="flex items-center gap-2 text-[#c7c4bc]">
-                <Zap className="w-4 h-4 text-[#f59f00] shrink-0" />
-                <span>
-                  <strong className="text-[#f59f00] tabular-nums">
-                    {zapSummary.totalSats.toLocaleString()} sats
-                  </strong>{' '}
-                  across {zapSummary.entries.length}{' '}
-                  {zapSummary.entries.length === 1 ? 'zap' : 'zaps'}
+            <div className="px-4 py-3 bg-[#111218] border-b border-[#20222c] flex items-center justify-between gap-3 flex-wrap text-xs">
+              <div className="flex items-center gap-4 flex-wrap text-[#c7c4bc]">
+                <span className="inline-flex items-center gap-1.5">
+                  <ArrowDownLeft className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <strong className="text-emerald-300 tabular-nums">
+                    {zapColumns.receivedSats.toLocaleString()} sats
+                  </strong>
+                  <span>received ({zapColumns.received.length})</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <ArrowUpRight className="w-3.5 h-3.5 text-[#ff922b] shrink-0" />
+                  <strong className="text-[#ff922b] tabular-nums">
+                    {zapColumns.sentSats.toLocaleString()} sats
+                  </strong>
+                  <span>sent ({zapColumns.sent.length})</span>
                 </span>
               </div>
               {profile?.lud16 && (
@@ -1304,86 +1609,31 @@ export function ProfilePage() {
               )}
             </div>
 
-            <div className="divide-y divide-[#20222c]">
-              {zapSummary.entries.map((zap) => {
-                const sender = profiles[zap.senderPubkey]
-                let shortNpub = `${zap.senderPubkey.slice(0, 12)}…`
-                try {
-                  shortNpub = `${nip19.npubEncode(zap.senderPubkey).slice(0, 14)}…`
-                } catch {
-                  // fallback
-                }
-                const senderName = sender?.display_name || sender?.name || shortNpub
-                return (
-                  <div key={zap.id} className="px-4 py-3 flex items-start gap-3 hover:bg-white/[0.02]">
-                    <Link to={`/p/${zap.senderPubkey}`} className="shrink-0 mt-0.5">
-                      <Avatar
-                        src={sender?.picture}
-                        pubkey={zap.senderPubkey}
-                        name={senderName}
-                        size="md"
-                      />
-                    </Link>
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <Link
-                            to={`/p/${zap.senderPubkey}`}
-                            className="text-xs font-semibold text-white hover:underline truncate"
-                          >
-                            <EmoteText
-                              text={senderName}
-                              emojiMap={buildEmojiMapFromRecord(sender?.emojis)}
-                            />
-                          </Link>
-                          <span className="text-[11px] text-[#7c7a72] shrink-0">
-                            {formatRelativeTime(zap.createdAt)}
-                          </span>
-                        </div>
-                        <span className="px-2 py-0.5 rounded-full bg-[#f59f00]/15 border border-[#f59f00]/35 text-xs font-bold text-[#f59f00] tabular-nums inline-flex items-center gap-1 shrink-0">
-                          <Zap className="w-3 h-3" />
-                          {zap.sats.toLocaleString()}
-                        </span>
-                      </div>
-                      {zap.comment && (
-                        <p className="text-xs text-[#d4d2cb] break-words">
-                          <EmoteText
-                            text={zap.comment}
-                            emojiMap={buildEmojiMapFromRecord(sender?.emojis)}
-                          />
-                        </p>
-                      )}
-                      {zap.targetEventId && (
-                        <Link
-                          to={`/e/${zap.targetEventId}`}
-                          className="inline-block text-[11px] text-[#ff8a3d] hover:underline"
-                        >
-                          View zapped note →
-                        </Link>
-                      )}
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-
-            <div className="py-6 flex justify-center">
-              {noMoreOlderZaps ? (
-                <span className="text-xs text-[#6f6d66]">No older zaps found on these relays</span>
-              ) : (
-                <button
-                  disabled={zapsLoadingMore}
-                  onClick={() => void handleLoadOlderZaps()}
-                  className="px-5 py-2 rounded-xl bg-[#161820] hover:bg-[#1e212c] border border-[#2a2d3a] text-xs font-medium text-[#d4d2cb] disabled:opacity-50 flex items-center gap-2 transition cursor-pointer"
-                >
-                  {zapsLoadingMore && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#e8590c]" />}
-                  {zapsLoadingMore ? 'Loading older zaps…' : 'Load older zaps'}
-                </button>
-              )}
+            <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-[#20222c]">
+              <ProfileZapColumn
+                direction="received"
+                entries={zapColumns.received}
+                totalSats={zapColumns.receivedSats}
+                loadingMore={receivedZapsLoadingMore}
+                noMoreOlder={noMoreOlderReceivedZaps}
+                onLoadOlder={() => void handleLoadOlderZaps('received')}
+                profiles={profiles}
+              />
+              <ProfileZapColumn
+                direction="sent"
+                entries={zapColumns.sent}
+                totalSats={zapColumns.sentSats}
+                loadingMore={sentZapsLoadingMore}
+                noMoreOlder={noMoreOlderSentZaps}
+                onLoadOlder={() => void handleLoadOlderZaps('sent')}
+                profiles={profiles}
+              />
             </div>
           </div>
         )
-      ) : loading && displayItems.length === 0 && !showPinnedSection ? (
+      ) : loading &&
+        (tab === 'feed' ? feedTimelineItems.length === 0 : displayItems.length === 0) &&
+        !showPinnedSection ? (
         <div className="py-16 flex justify-center">
           <Loader2 className="w-6 h-6 animate-spin text-[#e8590c]" />
         </div>
@@ -1426,7 +1676,8 @@ export function ProfilePage() {
             </div>
           </>
         )
-      ) : displayItems.length === 0 && !showPinnedSection ? (
+      ) : (tab === 'feed' ? feedTimelineItems.length === 0 : displayItems.length === 0) &&
+        !showPinnedSection ? (
         <div className="py-12 text-center text-sm text-[#8c8a82]">
           {trimmedSearch
             ? 'No posts match this search filter.'
@@ -1434,7 +1685,7 @@ export function ProfilePage() {
               ? 'No replies loaded.'
               : tab === 'notes'
                 ? 'No original notes found.'
-                : 'No public notes or reposts found.'}
+                : 'No public activity found.'}
         </div>
       ) : (
         <>
@@ -1465,32 +1716,103 @@ export function ProfilePage() {
               </div>
             ))}
 
-          {displayItems.map(({ event, repostedBy }) => {
-            const showPinAction =
-              (tab === 'feed' || tab === 'notes') &&
-              canSignPins &&
-              !repostedBy &&
-              event.pubkey.toLowerCase() === hexPubkey
-            return (
-              <div key={`${event.id}-${repostedBy || 'orig'}`}>
-                {showPinAction && (
-                  <div className="px-4 pt-2 -mb-2 flex justify-end">
-                    <button
-                      type="button"
-                      disabled={pinBusyId !== null}
-                      onClick={() => void handleTogglePin(event.id, true)}
-                      title="Pin note to top of profile"
-                      className="inline-flex items-center gap-1 text-[10px] font-medium text-[#7c7a72] hover:text-[#ff922b] disabled:opacity-50 transition cursor-pointer"
+          {tab === 'feed'
+            ? feedTimelineItems.map((entry) => {
+                if (entry.kind === 'reaction') {
+                  const r = entry.reaction
+                  const targetNote = eventsMap[r.targetEventId]
+                  const authorPk = targetNote?.pubkey.toLowerCase() ?? r.targetPubkey
+                  const authorLabel = authorPk
+                    ? formatCounterpartyName(authorPk, profiles)
+                    : 'note'
+                  const snippet = targetNote
+                    ? stripReactionSnippet(targetNote.content) || '[Media post]'
+                    : 'View reacted note'
+                  return (
+                    <Link
+                      key={`react-${r.id}`}
+                      to={`/e/${r.targetEventId}`}
+                      className="px-4 py-2.5 border-b border-[#20222c] hover:bg-white/[0.02] flex items-center justify-between gap-3 text-xs transition"
                     >
-                      <Pin className="w-2.5 h-2.5" />
-                      <span>{pinBusyId === event.id ? 'Pinning…' : 'Pin'}</span>
-                    </button>
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="w-7 h-7 rounded-lg bg-[#15161c] border border-[#262938] flex items-center justify-center text-sm shrink-0">
+                          {r.emoji}
+                        </span>
+                        <div className="min-w-0 truncate">
+                          <span className="font-semibold text-[#e8e5dd]">{displayName}</span>
+                          <span className="text-[#8c8a82]"> reacted to </span>
+                          <span className="font-medium text-[#ff922b]">{authorLabel}</span>
+                          <span className="text-[#7c7a72]">: </span>
+                          <span className="text-[#b5b2aa]">{snippet}</span>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {r.blockHeight != null && (
+                          <span
+                            className="inline-flex items-center gap-0.5 text-[10px] font-mono tabular-nums px-1.5 py-0.5 rounded bg-[#f59f00]/10 text-[#f59f00] border border-[#f59f00]/20"
+                            title={`Bitcoin block height #${r.blockHeight.toLocaleString()} when reacted`}
+                          >
+                            <span aria-hidden="true">₿</span>
+                            {r.blockHeight.toLocaleString()}
+                          </span>
+                        )}
+                        <span className="text-[11px] text-[#7c7a72] tabular-nums">
+                          {formatRelativeTime(r.createdAt)}
+                        </span>
+                      </div>
+                    </Link>
+                  )
+                }
+
+                const { event, repostedBy } = entry
+                const showPinAction =
+                  canSignPins && !repostedBy && event.pubkey.toLowerCase() === hexPubkey
+                return (
+                  <div key={`${event.id}-${repostedBy || 'orig'}`}>
+                    {showPinAction && (
+                      <div className="px-4 pt-2 -mb-2 flex justify-end">
+                        <button
+                          type="button"
+                          disabled={pinBusyId !== null}
+                          onClick={() => void handleTogglePin(event.id, true)}
+                          title="Pin note to top of profile"
+                          className="inline-flex items-center gap-1 text-[10px] font-medium text-[#7c7a72] hover:text-[#ff922b] disabled:opacity-50 transition cursor-pointer"
+                        >
+                          <Pin className="w-2.5 h-2.5" />
+                          <span>{pinBusyId === event.id ? 'Pinning…' : 'Pin'}</span>
+                        </button>
+                      </div>
+                    )}
+                    <NoteCard event={event} repostedByPubkey={repostedBy} />
                   </div>
-                )}
-                <NoteCard event={event} repostedByPubkey={repostedBy} />
-              </div>
-            )
-          })}
+                )
+              })
+            : displayItems.map(({ event, repostedBy }) => {
+                const showPinAction =
+                  tab === 'notes' &&
+                  canSignPins &&
+                  !repostedBy &&
+                  event.pubkey.toLowerCase() === hexPubkey
+                return (
+                  <div key={`${event.id}-${repostedBy || 'orig'}`}>
+                    {showPinAction && (
+                      <div className="px-4 pt-2 -mb-2 flex justify-end">
+                        <button
+                          type="button"
+                          disabled={pinBusyId !== null}
+                          onClick={() => void handleTogglePin(event.id, true)}
+                          title="Pin note to top of profile"
+                          className="inline-flex items-center gap-1 text-[10px] font-medium text-[#7c7a72] hover:text-[#ff922b] disabled:opacity-50 transition cursor-pointer"
+                        >
+                          <Pin className="w-2.5 h-2.5" />
+                          <span>{pinBusyId === event.id ? 'Pinning…' : 'Pin'}</span>
+                        </button>
+                      </div>
+                    )}
+                    <NoteCard event={event} repostedByPubkey={repostedBy} />
+                  </div>
+                )
+              })}
 
           <div className="py-6 flex justify-center">
             {noMoreOlder ? (
