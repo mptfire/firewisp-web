@@ -33,7 +33,6 @@ import { parseZapReceiptInfo, useNostrStore } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { Avatar } from './Avatar'
 import { BlockClock } from './BlockClock'
-import { FireWispFlameSprite } from './FireWispFlameSprite'
 import { LiveZapsCard } from './LiveZapsCard'
 import { ProfileHoverCard } from './ProfileHoverCard'
 import { RoamingFireWisp } from './RoamingFireWisp'
@@ -212,46 +211,18 @@ export function Layout({ children }: { children: ReactNode }) {
     followSet,
   ])
 
-  const [feedWispDying, setFeedWispDying] = useState(false)
-  const [notifWispDying, setNotifWispDying] = useState(false)
   const [notifWispAckKey, setNotifWispAckKey] = useState<string | null>(null)
-  const feedWispTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const notifWispTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  const feedWispActive = showWisps && pendingFeedCount > 0
-  const notifWispActive =
-    showWisps && unreadNotificationCount > 0 && latestUnreadNotifKey !== notifWispAckKey
-  const prevFeedWispActiveRef = useRef(feedWispActive)
-  const prevNotifWispActiveRef = useRef(notifWispActive)
-  const feedJustDeactivated = showWisps && prevFeedWispActiveRef.current && !feedWispActive
-  const notifJustDeactivated = showWisps && prevNotifWispActiveRef.current && !notifWispActive
+  const feedSweepActive = pendingFeedCount > 0
+  const notifSweepActive =
+    unreadNotificationCount > 0 && latestUnreadNotifKey !== notifWispAckKey
 
-  const startFeedWispPowerDown = () => {
-    if (feedWispTimerRef.current) return
-    setFeedWispDying(true)
-    feedWispTimerRef.current = setTimeout(() => {
-      feedWispTimerRef.current = null
-      setFeedWispDying(false)
-    }, 7000)
-  }
-
-  const startNotifWispPowerDown = () => {
-    if (notifWispTimerRef.current) return
-    setNotifWispDying(true)
-    notifWispTimerRef.current = setTimeout(() => {
-      notifWispTimerRef.current = null
-      setNotifWispDying(false)
-    }, 7000)
-  }
-
-  // Clicking Feed flushes any queued new posts and starts wisp power-down without unmounting or resetting orbit
+  // Clicking Feed flushes any queued new posts; clicking Notifications acknowledges unread sweep
   const scrollTopIfCurrent = (e: MouseEvent, to: string) => {
     if (to === '/' && pendingFeedCount > 0) {
-      if (feedWispActive) startFeedWispPowerDown()
       flushPendingFeed(activeFeedTab)
     }
-    if (to === '/notifications' && notifWispActive && latestUnreadNotifKey) {
-      startNotifWispPowerDown()
+    if (to === '/notifications' && notifSweepActive && latestUnreadNotifKey) {
       setNotifWispAckKey(latestUnreadNotifKey)
     }
     if (location.pathname === to && !location.search && !location.hash) {
@@ -259,57 +230,6 @@ export function Layout({ children }: { children: ReactNode }) {
       window.scrollTo({ top: 0, behavior: 'smooth' })
     }
   }
-
-  useEffect(() => {
-    const wasActive = prevFeedWispActiveRef.current
-    prevFeedWispActiveRef.current = feedWispActive
-    if (!showWisps) {
-      if (feedWispTimerRef.current) {
-        clearTimeout(feedWispTimerRef.current)
-        feedWispTimerRef.current = null
-      }
-      setFeedWispDying(false)
-      return
-    }
-    if (feedWispActive) {
-      if (feedWispTimerRef.current) {
-        clearTimeout(feedWispTimerRef.current)
-        feedWispTimerRef.current = null
-      }
-      setFeedWispDying(false)
-    } else if (wasActive) {
-      startFeedWispPowerDown()
-    }
-  }, [feedWispActive, showWisps])
-
-  useEffect(() => {
-    const wasActive = prevNotifWispActiveRef.current
-    prevNotifWispActiveRef.current = notifWispActive
-    if (!showWisps) {
-      if (notifWispTimerRef.current) {
-        clearTimeout(notifWispTimerRef.current)
-        notifWispTimerRef.current = null
-      }
-      setNotifWispDying(false)
-      return
-    }
-    if (notifWispActive) {
-      if (notifWispTimerRef.current) {
-        clearTimeout(notifWispTimerRef.current)
-        notifWispTimerRef.current = null
-      }
-      setNotifWispDying(false)
-    } else if (wasActive) {
-      startNotifWispPowerDown()
-    }
-  }, [notifWispActive, showWisps])
-
-  useEffect(() => {
-    return () => {
-      if (feedWispTimerRef.current) clearTimeout(feedWispTimerRef.current)
-      if (notifWispTimerRef.current) clearTimeout(notifWispTimerRef.current)
-    }
-  }, [])
 
   useEffect(() => {
     if (typeof document === 'undefined') return
@@ -486,20 +406,8 @@ export function Layout({ children }: { children: ReactNode }) {
 
             <nav className="space-y-1">
               {navItems.map(({ to, label, icon: Icon, end, badge, badgeTone }) => {
-                const hasNotifFlame = showWisps && to === '/notifications' && notifWispActive
-                const hasFeedNew = showWisps && to === '/' && feedWispActive
-                const showNotifWisp =
-                  showWisps &&
-                  to === '/notifications' &&
-                  (notifWispActive || notifWispDying || notifJustDeactivated)
-                const showFeedWisp =
-                  showWisps &&
-                  to === '/' &&
-                  (feedWispActive || feedWispDying || feedJustDeactivated)
-                const notifDying = showNotifWisp && !notifWispActive
-                const feedDying = showFeedWisp && !feedWispActive
-                const hasUnreadNotif = to === '/notifications' && badge !== undefined
-                const hasPendingFeed = to === '/' && badge !== undefined
+                const isFeedSweep = to === '/' && feedSweepActive
+                const isNotifSweep = to === '/notifications' && notifSweepActive
                 return (
                   <NavLink
                     key={to}
@@ -507,57 +415,17 @@ export function Layout({ children }: { children: ReactNode }) {
                     end={end}
                     onClick={(e) => scrollTopIfCurrent(e, to)}
                     className={({ isActive }) =>
-                      `${showFeedWisp || showNotifWisp ? 'fw-notif-flame ' : ''}flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-sm font-medium border transition-[background-color,border-color,color] duration-500 ease-out ${
-                        hasFeedNew
-                          ? 'bg-transparent border-transparent text-[#ff922b] font-semibold hover:bg-white/5'
-                          : hasNotifFlame
-                            ? 'bg-transparent border-transparent text-white hover:bg-white/5'
-                            : isActive
-                              ? 'bg-[#e8590c]/15 text-[#ff922b] border-[#e8590c]/25'
-                              : hasPendingFeed
-                                ? 'bg-transparent border-transparent text-[#ff922b] font-semibold hover:bg-white/5'
-                                : hasUnreadNotif
-                                  ? 'bg-transparent border-transparent text-white hover:bg-white/5'
-                                  : 'bg-transparent border-transparent text-[#c2bfb7] hover:bg-white/5 hover:text-white'
+                      `flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-sm font-medium border transition-[background-color,border-color,color] duration-500 ease-out ${
+                        isActive
+                          ? 'bg-[#e8590c]/15 text-[#ff922b] border-[#e8590c]/25'
+                          : isFeedSweep
+                            ? 'bg-transparent border-transparent text-[#ea580c] font-semibold hover:bg-white/5'
+                            : isNotifSweep
+                              ? 'bg-transparent border-transparent text-emerald-400 hover:bg-white/5'
+                              : 'bg-transparent border-transparent text-[#c2bfb7] hover:bg-white/5 hover:text-white'
                       }`
                     }
                   >
-                    {showNotifWisp && (
-                      <>
-                        <span className="fw-notif-seg fw-orbit-tail-3" aria-hidden="true">
-                          <span className={`fw-tail-pill fw-green-tail-3 ${notifDying ? 'fw-tail-dying' : ''}`} />
-                        </span>
-                        <span className="fw-notif-seg fw-orbit-tail-2" aria-hidden="true">
-                          <span className={`fw-tail-pill fw-green-tail-2 ${notifDying ? 'fw-tail-dying' : ''}`} />
-                        </span>
-                        <span className="fw-notif-seg fw-orbit-tail-1" aria-hidden="true">
-                          <span className={`fw-tail-pill fw-green-tail-1 ${notifDying ? 'fw-tail-dying' : ''}`} />
-                        </span>
-                        <span className="fw-notif-seg fw-orbit-head" aria-hidden="true">
-                          <span className={`fw-wisp-head-inner fw-green-glow ${notifDying ? 'fw-wisp-dying' : ''}`}>
-                            <FireWispFlameSprite idPrefix="fw-notif" variant="green" powerDown={notifDying} />
-                          </span>
-                        </span>
-                      </>
-                    )}
-                    {showFeedWisp && (
-                      <>
-                        <span className="fw-notif-seg fw-orbit-tail-3" aria-hidden="true">
-                          <span className={`fw-tail-pill fw-white-tail-3 ${feedDying ? 'fw-tail-dying' : ''}`} />
-                        </span>
-                        <span className="fw-notif-seg fw-orbit-tail-2" aria-hidden="true">
-                          <span className={`fw-tail-pill fw-white-tail-2 ${feedDying ? 'fw-tail-dying' : ''}`} />
-                        </span>
-                        <span className="fw-notif-seg fw-orbit-tail-1" aria-hidden="true">
-                          <span className={`fw-tail-pill fw-white-tail-1 ${feedDying ? 'fw-tail-dying' : ''}`} />
-                        </span>
-                        <span className="fw-notif-seg fw-orbit-head" aria-hidden="true">
-                          <span className={`fw-wisp-head-inner fw-white-glow ${feedDying ? 'fw-wisp-dying' : ''}`}>
-                            <FireWispFlameSprite idPrefix="fw-feed" variant="white" powerDown={feedDying} />
-                          </span>
-                        </span>
-                      </>
-                    )}
                     <span className="flex items-center gap-3 min-w-0">
                       <Icon
                         className={`w-4 h-4 shrink-0 ${
@@ -565,12 +433,20 @@ export function Layout({ children }: { children: ReactNode }) {
                             ? 'text-red-500'
                             : badge && badgeTone === 'green'
                               ? 'text-emerald-400'
-                              : hasFeedNew
-                                ? 'text-[#ff922b]'
+                              : isFeedSweep
+                                ? 'text-[#ea580c]'
                                 : ''
                         }`}
                       />
-                      <span className={`truncate ${hasFeedNew ? 'text-[#ff922b]' : ''}`}>
+                      <span
+                        className={`truncate ${
+                          isFeedSweep
+                            ? 'nav-kitt-sweep nav-kitt-sweep-feed font-semibold'
+                            : isNotifSweep
+                              ? 'nav-kitt-sweep nav-kitt-sweep-notif font-semibold'
+                              : ''
+                        }`}
+                      >
                         {label}
                       </span>
                     </span>
@@ -909,7 +785,8 @@ export function Layout({ children }: { children: ReactNode }) {
           ...(showBookmarksNav ? [{ to: '/bookmarks', icon: Bookmark, label: 'Bookmarks' }] : []),
           { to: '/settings', icon: Settings, label: 'Settings' },
         ].map(({ to, icon: Icon, label, end, badge, tone }) => {
-          const hasFeedNew = to === '/' && badge !== undefined
+          const isFeedSweep = to === '/' && feedSweepActive
+          const isNotifSweep = to === '/notifications' && notifSweepActive
           return (
             <NavLink
               key={to}
@@ -918,18 +795,20 @@ export function Layout({ children }: { children: ReactNode }) {
               onClick={(e) => scrollTopIfCurrent(e, to)}
               className={({ isActive }) =>
                 `flex flex-col items-center gap-0.5 text-[10px] px-1.5 py-0.5 min-w-0 ${
-                  hasFeedNew
-                    ? 'text-[#ff922b] font-semibold'
-                    : isActive
-                      ? 'text-[#ff8a3d]'
-                      : 'text-[#8c8a82]'
+                  isFeedSweep
+                    ? 'text-[#ea580c] font-semibold'
+                    : isNotifSweep
+                      ? 'text-emerald-400 font-semibold'
+                      : isActive
+                        ? 'text-[#ff8a3d]'
+                        : 'text-[#8c8a82]'
                 }`
               }
             >
               <span className="relative inline-flex">
                 <Icon
                   className={`w-5 h-5 ${
-                    hasFeedNew ? 'text-[#ff922b] fill-[#ff922b]/35' : ''
+                    isFeedSweep ? 'text-[#ea580c] fill-[#ea580c]/30' : ''
                   }`}
                 />
                 {badge !== undefined && (
@@ -946,7 +825,15 @@ export function Layout({ children }: { children: ReactNode }) {
                   </span>
                 )}
               </span>
-              <span className={`truncate max-w-[68px] ${hasFeedNew ? 'text-[#ff922b]' : ''}`}>
+              <span
+                className={`truncate max-w-[68px] ${
+                  isFeedSweep
+                    ? 'nav-kitt-sweep nav-kitt-sweep-feed font-semibold'
+                    : isNotifSweep
+                      ? 'nav-kitt-sweep nav-kitt-sweep-notif font-semibold'
+                      : ''
+                }`}
+              >
                 {label}
               </span>
             </NavLink>
