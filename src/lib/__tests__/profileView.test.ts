@@ -3,15 +3,20 @@ import * as nip19 from 'nostr-tools/nip19'
 import { finalizeEvent, generateSecretKey, getPublicKey, type Event } from 'nostr-tools/pure'
 import {
   buildProfileQueryRelays,
+  buildProfileReactionEntries,
   buildProfileRelayRows,
+  buildProfileZapActivity,
   buildProfileZapEntries,
   buildUpdatedPinListEvent,
   computeFollowOverlap,
   extractFollowingPubkeys,
   extractPinnedNoteIds,
   extractProfileMediaGridItems,
+  filterProfileNotesByQuery,
   hydrateCachedProfileEvents,
   parseBioSegments,
+  rankPopularProfilePosts,
+  resolveProfileHexPubkey,
   selectLatestReplaceableEvent,
 } from '../nostr/profileView'
 import type { CachedRelayList } from '../nostr/relayHealth'
@@ -375,5 +380,152 @@ describe('profileView helpers (P0)', () => {
         targetEventId,
       },
     ])
+  })
+
+  it('resolveProfileHexPubkey decodes hex, npub, and nprofile to lowercase hex and rejects invalid values', () => {
+    const pk = getPublicKey(generateSecretKey())
+    const npub = nip19.npubEncode(pk)
+    const nprofile = nip19.nprofileEncode({ pubkey: pk, relays: ['wss://relay.damus.io'] })
+
+    expect(resolveProfileHexPubkey(pk.toUpperCase())).toBe(pk)
+    expect(resolveProfileHexPubkey(npub)).toBe(pk)
+    expect(resolveProfileHexPubkey(nprofile)).toBe(pk)
+    expect(resolveProfileHexPubkey('not-a-pubkey')).toBe('')
+    expect(resolveProfileHexPubkey(undefined)).toBe('')
+  })
+
+  it('filterProfileNotesByQuery matches multi-word tokens across content and #t tags case-insensitively', () => {
+    const sk = generateSecretKey()
+    const matchBoth = signEv(sk, 1, 'Building Sovereign Nostr tools', [['t', 'Bitcoin']], 100)
+    const partialOnly = signEv(sk, 1, 'Sovereign relays only', [], 200)
+    const deletedOrOther = signEv(sk, 1, 'Unrelated coffee post', [], 300)
+
+    const hits = filterProfileNotesByQuery(
+      [matchBoth, partialOnly, deletedOrOther],
+      'sovereign #bitcoin',
+    )
+    expect(hits.map((e) => e.id)).toEqual([matchBoth.id])
+  })
+
+  it('rankPopularProfilePosts ranks top-level notes by engagement score and excludes replies, reposts, deleted, and zero-score notes', () => {
+    const skAlice = generateSecretKey()
+    const pkAlice = getPublicKey(skAlice)
+
+    const midPost = signEv(skAlice, 1, 'mid engaged post', [], 100)
+    const topZapped = signEv(skAlice, 1, 'heavily zapped post', [], 200)
+    const zeroPost = signEv(skAlice, 1, 'zero engagement', [], 300)
+    const replyPost = signEv(skAlice, 1, 'reply to someone', [['e', 'a'.repeat(64)]], 400)
+    const repostPost = signEv(skAlice, 6, '', [['e', 'b'.repeat(64)]], 500)
+    const deletedTop = signEv(skAlice, 1, 'deleted top post', [], 600)
+
+    const ranked = rankPopularProfilePosts({
+      events: [midPost, topZapped, zeroPost, replyPost, repostPost, deletedTop],
+      authorPubkey: pkAlice,
+      reactionCounts: { [midPost.id]: 5, [topZapped.id]: 2, [deletedTop.id]: 99 },
+      repostCounts: { [midPost.id]: 2, [repostPost.id]: 50 },
+      replyCounts: { [midPost.id]: 1, [replyPost.id]: 50 },
+      zapTotalsSats: { [topZapped.id]: 1000 },
+      isEventDeleted: (ev) => ev.id === deletedTop.id,
+      limit: 5,
+    })
+
+    expect(ranked.map((r) => r.event.id)).toEqual([topZapped.id, midPost.id])
+    expect(ranked[0].zapSats).toBe(1000)
+    expect(ranked[1].score).toBe(2 * 12 + 1 * 10 + 5 * 4)
+  })
+
+  it('buildProfileReactionEntries normalizes +, -, and custom emoji, verifies signatures, and extracts last e/p tags', () => {
+    const skAlice = generateSecretKey()
+    const pkAlice = getPublicKey(skAlice)
+    const skOther = generateSecretKey()
+    const ev1 = 'a'.repeat(64)
+    const ev2 = 'b'.repeat(64)
+    const pkTarget = 'c'.repeat(64)
+
+    const likeEv = signEv(skAlice, 7, '+', [['e', ev1], ['p', pkTarget]], 100)
+    const fireEv = signEv(skAlice, 7, '🔥', [['e', ev2], ['p', pkTarget]], 300)
+    const dislikeEv = signEv(skAlice, 7, '-', [['e', ev1]], 200)
+    const otherUserEv = signEv(skOther, 7, '+', [['e', ev1]], 400)
+
+    const entries = buildProfileReactionEntries(
+      [likeEv, otherUserEv, dislikeEv, fireEv],
+      pkAlice,
+      10,
+    )
+
+    expect(entries).toEqual([
+      { id: fireEv.id, createdAt: 300, emoji: '🔥', targetEventId: ev2, targetPubkey: pkTarget },
+      { id: dislikeEv.id, createdAt: 200, emoji: '👎', targetEventId: ev1, targetPubkey: undefined },
+      { id: likeEv.id, createdAt: 100, emoji: '❤️', targetEventId: ev1, targetPubkey: pkTarget },
+    ])
+  })
+
+  it('buildProfileZapActivity combines received and sent zaps, deduplicates self-zaps, and drops mismatched amounts', () => {
+    const skRelay = generateSecretKey()
+    const profilePk = getPublicKey(generateSecretKey())
+    const fanPk = getPublicKey(generateSecretKey())
+    const creatorPk = getPublicKey(generateSecretKey())
+    const noteId = 'f'.repeat(64)
+
+    const recdZap = signEv(
+      skRelay,
+      9735,
+      '',
+      [
+        ['p', profilePk],
+        ['e', noteId],
+        ['bolt11', 'lnbc50u1p3recd'],
+        ['description', JSON.stringify({ pubkey: fanPk, content: 'Nice!', tags: [['amount', '5000000']] })],
+      ],
+      2_000,
+    )
+    const sentZap = signEv(
+      skRelay,
+      9735,
+      '',
+      [
+        ['p', creatorPk],
+        ['P', profilePk],
+        ['e', noteId],
+        ['bolt11', 'lnbc21u1p3sent'],
+        ['description', JSON.stringify({ pubkey: profilePk, content: 'Cheers', tags: [['amount', '2100000']] })],
+      ],
+      3_000,
+    )
+    const selfZap = signEv(
+      skRelay,
+      9735,
+      '',
+      [
+        ['p', profilePk],
+        ['P', profilePk],
+        ['bolt11', 'lnbc10u1p3self'],
+        ['description', JSON.stringify({ pubkey: profilePk, content: 'Self test', tags: [['amount', '1000000']] })],
+      ],
+      1_500,
+    )
+
+    const activity = buildProfileZapActivity([recdZap, selfZap], [sentZap, selfZap], profilePk, 15)
+
+    expect(activity.receivedSats).toBe(6000)
+    expect(activity.sentSats).toBe(2100)
+    expect(activity.entries).toHaveLength(3)
+    expect(activity.entries[0]).toMatchObject({
+      id: sentZap.id,
+      direction: 'sent',
+      counterpartyPubkey: creatorPk,
+      sats: 2100,
+    })
+    expect(activity.entries[1]).toMatchObject({
+      id: recdZap.id,
+      direction: 'received',
+      counterpartyPubkey: fanPk,
+      sats: 5000,
+    })
+    expect(activity.entries[2]).toMatchObject({
+      id: selfZap.id,
+      direction: 'received',
+      sats: 1000,
+    })
   })
 })

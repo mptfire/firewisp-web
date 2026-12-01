@@ -23,6 +23,7 @@ import {
   Repeat2,
   UserMinus,
   UserPlus,
+  X,
   Zap,
 } from 'lucide-react'
 import { formatRelativeTime } from '../lib/format'
@@ -39,8 +40,10 @@ import {
   extractFollowingPubkeys,
   extractPinnedNoteIds,
   extractProfileMediaGridItems,
+  filterProfileNotesByQuery,
   hydrateCachedProfileEvents,
   parseBioSegments,
+  resolveProfileHexPubkey,
   selectLatestReplaceableEvent,
   type ProfileMediaTile,
 } from '../lib/nostr/profileView'
@@ -51,6 +54,7 @@ import { EmoteText } from '../components/emotes/EmoteText'
 import { useAuthStore } from '../lib/store/useAuthStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
 import { useProfileHoverStore } from '../lib/store/useProfileHoverStore'
+import { useProfileViewStore } from '../lib/store/useProfileViewStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { AddToListButton } from '../components/AddToListButton'
 import { Avatar } from '../components/Avatar'
@@ -72,7 +76,7 @@ const ProfileQrModal = lazy(() =>
   import('../components/ProfileQrModal').then((m) => ({ default: m.ProfileQrModal })),
 )
 
-type ProfileTab = 'notes' | 'replies' | 'media' | 'zaps' | 'relays'
+type ProfileTab = 'feed' | 'notes' | 'replies' | 'media' | 'zaps'
 
 function MediaGridTile({
   tile,
@@ -183,18 +187,7 @@ export function ProfilePage() {
   const myPubkey = useAuthStore((s) => s.pubkey)
   const signer = useAuthStore((s) => s.signer)
 
-  const hexPubkey = useMemo(() => {
-    if (!rawId) return ''
-    if (/^[0-9a-f]{64}$/i.test(rawId)) return rawId.toLowerCase()
-    try {
-      const dec = nip19.decode(rawId)
-      if (dec.type === 'npub') return dec.data
-      if (dec.type === 'nprofile') return dec.data.pubkey
-    } catch {
-      // invalid
-    }
-    return ''
-  }, [rawId])
+  const hexPubkey = useMemo(() => resolveProfileHexPubkey(rawId), [rawId])
 
   const profile = useNostrStore((s) => (hexPubkey ? s.profiles[hexPubkey] : undefined))
   const profiles = useNostrStore((s) => s.profiles)
@@ -212,6 +205,12 @@ export function ProfilePage() {
   const unblockPubkey = useNostrStore((s) => s.unblockPubkey)
   const hoverStats = useProfileHoverStore((s) =>
     hexPubkey ? s.statsCache[hexPubkey] : undefined,
+  )
+  const setProfileContext = useProfileViewStore((s) => s.setProfileContext)
+  const clearProfileContext = useProfileViewStore((s) => s.clearProfileContext)
+  const setSearchQuery = useProfileViewStore((s) => s.setSearchQuery)
+  const profileSearchQuery = useProfileViewStore((s) =>
+    hexPubkey && s.activePubkey === hexPubkey ? s.searchQuery : '',
   )
   const mutedPubkeys = useSettingsStore((s) => s.mutedPubkeys)
   const privateMutedPubkeys = useSettingsStore((s) => s.privateMutedPubkeys)
@@ -241,7 +240,7 @@ export function ProfilePage() {
   const [noMoreOlderZaps, setNoMoreOlderZaps] = useState(false)
   const [copiedRelayUrl, setCopiedRelayUrl] = useState<string | null>(null)
 
-  const [tab, setTab] = useState<ProfileTab>('notes')
+  const [tab, setTab] = useState<ProfileTab>('feed')
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
@@ -249,6 +248,7 @@ export function ProfilePage() {
   const [zapOpen, setZapOpen] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
   const [qrOpen, setQrOpen] = useState(false)
+  const [relaysModalOpen, setRelaysModalOpen] = useState(false)
   const [followModalTab, setFollowModalTab] = useState<'all' | 'mutuals' | null>(null)
   const [copiedNpub, setCopiedNpub] = useState(false)
   const [bannerFailed, setBannerFailed] = useState(false)
@@ -268,6 +268,15 @@ export function ProfilePage() {
       if (relayCopyTimerRef.current) clearTimeout(relayCopyTimerRef.current)
     }
   }, [])
+
+  useEffect(() => {
+    if (!relaysModalOpen) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setRelaysModalOpen(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [relaysModalOpen])
 
   const npub = useMemo(() => {
     if (!hexPubkey) return ''
@@ -318,6 +327,19 @@ export function ProfilePage() {
     setBannerFailed(false)
   }, [bannerUrl])
 
+  // Publish active profile state to contextual 3rd pane (ProfileSidebar)
+  useEffect(() => {
+    if (!hexPubkey) return
+    setProfileContext(hexPubkey, rawEvents, profileRelays)
+  }, [hexPubkey, rawEvents, profileRelays, setProfileContext])
+
+  useEffect(() => {
+    if (!hexPubkey) return
+    return () => {
+      clearProfileContext(hexPubkey)
+    }
+  }, [hexPubkey, clearProfileContext])
+
   const loadProfileData = useCallback(
     async (isRefresh: boolean) => {
       if (!hexPubkey) return
@@ -343,9 +365,10 @@ export function ProfilePage() {
         setRefreshing(false)
         setZapOpen(false)
         setQrOpen(false)
+        setRelaysModalOpen(false)
         setFollowModalTab(null)
         setNoMoreOlder(false)
-        setTab('notes')
+        setTab('feed')
         setRawEvents(cachedEvents)
         setResolvedRelayList(cachedRelayList ?? null)
         setFollowingPubkeys([])
@@ -751,7 +774,12 @@ export function ProfilePage() {
 
   const pinnedIdSet = useMemo(() => new Set(pinnedEvents.map((e) => e.id)), [pinnedEvents])
 
-  const displayItems = useMemo(() => {
+  const visiblePinnedEvents = useMemo(() => {
+    if (!profileSearchQuery.trim()) return pinnedEvents
+    return filterProfileNotesByQuery(pinnedEvents, profileSearchQuery)
+  }, [pinnedEvents, profileSearchQuery])
+
+  const baseDisplayItems = useMemo(() => {
     const out: Array<{ event: Event; repostedBy?: string }> = []
     const seen = new Set<string>()
 
@@ -771,9 +799,13 @@ export function ProfilePage() {
       const key = `${target.id}-${repostedBy || 'orig'}`
       if (seen.has(key)) continue
 
-      if (tab === 'notes') {
+      if (tab === 'feed') {
         if (!repostedBy && target.kind === 1 && !isTopLevelNote(target)) continue
         if (!repostedBy && pinnedIdSet.has(target.id)) continue
+      } else if (tab === 'notes') {
+        if (repostedBy) continue
+        if (target.kind === 1 && !isTopLevelNote(target)) continue
+        if (pinnedIdSet.has(target.id)) continue
       } else if (tab === 'replies') {
         if (repostedBy || target.kind !== 1 || isTopLevelNote(target)) continue
       }
@@ -784,20 +816,31 @@ export function ProfilePage() {
     return out
   }, [rawEvents, tab, eventsMap, deletedByAuthor, isEventDeleted, pinnedIdSet])
 
+  const displayItems = useMemo(() => {
+    if (!profileSearchQuery.trim()) return baseDisplayItems
+    const matchIds = new Set(
+      filterProfileNotesByQuery(
+        baseDisplayItems.map((item) => item.event),
+        profileSearchQuery,
+      ).map((e) => e.id),
+    )
+    return baseDisplayItems.filter((item) => matchIds.has(item.event.id))
+  }, [baseDisplayItems, profileSearchQuery])
+
   const mediaTiles = useMemo(
     () => (tab === 'media' ? extractProfileMediaGridItems(displayItems) : []),
     [tab, displayItems],
   )
 
   const zapSummary = useMemo(
-    () => (tab === 'zaps' && hexPubkey ? buildProfileZapEntries(zapEvents, hexPubkey) : { entries: [], totalSats: 0 }),
+    () =>
+      tab === 'zaps' && hexPubkey
+        ? buildProfileZapEntries(zapEvents, hexPubkey)
+        : { entries: [], totalSats: 0 },
     [tab, zapEvents, hexPubkey],
   )
 
-  const relayRows = useMemo(
-    () => (tab === 'relays' ? buildProfileRelayRows(resolvedRelayList) : []),
-    [tab, resolvedRelayList],
-  )
+  const relayRows = useMemo(() => buildProfileRelayRows(resolvedRelayList), [resolvedRelayList])
 
   const qrWriteRelays = useMemo(
     () => (resolvedRelayList?.write?.length ? resolvedRelayList.write : profileRelays),
@@ -809,6 +852,13 @@ export function ProfilePage() {
       profile?.name &&
       profile.display_name.trim().toLowerCase() !== profile.name.trim().toLowerCase(),
   )
+
+  const trimmedSearch = profileSearchQuery.trim()
+  const showPinnedSection = (tab === 'feed' || tab === 'notes') && visiblePinnedEvents.length > 0
+  const searchMatchCount =
+    tab === 'media'
+      ? mediaTiles.length
+      : displayItems.length + (showPinnedSection ? visiblePinnedEvents.length : 0)
 
   if (!hexPubkey) {
     return (
@@ -1128,7 +1178,7 @@ export function ProfilePage() {
           )
         })()}
 
-        {/* Following & Mutuals stats */}
+        {/* Following, Mutuals & NIP-65 Relays stats */}
         <div className="mt-3 flex items-center gap-4 flex-wrap text-xs text-[#8c8a82]">
           <button
             type="button"
@@ -1154,18 +1204,29 @@ export function ProfilePage() {
               <span>Mutuals</span>
             </button>
           )}
+
+          {relayRows.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setRelaysModalOpen(true)}
+              className="inline-flex items-center gap-1 hover:text-white transition cursor-pointer"
+            >
+              <strong className="text-[#f4f1ea] tabular-nums">{relayRows.length}</strong>
+              <span>{relayRows.length === 1 ? 'Relay' : 'Relays'}</span>
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Profile Tabs: Notes / Replies / Media / Zaps / Relays */}
+      {/* Profile Tabs: Feed / Notes / Replies / Media / Zaps */}
       <div className="grid grid-cols-5 border-b border-[#20222c] text-xs sm:text-sm font-medium bg-[#0e0e11]">
         {(
           [
+            ['feed', 'Feed'],
             ['notes', 'Notes'],
             ['replies', 'Replies'],
             ['media', 'Media'],
             ['zaps', 'Zaps'],
-            ['relays', 'Relays'],
           ] as [ProfileTab, string][]
         ).map(([id, label]) => (
           <button
@@ -1182,75 +1243,24 @@ export function ProfilePage() {
         ))}
       </div>
 
-      {tab === 'relays' ? (
-        relayRows.length === 0 ? (
-          <div className="py-12 px-4 text-center text-sm text-[#8c8a82]">
-            {loading
-              ? 'Loading NIP-65 relay list…'
-              : 'No NIP-65 relay list (kind 10002) published for this profile.'}
-          </div>
-        ) : (
-          <div className="divide-y divide-[#20222c]">
-            <div className="px-4 py-2.5 bg-[#111218] text-xs text-[#8c8a82] flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5">
-                <Radio className="w-3.5 h-3.5 text-[#f59f00]" />
-                <span>NIP-65 outbox/inbox relays ({relayRows.length})</span>
-              </span>
-              {resolvedRelayList?.created_at ? (
-                <span>Updated {formatRelativeTime(resolvedRelayList.created_at)}</span>
-              ) : null}
-            </div>
-            {relayRows.map((row) => {
-              const st = relayStatuses[row.url]
-              return (
-                <div
-                  key={row.url}
-                  className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-white/[0.02]"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span
-                      className={`w-2 h-2 rounded-full shrink-0 ${
-                        st === 'connected'
-                          ? 'bg-emerald-400'
-                          : st === 'connecting'
-                            ? 'bg-amber-400'
-                            : 'bg-[#4b4d5a]'
-                      }`}
-                      title={st ? `Pool status: ${st}` : 'Idle / not currently open'}
-                    />
-                    <span className="font-mono text-xs text-[#e8e5dd] truncate">{row.url}</span>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {row.read && (
-                      <span className="px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-500/30 text-[10px] font-semibold text-sky-300">
-                        Read
-                      </span>
-                    )}
-                    {row.write && (
-                      <span className="px-2 py-0.5 rounded-md bg-[#e8590c]/15 border border-[#e8590c]/35 text-[10px] font-semibold text-[#ff922b]">
-                        Write
-                      </span>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => void copyRelayUrl(row.url)}
-                      aria-label={`Copy ${row.url}`}
-                      title="Copy relay URL"
-                      className="p-1.5 rounded-lg hover:bg-white/5 text-[#8c8a82] hover:text-white cursor-pointer"
-                    >
-                      {copiedRelayUrl === row.url ? (
-                        <Check className="w-3.5 h-3.5 text-emerald-400" />
-                      ) : (
-                        <Copy className="w-3.5 h-3.5" />
-                      )}
-                    </button>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        )
-      ) : tab === 'zaps' ? (
+      {trimmedSearch && tab !== 'zaps' && (
+        <div className="px-4 py-2 bg-[#14151e] border-b border-[#20222c] flex items-center justify-between gap-2 text-xs">
+          <span className="text-[#c7c4bc] truncate">
+            Filtering by <strong className="text-[#ff922b]">"{trimmedSearch}"</strong> ·{' '}
+            {searchMatchCount} {searchMatchCount === 1 ? 'match' : 'matches'}
+          </span>
+          <button
+            type="button"
+            onClick={() => setSearchQuery('')}
+            className="px-2 py-0.5 rounded-md bg-[#1d202c] hover:bg-[#272b3b] text-[#e8e5dd] inline-flex items-center gap-1 shrink-0 cursor-pointer"
+          >
+            <X className="w-3 h-3" />
+            <span>Clear</span>
+          </button>
+        </div>
+      )}
+
+      {tab === 'zaps' ? (
         zapsLoading && zapSummary.entries.length === 0 ? (
           <div className="py-16 flex justify-center">
             <Loader2 className="w-6 h-6 animate-spin text-[#e8590c]" />
@@ -1373,14 +1383,16 @@ export function ProfilePage() {
             </div>
           </div>
         )
-      ) : loading && displayItems.length === 0 && (tab !== 'notes' || pinnedEvents.length === 0) ? (
+      ) : loading && displayItems.length === 0 && !showPinnedSection ? (
         <div className="py-16 flex justify-center">
           <Loader2 className="w-6 h-6 animate-spin text-[#e8590c]" />
         </div>
       ) : tab === 'media' ? (
         mediaTiles.length === 0 ? (
           <div className="py-12 text-center text-sm text-[#8c8a82]">
-            No photos or videos found on this profile.
+            {trimmedSearch
+              ? 'No media posts match this search filter.'
+              : 'No photos or videos found on this profile.'}
           </div>
         ) : (
           <>
@@ -1414,14 +1426,20 @@ export function ProfilePage() {
             </div>
           </>
         )
-      ) : displayItems.length === 0 && (tab !== 'notes' || pinnedEvents.length === 0) ? (
+      ) : displayItems.length === 0 && !showPinnedSection ? (
         <div className="py-12 text-center text-sm text-[#8c8a82]">
-          {tab === 'replies' ? 'No replies loaded.' : 'No public notes found.'}
+          {trimmedSearch
+            ? 'No posts match this search filter.'
+            : tab === 'replies'
+              ? 'No replies loaded.'
+              : tab === 'notes'
+                ? 'No original notes found.'
+                : 'No public notes or reposts found.'}
         </div>
       ) : (
         <>
-          {tab === 'notes' &&
-            pinnedEvents.map((pinnedEv) => (
+          {showPinnedSection &&
+            visiblePinnedEvents.map((pinnedEv) => (
               <div
                 key={`pinned-${pinnedEv.id}`}
                 className="border-b border-[#20222c] bg-[#e8590c]/[0.03]"
@@ -1449,7 +1467,7 @@ export function ProfilePage() {
 
           {displayItems.map(({ event, repostedBy }) => {
             const showPinAction =
-              tab === 'notes' &&
+              (tab === 'feed' || tab === 'notes') &&
               canSignPins &&
               !repostedBy &&
               event.pubkey.toLowerCase() === hexPubkey
@@ -1489,6 +1507,94 @@ export function ProfilePage() {
             )}
           </div>
         </>
+      )}
+
+      {/* NIP-65 Relays Modal */}
+      {relaysModalOpen && (
+        <div
+          onClick={() => setRelaysModalOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${displayName} NIP-65 relays`}
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md max-h-[80vh] flex flex-col rounded-2xl bg-[#14151e] border border-[#2c2f40] shadow-2xl overflow-hidden"
+          >
+            <div className="px-4 py-3 border-b border-[#232530] flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <Radio className="w-4 h-4 text-[#f59f00] shrink-0" />
+                <h2 className="font-bold text-sm text-white truncate">
+                  {displayName}&apos;s Relays ({relayRows.length})
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRelaysModalOpen(false)}
+                aria-label="Close relays modal"
+                className="p-1.5 rounded-lg text-[#9a9890] hover:text-white hover:bg-white/5 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {resolvedRelayList?.created_at ? (
+              <div className="px-4 py-2 bg-[#101119] border-b border-[#20222c] text-[11px] text-[#8c8a82]">
+                NIP-65 outbox/inbox · updated {formatRelativeTime(resolvedRelayList.created_at)}
+              </div>
+            ) : null}
+            <div className="flex-1 overflow-y-auto divide-y divide-[#20222c]">
+              {relayRows.map((row) => {
+                const st = relayStatuses[row.url]
+                return (
+                  <div
+                    key={row.url}
+                    className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-white/[0.02]"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className={`w-2 h-2 rounded-full shrink-0 ${
+                          st === 'connected'
+                            ? 'bg-emerald-400'
+                            : st === 'connecting'
+                              ? 'bg-amber-400'
+                              : 'bg-[#4b4d5a]'
+                        }`}
+                        title={st ? `Pool status: ${st}` : 'Idle / not currently open'}
+                      />
+                      <span className="font-mono text-xs text-[#e8e5dd] truncate">{row.url}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {row.read && (
+                        <span className="px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-500/30 text-[10px] font-semibold text-sky-300">
+                          Read
+                        </span>
+                      )}
+                      {row.write && (
+                        <span className="px-2 py-0.5 rounded-md bg-[#e8590c]/15 border border-[#e8590c]/35 text-[10px] font-semibold text-[#ff922b]">
+                          Write
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => void copyRelayUrl(row.url)}
+                        aria-label={`Copy ${row.url}`}
+                        title="Copy relay URL"
+                        className="p-1.5 rounded-lg hover:bg-white/5 text-[#8c8a82] hover:text-white cursor-pointer"
+                      >
+                        {copiedRelayUrl === row.url ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-400" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        </div>
       )}
 
       <MediaLightbox

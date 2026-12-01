@@ -4,6 +4,7 @@ import { isValidHex64, sanitizeHttpUrl } from '../sanitize'
 import { parseNoteContent, type MediaAttachment } from './content'
 import { parseBolt11AmountSats } from './nip57'
 import type { CachedRelayList } from './relayHealth'
+import { isTopLevelNote } from './spamFilter'
 import { cleanTrackingUrl } from './urlClean'
 
 const PROFILE_NOTE_KINDS = new Set([1, 6, 20, 21, 22])
@@ -357,6 +358,116 @@ export function buildProfileRelayRows(relayList: CachedRelayList | null): Profil
   return rows
 }
 
+export interface PopularProfilePost {
+  event: Event
+  score: number
+  zapSats: number
+  likes: number
+  reposts: number
+  replies: number
+}
+
+export interface ProfileReactionEntry {
+  id: string
+  createdAt: number
+  emoji: string
+  targetEventId: string
+  targetPubkey?: string
+}
+
+export interface ProfileZapActivityEntry {
+  id: string
+  createdAt: number
+  direction: 'received' | 'sent'
+  counterpartyPubkey: string
+  sats: number
+  comment?: string
+  targetEventId?: string
+}
+
+interface ParsedVerifiedZapReceipt {
+  id: string
+  createdAt: number
+  sats: number
+  senderPubkey: string
+  recipientPubkey?: string
+  comment?: string
+  targetEventId?: string
+}
+
+function parseVerifiedZapReceipt(ev: Event): ParsedVerifiedZapReceipt | null {
+  if (!ev || ev.kind !== 9735 || !verifyEvent(ev)) return null
+
+  const bolt11 = ev.tags.find((t) => t[0] === 'bolt11' && t[1])?.[1]
+  const rawSats = bolt11 ? (parseBolt11AmountSats(bolt11) ?? 0) : 0
+  if (rawSats <= 0) return null
+
+  const recipientPubkey = ev.tags
+    .find((t) => t[0] === 'p' && typeof t[1] === 'string' && isValidHex64(t[1]))?.[1]
+    ?.trim()
+    .toLowerCase()
+  const upperPTag = ev.tags
+    .find((t) => t[0] === 'P' && typeof t[1] === 'string' && isValidHex64(t[1]))?.[1]
+    ?.trim()
+    .toLowerCase()
+  let targetEventId = ev.tags
+    .find((t) => t[0] === 'e' && typeof t[1] === 'string' && isValidHex64(t[1]))?.[1]
+    ?.trim()
+    .toLowerCase()
+
+  let sats = rawSats
+  let descPubkey: string | undefined
+  let comment: string | undefined
+
+  const desc = ev.tags.find((t) => t[0] === 'description' && t[1])?.[1]
+  if (desc) {
+    try {
+      const parsed = JSON.parse(desc) as { pubkey?: unknown; content?: unknown; tags?: unknown }
+      if (typeof parsed.pubkey === 'string' && isValidHex64(parsed.pubkey)) {
+        descPubkey = parsed.pubkey.trim().toLowerCase()
+      }
+      if (typeof parsed.content === 'string' && parsed.content.trim()) {
+        comment = parsed.content.trim()
+      }
+      if (Array.isArray(parsed.tags)) {
+        for (const t of parsed.tags) {
+          if (!Array.isArray(t) || typeof t[0] !== 'string') continue
+          if (t[0] === 'amount' && typeof t[1] === 'string') {
+            const msats = Number(t[1])
+            if (Number.isFinite(msats) && msats > 0) {
+              const reqSats = Math.floor(msats / 1000)
+              if (Math.abs(reqSats - rawSats) > 1) {
+                sats = 0
+              }
+            }
+          } else if (
+            !targetEventId &&
+            t[0] === 'e' &&
+            typeof t[1] === 'string' &&
+            isValidHex64(t[1])
+          ) {
+            targetEventId = t[1].trim().toLowerCase()
+          }
+        }
+      }
+    } catch {
+      // ignore invalid description JSON
+    }
+  }
+
+  if (sats <= 0) return null
+
+  return {
+    id: ev.id,
+    createdAt: ev.created_at,
+    sats,
+    senderPubkey: descPubkey ?? upperPTag ?? ev.pubkey.toLowerCase(),
+    recipientPubkey,
+    comment,
+    targetEventId,
+  }
+}
+
 export function buildProfileZapEntries(
   zapEvents: readonly Event[],
   targetPubkey: string,
@@ -375,69 +486,213 @@ export function buildProfileZapEntries(
     const targetsUser = ev.tags.some(
       (t) => t[0] === 'p' && typeof t[1] === 'string' && t[1].trim().toLowerCase() === targetClean,
     )
-    if (!targetsUser || !verifyEvent(ev)) continue
+    if (!targetsUser) continue
 
-    const bolt11 = ev.tags.find((t) => t[0] === 'bolt11' && t[1])?.[1]
-    const rawSats = bolt11 ? (parseBolt11AmountSats(bolt11) ?? 0) : 0
-    if (rawSats <= 0) continue
+    const parsed = parseVerifiedZapReceipt(ev)
+    if (!parsed) continue
 
-    let sats = rawSats
-    let senderPubkey = ev.pubkey.toLowerCase()
-    let comment: string | undefined
-    let targetEventId = ev.tags
-      .find((t) => t[0] === 'e' && typeof t[1] === 'string' && isValidHex64(t[1]))?.[1]
-      ?.trim()
-      .toLowerCase()
-
-    const desc = ev.tags.find((t) => t[0] === 'description' && t[1])?.[1]
-    if (desc) {
-      try {
-        const parsed = JSON.parse(desc) as { pubkey?: unknown; content?: unknown; tags?: unknown }
-        if (typeof parsed.pubkey === 'string' && isValidHex64(parsed.pubkey)) {
-          senderPubkey = parsed.pubkey.trim().toLowerCase()
-        }
-        if (typeof parsed.content === 'string' && parsed.content.trim()) {
-          comment = parsed.content.trim()
-        }
-        if (Array.isArray(parsed.tags)) {
-          for (const t of parsed.tags) {
-            if (!Array.isArray(t) || typeof t[0] !== 'string') continue
-            if (t[0] === 'amount' && typeof t[1] === 'string') {
-              const msats = Number(t[1])
-              if (Number.isFinite(msats) && msats > 0) {
-                const reqSats = Math.floor(msats / 1000)
-                if (Math.abs(reqSats - rawSats) > 1) {
-                  sats = 0
-                }
-              }
-            } else if (
-              !targetEventId &&
-              t[0] === 'e' &&
-              typeof t[1] === 'string' &&
-              isValidHex64(t[1])
-            ) {
-              targetEventId = t[1].trim().toLowerCase()
-            }
-          }
-        }
-      } catch {
-        // ignore invalid description JSON
-      }
-    }
-
-    if (sats <= 0) continue
-
-    totalSats += sats
+    totalSats += parsed.sats
     entries.push({
-      id: ev.id,
-      createdAt: ev.created_at,
-      senderPubkey,
-      sats,
-      comment,
-      targetEventId,
+      id: parsed.id,
+      createdAt: parsed.createdAt,
+      senderPubkey: parsed.senderPubkey,
+      sats: parsed.sats,
+      comment: parsed.comment,
+      targetEventId: parsed.targetEventId,
     })
   }
 
   entries.sort((a, b) => b.createdAt - a.createdAt)
   return { entries, totalSats }
+}
+
+export function resolveProfileHexPubkey(rawId: string | undefined | null): string {
+  if (!rawId) return ''
+  const trimmed = rawId.trim()
+  if (/^[0-9a-f]{64}$/i.test(trimmed)) return trimmed.toLowerCase()
+  try {
+    const dec = nip19.decode(trimmed)
+    if (dec.type === 'npub') return dec.data.toLowerCase()
+    if (dec.type === 'nprofile') return dec.data.pubkey.toLowerCase()
+  } catch {
+    // invalid nip19
+  }
+  return ''
+}
+
+export function filterProfileNotesByQuery(events: readonly Event[], query: string): Event[] {
+  const terms = query
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+  if (terms.length === 0) return [...events]
+
+  return events.filter((ev) => {
+    const parts = [ev.content || '']
+    for (const tag of ev.tags) {
+      if (tag[0] === 't' && typeof tag[1] === 'string' && tag[1].trim()) {
+        parts.push(`#${tag[1]}`, tag[1])
+      }
+    }
+    const haystack = parts.join(' ').toLowerCase()
+    return terms.every((term) => haystack.includes(term))
+  })
+}
+
+export function rankPopularProfilePosts(params: {
+  events: readonly Event[]
+  authorPubkey: string
+  reactionCounts: Record<string, number>
+  repostCounts: Record<string, number>
+  replyCounts: Record<string, number>
+  zapTotalsSats: Record<string, number>
+  isEventDeleted: (ev: Event) => boolean
+  limit?: number
+}): PopularProfilePost[] {
+  const {
+    events,
+    authorPubkey,
+    reactionCounts,
+    repostCounts,
+    replyCounts,
+    zapTotalsSats,
+    isEventDeleted,
+    limit = 5,
+  } = params
+  const authorClean = authorPubkey.trim().toLowerCase()
+  if (!isValidHex64(authorClean)) return []
+
+  const seen = new Set<string>()
+  const ranked: PopularProfilePost[] = []
+
+  for (const ev of events) {
+    if (!ev || seen.has(ev.id)) continue
+    seen.add(ev.id)
+    if (ev.pubkey.toLowerCase() !== authorClean) continue
+    if (ev.kind !== 1 && ev.kind !== 20 && ev.kind !== 21 && ev.kind !== 22) continue
+    if (ev.kind === 1 && !isTopLevelNote(ev)) continue
+    if (isEventDeleted(ev)) continue
+
+    const zapSats = zapTotalsSats[ev.id] || 0
+    const likes = reactionCounts[ev.id] || 0
+    const reposts = repostCounts[ev.id] || 0
+    const replies = replyCounts[ev.id] || 0
+    const score = zapSats * 2 + reposts * 12 + replies * 10 + likes * 4
+    if (score <= 0) continue
+
+    ranked.push({ event: ev, score, zapSats, likes, reposts, replies })
+  }
+
+  ranked.sort((a, b) => b.score - a.score || b.event.created_at - a.event.created_at)
+  return ranked.slice(0, limit)
+}
+
+export function buildProfileReactionEntries(
+  reactionEvents: readonly Event[],
+  authorPubkey: string,
+  limit = 10,
+): ProfileReactionEntry[] {
+  const authorClean = authorPubkey.trim().toLowerCase()
+  if (!isValidHex64(authorClean)) return []
+
+  const seen = new Set<string>()
+  const entries: ProfileReactionEntry[] = []
+
+  for (const ev of reactionEvents) {
+    if (!ev || ev.kind !== 7 || seen.has(ev.id)) continue
+    seen.add(ev.id)
+    if (ev.pubkey.toLowerCase() !== authorClean || !verifyEvent(ev)) continue
+
+    let targetEventId: string | undefined
+    let targetPubkey: string | undefined
+    for (const tag of ev.tags) {
+      if (tag[0] === 'e' && typeof tag[1] === 'string' && isValidHex64(tag[1])) {
+        targetEventId = tag[1].trim().toLowerCase()
+      } else if (tag[0] === 'p' && typeof tag[1] === 'string' && isValidHex64(tag[1])) {
+        targetPubkey = tag[1].trim().toLowerCase()
+      }
+    }
+    if (!targetEventId) continue
+
+    const rawContent = (ev.content || '').trim()
+    const emoji =
+      rawContent === '' || rawContent === '+'
+        ? '❤️'
+        : rawContent === '-'
+          ? '👎'
+          : rawContent.slice(0, 16)
+
+    entries.push({
+      id: ev.id,
+      createdAt: ev.created_at,
+      emoji,
+      targetEventId,
+      targetPubkey,
+    })
+  }
+
+  entries.sort((a, b) => b.createdAt - a.createdAt)
+  return entries.slice(0, limit)
+}
+
+export function buildProfileZapActivity(
+  receivedEvents: readonly Event[],
+  sentEvents: readonly Event[],
+  profilePubkey: string,
+  limit = 15,
+): { entries: ProfileZapActivityEntry[]; receivedSats: number; sentSats: number } {
+  const profileClean = profilePubkey.trim().toLowerCase()
+  if (!isValidHex64(profileClean)) {
+    return { entries: [], receivedSats: 0, sentSats: 0 }
+  }
+
+  const seen = new Set<string>()
+  const all: ProfileZapActivityEntry[] = []
+  let receivedSats = 0
+  let sentSats = 0
+
+  for (const ev of receivedEvents) {
+    if (!ev || ev.kind !== 9735 || seen.has(ev.id)) continue
+    const targetsUser = ev.tags.some(
+      (t) => t[0] === 'p' && typeof t[1] === 'string' && t[1].trim().toLowerCase() === profileClean,
+    )
+    if (!targetsUser) continue
+    const parsed = parseVerifiedZapReceipt(ev)
+    if (!parsed) continue
+
+    seen.add(ev.id)
+    receivedSats += parsed.sats
+    all.push({
+      id: parsed.id,
+      createdAt: parsed.createdAt,
+      direction: 'received',
+      counterpartyPubkey: parsed.senderPubkey,
+      sats: parsed.sats,
+      comment: parsed.comment,
+      targetEventId: parsed.targetEventId,
+    })
+  }
+
+  for (const ev of sentEvents) {
+    if (!ev || ev.kind !== 9735 || seen.has(ev.id)) continue
+    const parsed = parseVerifiedZapReceipt(ev)
+    if (!parsed) continue
+    if (parsed.senderPubkey !== profileClean || !parsed.recipientPubkey) continue
+
+    seen.add(ev.id)
+    sentSats += parsed.sats
+    all.push({
+      id: parsed.id,
+      createdAt: parsed.createdAt,
+      direction: 'sent',
+      counterpartyPubkey: parsed.recipientPubkey,
+      sats: parsed.sats,
+      comment: parsed.comment,
+      targetEventId: parsed.targetEventId,
+    })
+  }
+
+  all.sort((a, b) => b.createdAt - a.createdAt)
+  return { entries: all.slice(0, limit), receivedSats, sentSats }
 }

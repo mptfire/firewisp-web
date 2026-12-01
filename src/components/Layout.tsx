@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
-import { Link, NavLink, useLocation } from 'react-router-dom'
+import { Link, NavLink, matchPath, useLocation } from 'react-router-dom'
 import {
   Flame,
   Search,
@@ -26,6 +26,7 @@ import {
 } from '../lib/constants'
 import { isIosDevice } from '../lib/mediaAudio'
 import { getStreamPrimaryPubkey, isLiveStreamFresh } from '../lib/nostr/nip53'
+import { resolveProfileHexPubkey } from '../lib/nostr/profileView'
 import { isTopLevelNote, evaluateNoteSpam } from '../lib/nostr/spamFilter'
 import { useAuthStore } from '../lib/store/useAuthStore'
 import { useLiveStore } from '../lib/store/useLiveStore'
@@ -44,10 +45,21 @@ const AuthModal = lazy(() => import('./AuthModal').then((m) => ({ default: m.Aut
 const FloatingStreamPlayer = lazy(() =>
   import('./FloatingStreamPlayer').then((m) => ({ default: m.FloatingStreamPlayer })),
 )
+const ProfileSidebar = lazy(() =>
+  import('./ProfileSidebar').then((m) => ({ default: m.ProfileSidebar })),
+)
 
 export function Layout({ children }: { children: ReactNode }) {
   const location = useLocation()
   const isTheaterMode = location.pathname.startsWith('/live/')
+  const profileRouteMatch = matchPath('/p/:pubkey', location.pathname)
+  const sidebarProfilePubkey = useMemo(
+    () =>
+      profileRouteMatch?.params.pubkey
+        ? resolveProfileHexPubkey(profileRouteMatch.params.pubkey)
+        : '',
+    [profileRouteMatch?.params.pubkey],
+  )
   const pubkey = useAuthStore((s) => s.pubkey)
   const method = useAuthStore((s) => s.method)
   const authModalOpen = useAuthStore((s) => s.authModalOpen)
@@ -740,7 +752,17 @@ export function Layout({ children }: { children: ReactNode }) {
         {/* Right Info Sidebar (large desktop only — unmounted on mobile/tablet so zero hidden trending queries run) */}
         {!isTheaterMode && isDesktopLg && (
           <aside className="hidden lg:flex flex-col w-[340px] shrink-0 px-4 py-4 gap-3.5 sticky top-0 h-dvh overflow-y-auto">
-            <TrendingSidebar />
+            {sidebarProfilePubkey ? (
+              <Suspense
+                fallback={
+                  <div className="h-40 rounded-2xl bg-[#15161c] border border-[#232530] animate-pulse" />
+                }
+              >
+                <ProfileSidebar pubkey={sidebarProfilePubkey} />
+              </Suspense>
+            ) : (
+              <TrendingSidebar />
+            )}
 
             <footer className="text-[11px] text-[#6f6d66] px-1 space-y-1">
               <div>Zero analytics · Zero trackers · Zero Google Sign-In</div>
