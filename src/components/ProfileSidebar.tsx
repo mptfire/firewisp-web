@@ -591,7 +591,7 @@ export function ProfileSidebar({ pubkey: rawPubkey }: ProfileSidebarProps) {
                       <span className="inline-flex items-center gap-1 shrink-0">
                         {r.blockHeight != null && (
                           <span className="text-[9px] font-mono tabular-nums px-1 py-0.5 rounded bg-[#f59f00]/10 text-[#f59f00] border border-[#f59f00]/20">
-                            ₿{r.blockHeight.toLocaleString()}
+                            {r.blockHeight.toLocaleString()}
                           </span>
                         )}
                         <span className="text-[10px] text-[#7c7a72]">

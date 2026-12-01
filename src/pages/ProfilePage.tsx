@@ -1749,10 +1749,9 @@ export function ProfilePage() {
                       <div className="flex items-center gap-1.5 shrink-0">
                         {r.blockHeight != null && (
                           <span
-                            className="inline-flex items-center gap-0.5 text-[10px] font-mono tabular-nums px-1.5 py-0.5 rounded bg-[#f59f00]/10 text-[#f59f00] border border-[#f59f00]/20"
+                            className="inline-flex items-center text-[10px] font-mono tabular-nums px-1.5 py-0.5 rounded bg-[#f59f00]/10 text-[#f59f00] border border-[#f59f00]/20"
                             title={`Bitcoin block height #${r.blockHeight.toLocaleString()} when reacted`}
                           >
-                            <span aria-hidden="true">₿</span>
                             {r.blockHeight.toLocaleString()}
                           </span>
                         )}
