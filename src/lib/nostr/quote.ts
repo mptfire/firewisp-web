@@ -19,6 +19,7 @@ export function buildQuoteNotePayload(params: {
   comment: string
   target: Pick<Event, 'id' | 'pubkey'>
   relayHint?: string
+  placement?: 'below' | 'above'
 }): {
   content: string
   extraTags: string[][]
@@ -36,7 +37,11 @@ export function buildQuoteNotePayload(params: {
   })
   const nostrUri = `nostr:${nevent}`
   const trimmed = params.comment.trim()
-  const content = trimmed ? `${trimmed}\n\n${nostrUri}` : nostrUri
+  const content = !trimmed
+    ? nostrUri
+    : params.placement === 'above'
+      ? `${nostrUri}\n\n${trimmed}`
+      : `${trimmed}\n\n${nostrUri}`
 
   const extraTags: string[][] = [
     ['q', cleanId, safeRelay, cleanPubkey],

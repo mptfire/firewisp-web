@@ -55,6 +55,19 @@ describe('buildQuoteNotePayload', () => {
       ['p', MY_PK],
     ])
   })
+
+  it('places quoted nostr:nevent1 URI above commentary when placement is above', () => {
+    const payload = buildQuoteNotePayload({
+      comment: 'My take below.',
+      target: { id: TARGET_ID, pubkey: MY_PK },
+      placement: 'above',
+    })
+    expect(payload.content).toBe(`${payload.nostrUri}\n\nMy take below.`)
+    expect(payload.extraTags).toEqual([
+      ['q', TARGET_ID, FIREWISP_RELAY, MY_PK],
+      ['p', MY_PK],
+    ])
+  })
 })
 
 describe('extractQuoteTagsFromContent', () => {

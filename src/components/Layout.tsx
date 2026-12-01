@@ -457,21 +457,32 @@ export function Layout({ children }: { children: ReactNode }) {
         {/* Left Sidebar (desktop) */}
         <aside className="hidden md:flex flex-col w-60 shrink-0 border-r border-[#20222c] px-3 py-4 sticky top-0 h-dvh overflow-y-auto gap-3.5">
           <div>
-            <Link
-              to="/"
-              onClick={(e) => scrollTopIfCurrent(e, '/')}
-              className="fw-flame-box mb-4 group"
-            >
+            <div className="fw-flame-box mb-4 group">
               <div className="fw-flame-box-inner flex items-center gap-2.5 px-3 py-2.5">
-                <img src="/firewisp-logo.png" alt="Fire Wisp" className="relative z-[6] w-9 h-9 rounded-xl shrink-0" />
+                <Link
+                  to="/"
+                  onClick={(e) => scrollTopIfCurrent(e, '/')}
+                  aria-label="Fire Wisp Home"
+                  className="shrink-0"
+                >
+                  <img
+                    src="/firewisp-logo.png"
+                    alt="Fire Wisp"
+                    className="relative z-[6] w-9 h-9 rounded-xl"
+                  />
+                </Link>
                 <div className="min-w-0">
-                  <div className="font-bold text-lg leading-tight tracking-tight text-white group-hover:text-[#ffd43b] transition">
+                  <Link
+                    to="/"
+                    onClick={(e) => scrollTopIfCurrent(e, '/')}
+                    className="block font-bold text-lg leading-tight tracking-tight text-white group-hover:text-[#ffd43b] transition"
+                  >
                     Fire Wisp
-                  </div>
+                  </Link>
                   <BlockClock enabled={showBlockClock} />
                 </div>
               </div>
-            </Link>
+            </div>
 
             <nav className="space-y-1">
               {navItems.map(({ to, label, icon: Icon, end, badge, badgeTone }) => {
