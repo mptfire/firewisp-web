@@ -19,6 +19,8 @@ import { nostrPool } from '../lib/nostr/pool'
 import { parseNoteContent, type MediaAttachment } from '../lib/nostr/content'
 import { isTopLevelNote } from '../lib/nostr/spamFilter'
 import { sanitizePublicHttpsUrl, sanitizePublicRelayUrl } from '../lib/sanitize'
+import { buildEmojiMapFromRecord } from '../lib/emotes/nip30'
+import { EmoteText } from '../components/emotes/EmoteText'
 import { useAuthStore } from '../lib/store/useAuthStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
@@ -440,7 +442,9 @@ export function ProfilePage() {
           </div>
         </div>
 
-        <h2 className="text-xl font-bold">{displayName}</h2>
+        <h2 className="text-xl font-bold">
+          <EmoteText text={displayName} emojiMap={buildEmojiMapFromRecord(profile?.emojis)} />
+        </h2>
         <div className="flex items-center gap-2 mt-0.5 flex-wrap">
           {profile?.nip05 && (
             <span className="text-xs text-[#f59f00]">{profile.nip05.replace(/^_@/, '')}</span>
@@ -476,7 +480,7 @@ export function ProfilePage() {
 
         {profile?.about && (
           <p className="mt-2.5 text-sm text-[#d4d2cb] whitespace-pre-wrap leading-relaxed">
-            {profile.about}
+            <EmoteText text={profile.about} emojiMap={buildEmojiMapFromRecord(profile.emojis)} />
           </p>
         )}
         {(() => {

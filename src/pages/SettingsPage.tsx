@@ -765,6 +765,21 @@ export function SettingsPage() {
 
         <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-[#15161c] border border-[#232530] cursor-pointer">
           <div>
+            <div className="font-medium text-white">Auto-convert ASCII emoticons</div>
+            <div className="text-[#8c8a82]">
+              Converts :) , :D , &lt;3 into Unicode emojis as you type (press Backspace right after to undo; URLs and code are untouched).
+            </div>
+          </div>
+          <input
+            type="checkbox"
+            checked={settings.asciiEmoticonsEnabled}
+            onChange={(e) => settings.setAsciiEmoticonsEnabled(e.target.checked)}
+            className="accent-[#e8590c]"
+          />
+        </label>
+
+        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-[#15161c] border border-[#232530] cursor-pointer">
+          <div>
             <div className="font-medium text-white">Play streams &amp; YouTube inline</div>
             <div className="text-[#8c8a82]">
               Plays streams and YouTube embeds right inside notes when clicked (Out opens the full player / new tab).

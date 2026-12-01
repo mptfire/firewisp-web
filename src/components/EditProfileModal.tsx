@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { verifyEvent, type Event } from 'nostr-tools/pure'
-import { ImagePlus, Loader2, ShieldCheck, X } from 'lucide-react'
+import { ImagePlus, Loader2, ShieldCheck, Smile, X } from 'lucide-react'
+import { useEmoteInput } from '../hooks/useEmoteInput'
+import { EmoteAutocomplete } from './emotes/EmoteAutocomplete'
+import { EmotePicker } from './emotes/EmotePicker'
 import { FIREWISP_RELAY } from '../lib/constants'
 import { uploadToBlossom } from '../lib/nostr/blossom'
 import { nostrPool } from '../lib/nostr/pool'
@@ -43,6 +46,7 @@ export function EditProfileModal({ pubkey, onClose }: EditProfileModalProps) {
   const userWriteRelays = useNostrStore((s) => s.userWriteRelays)
   const blossomServers = useSettingsStore((s) => s.blossomServers)
   const relays = useSettingsStore((s) => s.relays)
+  const asciiEmoticonsEnabled = useSettingsStore((s) => s.asciiEmoticonsEnabled)
 
   const [draft, setDraft] = useState<ProfileEditDraft>(() => ({
     display_name: cachedProfile?.display_name ?? '',
@@ -63,6 +67,32 @@ export function EditProfileModal({ pubkey, onClose }: EditProfileModalProps) {
   const dirtyRef = useRef(false)
   const avatarInputRef = useRef<HTMLInputElement | null>(null)
   const bannerInputRef = useRef<HTMLInputElement | null>(null)
+  const displayNameInputRef = useRef<HTMLInputElement | null>(null)
+  const displayNameEmoteBtnRef = useRef<HTMLButtonElement | null>(null)
+  const aboutTextareaRef = useRef<HTMLTextAreaElement | null>(null)
+  const aboutEmoteBtnRef = useRef<HTMLButtonElement | null>(null)
+
+  const displayNameEmotes = useEmoteInput({
+    value: draft.display_name,
+    onChange: (val) => {
+      dirtyRef.current = true
+      setError(null)
+      setDraft((prev) => ({ ...prev, display_name: val }))
+    },
+    inputRef: displayNameInputRef,
+    asciiConvertEnabled: asciiEmoticonsEnabled,
+  })
+
+  const aboutEmotes = useEmoteInput({
+    value: draft.about,
+    onChange: (val) => {
+      dirtyRef.current = true
+      setError(null)
+      setDraft((prev) => ({ ...prev, about: val }))
+    },
+    inputRef: aboutTextareaRef,
+    asciiConvertEnabled: asciiEmoticonsEnabled,
+  })
 
   const readRelays = useMemo(
     () =>
@@ -329,17 +359,57 @@ export function EditProfileModal({ pubkey, onClose }: EditProfileModalProps) {
 
         <form onSubmit={handleSubmit} className="p-4 space-y-3 text-xs">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label className="space-y-1">
-              <span className="text-[11px] text-[#9a9890]">Display Name</span>
-              <input
-                type="text"
-                value={draft.display_name}
-                onChange={(e) => updateField('display_name', e.target.value)}
-                placeholder="Steve"
-                maxLength={80}
-                className="w-full px-3 py-2 rounded-xl bg-[#0e0f14] border border-[#2a2d3a] text-white focus:outline-none focus:border-[#e8590c]"
-              />
-            </label>
+            <div className="space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] text-[#9a9890]">Display Name</span>
+                <button
+                  ref={displayNameEmoteBtnRef}
+                  type="button"
+                  onClick={displayNameEmotes.togglePicker}
+                  aria-label="Insert emoji into display name"
+                  title="Insert emoji (or type :shortcode)"
+                  className={`p-1 rounded-md transition cursor-pointer ${
+                    displayNameEmotes.pickerOpen
+                      ? 'bg-[#e8590c]/15 text-[#ff922b]'
+                      : 'text-[#8c8a82] hover:text-[#ff922b] hover:bg-white/5'
+                  }`}
+                >
+                  <Smile className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <div className="relative">
+                <EmoteAutocomplete
+                  isOpen={displayNameEmotes.autocompleteOpen}
+                  query={displayNameEmotes.autocompleteQuery}
+                  results={displayNameEmotes.autocompleteResults}
+                  activeIndex={displayNameEmotes.autocompleteActiveIndex}
+                  onSelect={displayNameEmotes.selectAutocompleteEmote}
+                  onHoverIndex={displayNameEmotes.setAutocompleteActiveIndex}
+                  position="bottom"
+                />
+                <EmotePicker
+                  isOpen={displayNameEmotes.pickerOpen}
+                  onClose={displayNameEmotes.closePicker}
+                  onSelect={displayNameEmotes.insertEmote}
+                  recentEmotes={displayNameEmotes.recentEmotes}
+                  anchorRef={displayNameEmoteBtnRef}
+                  position="bottom"
+                  align="left"
+                />
+                <input
+                  ref={displayNameInputRef}
+                  type="text"
+                  value={draft.display_name}
+                  onChange={displayNameEmotes.inputProps.onChange}
+                  onKeyDown={displayNameEmotes.inputProps.onKeyDown}
+                  onSelect={displayNameEmotes.inputProps.onSelect}
+                  onClick={displayNameEmotes.inputProps.onClick}
+                  placeholder="Steve"
+                  maxLength={80}
+                  className="w-full px-3 py-2 rounded-xl bg-[#0e0f14] border border-[#2a2d3a] text-white focus:outline-none focus:border-[#e8590c]"
+                />
+              </div>
+            </div>
 
             <label className="space-y-1">
               <span className="text-[11px] text-[#9a9890]">Username (@name)</span>
@@ -354,17 +424,57 @@ export function EditProfileModal({ pubkey, onClose }: EditProfileModalProps) {
             </label>
           </div>
 
-          <label className="block space-y-1">
-            <span className="text-[11px] text-[#9a9890]">Bio / About</span>
-            <textarea
-              rows={3}
-              value={draft.about}
-              onChange={(e) => updateField('about', e.target.value)}
-              placeholder="Tell Nostr about yourself…"
-              maxLength={1000}
-              className="w-full px-3 py-2 rounded-xl bg-[#0e0f14] border border-[#2a2d3a] text-white focus:outline-none focus:border-[#e8590c] resize-y"
-            />
-          </label>
+          <div className="block space-y-1">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] text-[#9a9890]">Bio / About</span>
+              <button
+                ref={aboutEmoteBtnRef}
+                type="button"
+                onClick={aboutEmotes.togglePicker}
+                aria-label="Insert emoji into bio"
+                title="Insert emoji (or type :shortcode)"
+                className={`p-1 rounded-md transition cursor-pointer ${
+                  aboutEmotes.pickerOpen
+                    ? 'bg-[#e8590c]/15 text-[#ff922b]'
+                    : 'text-[#8c8a82] hover:text-[#ff922b] hover:bg-white/5'
+                }`}
+              >
+                <Smile className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <div className="relative">
+              <EmoteAutocomplete
+                isOpen={aboutEmotes.autocompleteOpen}
+                query={aboutEmotes.autocompleteQuery}
+                results={aboutEmotes.autocompleteResults}
+                activeIndex={aboutEmotes.autocompleteActiveIndex}
+                onSelect={aboutEmotes.selectAutocompleteEmote}
+                onHoverIndex={aboutEmotes.setAutocompleteActiveIndex}
+                position="bottom"
+              />
+              <EmotePicker
+                isOpen={aboutEmotes.pickerOpen}
+                onClose={aboutEmotes.closePicker}
+                onSelect={aboutEmotes.insertEmote}
+                recentEmotes={aboutEmotes.recentEmotes}
+                anchorRef={aboutEmoteBtnRef}
+                position="bottom"
+                align="right"
+              />
+              <textarea
+                ref={aboutTextareaRef}
+                rows={3}
+                value={draft.about}
+                onChange={aboutEmotes.inputProps.onChange}
+                onKeyDown={aboutEmotes.inputProps.onKeyDown}
+                onSelect={aboutEmotes.inputProps.onSelect}
+                onClick={aboutEmotes.inputProps.onClick}
+                placeholder="Tell Nostr about yourself…"
+                maxLength={1000}
+                className="w-full px-3 py-2 rounded-xl bg-[#0e0f14] border border-[#2a2d3a] text-white focus:outline-none focus:border-[#e8590c] resize-y"
+              />
+            </div>
+          </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className="space-y-1">

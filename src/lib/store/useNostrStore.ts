@@ -48,6 +48,8 @@ import { isValidHex64, sanitizePublicHttpsUrl, sanitizePublicRelayUrl } from '..
 import { minePowAsync } from '../crypto/nip13'
 import { extractEventHashtags, extractReplyRefs } from '../nostr/content'
 import { extractNip30EmojiUrl, extractShortcode, getBuiltinEmoteByKey } from '../nostr/customEmotes'
+import { extractProfileNip30Emojis } from '../emotes/nip30'
+import { clearRecentEmotes } from '../../hooks/useEmoteInput'
 import { extractQuoteTagsFromContent } from '../nostr/quote'
 import {
   applyMuteListMutations,
@@ -95,6 +97,7 @@ export interface NostrProfile {
   nip05?: string
   lud16?: string
   website?: string
+  emojis?: Record<string, string>
   updatedAt: number
 }
 
@@ -721,6 +724,7 @@ export function normalizeReactionEmoji(rawContent: string): string | null {
 function parseProfileEvent(event: Event): NostrProfile | null {
   try {
     const raw = JSON.parse(event.content) as Record<string, unknown>
+    const emojis = extractProfileNip30Emojis(event.tags)
     return {
       pubkey: event.pubkey,
       name: clipStr(raw.name, 120),
@@ -731,6 +735,7 @@ function parseProfileEvent(event: Event): NostrProfile | null {
       nip05: clipStr(raw.nip05, 200),
       lud16: clipStr(raw.lud16, 200),
       website: clipStr(raw.website, 500),
+      ...(emojis ? { emojis } : {}),
       updatedAt: event.created_at,
     }
   } catch {
@@ -1057,6 +1062,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     }
     relayHealth.clear()
     void profileLocalCache.clear()
+    clearRecentEmotes()
     decryptedMuteListCache = null
     const settings = useSettingsStore.getState()
     settings.clearPrivateSessionMutes()

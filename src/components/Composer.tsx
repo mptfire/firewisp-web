@@ -1,6 +1,9 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { Event } from 'nostr-tools/pure'
-import { ImagePlus, Send, Cpu, X, FileText, Loader2, Eye, Pencil, Radio } from 'lucide-react'
+import { ImagePlus, Send, Cpu, Smile, X, FileText, Loader2, Eye, Pencil, Radio } from 'lucide-react'
+import { useEmoteInput } from '../hooks/useEmoteInput'
+import { EmoteAutocomplete } from './emotes/EmoteAutocomplete'
+import { EmotePicker } from './emotes/EmotePicker'
 import {
   buildImetaTag,
   formatBlossomHost,
@@ -258,6 +261,7 @@ export function Composer({
   const notePowEnabled = useSettingsStore((s) => s.notePowEnabled)
   const notePowBits = useSettingsStore((s) => s.notePowBits)
   const blossomServers = useSettingsStore((s) => s.blossomServers)
+  const asciiEmoticonsEnabled = useSettingsStore((s) => s.asciiEmoticonsEnabled)
 
   const [text, setText] = useState('')
   const [attachments, setAttachments] = useState<UploadedDraft[]>([])
@@ -269,6 +273,21 @@ export function Composer({
   const [error, setError] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const pickerBtnRef = useRef<HTMLButtonElement>(null)
+  const handlePublishRef = useRef<() => Promise<void>>(async () => {})
+
+  const emotes = useEmoteInput({
+    value: text,
+    onChange: setText,
+    inputRef: textareaRef,
+    asciiConvertEnabled: asciiEmoticonsEnabled,
+    onExtraKeyDown: (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !publishing && !uploading) {
+        e.preventDefault()
+        void handlePublishRef.current()
+      }
+    },
+  })
   const youtubePreviews = useMemo(() => extractYouTubeRefsFromText(text, 2), [text])
   const hasDraft = Boolean(text.trim() || attachments.length > 0)
 
@@ -369,6 +388,10 @@ export function Composer({
     }
   }
 
+  useEffect(() => {
+    handlePublishRef.current = handlePublish
+  })
+
   if (!signer?.canSign) {
     return (
       <div className="border-b border-[#22242e] p-4 flex items-center justify-between gap-3 bg-[#121319]">
@@ -449,61 +472,77 @@ export function Composer({
             />
           ) : (
             <>
-              <textarea
-                ref={textareaRef}
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                onPaste={(e) => {
-                  const dt = e.clipboardData
-                  if (!dt) return
-                  const files: File[] = []
-                  if (dt.files && dt.files.length > 0) {
-                    files.push(...Array.from(dt.files))
-                  } else if (dt.items) {
-                    for (const item of Array.from(dt.items)) {
-                      if (item.kind === 'file') {
-                        const f = item.getAsFile()
-                        if (f) files.push(f)
+              <div className="relative">
+                <EmoteAutocomplete
+                  isOpen={emotes.autocompleteOpen}
+                  query={emotes.autocompleteQuery}
+                  results={emotes.autocompleteResults}
+                  activeIndex={emotes.autocompleteActiveIndex}
+                  onSelect={emotes.selectAutocompleteEmote}
+                  onHoverIndex={emotes.setAutocompleteActiveIndex}
+                />
+                <EmotePicker
+                  isOpen={emotes.pickerOpen}
+                  onClose={emotes.closePicker}
+                  onSelect={emotes.insertEmote}
+                  recentEmotes={emotes.recentEmotes}
+                  anchorRef={pickerBtnRef}
+                  position="bottom"
+                  align="left"
+                />
+                <textarea
+                  ref={textareaRef}
+                  value={text}
+                  onChange={emotes.inputProps.onChange}
+                  onKeyDown={emotes.inputProps.onKeyDown}
+                  onSelect={emotes.inputProps.onSelect}
+                  onClick={emotes.inputProps.onClick}
+                  onPaste={(e) => {
+                    const dt = e.clipboardData
+                    if (!dt) return
+                    const files: File[] = []
+                    if (dt.files && dt.files.length > 0) {
+                      files.push(...Array.from(dt.files))
+                    } else if (dt.items) {
+                      for (const item of Array.from(dt.items)) {
+                        if (item.kind === 'file') {
+                          const f = item.getAsFile()
+                          if (f) files.push(f)
+                        }
                       }
                     }
-                  }
-                  if (files.length > 0) {
-                    e.preventDefault()
-                    void handleFiles(files)
-                    return
-                  }
-                  const pastedText = dt.getData('text/plain')
-                  if (pastedText) {
-                    const cleaned = stripTrackingParamsInText(pastedText)
-                    if (cleaned.removedParams.length > 0) {
+                    if (files.length > 0) {
                       e.preventDefault()
-                      const el = e.currentTarget
-                      const start = el.selectionStart ?? text.length
-                      const end = el.selectionEnd ?? text.length
-                      const nextText = `${text.slice(0, start)}${cleaned.text}${text.slice(end)}`
-                      const caret = start + cleaned.text.length
-                      setText(nextText)
-                      useNostrStore
-                        .getState()
-                        .setToast(
-                          `Removed tracking (${cleaned.removedParams.slice(0, 3).join(', ')})`,
-                        )
-                      requestAnimationFrame(() => {
-                        textareaRef.current?.setSelectionRange(caret, caret)
-                      })
+                      void handleFiles(files)
+                      return
                     }
-                  }
-                }}
-                onKeyDown={(e) => {
-                  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !publishing && !uploading) {
-                    e.preventDefault()
-                    void handlePublish()
-                  }
-                }}
-                rows={compact ? 2 : 3}
-                placeholder={`${placeholder} (Ctrl+Enter to post)`}
-                className="w-full rounded-xl bg-[#08090d] border-2 border-[#040407] ring-1 ring-[#2c3044] focus:ring-[#e8590c]/85 focus:border-[#e8590c]/45 shadow-[inset_0_2px_8px_rgba(0,0,0,0.75)] px-3.5 py-2.5 resize-none text-[15px] leading-relaxed text-[#f4f1ea] placeholder-[#78756d] focus:outline-none transition"
-              />
+                    const pastedText = dt.getData('text/plain')
+                    if (pastedText) {
+                      const cleaned = stripTrackingParamsInText(pastedText)
+                      if (cleaned.removedParams.length > 0) {
+                        e.preventDefault()
+                        const el = e.currentTarget
+                        const start = el.selectionStart ?? text.length
+                        const end = el.selectionEnd ?? text.length
+                        const nextText = `${text.slice(0, start)}${cleaned.text}${text.slice(end)}`
+                        const caret = start + cleaned.text.length
+                        setText(nextText)
+                        useNostrStore
+                          .getState()
+                          .setToast(
+                            `Removed tracking (${cleaned.removedParams.slice(0, 3).join(', ')})`,
+                          )
+                        requestAnimationFrame(() => {
+                          textareaRef.current?.setSelectionRange(caret, caret)
+                        })
+                      }
+                    }
+                  }}
+                  rows={compact ? 2 : 3}
+                  placeholder={`${placeholder} (Ctrl+Enter to post)`}
+                  className="w-full rounded-xl bg-[#08090d] border-2 border-[#040407] ring-1 ring-[#2c3044] focus:ring-[#e8590c]/85 focus:border-[#e8590c]/45 shadow-[inset_0_2px_8px_rgba(0,0,0,0.75)] px-3.5 py-2.5 resize-none text-[15px] leading-relaxed text-[#f4f1ea] placeholder-[#78756d] focus:outline-none transition"
+                />
+              </div>
 
               {youtubePreviews.length > 0 && (
                 <div className="mt-2.5 grid gap-2 grid-cols-1 sm:grid-cols-2">
@@ -632,6 +671,22 @@ export function Composer({
                   → {uploadingHost}
                 </span>
               )}
+
+              <button
+                ref={pickerBtnRef}
+                type="button"
+                disabled={previewMode}
+                onClick={emotes.togglePicker}
+                aria-label="Insert emoji"
+                title="Insert emoji (or type :shortcode)"
+                className={`p-2 rounded-lg transition flex items-center gap-1 text-xs cursor-pointer shrink-0 disabled:opacity-35 ${
+                  emotes.pickerOpen
+                    ? 'bg-[#e8590c]/15 text-[#ff922b]'
+                    : 'text-[#9a9890] hover:text-[#ff922b] hover:bg-white/5'
+                }`}
+              >
+                <Smile className="w-4 h-4" />
+              </button>
 
               <button
                 type="button"

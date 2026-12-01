@@ -133,6 +133,7 @@ export interface SettingsState {
   privateMutedHashtags: string[]
   privateMutedWords: string[]
   dmAutoLoadMedia: boolean
+  asciiEmoticonsEnabled: boolean
   clientTagEnabled: boolean
   outboxRoutingEnabled: boolean
   spamFilterEnabled: boolean
@@ -207,6 +208,7 @@ export interface SettingsState {
   clearPrivateSessionMutes: () => void
 
   setDmAutoLoadMedia: (enabled: boolean) => void
+  setAsciiEmoticonsEnabled: (enabled: boolean) => void
   setClientTagEnabled: (enabled: boolean) => void
   setOutboxRoutingEnabled: (enabled: boolean) => void
   setSpamFilterEnabled: (enabled: boolean) => void
@@ -269,6 +271,7 @@ interface PersistedSettings {
   mutedHashtags: string[]
   mutedWords: string[]
   dmAutoLoadMedia: boolean
+  asciiEmoticonsEnabled: boolean
   clientTagEnabled: boolean
   outboxRoutingEnabled: boolean
   spamFilterEnabled: boolean
@@ -359,6 +362,7 @@ function loadInitial(): PersistedSettings & {
     privateMutedHashtags: [],
     privateMutedWords: [],
     dmAutoLoadMedia: false,
+    asciiEmoticonsEnabled: true,
     clientTagEnabled: true,
     outboxRoutingEnabled: true,
     spamFilterEnabled: true,
@@ -488,6 +492,10 @@ function loadInitial(): PersistedSettings & {
       typeof parsed.showBlockClock === 'boolean'
         ? parsed.showBlockClock
         : defaults.showBlockClock
+    const asciiEmoticonsEnabled =
+      typeof parsed.asciiEmoticonsEnabled === 'boolean'
+        ? parsed.asciiEmoticonsEnabled
+        : defaults.asciiEmoticonsEnabled
 
     const mediaVolume =
       typeof parsed.mediaVolume === 'number' && Number.isFinite(parsed.mediaVolume)
@@ -538,6 +546,7 @@ function loadInitial(): PersistedSettings & {
       feedDropdownListOverrides,
       hoverProfilePreview,
       showBlockClock,
+      asciiEmoticonsEnabled,
       forYouIncludeFollows,
       forYouIncludeExtended,
       mediaVolume,
@@ -584,6 +593,7 @@ function persist(state: SettingsState) {
     mutedHashtags: state.mutedHashtags,
     mutedWords: state.mutedWords,
     dmAutoLoadMedia: state.dmAutoLoadMedia,
+    asciiEmoticonsEnabled: state.asciiEmoticonsEnabled,
     clientTagEnabled: state.clientTagEnabled,
     outboxRoutingEnabled: state.outboxRoutingEnabled,
     spamFilterEnabled: state.spamFilterEnabled,
@@ -916,6 +926,10 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
 
   setDmAutoLoadMedia: (dmAutoLoadMedia) => {
     set({ dmAutoLoadMedia })
+    persist(get())
+  },
+  setAsciiEmoticonsEnabled: (asciiEmoticonsEnabled) => {
+    set({ asciiEmoticonsEnabled })
     persist(get())
   },
   setClientTagEnabled: (clientTagEnabled) => {

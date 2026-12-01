@@ -20,6 +20,8 @@ import { parseNoteContent } from '../lib/nostr/content'
 import { formatAudioSourceLabel } from '../lib/mediaAudio'
 import { decodeLiveNaddr } from '../lib/nostr/nip53'
 import { sanitizePublicHttpsUrl } from '../lib/sanitize'
+import { extractNip30EmojiMap } from '../lib/emotes/nip30'
+import { EmoteText } from './emotes/EmoteText'
 import { useAuthStore } from '../lib/store/useAuthStore'
 import { useLiveStore, type LiveChatMessage } from '../lib/store/useLiveStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
@@ -108,37 +110,6 @@ function clampPosition(x: number, y: number, width: number, height: number): Dra
   }
 }
 
-function renderTextWithCustomEmojis(text: string, tags: string[][]) {
-  if (!text.includes(':')) return text
-  const map = new Map<string, string>()
-  for (const t of tags) {
-    if (t[0] !== 'emoji' || !t[1] || !t[2]) continue
-    const safe = sanitizePublicHttpsUrl(t[2])
-    if (safe) map.set(t[1], safe)
-  }
-  if (map.size === 0) return text
-  const parts = text.split(/(:[a-zA-Z0-9_+-]+:)/g)
-  return parts.map((part, idx) => {
-    if (part.startsWith(':') && part.endsWith(':') && part.length > 2) {
-      const url = map.get(part.slice(1, -1))
-      if (url) {
-        return (
-          <img
-            key={idx}
-            src={url}
-            alt={part}
-            title={part}
-            loading="lazy"
-            referrerPolicy="no-referrer"
-            className="inline-block w-3.5 h-3.5 align-text-bottom mx-0.5 object-contain"
-          />
-        )
-      }
-    }
-    return <span key={idx}>{part}</span>
-  })
-}
-
 const MiniChatMention = memo(function MiniChatMention({
   pubkey,
   bech32,
@@ -207,6 +178,7 @@ const MiniChatRow = memo(function MiniChatRow({ msg }: { msg: LiveChatMessage })
     () => parseNoteContent({ content: msg.content, tags: msg.tags }),
     [msg.content, msg.tags],
   )
+  const emojiMap = useMemo(() => extractNip30EmojiMap(msg.tags), [msg.tags])
   const parsedMediaUrls = useMemo(
     () => new Set(parsed.media.map((m) => m.url)),
     [parsed.media],
@@ -230,7 +202,7 @@ const MiniChatRow = memo(function MiniChatRow({ msg }: { msg: LiveChatMessage })
         <span className="text-[#e4e1d8] whitespace-pre-wrap break-words">
           {parsed.segments.map((seg, i) => {
             if (seg.type === 'text') {
-              return <span key={i}>{renderTextWithCustomEmojis(seg.text, msg.tags)}</span>
+              return <EmoteText key={i} text={seg.text} emojiMap={emojiMap} sizeClass="w-3.5 h-3.5 mx-0.5" />
             }
             if (seg.type === 'link') {
               const publicHttps = sanitizePublicHttpsUrl(seg.url)

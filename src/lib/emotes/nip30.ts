@@ -1,0 +1,106 @@
+import type { Event } from 'nostr-tools/pure'
+import { sanitizePublicHttpsUrl } from '../sanitize'
+
+export const NIP30_SHORTCODE_RE = /^[a-zA-Z0-9_-]{1,64}$/
+const SHORTCODE_SCAN_RE = /:([a-zA-Z0-9_-]{1,64}):/g
+
+export const MAX_NIP30_TAGS_PER_EVENT = 50
+export const MAX_PROFILE_NIP30_EMOJIS = 16
+
+export function extractNip30EmojiMap(
+  tags: readonly string[][] | undefined,
+  maxTags = MAX_NIP30_TAGS_PER_EVENT,
+): Map<string, string> {
+  const map = new Map<string, string>()
+  if (!Array.isArray(tags)) return map
+
+  for (const tag of tags) {
+    if (map.size >= maxTags) break
+    if (!Array.isArray(tag) || tag[0] !== 'emoji') continue
+    const shortcode = tag[1]
+    const rawUrl = tag[2]
+    if (typeof shortcode !== 'string' || !NIP30_SHORTCODE_RE.test(shortcode)) continue
+    if (map.has(shortcode)) continue
+
+    const cleanUrl = sanitizePublicHttpsUrl(rawUrl)
+    if (!cleanUrl) continue
+    map.set(shortcode, cleanUrl)
+  }
+
+  return map
+}
+
+export function extractProfileNip30Emojis(
+  tags: readonly string[][] | undefined,
+): Record<string, string> | undefined {
+  const map = extractNip30EmojiMap(tags, MAX_PROFILE_NIP30_EMOJIS)
+  return map.size > 0 ? Object.fromEntries(map.entries()) : undefined
+}
+
+export function buildEmojiMapFromRecord(
+  record: Readonly<Record<string, string>> | undefined,
+): Map<string, string> {
+  const map = new Map<string, string>()
+  if (!record) return map
+  for (const [shortcode, rawUrl] of Object.entries(record)) {
+    if (map.size >= MAX_PROFILE_NIP30_EMOJIS) break
+    if (!NIP30_SHORTCODE_RE.test(shortcode)) continue
+    const cleanUrl = sanitizePublicHttpsUrl(rawUrl)
+    if (cleanUrl) map.set(shortcode, cleanUrl)
+  }
+  return map
+}
+
+export type EmoteToken =
+  | { type: 'text'; value: string }
+  | { type: 'emoji'; shortcode: string; url: string }
+
+export function tokenizeTextWithEmotes(
+  text: string,
+  eventEmojiMap: ReadonlyMap<string, string>,
+): EmoteToken[] {
+  if (!text || eventEmojiMap.size === 0) {
+    return text ? [{ type: 'text', value: text }] : []
+  }
+
+  const tokens: EmoteToken[] = []
+  let lastIndex = 0
+  SHORTCODE_SCAN_RE.lastIndex = 0
+
+  let match: RegExpExecArray | null
+  while ((match = SHORTCODE_SCAN_RE.exec(text)) !== null) {
+    const shortcode = match[1]
+    const resolvedUrl = eventEmojiMap.get(shortcode)
+    if (!resolvedUrl) {
+      // Backtrack by 1 char so `:not_an_emote:real_emote:` still matches `:real_emote:`
+      SHORTCODE_SCAN_RE.lastIndex = match.index + match[0].length - 1
+      continue
+    }
+
+    if (match.index > lastIndex) {
+      tokens.push({ type: 'text', value: text.slice(lastIndex, match.index) })
+    }
+    tokens.push({ type: 'emoji', shortcode, url: resolvedUrl })
+    lastIndex = match.index + match[0].length
+  }
+
+  if (lastIndex < text.length) {
+    tokens.push({ type: 'text', value: text.slice(lastIndex) })
+  }
+
+  return tokens
+}
+
+export function parseNip30Reaction(
+  ev: Pick<Event, 'content' | 'tags'>,
+): { kind: 'custom'; shortcode: string; url: string } | { kind: 'text'; value: string } {
+  const trimmed = (ev.content ?? '').trim()
+  if (trimmed.startsWith(':') && trimmed.endsWith(':') && trimmed.length >= 3) {
+    const shortcode = trimmed.slice(1, -1)
+    if (NIP30_SHORTCODE_RE.test(shortcode)) {
+      const url = extractNip30EmojiMap(ev.tags, 4).get(shortcode)
+      if (url) return { kind: 'custom', shortcode, url }
+    }
+  }
+  return { kind: 'text', value: trimmed || '+' }
+}

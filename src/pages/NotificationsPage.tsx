@@ -4,6 +4,8 @@ import { Ban, Bell, CheckCheck, Heart, Quote, Repeat2, MessageCircle, Zap, Loade
 import { formatRelativeTime } from '../lib/format'
 import { useAuthStore } from '../lib/store/useAuthStore'
 import { getBuiltinEmoteByKey, resolveReactionEmoteSrc } from '../lib/nostr/customEmotes'
+import { buildEmojiMapFromRecord, extractNip30EmojiMap } from '../lib/emotes/nip30'
+import { EmoteText } from '../components/emotes/EmoteText'
 import { isQuoteNotification, stripTrailingQuoteUris } from '../lib/nostr/quote'
 import { normalizeReactionEmoji, parseZapReceiptInfo, useNostrStore } from '../lib/store/useNostrStore'
 import { evaluateNoteSpam } from '../lib/nostr/spamFilter'
@@ -312,7 +314,7 @@ export function NotificationsPage() {
                         onClick={(e) => e.stopPropagation()}
                         className="font-semibold text-white hover:underline"
                       >
-                        {name}
+                        <EmoteText text={name} emojiMap={buildEmojiMapFromRecord(p?.emojis)} />
                       </Link>{' '}
                       <Link
                         to={linkTarget}
@@ -353,7 +355,10 @@ export function NotificationsPage() {
                       onAuxClick={openNotification}
                       className="block text-xs text-[#b5b3ab] truncate mt-0.5"
                     >
-                      {previewText}
+                      <EmoteText
+                        text={previewText}
+                        emojiMap={extractNip30EmojiMap(ev.tags)}
+                      />
                     </Link>
                   )}
                 </div>

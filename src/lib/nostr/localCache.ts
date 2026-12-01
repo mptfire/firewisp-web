@@ -5,6 +5,8 @@ import {
   MAX_CACHED_RELAY_LISTS_IDB,
   MAX_RELAYS_PER_USER,
 } from '../constants'
+import { MAX_PROFILE_NIP30_EMOJIS, NIP30_SHORTCODE_RE } from '../emotes/nip30'
+import { sanitizePublicHttpsUrl } from '../sanitize'
 import { sanitizeOutboxRelayUrl, type CachedRelayList } from './relayHealth'
 
 export interface PublicProfileRecord {
@@ -17,6 +19,7 @@ export interface PublicProfileRecord {
   nip05?: string
   lud16?: string
   website?: string
+  emojis?: Record<string, string>
   updatedAt: number
 }
 
@@ -71,6 +74,19 @@ export function sanitizePublicProfileRecord(input: PublicProfileRecord): PublicP
   if (nip05) out.nip05 = nip05
   if (lud16) out.lud16 = lud16
   if (website) out.website = website
+  if (input.emojis && typeof input.emojis === 'object' && !Array.isArray(input.emojis)) {
+    const cleanEmojis: Record<string, string> = {}
+    let count = 0
+    for (const [k, v] of Object.entries(input.emojis)) {
+      if (count >= MAX_PROFILE_NIP30_EMOJIS) break
+      if (!NIP30_SHORTCODE_RE.test(k)) continue
+      const safeUrl = sanitizePublicHttpsUrl(v)
+      if (!safeUrl) continue
+      cleanEmojis[k] = safeUrl
+      count++
+    }
+    if (count > 0) out.emojis = cleanEmojis
+  }
   return out
 }
 

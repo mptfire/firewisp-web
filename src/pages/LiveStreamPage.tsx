@@ -14,6 +14,7 @@ import {
   Radio,
   Send,
   Share2,
+  Smile,
   UserMinus,
   UserPlus,
   Volume2,
@@ -21,6 +22,11 @@ import {
   X,
   Zap,
 } from 'lucide-react'
+import { useEmoteInput } from '../hooks/useEmoteInput'
+import { extractNip30EmojiMap } from '../lib/emotes/nip30'
+import { EmoteAutocomplete } from '../components/emotes/EmoteAutocomplete'
+import { EmotePicker } from '../components/emotes/EmotePicker'
+import { EmoteText } from '../components/emotes/EmoteText'
 import {
   buildCandidateServers,
   buildImetaTag,
@@ -56,41 +62,6 @@ const WatchWithModal = lazy(() =>
 
 // Matches extensionless Blossom SHA-256 blob URLs (e.g. https://blossom.primal.net/<64-hex> or https://host/prefix/<64-hex>)
 const BLOSSOM_HEX_URL_RE = /^https:\/\/[^/]+(?:\/[^/?#]+)*\/[0-9a-f]{64}(?:[?#].*)?$/i
-
-function extractCustomEmojis(tags: string[][]): Map<string, string> {
-  const map = new Map<string, string>()
-  for (const t of tags) {
-    if (t[0] !== 'emoji' || !t[1] || !t[2]) continue
-    const safe = sanitizePublicHttpsUrl(t[2])
-    if (safe) map.set(t[1], safe)
-  }
-  return map
-}
-
-function renderTextWithCustomEmojis(text: string, emojiMap: Map<string, string>) {
-  if (emojiMap.size === 0 || !text.includes(':')) return text
-  const parts = text.split(/(:[a-zA-Z0-9_+-]+:)/g)
-  return parts.map((part, idx) => {
-    if (part.startsWith(':') && part.endsWith(':') && part.length > 2) {
-      const code = part.slice(1, -1)
-      const url = emojiMap.get(code)
-      if (url) {
-        return (
-          <img
-            key={idx}
-            src={url}
-            alt={part}
-            title={part}
-            loading="lazy"
-            referrerPolicy="no-referrer"
-            className="inline-block w-4 h-4 align-text-bottom mx-0.5 object-contain"
-          />
-        )
-      }
-    }
-    return <span key={idx}>{part}</span>
-  })
-}
 
 /** Renders an extensionless Blossom SHA-256 URL as image -> video -> clickable link fallback */
 function BlossomBlobMedia({
@@ -181,7 +152,7 @@ const ChatBubble = memo(function ChatBubble({
     () => parseNoteContent({ content: msg.content, tags: msg.tags || [] }),
     [msg.content, msg.tags],
   )
-  const emojiMap = useMemo(() => extractCustomEmojis(msg.tags || []), [msg.tags])
+  const emojiMap = useMemo(() => extractNip30EmojiMap(msg.tags || []), [msg.tags])
   const parsedMediaUrls = useMemo(
     () => new Set(parsed.media.map((m) => m.url)),
     [parsed.media],
@@ -205,7 +176,7 @@ const ChatBubble = memo(function ChatBubble({
         <div className="text-xs text-[#ece9e1] whitespace-pre-wrap break-words leading-relaxed">
           {parsed.segments.map((seg, idx) => {
             if (seg.type === 'text') {
-              return <span key={idx}>{renderTextWithCustomEmojis(seg.text, emojiMap)}</span>
+              return <EmoteText key={idx} text={seg.text} emojiMap={emojiMap} sizeClass="w-4 h-4 mx-0.5" />
             }
             if (seg.type === 'link') {
               const publicHttps = sanitizePublicHttpsUrl(seg.url)
@@ -491,7 +462,17 @@ export function LiveStreamPage() {
   const [lightboxMedia, setLightboxMedia] = useState<MediaAttachment | null>(null)
 
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const chatInputRef = useRef<HTMLInputElement | null>(null)
+  const chatEmoteBtnRef = useRef<HTMLButtonElement | null>(null)
   const chatScrollRef = useRef<HTMLDivElement | null>(null)
+  const asciiEmoticonsEnabled = useSettingsStore((s) => s.asciiEmoticonsEnabled)
+  const chatEmotes = useEmoteInput({
+    value: draft,
+    onChange: setDraft,
+    inputRef: chatInputRef,
+    asciiConvertEnabled: asciiEmoticonsEnabled,
+    submitOnEnter: true,
+  })
   const stickToBottomRef = useRef(true)
   const currentATagStr = decoded ? buildLiveATag(decoded.hostPubkey, decoded.dTag) : ''
   const prevATagRef = useRef(currentATagStr)
@@ -1346,7 +1327,7 @@ export function LiveStreamPage() {
               )}
 
               {/* Chat Composer */}
-              <div className="p-2 border-t border-[#20222c] bg-[#14151e] shrink-0">
+              <div className="relative p-2 border-t border-[#20222c] bg-[#14151e] shrink-0">
                 {signer?.canSign ? (
                   <form
                     onSubmit={(e) => {
@@ -1355,6 +1336,24 @@ export function LiveStreamPage() {
                     }}
                     className="flex gap-1.5 items-center"
                   >
+                    <EmoteAutocomplete
+                      isOpen={chatEmotes.autocompleteOpen}
+                      query={chatEmotes.autocompleteQuery}
+                      results={chatEmotes.autocompleteResults}
+                      activeIndex={chatEmotes.autocompleteActiveIndex}
+                      onSelect={chatEmotes.selectAutocompleteEmote}
+                      onHoverIndex={chatEmotes.setAutocompleteActiveIndex}
+                      position="top"
+                    />
+                    <EmotePicker
+                      isOpen={chatEmotes.pickerOpen}
+                      onClose={chatEmotes.closePicker}
+                      onSelect={chatEmotes.insertEmote}
+                      recentEmotes={chatEmotes.recentEmotes}
+                      anchorRef={chatEmoteBtnRef}
+                      position="top"
+                      align="left"
+                    />
                     <input
                       ref={fileInputRef}
                       type="file"
@@ -1377,10 +1376,28 @@ export function LiveStreamPage() {
                         <ImagePlus className="w-4 h-4" />
                       )}
                     </button>
+                    <button
+                      ref={chatEmoteBtnRef}
+                      type="button"
+                      onClick={chatEmotes.togglePicker}
+                      title="Insert emoji (or type :shortcode)"
+                      aria-label="Insert emoji"
+                      className={`p-1.5 rounded-lg cursor-pointer shrink-0 ${
+                        chatEmotes.pickerOpen
+                          ? 'bg-[#e8590c]/15 text-[#ff922b]'
+                          : 'text-[#9a9890] hover:text-[#ff922b] hover:bg-white/5'
+                      }`}
+                    >
+                      <Smile className="w-4 h-4" />
+                    </button>
                     <input
+                      ref={chatInputRef}
                       type="text"
                       value={draft}
-                      onChange={(e) => setDraft(e.target.value)}
+                      onChange={chatEmotes.inputProps.onChange}
+                      onKeyDown={chatEmotes.inputProps.onKeyDown}
+                      onSelect={chatEmotes.inputProps.onSelect}
+                      onClick={chatEmotes.inputProps.onClick}
                       onPaste={(e) => {
                         const dt = e.clipboardData
                         if (!dt) return

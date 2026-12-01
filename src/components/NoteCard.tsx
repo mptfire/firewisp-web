@@ -29,6 +29,8 @@ import {
   getBuiltinEmoteByKey,
   resolveReactionEmoteSrc,
 } from '../lib/nostr/customEmotes'
+import { buildEmojiMapFromRecord, extractNip30EmojiMap } from '../lib/emotes/nip30'
+import { EmoteText } from './emotes/EmoteText'
 import { buildLiveATag, encodeLiveNaddr, isLiveStreamFresh } from '../lib/nostr/nip53'
 import { nostrPool } from '../lib/nostr/pool'
 import { verifyEventPow } from '../lib/crypto/nip13'
@@ -483,9 +485,14 @@ const QuotedNoteCard = memo(function QuotedNoteCard({
               size="sm"
             />
             <span className="text-xs font-medium text-[#c9c6be] truncate">
-              {authorProfile?.display_name ||
-                authorProfile?.name ||
-                `${quoted.pubkey.slice(0, 12)}…`}
+              <EmoteText
+                text={
+                  authorProfile?.display_name ||
+                  authorProfile?.name ||
+                  `${quoted.pubkey.slice(0, 12)}…`
+                }
+                emojiMap={buildEmojiMapFromRecord(authorProfile?.emojis)}
+              />
             </span>
             <span className="text-[11px] text-[#6f6d66]">
               · {formatRelativeTime(quoted.created_at)}
@@ -493,9 +500,14 @@ const QuotedNoteCard = memo(function QuotedNoteCard({
           </div>
           {quoted.content && (
             <p className="text-[#dcd9d0] text-[13px] line-clamp-3 whitespace-pre-wrap break-words">
-              {quoted.content
-                .replace(/https?:\/\/\S+\.(?:png|jpe?g|gif|webp|avif|mp4|webm|mov|m4v)(\?\S*)?/gi, '')
-                .trim() || quoted.content}
+              <EmoteText
+                text={
+                  quoted.content
+                    .replace(/https?:\/\/\S+\.(?:png|jpe?g|gif|webp|avif|mp4|webm|mov|m4v)(\?\S*)?/gi, '')
+                    .trim() || quoted.content
+                }
+                emojiMap={extractNip30EmojiMap(quoted.tags)}
+              />
             </p>
           )}
           {firstImage && (
@@ -786,6 +798,11 @@ export const NoteCard = memo(function NoteCard({
     profile?.display_name || profile?.name || `${npub.slice(0, 12)}…`
   const powBits = useMemo(() => verifyEventPow(event.id, event.tags), [event.id, event.tags])
   const parsed = useMemo(() => parseNoteContent(event), [event])
+  const eventEmojiMap = useMemo(() => extractNip30EmojiMap(event.tags), [event.tags])
+  const authorEmojiMap = useMemo(
+    () => buildEmojiMapFromRecord(profile?.emojis),
+    [profile?.emojis],
+  )
 
   // Pre-check locally whether this note is a live announcement so non-announcement notes NEVER
   // re-render when global live chat/heartbeat updates arrive in useLiveStore!
@@ -960,7 +977,7 @@ export const NoteCard = memo(function NoteCard({
                 to={`/p/${event.pubkey}`}
                 className="font-semibold text-[15px] text-[#f4f1ea] hover:underline truncate"
               >
-                {displayName}
+                <EmoteText text={displayName} emojiMap={authorEmojiMap} />
               </Link>
               {profile?.nip05 && (
                 <span className="text-xs text-[#9a9890] truncate max-w-[160px]">
@@ -1168,7 +1185,9 @@ export const NoteCard = memo(function NoteCard({
                 }`}
               >
                 {parsed.segments.map((seg, i) => {
-                  if (seg.type === 'text') return <span key={i}>{seg.text}</span>
+                  if (seg.type === 'text') {
+                    return <EmoteText key={i} text={seg.text} emojiMap={eventEmojiMap} />
+                  }
                   if (seg.type === 'link') {
                     return (
                       <a

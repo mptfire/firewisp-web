@@ -4,6 +4,8 @@ import { Link, useLocation } from 'react-router-dom'
 import * as nip19 from 'nostr-tools/nip19'
 import { Check, Copy, ExternalLink, UserMinus, UserPlus, Zap } from 'lucide-react'
 import { sanitizePublicHttpsUrl } from '../lib/sanitize'
+import { buildEmojiMapFromRecord } from '../lib/emotes/nip30'
+import { EmoteText } from './emotes/EmoteText'
 import { useAuthStore } from '../lib/store/useAuthStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
 import { computeHoverCardPosition, useProfileHoverStore } from '../lib/store/useProfileHoverStore'
@@ -211,7 +213,7 @@ export function ProfileHoverCard() {
           onClick={closeImmediate}
           className="font-bold text-sm text-white hover:underline block truncate"
         >
-          {displayName}
+          <EmoteText text={displayName} emojiMap={buildEmojiMapFromRecord(profile?.emojis)} />
         </Link>
 
         <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[11px] text-[#9a9890]">
@@ -237,7 +239,7 @@ export function ProfileHoverCard() {
         {/* Bio */}
         {profile?.about && (
           <p className="mt-2 text-xs text-[#d4d2cb] leading-relaxed whitespace-pre-wrap break-words line-clamp-4">
-            {profile.about}
+            <EmoteText text={profile.about} emojiMap={buildEmojiMapFromRecord(profile.emojis)} />
           </p>
         )}
 

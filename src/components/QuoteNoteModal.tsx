@@ -13,9 +13,15 @@ import {
   Pencil,
   Quote,
   Send,
+  Smile,
   X,
   Youtube,
 } from 'lucide-react'
+import { useEmoteInput } from '../hooks/useEmoteInput'
+import { extractNip30EmojiMap } from '../lib/emotes/nip30'
+import { EmoteAutocomplete } from './emotes/EmoteAutocomplete'
+import { EmotePicker } from './emotes/EmotePicker'
+import { EmoteText } from './emotes/EmoteText'
 import { formatRelativeTime } from '../lib/format'
 import {
   buildImetaTag,
@@ -51,6 +57,7 @@ export function QuoteNoteModal({ target, onClose, onPublished }: QuoteNoteModalP
   const notePowEnabled = useSettingsStore((s) => s.notePowEnabled)
   const notePowBits = useSettingsStore((s) => s.notePowBits)
   const blossomServers = useSettingsStore((s) => s.blossomServers)
+  const asciiEmoticonsEnabled = useSettingsStore((s) => s.asciiEmoticonsEnabled)
 
   const [comment, setComment] = useState('')
   const [attachments, setAttachments] = useState<UploadedDraft[]>([])
@@ -64,6 +71,22 @@ export function QuoteNoteModal({ target, onClose, onPublished }: QuoteNoteModalP
   const [error, setError] = useState<string | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const fileRef = useRef<HTMLInputElement | null>(null)
+  const pickerBtnRef = useRef<HTMLButtonElement | null>(null)
+  const handlePublishRef = useRef<() => Promise<void>>(async () => {})
+
+  const emotes = useEmoteInput({
+    value: comment,
+    onChange: setComment,
+    inputRef: textareaRef,
+    asciiConvertEnabled: asciiEmoticonsEnabled,
+    onExtraKeyDown: (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !publishing && !uploading) {
+        e.preventDefault()
+        void handlePublishRef.current()
+      }
+    },
+  })
+  const targetEmojiMap = useMemo(() => extractNip30EmojiMap(target.tags), [target.tags])
 
   const editingAttachment = useMemo(
     () => (editingAltUrl ? attachments.find((a) => a.upload.url === editingAltUrl) ?? null : null),
@@ -190,6 +213,10 @@ export function QuoteNoteModal({ target, onClose, onPublished }: QuoteNoteModalP
     }
   }
 
+  useEffect(() => {
+    handlePublishRef.current = handlePublish
+  })
+
   const quotedCardPreview = (
     <div className="p-3.5 rounded-xl bg-[#161820] border border-[#272a36] text-sm space-y-2.5">
       <div className="flex items-center gap-2">
@@ -212,7 +239,7 @@ export function QuoteNoteModal({ target, onClose, onPublished }: QuoteNoteModalP
               isLongQuote && !quoteExpanded ? 'line-clamp-6' : ''
             }`}
           >
-            {targetSnippet}
+            <EmoteText text={targetSnippet} emojiMap={targetEmojiMap} />
           </p>
           {isLongQuote && (
             <button
@@ -356,27 +383,44 @@ export function QuoteNoteModal({ target, onClose, onPublished }: QuoteNoteModalP
               {comment.length} chars
             </span>
           </div>
-          <textarea
-            ref={textareaRef}
-            value={comment}
-            onChange={(e) => setComment(e.target.value)}
-            onPaste={(e) => {
-              const files = e.clipboardData?.files
-              if (files && files.length > 0) {
-                e.preventDefault()
-                void handleFiles(files)
-              }
-            }}
-            onKeyDown={(e) => {
-              if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !publishing && !uploading) {
-                e.preventDefault()
-                void handlePublish()
-              }
-            }}
-            rows={5}
-            placeholder="Add a comment… (optional · Ctrl+Enter to post)"
-            className="w-full min-h-[120px] max-h-[280px] rounded-xl bg-[#0e0e11] border border-[#262938] focus:border-[#e8590c] px-3.5 py-2.5 text-sm leading-relaxed text-[#f4f1ea] placeholder-[#6c6a63] resize-y focus:outline-none"
-          />
+          <div className="relative">
+            <EmoteAutocomplete
+              isOpen={emotes.autocompleteOpen}
+              query={emotes.autocompleteQuery}
+              results={emotes.autocompleteResults}
+              activeIndex={emotes.autocompleteActiveIndex}
+              onSelect={emotes.selectAutocompleteEmote}
+              onHoverIndex={emotes.setAutocompleteActiveIndex}
+              position="bottom"
+            />
+            <EmotePicker
+              isOpen={emotes.pickerOpen}
+              onClose={emotes.closePicker}
+              onSelect={emotes.insertEmote}
+              recentEmotes={emotes.recentEmotes}
+              anchorRef={pickerBtnRef}
+              position="bottom"
+              align="left"
+            />
+            <textarea
+              ref={textareaRef}
+              value={comment}
+              onChange={emotes.inputProps.onChange}
+              onKeyDown={emotes.inputProps.onKeyDown}
+              onSelect={emotes.inputProps.onSelect}
+              onClick={emotes.inputProps.onClick}
+              onPaste={(e) => {
+                const files = e.clipboardData?.files
+                if (files && files.length > 0) {
+                  e.preventDefault()
+                  void handleFiles(files)
+                }
+              }}
+              rows={5}
+              placeholder="Add a comment… (optional · Ctrl+Enter to post)"
+              className="w-full min-h-[120px] max-h-[280px] rounded-xl bg-[#0e0e11] border border-[#262938] focus:border-[#e8590c] px-3.5 py-2.5 text-sm leading-relaxed text-[#f4f1ea] placeholder-[#6c6a63] resize-y focus:outline-none"
+            />
+          </div>
 
           {attachments.length > 0 && (
             <div className="flex flex-wrap gap-2 pt-0.5">
@@ -570,6 +614,22 @@ export function QuoteNoteModal({ target, onClose, onPublished }: QuoteNoteModalP
                         : 'Uploading…'
                       : 'Media'}
                   </span>
+                </button>
+
+                <button
+                  ref={pickerBtnRef}
+                  type="button"
+                  disabled={previewMode || uploading || publishing}
+                  onClick={emotes.togglePicker}
+                  aria-label="Insert emoji"
+                  title="Insert emoji (or type :shortcode)"
+                  className={`p-2 rounded-lg transition flex items-center gap-1 text-xs cursor-pointer shrink-0 disabled:opacity-35 ${
+                    emotes.pickerOpen
+                      ? 'bg-[#e8590c]/15 text-[#ff922b]'
+                      : 'text-[#9a9890] hover:text-[#ff922b] hover:bg-white/5'
+                  }`}
+                >
+                  <Smile className="w-4 h-4" />
                 </button>
 
                 <button
