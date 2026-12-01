@@ -426,19 +426,19 @@ export function Layout({ children }: { children: ReactNode }) {
                       `flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-sm font-medium border transition-[background-color,border-color,color] duration-500 ease-out ${
                         isNotifSweep
                           ? isActive
-                            ? 'nav-kitt-box nav-kitt-box-notif text-emerald-400 border-emerald-500/45 font-semibold'
-                            : 'nav-kitt-box nav-kitt-box-notif border-emerald-500/30 text-emerald-400 font-semibold hover:bg-white/5'
+                            ? 'bg-transparent text-emerald-400 border-emerald-500/45 font-semibold'
+                            : 'bg-transparent border-transparent text-emerald-400 font-semibold hover:bg-white/5'
                           : isFeedSweep
                             ? isActive
-                              ? 'nav-kitt-box nav-kitt-box-feed text-[#ea580c] border-[#e8590c]/50 font-semibold'
-                              : 'nav-kitt-box nav-kitt-box-feed border-[#e8590c]/30 text-[#ea580c] font-semibold hover:bg-white/5'
+                              ? 'bg-transparent text-[#ea580c] border-[#e8590c]/45 font-semibold'
+                              : 'bg-transparent border-transparent text-[#ea580c] font-semibold hover:bg-white/5'
                             : isActive
                               ? 'bg-transparent text-[#ff922b] border-[#e8590c]/35'
                               : 'bg-transparent border-transparent text-[#c2bfb7] hover:bg-white/5 hover:text-white'
                       }`
                     }
                   >
-                    <span className="relative z-[1] flex items-center gap-3 min-w-0">
+                    <span className="flex items-center gap-3 min-w-0">
                       <Icon
                         className="w-4 h-4 shrink-0"
                         highlighted={isFeedSweep || isNotifSweep}
@@ -457,7 +457,7 @@ export function Layout({ children }: { children: ReactNode }) {
                     </span>
                     {badge !== undefined && (
                       <span
-                        className={`relative z-[1] px-1.5 py-0.5 rounded-md border text-[10px] font-bold tabular-nums leading-none ${
+                        className={`px-1.5 py-0.5 rounded-md border text-[10px] font-bold tabular-nums leading-none ${
                           badgeTone === 'green'
                             ? 'bg-emerald-500/20 border-emerald-500/45 text-emerald-300'
                             : badgeTone === 'orange'
@@ -809,18 +809,18 @@ export function Layout({ children }: { children: ReactNode }) {
               end={end}
               onClick={(e) => scrollTopIfCurrent(e, to)}
               className={({ isActive }) =>
-                `flex flex-col items-center gap-0.5 text-[10px] px-2 py-0.5 min-w-0 rounded-xl ${
+                `flex flex-col items-center gap-0.5 text-[10px] px-1.5 py-0.5 min-w-0 ${
                   isFeedSweep
-                    ? 'nav-kitt-box nav-kitt-box-feed text-[#ea580c] font-semibold'
+                    ? 'text-[#ea580c] font-semibold'
                     : isNotifSweep
-                      ? 'nav-kitt-box nav-kitt-box-notif text-emerald-400 font-semibold'
+                      ? 'text-emerald-400 font-semibold'
                       : isActive
                         ? 'text-[#ff8a3d]'
                         : 'text-[#8c8a82]'
                 }`
               }
             >
-              <span className="relative z-[1] inline-flex">
+              <span className="relative inline-flex">
                 <Icon className="w-5 h-5" highlighted={isFeedSweep || isNotifSweep} />
                 {badge !== undefined && (
                   <span
@@ -837,7 +837,7 @@ export function Layout({ children }: { children: ReactNode }) {
                 )}
               </span>
               <span
-                className={`relative z-[1] truncate max-w-[68px] ${
+                className={`truncate max-w-[68px] ${
                   isFeedSweep
                     ? 'nav-kitt-sweep nav-kitt-sweep-feed font-semibold'
                     : isNotifSweep
