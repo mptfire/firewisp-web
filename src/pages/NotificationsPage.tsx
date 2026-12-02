@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Ban, Bell, CheckCheck, Heart, Quote, Repeat2, MessageCircle, Zap, Loader2, UserPlus, UserMinus, ShieldCheck } from 'lucide-react'
 import { formatRelativeTime } from '../lib/format'
+import { extractEventBlockHeight } from '../lib/blockClock'
 import { useAuthStore } from '../lib/store/useAuthStore'
 import { getBuiltinEmoteByKey, resolveReactionEmoteSrc } from '../lib/nostr/customEmotes'
 import { buildEmojiMapFromRecord, extractNip30EmojiMap } from '../lib/emotes/nip30'
@@ -275,6 +276,7 @@ export function NotificationsPage() {
             ev.created_at > notificationsLastSeenAt &&
             !readNotificationIds[ev.id]
           const isMe = actorPubkey.toLowerCase() === pubkey.toLowerCase()
+          const blockHeight = extractEventBlockHeight(ev)
 
           const profileTarget = `/p/${actorPubkey}`
           const openNotification = () => {
@@ -337,16 +339,29 @@ export function NotificationsPage() {
                         )}
                       </Link>
                     </p>
-                    <Link
-                      to={linkTarget}
-                      onClick={openNotification}
-                      onAuxClick={openNotification}
-                      className="text-[11px] text-[#6f6d66] shrink-0"
-                    >
-                      {formatRelativeTime(ev.created_at, {
-                        dateFormatOptions: { month: 'short', day: 'numeric' },
-                      })}
-                    </Link>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {blockHeight !== null && (
+                        <>
+                          <span
+                            className="text-[11px] font-mono tabular-nums text-[#7c7a72] hover:text-[#d4a359] transition-colors"
+                            title={`Bitcoin block ${blockHeight.toLocaleString()}`}
+                          >
+                            {blockHeight.toLocaleString()}
+                          </span>
+                          <span className="text-[11px] text-[#55544e]" aria-hidden="true">·</span>
+                        </>
+                      )}
+                      <Link
+                        to={linkTarget}
+                        onClick={openNotification}
+                        onAuxClick={openNotification}
+                        className="text-[11px] text-[#6f6d66]"
+                      >
+                        {formatRelativeTime(ev.created_at, {
+                          dateFormatOptions: { month: 'short', day: 'numeric' },
+                        })}
+                      </Link>
+                    </div>
                   </div>
                   {previewText && (
                     <Link

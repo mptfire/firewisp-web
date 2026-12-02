@@ -20,6 +20,7 @@ import { useAuthStore } from './useAuthStore'
 import { parseZapReceiptInfo, useNostrStore } from './useNostrStore'
 import { useSettingsStore } from './useSettingsStore'
 import { stripTrackingParamsInText } from '../nostr/urlClean'
+import { extractEventBlockHeight, getBlockHeightForTag } from '../blockClock'
 
 export interface LiveChatMessage {
   id: string
@@ -27,6 +28,7 @@ export interface LiveChatMessage {
   content: string
   tags: string[][]
   createdAt: number
+  blockHeight?: number | null
   replyToId?: string
   isZapAnnouncement?: boolean
   zapAmountSats?: number
@@ -789,6 +791,7 @@ export const useLiveStore = create<LiveState>((set, get) => ({
                   content: ev.content || '',
                   tags: ev.tags || [],
                   createdAt: ev.created_at,
+                  blockHeight: extractEventBlockHeight(ev),
                   replyToId,
                 })
               } else if (ev.kind === 9735) {
@@ -950,6 +953,7 @@ export const useLiveStore = create<LiveState>((set, get) => ({
               content: ev.content || '',
               tags: ev.tags || [],
               createdAt: ev.created_at,
+              blockHeight: extractEventBlockHeight(ev),
               replyToId,
             })
           } else if (ev.kind === 9735) {
@@ -1028,6 +1032,13 @@ export const useLiveStore = create<LiveState>((set, get) => ({
     if (replyToId) {
       tags.push(['e', replyToId, '', 'reply'])
     }
+    if (
+      useSettingsStore.getState().blockHeightTagEnabled &&
+      !tags.some((t) => t[0]?.toLowerCase() === 'blockheight')
+    ) {
+      const bh = await getBlockHeightForTag()
+      if (bh !== null) tags.push(['blockheight', String(bh)])
+    }
 
     const signed = await signer.signEvent({
       kind: KIND_LIVE_CHAT_MESSAGE,
@@ -1044,6 +1055,7 @@ export const useLiveStore = create<LiveState>((set, get) => ({
         content: signed.content,
         tags: signed.tags,
         createdAt: signed.created_at,
+        blockHeight: extractEventBlockHeight(signed),
         replyToId,
       }
       const next: Partial<LiveState> = {}

@@ -1,8 +1,12 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { finalizeEvent, generateSecretKey, getPublicKey, type Event } from 'nostr-tools/pure'
+import { resetBlockHeightCacheForTests } from '../blockClock'
 import { startLiveStreamSubscription } from '../nostr/liveStreamSub'
-import { FireWispPool, type RelaySubscribeFn } from '../nostr/pool'
+import { FireWispPool, nostrPool, type RelaySubscribeFn } from '../nostr/pool'
+import { LocalKeySigner } from '../nostr/signer'
+import { useAuthStore } from '../store/useAuthStore'
 import { useLiveStore } from '../store/useLiveStore'
+import { useSettingsStore } from '../store/useSettingsStore'
 
 function signZap(
   skRelay: Uint8Array,
@@ -139,5 +143,121 @@ describe('live stream zap ingestion and relay capacity', () => {
     expect(seenUrls.has('wss://r8.example.com')).toBe(true)
     expect(seenUrls.has('wss://r9.example.com')).toBe(false)
     sub.close()
+  })
+})
+
+describe('sendChatMessage blockheight stamping', () => {
+  beforeEach(() => {
+    resetBlockHeightCacheForTests()
+    useSettingsStore.setState({ blockHeightTagEnabled: true })
+    useLiveStore.setState({
+      focusedChatATag: null,
+      activeChatRelays: [],
+      currentChatMessages: [],
+      miniPlayer: null,
+      miniChatRelays: [],
+      miniChatMessages: [],
+    })
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+    resetBlockHeightCacheForTests()
+    useAuthStore.setState({ signer: null, pubkey: null, method: null })
+    useSettingsStore.setState({ blockHeightTagEnabled: true })
+  })
+
+  it('attaches blockheight tag and populates blockHeight on focused and mini chat when enabled', async () => {
+    const sk = generateSecretKey()
+    const signer = new LocalKeySigner(sk)
+    const hostPk = getPublicKey(generateSecretKey())
+    const dTag = 'stream-bh'
+    const aTag = `30311:${hostPk}:${dTag}`
+
+    useAuthStore.setState({ signer, pubkey: signer.pubkey, method: 'local' })
+    useLiveStore.setState({
+      focusedChatATag: aTag,
+      activeChatRelays: ['wss://relay.firewisp.de'],
+      miniPlayer: {
+        aTag,
+        naddr: 'naddr1test',
+        streamUrl: 'https://cdn.example.com/live.m3u8',
+        title: 'Live Test',
+        hostName: 'Host',
+        isLive: true,
+      },
+      miniChatRelays: ['wss://relay.firewisp.de'],
+    })
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        text: async () => '978400\n',
+      }),
+    )
+    const publishSpy = vi
+      .spyOn(nostrPool, 'publish')
+      .mockResolvedValue([{ ok: true, relay: 'wss://relay.firewisp.de' }])
+
+    await useLiveStore.getState().sendChatMessage(hostPk, dTag, 'gm timechain')
+
+    expect(publishSpy).toHaveBeenCalledTimes(1)
+    const publishedEvent = publishSpy.mock.calls[0][1]
+    expect(publishedEvent.kind).toBe(1311)
+    expect(publishedEvent.tags).toContainEqual(['blockheight', '978400'])
+
+    const state = useLiveStore.getState()
+    expect(state.currentChatMessages).toHaveLength(1)
+    expect(state.currentChatMessages[0].blockHeight).toBe(978400)
+    expect(state.miniChatMessages).toHaveLength(1)
+    expect(state.miniChatMessages[0].blockHeight).toBe(978400)
+  })
+
+  it('omits blockheight tag and sets blockHeight to null when disabled', async () => {
+    const sk = generateSecretKey()
+    const signer = new LocalKeySigner(sk)
+    const hostPk = getPublicKey(generateSecretKey())
+    const dTag = 'stream-nobh'
+    const aTag = `30311:${hostPk}:${dTag}`
+
+    useSettingsStore.setState({ blockHeightTagEnabled: false })
+    useAuthStore.setState({ signer, pubkey: signer.pubkey, method: 'local' })
+    useLiveStore.setState({
+      focusedChatATag: aTag,
+      activeChatRelays: ['wss://relay.firewisp.de'],
+      miniPlayer: {
+        aTag,
+        naddr: 'naddr1test',
+        streamUrl: 'https://cdn.example.com/live.m3u8',
+        title: 'Live Test',
+        hostName: 'Host',
+        isLive: true,
+      },
+      miniChatRelays: ['wss://relay.firewisp.de'],
+    })
+
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      text: async () => '978400\n',
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    const publishSpy = vi
+      .spyOn(nostrPool, 'publish')
+      .mockResolvedValue([{ ok: true, relay: 'wss://relay.firewisp.de' }])
+
+    await useLiveStore.getState().sendChatMessage(hostPk, dTag, 'plain chat')
+
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(publishSpy).toHaveBeenCalledTimes(1)
+    const publishedEvent = publishSpy.mock.calls[0][1]
+    expect(publishedEvent.tags.some((t) => t[0]?.toLowerCase() === 'blockheight')).toBe(false)
+
+    const state = useLiveStore.getState()
+    expect(state.currentChatMessages).toHaveLength(1)
+    expect(state.currentChatMessages[0].blockHeight).toBeNull()
+    expect(state.miniChatMessages).toHaveLength(1)
+    expect(state.miniChatMessages[0].blockHeight).toBeNull()
   })
 })

@@ -29,6 +29,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { formatRelativeTime } from '../lib/format'
+import { extractEventBlockHeight } from '../lib/blockClock'
 import { nostrPool } from '../lib/nostr/pool'
 import { type MediaAttachment } from '../lib/nostr/content'
 import { isRelayListFresh } from '../lib/nostr/outboxFetcher'
@@ -1040,13 +1041,14 @@ export function ProfilePage() {
   }, [pinnedEvents, profileSearchQuery])
 
   const baseDisplayItems = useMemo(() => {
-    const out: Array<{ event: Event; repostedBy?: string; sortAt: number }> = []
+    const out: Array<{ event: Event; repostedBy?: string; repostBlockHeight?: number | null; sortAt: number }> = []
     const seen = new Set<string>()
 
     for (const ev of rawEvents) {
       if (isEventDeleted(ev)) continue
       let target: Event = ev
       let repostedBy: string | undefined
+      let repostBlockHeight: number | null | undefined
 
       if (ev.kind === 6) {
         const targetId = ev.tags.find((t) => t[0] === 'e' && t[1])?.[1]
@@ -1054,6 +1056,7 @@ export function ProfilePage() {
         if (!inner || isEventDeleted(inner)) continue
         target = inner
         repostedBy = ev.pubkey
+        repostBlockHeight = extractEventBlockHeight(ev)
       }
 
       const key = `${target.id}-${repostedBy || 'orig'}`
@@ -1070,7 +1073,7 @@ export function ProfilePage() {
       }
 
       seen.add(key)
-      out.push({ event: target, repostedBy, sortAt: ev.created_at })
+      out.push({ event: target, repostedBy, repostBlockHeight, sortAt: ev.created_at })
     }
     return out
   }, [rawEvents, tab, eventsMap, deletedByAuthor, isEventDeleted, pinnedIdSet])
@@ -1094,13 +1097,14 @@ export function ProfilePage() {
   const feedTimelineItems = useMemo(() => {
     if (tab !== 'feed') return []
     const items: Array<
-      | { kind: 'note'; sortAt: number; event: Event; repostedBy?: string }
+      | { kind: 'note'; sortAt: number; event: Event; repostedBy?: string; repostBlockHeight?: number | null }
       | { kind: 'reaction'; sortAt: number; reaction: ProfileReactionEntry }
     > = displayItems.map((item) => ({
       kind: 'note' as const,
       sortAt: item.sortAt,
       event: item.event,
       repostedBy: item.repostedBy,
+      repostBlockHeight: item.repostBlockHeight,
     }))
 
     const terms = profileSearchQuery
@@ -1766,7 +1770,7 @@ export function ProfilePage() {
                   )
                 }
 
-                const { event, repostedBy } = entry
+                const { event, repostedBy, repostBlockHeight } = entry
                 const showPinAction =
                   canSignPins && !repostedBy && event.pubkey.toLowerCase() === hexPubkey
                 return (
@@ -1785,11 +1789,15 @@ export function ProfilePage() {
                         </button>
                       </div>
                     )}
-                    <NoteCard event={event} repostedByPubkey={repostedBy} />
+                    <NoteCard
+                      event={event}
+                      repostedByPubkey={repostedBy}
+                      repostBlockHeight={repostBlockHeight}
+                    />
                   </div>
                 )
               })
-            : displayItems.map(({ event, repostedBy }) => {
+            : displayItems.map(({ event, repostedBy, repostBlockHeight }) => {
                 const showPinAction =
                   tab === 'notes' &&
                   canSignPins &&
@@ -1811,7 +1819,11 @@ export function ProfilePage() {
                         </button>
                       </div>
                     )}
-                    <NoteCard event={event} repostedByPubkey={repostedBy} />
+                    <NoteCard
+                      event={event}
+                      repostedByPubkey={repostedBy}
+                      repostBlockHeight={repostBlockHeight}
+                    />
                   </div>
                 )
               })}

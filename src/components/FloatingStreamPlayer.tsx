@@ -387,7 +387,20 @@ const MiniChatRow = memo(function MiniChatRow({
       )}
       <div className="flex items-start justify-between gap-1">
         <div className="min-w-0 flex-1">
-          <span className="text-[9px] text-[#6f6d66] mr-1.5">{formatChatTime(msg.createdAt)}</span>
+          <span className="text-[9px] text-[#6f6d66] mr-1.5">
+            {formatChatTime(msg.createdAt)}
+            {msg.blockHeight != null && (
+              <>
+                <span className="mx-1 text-[#55544e]" aria-hidden="true">·</span>
+                <span
+                  className="font-mono tabular-nums text-[#7c7a72] hover:text-[#d4a359] transition-colors"
+                  title={`Sent at Bitcoin block ${msg.blockHeight.toLocaleString()}`}
+                >
+                  {msg.blockHeight.toLocaleString()}
+                </span>
+              </>
+            )}
+          </span>
           <Link
             to={`/p/${msg.senderPubkey}`}
             className="font-semibold text-[#ff922b] hover:underline mr-1.5"

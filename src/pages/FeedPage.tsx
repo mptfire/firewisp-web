@@ -21,6 +21,7 @@ import {
   ChevronUp,
 } from 'lucide-react'
 import type { Event } from 'nostr-tools/pure'
+import { extractEventBlockHeight } from '../lib/blockClock'
 import { extractEventHashtags } from '../lib/nostr/content'
 import { evaluateWotStatus } from '../lib/nostr/wot'
 import { getListFeedDTag, makeListFeedKey } from '../lib/nostr/followSets'
@@ -303,7 +304,7 @@ export function FeedPage() {
                 : globalFeedIds
 
   const { items, spamBlockedCount, pendingCount } = useMemo(() => {
-    const out: Array<{ event: Event; repostedBy?: string }> = []
+    const out: Array<{ event: Event; repostedBy?: string; repostBlockHeight?: number | null }> = []
     const seen = new Set<string>()
     const seenContentAuthors = new Map<string, Set<string>>()
     const authorCounts = new Map<string, number>()
@@ -327,7 +328,7 @@ export function FeedPage() {
       trackSpamBlock: boolean,
       spamSeenContent: Map<string, Set<string>>,
       spamAuthorCounts: Map<string, number>,
-    ): { event: Event; repostedBy?: string } | null => {
+    ): { event: Event; repostedBy?: string; repostBlockHeight?: number | null } | null => {
       const ev = events[id]
       if (!ev || isEventDeleted(ev) || isEventMuted(ev)) return null
 
@@ -375,12 +376,14 @@ export function FeedPage() {
 
       let targetEv: Event = ev
       let repostedBy: string | undefined
+      let repostBlockHeight: number | null | undefined
       if (ev.kind === 6) {
         const targetId = ev.tags.find((t) => t[0] === 'e' && t[1])?.[1]
         const inner = targetId ? events[targetId] : undefined
         if (!inner || isEventDeleted(inner) || isEventMuted(inner)) return null
         targetEv = inner
         repostedBy = ev.pubkey
+        repostBlockHeight = extractEventBlockHeight(ev)
       }
 
       if (seen.has(targetEv.id)) return null
@@ -423,7 +426,7 @@ export function FeedPage() {
         }
       }
 
-      return { event: targetEv, repostedBy }
+      return { event: targetEv, repostedBy, repostBlockHeight }
     }
 
     for (const id of ids) {
@@ -983,11 +986,12 @@ export function FeedPage() {
       )}
 
       <div>
-        {items.slice(0, visibleCount).map(({ event, repostedBy }) => (
+        {items.slice(0, visibleCount).map(({ event, repostedBy, repostBlockHeight }) => (
           <NoteCard
             key={`${event.id}-${repostedBy || 'orig'}`}
             event={event}
             repostedByPubkey={repostedBy}
+            repostBlockHeight={repostBlockHeight}
           />
         ))}
       </div>

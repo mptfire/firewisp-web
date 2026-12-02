@@ -348,6 +348,17 @@ const ChatBubble = memo(function ChatBubble({
               <span className="text-[10px] text-[#6f6d66] shrink-0">
                 {formatChatTime(msg.createdAt)}
               </span>
+              {msg.blockHeight != null && (
+                <>
+                  <span className="text-[10px] text-[#55544e] shrink-0" aria-hidden="true">·</span>
+                  <span
+                    className="text-[10px] font-mono tabular-nums text-[#7c7a72] hover:text-[#d4a359] transition-colors shrink-0"
+                    title={`Sent at Bitcoin block ${msg.blockHeight.toLocaleString()}`}
+                  >
+                    {msg.blockHeight.toLocaleString()}
+                  </span>
+                </>
+              )}
             </div>
             <div className="opacity-0 group-hover:opacity-100 flex items-center gap-1 transition shrink-0">
               <button

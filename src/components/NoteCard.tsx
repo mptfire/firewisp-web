@@ -114,6 +114,7 @@ const PICKER_EMOJIS: Array<{ emoji: string; label: string }> = [
 interface NoteCardProps {
   event: Event
   repostedByPubkey?: string
+  repostBlockHeight?: number | null
   hideParentPreview?: boolean
   showWotBadge?: boolean
 }
@@ -437,6 +438,7 @@ const QuotedNoteCard = memo(function QuotedNoteCard({
     quoted ? s.profiles[quoted.pubkey] : undefined,
   )
   const parsedQuote = useMemo(() => (quoted ? parseNoteContent(quoted) : null), [quoted])
+  const quotedBlockHeight = useMemo(() => (quoted ? extractEventBlockHeight(quoted) : null), [quoted])
   const firstImage = parsedQuote?.media.find((m) => m.kind === 'image')
   const firstVideo = parsedQuote?.media.find((m) => m.kind === 'video')
   const firstYoutube = parsedQuote?.youtube[0]
@@ -495,9 +497,20 @@ const QuotedNoteCard = memo(function QuotedNoteCard({
                 emojiMap={buildEmojiMapFromRecord(authorProfile?.emojis)}
               />
             </span>
-            <span className="text-[11px] text-[#6f6d66]">
+            <span className="text-[11px] text-[#6f6d66] shrink-0">
               · {formatRelativeTime(quoted.created_at)}
             </span>
+            {quotedBlockHeight !== null && (
+              <>
+                <span className="text-[11px] text-[#6f6d66] shrink-0" aria-hidden="true">·</span>
+                <span
+                  className="text-[11px] font-mono tabular-nums text-[#7c7a72] hover:text-[#d4a359] transition-colors shrink-0"
+                  title={`Published at Bitcoin block ${quotedBlockHeight.toLocaleString()}`}
+                >
+                  {quotedBlockHeight.toLocaleString()}
+                </span>
+              </>
+            )}
           </div>
           {quoted.content && (
             <p className="text-[#dcd9d0] text-[13px] line-clamp-3 whitespace-pre-wrap break-words">
@@ -731,6 +744,7 @@ const ReplyContextLine = memo(function ReplyContextLine({
 export const NoteCard = memo(function NoteCard({
   event,
   repostedByPubkey,
+  repostBlockHeight,
   hideParentPreview = false,
   showWotBadge = false,
 }: NoteCardProps) {
@@ -963,6 +977,17 @@ export const NoteCard = memo(function NoteCard({
                 `${repostedByPubkey.slice(0, 10)}…`}
             </Link>
           </span>
+          {repostBlockHeight != null && (
+            <>
+              <span className="text-[#6f6d66]" aria-hidden="true">·</span>
+              <span
+                className="text-[11px] font-mono tabular-nums text-[#7c7a72] hover:text-[#d4a359] transition-colors"
+                title={`Reposted at Bitcoin block ${repostBlockHeight.toLocaleString()}`}
+              >
+                {repostBlockHeight.toLocaleString()}
+              </span>
+            </>
+          )}
         </div>
       )}
 
