@@ -51,6 +51,8 @@ import { ReactionEmote } from './ReactionEmote'
 import { SongLinkCard } from './SongLinkCard'
 import { WotBadge } from './WotBadge'
 import { YouTubeCard } from './YouTubeCard'
+import { ZapPollCard } from './ZapPollCard'
+import { KIND_ZAP_POLL } from '../lib/nostr/zapPolls'
 
 const ZapModal = lazy(() => import('./ZapModal').then((m) => ({ default: m.ZapModal })))
 const MuteWordModal = lazy(() =>
@@ -1408,6 +1410,14 @@ export const NoteCard = memo(function NoteCard({
               <span className="font-semibold text-[#f59f00] mr-1.5">ALT:</span>
               {altPreview}
             </div>
+          )}
+
+          {event.kind === KIND_ZAP_POLL && (
+            <ZapPollCard
+              event={event}
+              authorName={displayName}
+              authorLud16={profile?.lud16}
+            />
           )}
 
           {(() => {

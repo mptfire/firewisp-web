@@ -601,7 +601,7 @@ export function ProfilePage() {
         const [evs, metaProfileEvs, contactEvs, pinEvs, reactEvs] = await Promise.all([
           nostrPool.queryFast(
             queryRelays,
-            { kinds: [1, 6, 20, 21, 22], authors: [hexPubkey], limit: 100 },
+            { kinds: [1, 6, 20, 21, 22, 6969], authors: [hexPubkey], limit: 100 },
             { maxWaitMs: 3500, eoseGraceMs: 350, signal },
           ),
           nostrPool.queryFast(
@@ -678,7 +678,7 @@ export function ProfilePage() {
               .queryFast(
                 queryRelays,
                 {
-                  kinds: [1, 20, 21, 22],
+                  kinds: [1, 20, 21, 22, 6969],
                   ids: missingReactTargets,
                   limit: missingReactTargets.length,
                 },
@@ -720,7 +720,7 @@ export function ProfilePage() {
               .queryFast(
                 queryRelays,
                 {
-                  kinds: [1, 20, 21, 22],
+                  kinds: [1, 20, 21, 22, 6969],
                   ids: missingPinIds,
                   limit: missingPinIds.length,
                 },
@@ -860,7 +860,7 @@ export function ProfilePage() {
       const targetRelays = profileRelays.length > 0 ? profileRelays : readRelays
       const older = await nostrPool.queryFast(
         targetRelays,
-        { kinds: [1, 6, 20, 21, 22], authors: [hexPubkey], until: oldest - 1, limit: 60 },
+        { kinds: [1, 6, 20, 21, 22, 6969], authors: [hexPubkey], until: oldest - 1, limit: 60 },
         { maxWaitMs: 3500, eoseGraceMs: 350, signal },
       )
       if (signal?.aborted || loadGenRef.current !== gen) return

@@ -2178,7 +2178,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
             updatedRelayLists: get().relayLists,
             directFollows: new Set(get().follows.map((p) => p.toLowerCase())),
             getHealthWeight: (u) => relayHealth.getHealthWeight(u),
-            kinds: [1, 6, 20, 21, 22],
+            kinds: [1, 6, 20, 21, 22, 6969],
             since: sess.since,
             limitPerRelay: Math.max(80, sess.limitPerRelay),
           })
@@ -2442,7 +2442,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
             queries.push(
               nostrPool.query(
                 readRelays,
-                { kinds: [1, 20, 21, 22], authors: members.slice(i, i + 250), since: since7d, limit: 40 },
+                { kinds: [1, 20, 21, 22, 6969], authors: members.slice(i, i + 250), since: since7d, limit: 40 },
                 4000,
               ),
             )
@@ -2731,7 +2731,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
             const chunk = chunks[idx++]
             const evs = await nostrPool.queryFast(
               relaysList,
-              { kinds: [1, 6, 20, 21, 22], authors: chunk, until: untilTs, limit: limitPerChunk },
+              { kinds: [1, 6, 20, 21, 22, 6969], authors: chunk, until: untilTs, limit: limitPerChunk },
               { maxWaitMs: 3_000, eoseGraceMs: 450 },
             )
             for (const ev of evs) {
@@ -2861,7 +2861,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       if (tab === 'foryou') {
         fetched = await nostrPool.query(
           CURATED_EXPLORE_RELAYS,
-          { kinds: [1, 6, 20, 21, 22], until, limit: 50 },
+          { kinds: [1, 6, 20, 21, 22, 6969], until, limit: 50 },
           4500,
         )
       } else if (interestDTag) {
@@ -2870,7 +2870,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         const allowedTags = new Set(setObj.items.map((t) => t.toLowerCase()))
         const res = await nostrPool.query(
           targetRelays,
-          { kinds: [1, 6, 20, 21, 22], '#t': [...allowedTags].slice(0, 50), until, limit: 40 },
+          { kinds: [1, 6, 20, 21, 22, 6969], '#t': [...allowedTags].slice(0, 50), until, limit: 40 },
           4500,
         )
         fetched = res.filter((ev) => extractEventHashtags(ev).some((h) => allowedTags.has(h)))
@@ -2878,14 +2878,14 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         if (targetRelays.length === 0) return 0
         fetched = await nostrPool.query(
           targetRelays,
-          { kinds: [1, 6, 20, 21, 22], until, limit: 50 },
+          { kinds: [1, 6, 20, 21, 22, 6969], until, limit: 50 },
           4500,
         )
       } else if (tab === 'extended') {
         const allowed = new Set(s.extendedAuthors.map((p) => p.toLowerCase()))
         const res = await nostrPool.query(
           targetRelays,
-          { kinds: [1, 20, 21, 22], authors: s.extendedAuthors.slice(0, 200), until, limit: 50 },
+          { kinds: [1, 20, 21, 22, 6969], authors: s.extendedAuthors.slice(0, 200), until, limit: 50 },
           4500,
         )
         fetched = res.filter((ev) => allowed.has(ev.pubkey.toLowerCase()))
@@ -2908,7 +2908,10 @@ export const useNostrStore = create<NostrState>((set, get) => ({
           const notes: Event[] = []
           for (const id of candidateIds.slice(0, 80)) {
             const c = cached[id]
-            if (c && (c.kind === 1 || c.kind === 20 || c.kind === 21 || c.kind === 22)) {
+            if (
+              c &&
+              (c.kind === 1 || c.kind === 20 || c.kind === 21 || c.kind === 22 || c.kind === 6969)
+            ) {
               notes.push(c)
             } else {
               missingIds.push(id)
@@ -2917,7 +2920,13 @@ export const useNostrStore = create<NostrState>((set, get) => ({
           if (missingIds.length > 0) {
             const res = await nostrPool.query(zappedRelays, { ids: missingIds }, 4000)
             for (const ev of res) {
-              if (ev.kind === 1 || ev.kind === 20 || ev.kind === 21 || ev.kind === 22) {
+              if (
+                ev.kind === 1 ||
+                ev.kind === 20 ||
+                ev.kind === 21 ||
+                ev.kind === 22 ||
+                ev.kind === 6969
+              ) {
                 notes.push(ev)
               }
             }
@@ -3139,7 +3148,13 @@ export const useNostrStore = create<NostrState>((set, get) => ({
 
           const candidateMap = new Map<string, Event>()
           for (const ev of globalBundle.hotNotes) {
-            if (ev.kind === 1 || ev.kind === 20 || ev.kind === 21 || ev.kind === 22) {
+            if (
+              ev.kind === 1 ||
+              ev.kind === 20 ||
+              ev.kind === 21 ||
+              ev.kind === 22 ||
+              ev.kind === 6969
+            ) {
               candidateMap.set(ev.id, ev)
             }
           }
@@ -3155,7 +3170,14 @@ export const useNostrStore = create<NostrState>((set, get) => ({
             const missingIds: string[] = []
             for (const id of needNotes) {
               const cached = cachedEvents[id]
-              if (cached && (cached.kind === 1 || cached.kind === 20 || cached.kind === 21 || cached.kind === 22)) {
+              if (
+                cached &&
+                (cached.kind === 1 ||
+                  cached.kind === 20 ||
+                  cached.kind === 21 ||
+                  cached.kind === 22 ||
+                  cached.kind === 6969)
+              ) {
                 candidateMap.set(cached.id, cached)
               } else {
                 missingIds.push(id)
@@ -3171,7 +3193,13 @@ export const useNostrStore = create<NostrState>((set, get) => ({
                 .catch(() => [])
               if (zappedSignal.aborted) return
               for (const ev of fetchedNotes) {
-                if (ev.kind === 1 || ev.kind === 20 || ev.kind === 21 || ev.kind === 22) {
+                if (
+                  ev.kind === 1 ||
+                  ev.kind === 20 ||
+                  ev.kind === 21 ||
+                  ev.kind === 22 ||
+                  ev.kind === 6969
+                ) {
                   candidateMap.set(ev.id, ev as Event)
                 }
               }
@@ -3240,7 +3268,11 @@ export const useNostrStore = create<NostrState>((set, get) => ({
             const enqueueNote = (noteEv: Event) => {
               if (
                 zappedSignal.aborted ||
-                (noteEv.kind !== 1 && noteEv.kind !== 20 && noteEv.kind !== 21 && noteEv.kind !== 22) ||
+                (noteEv.kind !== 1 &&
+                  noteEv.kind !== 20 &&
+                  noteEv.kind !== 21 &&
+                  noteEv.kind !== 22 &&
+                  noteEv.kind !== 6969) ||
                 get().isEventMuted(noteEv) ||
                 get().isEventDeleted(noteEv)
               ) {
@@ -3403,18 +3435,18 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         if (forYouChunked) {
           return {
             liveFilters: forYouChunked.liveChunks.map(
-              (authors): Filter => ({ kinds: [1, 6, 20, 21, 22], authors, since, limit: 80 }),
+              (authors): Filter => ({ kinds: [1, 6, 20, 21, 22, 6969], authors, since, limit: 80 }),
             ),
             oneShotFilters: forYouChunked.oneShotChunks.map(
-              (authors): Filter => ({ kinds: [1, 6, 20, 21, 22], authors, since, limit: 40 }),
+              (authors): Filter => ({ kinds: [1, 6, 20, 21, 22, 6969], authors, since, limit: 40 }),
             ),
           }
         }
         return {
           liveFilters: [
             typeof overrideSince === 'number'
-              ? { kinds: [1, 6, 20, 21, 22], since: overrideSince, limit: 40 }
-              : { kinds: [1, 6, 20, 21, 22], limit: 40 },
+              ? { kinds: [1, 6, 20, 21, 22, 6969], since: overrideSince, limit: 40 }
+              : { kinds: [1, 6, 20, 21, 22, 6969], limit: 40 },
           ] as Filter[],
           oneShotFilters: [] as Filter[],
         }
@@ -3429,10 +3461,10 @@ export const useNostrStore = create<NostrState>((set, get) => ({
             : Math.floor(Date.now() / 1000) - getFollowWindowSeconds(follows.length)
         return {
           liveFilters: followingChunked.liveChunks.map(
-            (authors): Filter => ({ kinds: [1, 6, 20, 21, 22], authors, since, limit: 100 }),
+            (authors): Filter => ({ kinds: [1, 6, 20, 21, 22, 6969], authors, since, limit: 100 }),
           ),
           oneShotFilters: followingChunked.oneShotChunks.map(
-            (authors): Filter => ({ kinds: [1, 6, 20, 21, 22], authors, since, limit: 60 }),
+            (authors): Filter => ({ kinds: [1, 6, 20, 21, 22, 6969], authors, since, limit: 60 }),
           ),
         }
       }
@@ -3446,10 +3478,10 @@ export const useNostrStore = create<NostrState>((set, get) => ({
             : Math.floor(Date.now() / 1000) - 7 * 86400
         return {
           liveFilters: listChunked.liveChunks.map(
-            (authors): Filter => ({ kinds: [1, 6, 20, 21, 22], authors, since, limit: 80 }),
+            (authors): Filter => ({ kinds: [1, 6, 20, 21, 22, 6969], authors, since, limit: 80 }),
           ),
           oneShotFilters: listChunked.oneShotChunks.map(
-            (authors): Filter => ({ kinds: [1, 6, 20, 21, 22], authors, since, limit: 60 }),
+            (authors): Filter => ({ kinds: [1, 6, 20, 21, 22, 6969], authors, since, limit: 60 }),
           ),
         }
       }
@@ -3462,7 +3494,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
             ? overrideSince
             : Math.floor(Date.now() / 1000) - 7 * 86400
         return {
-          liveFilters: [{ kinds: [1, 6, 20, 21, 22], '#t': normalizedInterestTags, since, limit: 60 }] as Filter[],
+          liveFilters: [{ kinds: [1, 6, 20, 21, 22, 6969], '#t': normalizedInterestTags, since, limit: 60 }] as Filter[],
           oneShotFilters: [] as Filter[],
         }
       }
@@ -3470,8 +3502,8 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         return {
           liveFilters: [
             typeof overrideSince === 'number'
-              ? { kinds: [1, 6, 20, 21, 22], since: overrideSince, limit: 60 }
-              : { kinds: [1, 6, 20, 21, 22], limit: 60 },
+              ? { kinds: [1, 6, 20, 21, 22, 6969], since: overrideSince, limit: 60 }
+              : { kinds: [1, 6, 20, 21, 22, 6969], limit: 60 },
           ] as Filter[],
           oneShotFilters: [] as Filter[],
         }
@@ -3480,8 +3512,8 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         return {
           liveFilters: [
             typeof overrideSince === 'number'
-              ? { kinds: [1, 20, 21, 22], authors: extendedAuthors.slice(0, 400), since: overrideSince, limit: 80 }
-              : { kinds: [1, 20, 21, 22], authors: extendedAuthors.slice(0, 400), limit: 80 },
+              ? { kinds: [1, 20, 21, 22, 6969], authors: extendedAuthors.slice(0, 400), since: overrideSince, limit: 80 }
+              : { kinds: [1, 20, 21, 22, 6969], authors: extendedAuthors.slice(0, 400), limit: 80 },
           ] as Filter[],
           oneShotFilters: [] as Filter[],
         }
@@ -3497,8 +3529,8 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       return {
         liveFilters: [
           typeof overrideSince === 'number'
-            ? { kinds: [1, 6, 20, 21, 22], since: overrideSince, limit: 60 }
-            : { kinds: [1, 6, 20, 21, 22], limit: 60 },
+            ? { kinds: [1, 6, 20, 21, 22, 6969], since: overrideSince, limit: 60 }
+            : { kinds: [1, 6, 20, 21, 22, 6969], limit: 60 },
         ] as Filter[],
         oneShotFilters: [] as Filter[],
       }
@@ -3526,7 +3558,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
               fallbackReadRelays: fallbackReadCandidates,
               connectedRelays: nostrPool.getConnectedRelays(),
               getHealthWeight: (u) => relayHealth.getHealthWeight(u),
-              kinds: [1, 6, 20, 21, 22],
+              kinds: [1, 6, 20, 21, 22, 6969],
               since: outboxSince,
               limitPerRelay: outboxLimitPerRelay,
             })
@@ -3542,7 +3574,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
               fallbackReadRelays: fallbackReadCandidates,
               connectedRelays: nostrPool.getConnectedRelays(),
               getHealthWeight: (u) => relayHealth.getHealthWeight(u),
-              kinds: [1, 6, 20, 21, 22],
+              kinds: [1, 6, 20, 21, 22, 6969],
               since: outboxSince,
               limitPerRelay: outboxLimitPerRelay,
             })
@@ -3562,7 +3594,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
             fallbackReadRelays: fallbackReadCandidates,
             connectedRelays: nostrPool.getConnectedRelays(),
             getHealthWeight: (u) => relayHealth.getHealthWeight(u),
-            kinds: [1, 6, 20, 21, 22],
+            kinds: [1, 6, 20, 21, 22, 6969],
             since: outboxSince,
             limitPerRelay: outboxLimitPerRelay,
           })
@@ -3606,7 +3638,14 @@ export const useNostrStore = create<NostrState>((set, get) => ({
           continue
         }
         accepted.push(ev)
-        if (ev.kind === 1 || ev.kind === 20 || ev.kind === 21 || ev.kind === 22 || ev.kind === 6) {
+        if (
+          ev.kind === 1 ||
+          ev.kind === 20 ||
+          ev.kind === 21 ||
+          ev.kind === 22 ||
+          ev.kind === 6 ||
+          ev.kind === 6969
+        ) {
           displayNotes.push(ev)
         }
       }
@@ -4060,7 +4099,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       if (!myPubkey) {
         suppQueries.push(
           nostrPool
-            .queryFast([FIREWISP_RELAY], [{ kinds: [1, 20, 21, 22], limit: 20 }], {
+            .queryFast([FIREWISP_RELAY], [{ kinds: [1, 20, 21, 22, 6969], limit: 20 }], {
               maxWaitMs: 3000,
               eoseGraceMs: 300,
               signal: feedSignal,

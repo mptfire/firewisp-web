@@ -1,6 +1,19 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { Event } from 'nostr-tools/pure'
-import { ImagePlus, Send, Cpu, Smile, X, FileText, Loader2, Eye, Pencil, Radio } from 'lucide-react'
+import {
+  ImagePlus,
+  Send,
+  Cpu,
+  Smile,
+  X,
+  FileText,
+  Loader2,
+  Eye,
+  Pencil,
+  Radio,
+  BarChart3,
+  Plus,
+} from 'lucide-react'
 import { useEmoteInput } from '../hooks/useEmoteInput'
 import { useMentionInput } from '../hooks/useMentionInput'
 import { EmoteAutocomplete } from './emotes/EmoteAutocomplete'
@@ -17,6 +30,7 @@ import { buildLiveATag } from '../lib/nostr/nip53'
 import { nostrPool } from '../lib/nostr/pool'
 import { stripTrackingParamsInText } from '../lib/nostr/urlClean'
 import { extractYouTubeRefsFromText } from '../lib/nostr/youtube'
+import { buildZapPollTags, KIND_ZAP_POLL, type ZapPollType } from '../lib/nostr/zapPolls'
 import { useAuthStore } from '../lib/store/useAuthStore'
 import { useLiveStore } from '../lib/store/useLiveStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
@@ -46,12 +60,20 @@ const ComposerPreview = memo(function ComposerPreview({
   pubkey,
   displayName,
   nip05,
+  pollPreview,
 }: {
   text: string
   attachments: UploadedDraft[]
   pubkey: string | null
   displayName: string
   nip05?: string
+  pollPreview?: {
+    options: string[]
+    durationHours: number | null
+    minSats: number | null
+    maxSats: number | null
+    pollType: ZapPollType
+  } | null
 }) {
   const profiles = useNostrStore((s) => s.profiles)
   const events = useNostrStore((s) => s.events)
@@ -243,6 +265,39 @@ const ComposerPreview = memo(function ComposerPreview({
           ))}
         </div>
       )}
+
+      {pollPreview && (
+        <div className="rounded-xl bg-[#12131b] border border-[#262938] p-2.5 space-y-1.5">
+          <div className="flex items-center justify-between text-[11px] text-[#9a9890]">
+            <span className="inline-flex items-center gap-1 font-semibold text-[#ff922b]">
+              <BarChart3 className="w-3 h-3" />
+              Zap Poll Preview
+            </span>
+            <span>
+              {pollPreview.durationHours ? `${pollPreview.durationHours}h` : 'No end'} ·{' '}
+              {pollPreview.pollType === 'multiplechoice' ? 'Multi-choice' : 'Single choice'}
+            </span>
+          </div>
+          {pollPreview.options
+            .map((o) => o.trim())
+            .filter(Boolean)
+            .map((opt, idx) => (
+              <div
+                key={idx}
+                className="px-2.5 py-1.5 rounded-lg bg-[#161822] border border-[#252836] text-xs text-[#f4f1ea]"
+              >
+                {opt}
+              </div>
+            ))}
+          {(pollPreview.minSats !== null || pollPreview.maxSats !== null) && (
+            <div className="text-[10px] text-[#8c8a82]">
+              {pollPreview.minSats !== null ? `Min ${pollPreview.minSats.toLocaleString()} sats` : ''}
+              {pollPreview.minSats !== null && pollPreview.maxSats !== null ? ' · ' : ''}
+              {pollPreview.maxSats !== null ? `Max ${pollPreview.maxSats.toLocaleString()} sats` : ''}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   )
 })
@@ -270,6 +325,12 @@ export function Composer({
   const [attachments, setAttachments] = useState<UploadedDraft[]>([])
   const [editingAltUrl, setEditingAltUrl] = useState<string | null>(null)
   const [previewMode, setPreviewMode] = useState(false)
+  const [pollMode, setPollMode] = useState(false)
+  const [pollOptions, setPollOptions] = useState<string[]>(['', ''])
+  const [pollDurationHours, setPollDurationHours] = useState<number | null>(24)
+  const [pollMinSats, setPollMinSats] = useState('')
+  const [pollMaxSats, setPollMaxSats] = useState('')
+  const [pollType, setPollType] = useState<ZapPollType>('singlechoice')
   const [uploading, setUploading] = useState(false)
   const [uploadingHost, setUploadingHost] = useState<string | null>(null)
   const [publishing, setPublishing] = useState(false)
@@ -300,6 +361,21 @@ export function Composer({
     },
   })
   const youtubePreviews = useMemo(() => extractYouTubeRefsFromText(text, 2), [text])
+  const trimmedPollOptions = useMemo(
+    () => pollOptions.map((o) => o.trim()).filter((o) => o.length > 0),
+    [pollOptions],
+  )
+  const parsedMinSats = useMemo(() => {
+    const n = parseInt(pollMinSats, 10)
+    return Number.isSafeInteger(n) && n >= 1 ? n : null
+  }, [pollMinSats])
+  const parsedMaxSats = useMemo(() => {
+    const n = parseInt(pollMaxSats, 10)
+    return Number.isSafeInteger(n) && n >= 1 ? n : null
+  }, [pollMaxSats])
+  const isPollActive = pollMode && !replyTo
+  const canPublishPoll =
+    !isPollActive || (Boolean(text.trim()) && trimmedPollOptions.length >= 2)
   const hasDraft = Boolean(text.trim() || attachments.length > 0)
 
   const editingAttachment = useMemo(
@@ -375,22 +451,60 @@ export function Composer({
     const cleanText = text.trim()
     if (!cleanText && attachments.length === 0) return
 
+    if (isPollActive) {
+      if (!cleanText) {
+        setError('Enter a poll question first')
+        return
+      }
+      if (trimmedPollOptions.length < 2) {
+        setError('Zap poll must have at least 2 non-empty options')
+        return
+      }
+      if (
+        parsedMinSats !== null &&
+        parsedMaxSats !== null &&
+        parsedMinSats > parsedMaxSats
+      ) {
+        setError('Minimum sats cannot exceed maximum sats')
+        return
+      }
+    }
+
     setError(null)
     setPublishing(true)
     try {
       const mediaUrls = attachments.map((a) => a.upload.url).join('\n')
       const fullContent = [cleanText, mediaUrls].filter(Boolean).join('\n\n')
       const imetaTags = attachments.map((a) => buildImetaTag(a.upload, a.alt))
+      const pollTags = isPollActive
+        ? buildZapPollTags({
+            options: trimmedPollOptions,
+            valueMinimum: parsedMinSats,
+            valueMaximum: parsedMaxSats,
+            closedAt:
+              pollDurationHours !== null
+                ? Math.floor(Date.now() / 1000) + pollDurationHours * 3600
+                : null,
+            pollType,
+          })
+        : []
 
       const published = await publishNote({
+        kind: isPollActive ? KIND_ZAP_POLL : 1,
         content: fullContent,
-        extraTags: imetaTags,
+        extraTags: [...imetaTags, ...pollTags],
         replyTo,
       })
       setText('')
       setAttachments([])
       setEditingAltUrl(null)
       setPreviewMode(false)
+      setPollMode(false)
+      setPollOptions(['', ''])
+      setPollDurationHours(24)
+      setPollMinSats('')
+      setPollMaxSats('')
+      setPollType('singlechoice')
       onPublished?.(published)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -480,6 +594,17 @@ export function Composer({
               pubkey={pubkey}
               displayName={profile?.display_name || profile?.name || ''}
               nip05={profile?.nip05}
+              pollPreview={
+                isPollActive
+                  ? {
+                      options: pollOptions,
+                      durationHours: pollDurationHours,
+                      minSats: parsedMinSats,
+                      maxSats: parsedMaxSats,
+                      pollType,
+                    }
+                  : null
+              }
             />
           ) : (
             <>
@@ -571,10 +696,153 @@ export function Composer({
                     }
                   }}
                   rows={compact ? 2 : 3}
-                  placeholder={`${placeholder} (Ctrl+Enter to post)`}
+                  placeholder={
+                    isPollActive
+                      ? 'Ask a poll question… (Ctrl+Enter to post)'
+                      : `${placeholder} (Ctrl+Enter to post)`
+                  }
                   className="w-full rounded-xl bg-[#08090d] border-2 border-[#040407] ring-1 ring-[#2c3044] focus:ring-[#e8590c]/85 focus:border-[#e8590c]/45 shadow-[inset_0_2px_8px_rgba(0,0,0,0.75)] px-3.5 py-2.5 resize-none text-[15px] leading-relaxed text-[#f4f1ea] placeholder-[#78756d] focus:outline-none transition"
                 />
               </div>
+
+              {isPollActive && (
+                <div className="mt-2.5 rounded-xl bg-[#0f1017] border border-[#262938] p-3 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#ff922b]">
+                      <BarChart3 className="w-3.5 h-3.5" />
+                      NIP-69 Zap Poll Options
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setPollMode(false)}
+                      className="text-[11px] text-[#8c8a82] hover:text-white cursor-pointer"
+                    >
+                      Remove poll
+                    </button>
+                  </div>
+
+                  {!profile?.lud16 && (
+                    <div className="px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200">
+                      No Lightning Address on your profile yet — add one in Edit Profile so voters can zap your poll.
+                    </div>
+                  )}
+
+                  <div className="space-y-1.5">
+                    {pollOptions.map((opt, idx) => (
+                      <div key={idx} className="flex items-center gap-1.5">
+                        <input
+                          type="text"
+                          value={opt}
+                          maxLength={120}
+                          onChange={(e) => {
+                            const val = e.target.value
+                            setPollOptions((prev) =>
+                              prev.map((item, i) => (i === idx ? val : item)),
+                            )
+                          }}
+                          placeholder={`Option ${idx + 1}`}
+                          aria-label={`Poll option ${idx + 1}`}
+                          className="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-[#08090d] border border-[#262938] text-xs text-[#f4f1ea] placeholder-[#6f6d66] focus:outline-none focus:border-[#e8590c]"
+                        />
+                        {pollOptions.length > 2 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPollOptions((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                            aria-label={`Remove option ${idx + 1}`}
+                            className="p-1.5 rounded-lg text-[#7c7a72] hover:text-red-400 hover:bg-white/5 cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+
+                  {pollOptions.length < 6 && (
+                    <button
+                      type="button"
+                      onClick={() => setPollOptions((prev) => [...prev, ''])}
+                      className="inline-flex items-center gap-1 text-xs font-medium text-[#ff922b] hover:underline cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      Add option
+                    </button>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-[#1e202c]">
+                    <label className="inline-flex items-center gap-1.5 text-[11px] text-[#9a9890]">
+                      <span>Duration</span>
+                      <select
+                        value={pollDurationHours === null ? 'none' : String(pollDurationHours)}
+                        onChange={(e) => {
+                          const v = e.target.value
+                          setPollDurationHours(v === 'none' ? null : Number(v))
+                        }}
+                        className="px-2 py-1 rounded-lg bg-[#08090d] border border-[#262938] text-[11px] text-[#f4f1ea] focus:outline-none focus:border-[#e8590c]"
+                      >
+                        <option value="6">6 hours</option>
+                        <option value="24">24 hours</option>
+                        <option value="72">3 days</option>
+                        <option value="168">7 days</option>
+                        <option value="none">No end</option>
+                      </select>
+                    </label>
+
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      value={pollMinSats}
+                      onChange={(e) =>
+                        setPollMinSats(e.target.value.replace(/\D/g, '').slice(0, 9))
+                      }
+                      placeholder="Min sats"
+                      aria-label="Minimum vote sats"
+                      className="w-24 px-2 py-1 rounded-lg bg-[#08090d] border border-[#262938] text-[11px] text-[#f4f1ea] placeholder-[#6f6d66] focus:outline-none focus:border-[#e8590c]"
+                    />
+
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      value={pollMaxSats}
+                      onChange={(e) =>
+                        setPollMaxSats(e.target.value.replace(/\D/g, '').slice(0, 9))
+                      }
+                      placeholder="Max sats"
+                      aria-label="Maximum vote sats"
+                      className="w-24 px-2 py-1 rounded-lg bg-[#08090d] border border-[#262938] text-[11px] text-[#f4f1ea] placeholder-[#6f6d66] focus:outline-none focus:border-[#e8590c]"
+                    />
+
+                    <div className="inline-flex rounded-lg bg-[#08090d] border border-[#262938] p-0.5 text-[10px] font-semibold">
+                      <button
+                        type="button"
+                        onClick={() => setPollType('singlechoice')}
+                        className={`px-2 py-0.5 rounded transition cursor-pointer ${
+                          pollType === 'singlechoice'
+                            ? 'bg-[#e8590c]/25 text-[#ff922b]'
+                            : 'text-[#8c8a82] hover:text-white'
+                        }`}
+                      >
+                        Single
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPollType('multiplechoice')}
+                        className={`px-2 py-0.5 rounded transition cursor-pointer ${
+                          pollType === 'multiplechoice'
+                            ? 'bg-[#e8590c]/25 text-[#ff922b]'
+                            : 'text-[#8c8a82] hover:text-white'
+                        }`}
+                      >
+                        Multiple
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {youtubePreviews.length > 0 && (
                 <div className="mt-2.5 grid gap-2 grid-cols-1 sm:grid-cols-2">
@@ -735,6 +1003,23 @@ export function Composer({
                 <span>{previewMode ? 'Edit' : 'Preview'}</span>
               </button>
 
+              {!replyTo && (
+                <button
+                  type="button"
+                  disabled={previewMode}
+                  onClick={() => setPollMode((v) => !v)}
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition cursor-pointer disabled:opacity-35 disabled:cursor-default shrink-0 border ${
+                    isPollActive
+                      ? 'bg-[#e8590c]/15 border-[#e8590c]/40 text-[#ff922b]'
+                      : 'bg-transparent border-transparent text-[#9a9890] hover:text-white hover:bg-white/5'
+                  }`}
+                  title={isPollActive ? 'Remove NIP-69 Zap Poll' : 'Create a NIP-69 Zap Poll'}
+                >
+                  <BarChart3 className="w-3.5 h-3.5" />
+                  <span>Poll</span>
+                </button>
+              )}
+
               {notePowEnabled && (
                 <span
                   className="inline-flex items-center gap-1 text-[11px] text-[#f59f00]/90 bg-[#f59f00]/10 border border-[#f59f00]/20 px-2 py-0.5 rounded-full"
@@ -748,7 +1033,12 @@ export function Composer({
 
             <button
               type="button"
-              disabled={publishing || uploading || (!text.trim() && attachments.length === 0)}
+              disabled={
+                publishing ||
+                uploading ||
+                (!text.trim() && attachments.length === 0) ||
+                !canPublishPoll
+              }
               onClick={() => void handlePublish()}
               className="px-4 py-1.5 rounded-xl bg-[#e8590c] hover:bg-[#d9480f] disabled:opacity-40 text-sm font-semibold flex items-center gap-1.5 transition cursor-pointer"
             >
@@ -757,7 +1047,7 @@ export function Composer({
               ) : (
                 <Send className="w-3.5 h-3.5" />
               )}
-              {publishing ? 'Publishing…' : replyTo ? 'Reply' : 'Post'}
+              {publishing ? 'Publishing…' : replyTo ? 'Reply' : isPollActive ? 'Post Poll' : 'Post'}
             </button>
           </div>
         </div>

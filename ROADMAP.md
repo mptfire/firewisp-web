@@ -14,6 +14,7 @@ Public roadmap for the **Fire Wisp** Nostr ecosystem (Web/PWA, Android APK, PoW 
   - **Backup, Export (`.jsonl`) & Relay Sync** — verifiable `.jsonl` archive export/import, media URL index export (`.txt`), 1-click relay mirroring (including local Citrine/Haven/Nostr Vault `ws://127.0.0.1`), and replaceable list recovery.
   - Field-preserving **Edit Profile (`kind: 0`)** modal with Blossom uploads, **Avatar Hover Profile Preview** pane, **Live NIP-05 Verification** badges, and **Zap the Developer** in Settings.
   - **Encrypted Direct Messages (NIP-17)** (`/messages`) with NIP-44 gift-wrap sealing, `kind: 10050` inbox relay routing, and click-to-reveal DM media privacy protection.
+  - **NIP-69 Zap Polls (`kind: 6969`)** with inline poll composer, fail-closed `kind: 9735` zap-weighted and unique-voter tallies, min/max sat bounds, and expiration timers.
   - NIP-53 Live Streaming (cinema mode, Blossom live chat, muted hover-to-preview, PiP mini-player, Global Audio equalizer, `song.link` & privacy YouTube embeds) + NIP-13 Web Worker PoW mining + route code-splitting.
 - **Fire Wisp Android** (`de.rtard.wisp`, `v1.3.9`, C1-verified on [Zapstore](https://zapstore.dev/apps/de.rtard.wisp) & `https://app.firewisp.de/`)
   - Built-in fail-closed Tor (`kmp-tor`), zero-Google offline `slimt` translation, Amber NIP-55 & NIP-46 bunker signers, Citrine local relay support, NIP-49/NIP-06 auth, Android Share Target, NIP-17 encrypted DMs, NWC/Spark Lightning zaps, profile Web of Trust badges, instant Bitcoin block-height timestamping, Live Streams directory & preview bar, and two-press Home navigation.
@@ -47,7 +48,7 @@ Public roadmap for the **Fire Wisp** Nostr ecosystem (Web/PWA, Android APK, PoW 
 - [ ] 📋 **Edge & PWA Ops Polish**: Caddy `Cache-Control: no-cache` on SPA sub-routes (`/live/*`, `/p/*`, `/e/*`), `relay.firewisp.de` NIP-11 `contact`/`icon` metadata update, physical iPhone 15 PWA verification, and deferred streaming extras (WebRTC/WHEP, optional HLS liveness probe, HLS 30s buffer trimming).
 - [x] ✅ **Encrypted Direct Messages UI (NIP-17)**: wired the fail-closed NIP-17 gift-wrap/seal engine in `src/lib/nostr/nip17.ts` into a full `/messages` inbox & thread view with `kind: 10050` relay discovery and click-to-reveal media privacy.
 - [x] ✅ **Live NIP-05 Verification Checkmark**: verified `user@domain` via `/.well-known/nostr.json` with caching and verified badges on profiles & hover preview cards.
-- [ ] **NIP-69 Zap Polls**: interactive zap-weighted poll voting/creation.
+- [x] ✅ **NIP-69 Zap Polls (`kind: 6969`)**: added inline Zap Poll creation in `Composer.tsx`, signed `poll_option` NIP-57 vote zaps (`nip57.ts` + `ZapModal.tsx`), fail-closed `kind: 9735` sats/voter tallying (`zapPolls.ts` + `ZapPollCard.tsx`), and feed/profile kind `6969` indexing.
 - [x] ~~**Domain Migration Helper**~~: skipped migration wizard; `firewisp.rtard.de` permanently redirects (`301`) to `https://firewisp.de`.
 
 ### Android — Next Release (`v1.3.10+`) — 🚧 In development

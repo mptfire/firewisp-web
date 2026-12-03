@@ -103,13 +103,21 @@ export async function requestZapInvoice(params: {
   eventId?: string
   eventATag?: string
   comment?: string
+  extraTags?: string[][]
+  requireNostrZap?: boolean
   relays: string[]
   signer?: FireWispSigner | null
   fetchImpl?: typeof fetch
   blockHeight?: number | null
 }): Promise<string> {
+  if (params.requireNostrZap && !params.signer?.canSign) {
+    throw new Error('Sign in with a signing method to cast a verifiable Zap Poll vote')
+  }
   const fetchFn = params.fetchImpl || fetch
   const meta = await fetchLnurlPayMetadata(params.lud16, fetchFn)
+  if (params.requireNostrZap && !meta.allowsNostr) {
+    throw new Error('Author Lightning Address does not support Nostr Zaps (NIP-57)')
+  }
   const amountMsats = Math.round(params.amountSats * 1000)
   if (amountMsats < meta.minSendable || amountMsats > meta.maxSendable) {
     throw new Error(
@@ -128,6 +136,13 @@ export async function requestZapInvoice(params: {
     ]
     if (params.eventId) tags.push(['e', params.eventId])
     if (params.eventATag) tags.push(['a', params.eventATag])
+    if (Array.isArray(params.extraTags)) {
+      for (const extra of params.extraTags) {
+        if (Array.isArray(extra) && extra.length > 0) {
+          tags.push([...extra])
+        }
+      }
+    }
     const bh =
       params.blockHeight !== undefined
         ? params.blockHeight

@@ -16,10 +16,40 @@ interface ZapModalProps {
   lud16: string
   eventId?: string
   eventATag?: string
+  pollOption?: { id: string; label: string }
+  minSats?: number | null
+  maxSats?: number | null
+  onPaid?: () => void
   onClose: () => void
 }
 
 const PRESETS = [21, 100, 500, 1000]
+
+function computeBoundsPresets(minSats: number | null | undefined, maxSats: number | null | undefined): number[] {
+  const min = minSats != null && minSats > 0 ? minSats : 1
+  const max = maxSats != null && maxSats > 0 ? maxSats : Infinity
+  const inRange = PRESETS.filter((s) => s >= min && s <= max)
+  if (inRange.length >= 2 || (min === 1 && max === Infinity)) {
+    return inRange
+  }
+  const candidates = new Set<number>([min])
+  if (Number.isFinite(max)) {
+    candidates.add(max)
+    const span = max - min
+    if (span >= 4) {
+      candidates.add(Math.round(min + span / 3))
+      candidates.add(Math.round(min + (span * 2) / 3))
+    }
+  } else {
+    candidates.add(min * 2)
+    candidates.add(min * 5)
+    candidates.add(min * 10)
+  }
+  return [...candidates]
+    .filter((n) => n >= min && n <= max)
+    .sort((a, b) => a - b)
+    .slice(0, 4)
+}
 
 export function ZapModal({
   recipientPubkey,
@@ -27,6 +57,10 @@ export function ZapModal({
   lud16,
   eventId,
   eventATag,
+  pollOption,
+  minSats,
+  maxSats,
+  onPaid,
   onClose,
 }: ZapModalProps) {
   const signer = useAuthStore((s) => s.signer)
@@ -37,7 +71,12 @@ export function ZapModal({
     [relays],
   )
 
-  const [amountInput, setAmountInput] = useState('21')
+  const effectiveMin = minSats != null && minSats > 0 ? minSats : 1
+  const effectiveMax = maxSats != null && maxSats > 0 ? maxSats : null
+  const initialAmount = Math.min(Math.max(21, effectiveMin), effectiveMax ?? Infinity)
+  const presets = useMemo(() => computeBoundsPresets(minSats, maxSats), [minSats, maxSats])
+
+  const [amountInput, setAmountInput] = useState(String(initialAmount))
   const parsedAmt = parseInt(amountInput, 10)
   const amount = Number.isFinite(parsedAmt) && parsedAmt >= 1 ? parsedAmt : 0
   const [comment, setComment] = useState('')
@@ -50,17 +89,28 @@ export function ZapModal({
 
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const hasWebln = typeof window !== 'undefined' && Boolean(window.webln)
+  const canCastPollVote = !pollOption || Boolean(signer?.canSign)
+
+  const handleModalClose = () => {
+    if (pollOption && invoice && !paid) {
+      onPaid?.()
+    }
+    onClose()
+  }
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape') {
+        if (pollOption && invoice && !paid) onPaid?.()
+        onClose()
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => {
       window.removeEventListener('keydown', onKey)
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
     }
-  }, [onClose])
+  }, [onClose, onPaid, pollOption, invoice, paid])
 
   useEffect(() => {
     if (!invoice) {
@@ -86,6 +136,18 @@ export function ZapModal({
 
   const handleGenerateOrPay = async (mode: 'qr' | 'webln' | 'nwc') => {
     if (amount < 1) return
+    if (!canCastPollVote) {
+      setError('Sign in with a signing method to cast a verifiable Zap Poll vote.')
+      return
+    }
+    if (effectiveMin > 1 && amount < effectiveMin) {
+      setError(`Poll minimum vote is ${effectiveMin.toLocaleString()} sats`)
+      return
+    }
+    if (effectiveMax !== null && amount > effectiveMax) {
+      setError(`Poll maximum vote is ${effectiveMax.toLocaleString()} sats`)
+      return
+    }
     setError(null)
     setBusy(true)
     try {
@@ -99,6 +161,8 @@ export function ZapModal({
               eventId,
               eventATag,
               comment: stripTrackingParamsInText(comment.trim()).text,
+              extraTags: pollOption ? [['poll_option', pollOption.id]] : undefined,
+              requireNostrZap: Boolean(pollOption),
               relays: readRelays,
               signer,
             })
@@ -107,9 +171,11 @@ export function ZapModal({
       if (mode === 'webln') {
         await payInvoiceWithWebln(pr)
         setPaid(true)
+        onPaid?.()
       } else if (mode === 'nwc') {
         await payInvoiceWithNwc(nwcUri, pr)
         setPaid(true)
+        onPaid?.()
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -138,24 +204,26 @@ export function ZapModal({
       className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
       onClick={(e) => {
         e.stopPropagation()
-        onClose()
+        handleModalClose()
       }}
     >
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={`Zap ${recipientName}`}
+        aria-label={pollOption ? `Vote on poll: ${pollOption.label}` : `Zap ${recipientName}`}
         className="w-full max-w-md rounded-2xl bg-[#15161c] border border-[#2a2d3a] p-5 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
             <Zap className="w-5 h-5 text-[#f59f00]" />
-            <h2 className="font-semibold text-base">Zap {recipientName}</h2>
+            <h2 className="font-semibold text-base">
+              {pollOption ? 'Vote on Poll' : `Zap ${recipientName}`}
+            </h2>
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleModalClose}
             aria-label="Close"
             className="p-1.5 rounded-lg text-[#9a9890] hover:text-white hover:bg-white/5 cursor-pointer"
           >
@@ -165,17 +233,44 @@ export function ZapModal({
 
         <p className="text-xs text-[#9a9890] mb-3 truncate">{lud16}</p>
 
+        {pollOption && (
+          <div className="mb-3 p-2.5 rounded-xl bg-[#e8590c]/10 border border-[#e8590c]/30 text-xs">
+            <div className="font-semibold text-[#ff922b] truncate">
+              Option: {pollOption.label}
+            </div>
+            {(effectiveMin > 1 || effectiveMax !== null) && (
+              <div className="text-[11px] text-[#c9c6be] mt-0.5">
+                {effectiveMin > 1 ? `Min ${effectiveMin.toLocaleString()} sats` : ''}
+                {effectiveMin > 1 && effectiveMax !== null ? ' · ' : ''}
+                {effectiveMax !== null ? `Max ${effectiveMax.toLocaleString()} sats` : ''}
+              </div>
+            )}
+          </div>
+        )}
+
+        {!canCastPollVote && (
+          <div className="mb-3 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200">
+            Sign in with a signing method (NIP-07, Bunker, or key) to cast a verifiable Zap Poll vote.
+          </div>
+        )}
+
         {paid ? (
           <div className="py-8 text-center">
             <div className="w-12 h-12 mx-auto mb-3 rounded-full bg-emerald-500/15 text-emerald-400 flex items-center justify-center">
               <Check className="w-6 h-6" />
             </div>
-            <p className="font-semibold text-white">Zap sent ({amount.toLocaleString()} sats)</p>
+            <p className="font-semibold text-white">
+              {pollOption
+                ? `Vote zap sent (${amount.toLocaleString()} sats)`
+                : `Zap sent (${amount.toLocaleString()} sats)`}
+            </p>
             <p className="text-xs text-[#9a9890] mt-1">
-              Thank you for supporting {recipientName} on Nostr.
+              {pollOption
+                ? `Voted "${pollOption.label}" on ${recipientName}'s poll.`
+                : `Thank you for supporting ${recipientName} on Nostr.`}
             </p>
             <button
-              onClick={onClose}
+              onClick={handleModalClose}
               className="mt-5 px-4 py-2 rounded-xl bg-[#e8590c] hover:bg-[#d9480f] text-sm font-medium cursor-pointer"
             >
               Done
@@ -183,24 +278,36 @@ export function ZapModal({
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-4 gap-1.5 mb-3">
-              {PRESETS.map((sats) => (
-                <button
-                  key={sats}
-                  onClick={() => {
-                    setAmountInput(String(sats))
-                    setInvoice(null)
-                  }}
-                  className={`py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
-                    amount === sats
-                      ? 'bg-[#e8590c]/20 border-[#e8590c] text-[#ff922b]'
-                      : 'bg-[#1c1e26] border-[#2a2d3a] text-[#d4d2cb] hover:border-[#3e4254]'
-                  }`}
-                >
-                  {sats >= 1000 ? `${sats / 1000}k` : sats}
-                </button>
-              ))}
-            </div>
+            {presets.length > 0 && (
+              <div
+                className={`grid gap-1.5 mb-3 ${
+                  presets.length === 1
+                    ? 'grid-cols-1'
+                    : presets.length === 2
+                      ? 'grid-cols-2'
+                      : presets.length === 3
+                        ? 'grid-cols-3'
+                        : 'grid-cols-4'
+                }`}
+              >
+                {presets.map((sats) => (
+                  <button
+                    key={sats}
+                    onClick={() => {
+                      setAmountInput(String(sats))
+                      setInvoice(null)
+                    }}
+                    className={`py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
+                      amount === sats
+                        ? 'bg-[#e8590c]/20 border-[#e8590c] text-[#ff922b]'
+                        : 'bg-[#1c1e26] border-[#2a2d3a] text-[#d4d2cb] hover:border-[#3e4254]'
+                    }`}
+                  >
+                    {sats >= 1000 && sats % 1000 === 0 ? `${sats / 1000}k` : sats.toLocaleString()}
+                  </button>
+                ))}
+              </div>
+            )}
 
             <div className="flex gap-2 mb-3">
               <div className="relative flex items-center shrink-0">
@@ -259,7 +366,7 @@ export function ZapModal({
             <div className="flex flex-col gap-2">
               {nwcUri && (
                 <button
-                  disabled={busy || amount < 1}
+                  disabled={busy || amount < 1 || !canCastPollVote}
                   onClick={() => handleGenerateOrPay('nwc')}
                   className="w-full py-2.5 rounded-xl bg-[#e8590c] hover:bg-[#d9480f] disabled:opacity-50 font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
                 >
@@ -269,7 +376,7 @@ export function ZapModal({
               )}
               {hasWebln && (
                 <button
-                  disabled={busy || amount < 1}
+                  disabled={busy || amount < 1 || !canCastPollVote}
                   onClick={() => handleGenerateOrPay('webln')}
                   className="w-full py-2.5 rounded-xl bg-[#f59f00] hover:bg-[#e09100] text-black disabled:opacity-50 font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
                 >
@@ -278,7 +385,7 @@ export function ZapModal({
                 </button>
               )}
               <button
-                disabled={busy || amount < 1}
+                disabled={busy || amount < 1 || !canCastPollVote}
                 onClick={() => handleGenerateOrPay('qr')}
                 className="w-full py-2.5 rounded-xl bg-[#1c1e26] hover:bg-[#252834] border border-[#2a2d3a] disabled:opacity-50 font-medium text-sm cursor-pointer"
               >

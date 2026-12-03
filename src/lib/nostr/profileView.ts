@@ -8,7 +8,7 @@ import type { CachedRelayList } from './relayHealth'
 import { isTopLevelNote } from './spamFilter'
 import { cleanTrackingUrl } from './urlClean'
 
-const PROFILE_NOTE_KINDS = new Set([1, 6, 20, 21, 22])
+const PROFILE_NOTE_KINDS = new Set([1, 6, 20, 21, 22, 6969])
 const INDEXER_ONLY_RELAYS = new Set(['wss://purplepag.es'])
 
 const BIO_TOKEN_RE =
@@ -577,7 +577,7 @@ export function rankPopularProfilePosts(params: {
     if (!ev || seen.has(ev.id)) continue
     seen.add(ev.id)
     if (ev.pubkey.toLowerCase() !== authorClean) continue
-    if (ev.kind !== 1 && ev.kind !== 20 && ev.kind !== 21 && ev.kind !== 22) continue
+    if (ev.kind !== 1 && ev.kind !== 20 && ev.kind !== 21 && ev.kind !== 22 && ev.kind !== 6969) continue
     if (ev.kind === 1 && !isTopLevelNote(ev)) continue
     if (isEventDeleted(ev)) continue
 
