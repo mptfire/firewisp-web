@@ -2535,6 +2535,21 @@ export function SettingsPage() {
           />
         </label>
 
+        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-[#15161c] border border-[#232530] cursor-pointer">
+          <div>
+            <div className="font-medium text-white">Auto-load external media in DMs</div>
+            <div className="text-[#8c8a82]">
+              OFF by default to protect your IP address — encrypted DM images and videos require a click to reveal.
+            </div>
+          </div>
+          <input
+            type="checkbox"
+            checked={settings.dmAutoLoadMedia}
+            onChange={(e) => settings.setDmAutoLoadMedia(e.target.checked)}
+            className="accent-[#e8590c]"
+          />
+        </label>
+
         {signer?.exportSecretKey && (
           <div className="p-3.5 rounded-xl bg-[#15161c] border border-[#232530] space-y-2.5">
             <div className="text-xs font-semibold">Export NIP-49 Encrypted Key (ncryptsec1)</div>

@@ -82,7 +82,7 @@ const ProfileQrModal = lazy(() =>
   import('../components/ProfileQrModal').then((m) => ({ default: m.ProfileQrModal })),
 )
 
-type ProfileTab = 'feed' | 'notes' | 'replies' | 'media' | 'zaps'
+type ProfileTab = 'notes' | 'feed' | 'replies' | 'media' | 'zaps'
 
 function stripReactionSnippet(raw: string): string {
   return raw
@@ -408,7 +408,7 @@ export function ProfilePage() {
   const [noMoreOlderSentZaps, setNoMoreOlderSentZaps] = useState(false)
   const [copiedRelayUrl, setCopiedRelayUrl] = useState<string | null>(null)
 
-  const [tab, setTab] = useState<ProfileTab>('feed')
+  const [tab, setTab] = useState<ProfileTab>('notes')
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
@@ -536,7 +536,7 @@ export function ProfilePage() {
         setRelaysModalOpen(false)
         setFollowModalTab(null)
         setNoMoreOlder(false)
-        setTab('feed')
+        setTab('notes')
         setRawEvents(cachedEvents)
         setReactionEvents([])
         setResolvedRelayList(cachedRelayList ?? null)
@@ -1281,6 +1281,16 @@ export function ProfilePage() {
                 <Zap className="w-3.5 h-3.5" />
               </button>
             )}
+            {!isMe && signer?.canEncrypt && (
+              <Link
+                to={`/messages/${hexPubkey}`}
+                className="p-1.5 rounded-lg bg-[#181a22] hover:bg-[#222533] border border-[#2a2d3a] hover:border-[#e8590c] text-[#c2bfb7] hover:text-white transition"
+                title={`Message ${displayName}`}
+                aria-label={`Message ${displayName}`}
+              >
+                <MessageSquare className="w-3.5 h-3.5" />
+              </Link>
+            )}
             {isMe ? (
               <button
                 type="button"
@@ -1521,12 +1531,12 @@ export function ProfilePage() {
         </div>
       </div>
 
-      {/* Profile Tabs: Feed / Notes / Replies / Media / Zaps */}
+      {/* Profile Tabs: Notes / Feed / Replies / Media / Zaps */}
       <div className="grid grid-cols-5 border-b border-[#20222c] text-xs sm:text-sm font-medium bg-[#0e0e11]">
         {(
           [
-            ['feed', 'Feed'],
             ['notes', 'Notes'],
+            ['feed', 'Feed'],
             ['replies', 'Replies'],
             ['media', 'Media'],
             ['zaps', 'Zaps'],

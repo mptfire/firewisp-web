@@ -78,6 +78,7 @@ import { parseBolt11AmountSats } from '../nostr/nip57'
 import { parseLiveZapReceipt } from '../nostr/zapsFeed'
 import { fetchGlobalTrendingEvents, mergeTrendingNotes } from '../nostr/trending'
 import { createGiftWrappedDm, KIND_DM_RELAYS, unwrapGiftWrap, type DecryptedDm } from '../nostr/nip17'
+import { extractDmRelayUrls } from '../nostr/dmView'
 import { useAuthStore } from './useAuthStore'
 import { useListsStore } from './useListsStore'
 import { useSettingsStore, type SidebarFeedMode } from './useSettingsStore'
@@ -194,6 +195,7 @@ export interface NostrState {
   followedHashtags: string[]
   userReadRelays: string[]
   userWriteRelays: string[]
+  userDmRelays: string[]
   bookmarks: string[]
 
   // Social aggregates
@@ -944,6 +946,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
   followedHashtags: [],
   userReadRelays: [],
   userWriteRelays: [],
+  userDmRelays: [],
   bookmarks: loadBookmarks(),
 
   replyCounts: {},
@@ -1193,6 +1196,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       followedHashtags: [],
       userReadRelays: [],
       userWriteRelays: [],
+      userDmRelays: [],
       bookmarks: [],
       userLiked: {},
       userReactions: {},
@@ -4218,33 +4222,61 @@ export const useNostrStore = create<NostrState>((set, get) => ({
   subscribeDms: () => {
     const signer = useAuthStore.getState().signer
     if (!signer || !signer.canEncrypt) return () => {}
-    const relays = [
-      ...new Set([...useSettingsStore.getState().getReadRelays(), ...get().userReadRelays]),
+    const myPubkey = signer.pubkey.toLowerCase()
+    const baseRelays = [
+      ...new Set([
+        ...useSettingsStore.getState().getReadRelays(),
+        ...get().userReadRelays,
+        ...get().userDmRelays,
+      ]),
     ].slice(0, 10)
-    const sub = nostrPool.subscribe(
-      relays,
-      { kinds: [1059], '#p': [signer.pubkey], limit: 80 },
-      {
-        onevent: (wrap) => {
-          if (seenDmWraps.has(wrap.id)) return
-          seenDmWraps.add(wrap.id)
-          void unwrapGiftWrap(wrap, signer)
-            .then((dm) => {
-              if (!dm) return
-              void get().fetchProfiles([dm.peerPubkey])
-              set((s) => {
-                if (s.dms.some((existing) => existing.id === dm.id)) return s
-                const next = [...s.dms, dm].sort((a, b) => a.createdAt - b.createdAt)
-                return { dms: next }
-              })
-            })
-            .catch(() => {
-              // Ignore undecryptable or spoofed wraps fail-closed
-            })
-        },
-      },
-    )
-    return () => sub.close()
+    const baseSet = new Set(baseRelays)
+    const filter = { kinds: [1059], '#p': [myPubkey], limit: 100 }
+    let active = true
+
+    const handleWrap = (wrap: Event) => {
+      if (!active) return
+      if (seenDmWraps.has(wrap.id)) return
+      seenDmWraps.add(wrap.id)
+      void unwrapGiftWrap(wrap, signer)
+        .then((dm) => {
+          if (!active || !dm) return
+          void get().fetchProfiles([dm.peerPubkey])
+          set((s) => {
+            if (s.dms.some((existing) => existing.id === dm.id)) return s
+            const next = [...s.dms, dm].sort((a, b) => a.createdAt - b.createdAt)
+            return { dms: next }
+          })
+        })
+        .catch(() => {
+          // Ignore undecryptable or spoofed wraps fail-closed
+        })
+    }
+
+    const baseSub = nostrPool.subscribe(baseRelays, filter, { onevent: handleWrap })
+    let extraSub: { close: () => void } | null = null
+
+    void nostrPool
+      .query(baseRelays, { kinds: [KIND_DM_RELAYS], authors: [myPubkey], limit: 2 }, 2500)
+      .then((evs) => {
+        if (!active) return
+        const ownDmRelays = extractDmRelayUrls(evs)
+        if (ownDmRelays.length === 0) return
+        set({ userDmRelays: ownDmRelays })
+        const extraRelays = ownDmRelays.filter((url) => !baseSet.has(url))
+        if (extraRelays.length > 0 && active) {
+          extraSub = nostrPool.subscribe(extraRelays, filter, { onevent: handleWrap })
+        }
+      })
+      .catch(() => {
+        // Own kind-10050 query is best-effort
+      })
+
+    return () => {
+      active = false
+      baseSub.close()
+      extraSub?.close()
+    }
   },
 
   publishNote: async ({ content, extraTags = [], replyTo, kind = 1 }) => {
@@ -4943,36 +4975,52 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     if (!cleanText) {
       throw new Error('Message cannot be empty')
     }
+    const cleanRecipient = recipientPubkey.toLowerCase()
+    const myPubkey = signer.pubkey.toLowerCase()
     const { recipientWrap, selfWrap, dm } = await createGiftWrappedDm(
       signer,
-      recipientPubkey,
+      cleanRecipient,
       cleanText,
     )
-    seenDmWraps.add(selfWrap.id)
     const writeRelays = [...new Set([...useSettingsStore.getState().getWriteRelays(), ...get().userWriteRelays])]
-    // Resolve recipient's NIP-17 kind-10050 DM inbox relays so encrypted wraps route privately & reliably
+    const readRelays = [...new Set([...useSettingsStore.getState().getReadRelays(), ...get().userReadRelays])].slice(0, 6)
+
+    // Resolve recipient's and sender's NIP-17 kind-10050 DM inbox relays so wraps route privately & sync reliably
     let recipientRelays = writeRelays
+    let ownDmRelays = get().userDmRelays
     try {
-      const readRelays = [...new Set([...useSettingsStore.getState().getReadRelays(), ...get().userReadRelays])].slice(0, 6)
-      const dmRelayEvents = await nostrPool.query(
-        readRelays,
-        { kinds: [KIND_DM_RELAYS], authors: [recipientPubkey.toLowerCase()], limit: 2 },
-        2500,
-      )
-      if (dmRelayEvents.length > 0) {
-        const inbox = dmRelayEvents[0].tags
-          .filter((t) => t[0] === 'relay' && t[1])
-          .map((t) => sanitizePublicRelayUrl(t[1]))
-          .filter((u): u is string => Boolean(u))
-        if (inbox.length > 0) recipientRelays = [...new Set(inbox)].slice(0, 6)
+      const [recipientEvents, selfEvents] = await Promise.all([
+        nostrPool
+          .query(readRelays, { kinds: [KIND_DM_RELAYS], authors: [cleanRecipient], limit: 2 }, 2500)
+          .catch(() => [] as Event[]),
+        ownDmRelays.length > 0
+          ? Promise.resolve([] as Event[])
+          : nostrPool
+              .query(readRelays, { kinds: [KIND_DM_RELAYS], authors: [myPubkey], limit: 2 }, 2500)
+              .catch(() => [] as Event[]),
+      ])
+      const resolvedRecipient = extractDmRelayUrls(recipientEvents)
+      if (resolvedRecipient.length > 0) recipientRelays = resolvedRecipient
+      if (ownDmRelays.length === 0 && selfEvents.length > 0) {
+        const resolvedOwn = extractDmRelayUrls(selfEvents)
+        if (resolvedOwn.length > 0) {
+          ownDmRelays = resolvedOwn
+          set({ userDmRelays: resolvedOwn })
+        }
       }
     } catch {
       // Fallback cleanly to writeRelays
     }
-    await Promise.all([
+
+    const selfTargets = [...new Set([...writeRelays, ...ownDmRelays])].slice(0, 10)
+    const [recipientResults] = await Promise.all([
       nostrPool.publish(recipientRelays, recipientWrap),
-      nostrPool.publish(writeRelays, selfWrap),
+      nostrPool.publish(selfTargets, selfWrap),
     ])
+    if (!recipientResults.some((r) => r.ok)) {
+      throw new Error('Could not deliver encrypted message to any relay')
+    }
+    seenDmWraps.add(selfWrap.id)
     set((s) => {
       if (s.dms.some((existing) => existing.id === dm.id)) return s
       return {

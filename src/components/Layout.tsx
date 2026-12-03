@@ -19,6 +19,7 @@ import {
   NavFeedIcon,
   NavListsIcon,
   NavLiveIcon,
+  NavMessagesIcon,
   NavNotificationsIcon,
   NavProfileIcon,
   NavSearchIcon,
@@ -362,6 +363,7 @@ export function Layout({ children }: { children: ReactNode }) {
           : undefined,
       badgeTone: 'green',
     },
+    ...(pubkey ? [{ to: '/messages', label: 'Messages', icon: NavMessagesIcon }] : []),
     { to: '/search', label: 'Search', icon: NavSearchIcon },
     {
       to: '/live',
@@ -803,6 +805,7 @@ export function Layout({ children }: { children: ReactNode }) {
                 : undefined,
             tone: 'green' as const,
           },
+          ...(pubkey ? [{ to: '/messages', icon: NavMessagesIcon, label: 'DMs' }] : []),
           ...(showBookmarksNav ? [{ to: '/bookmarks', icon: NavBookmarksIcon, label: 'Bookmarks' }] : []),
           { to: '/settings', icon: NavSettingsIcon, label: 'Settings' },
         ].map(({ to, icon: Icon, label, end, badge, tone }) => {

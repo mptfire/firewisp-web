@@ -256,3 +256,35 @@ export function NavSettingsIcon({ className = 'w-4 h-4' }: NavIconProps) {
     </svg>
   )
 }
+
+export function NavMessagesIcon({ className = 'w-4 h-4' }: NavIconProps) {
+  const uid = normalizeId(useId())
+  const bubbleId = `fw-nav-dm-bubble-${uid}`
+  const lockId = `fw-nav-dm-lock-${uid}`
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id={bubbleId} x1="3" y1="3" x2="21" y2="21" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#ff922b" />
+          <stop offset="55%" stopColor="#e8590c" />
+          <stop offset="100%" stopColor="#c92a2a" />
+        </linearGradient>
+        <linearGradient id={lockId} x1="9" y1="7" x2="15" y2="14" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#fff9db" />
+          <stop offset="100%" stopColor="#ffd43b" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M4.5 5.2A2.7 2.7 0 0 1 7.2 2.5h9.6a2.7 2.7 0 0 1 2.7 2.7v8.6a2.7 2.7 0 0 1-2.7 2.7h-6.1l-4.2 3.3a.7.7 0 0 1-1.13-.55V16.5H7.2a2.7 2.7 0 0 1-2.7-2.7V5.2Z"
+        fill={`url(#${bubbleId})`}
+      />
+      <rect x="8.8" y="8.8" width="6.4" height="4.4" rx="1.1" fill={`url(#${lockId})`} />
+      <path
+        d="M10.1 8.8V7.6a1.9 1.9 0 0 1 3.8 0v1.2"
+        stroke="#fff9db"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
+    </svg>
+  )
+}
