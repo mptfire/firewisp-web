@@ -34,6 +34,8 @@ Public roadmap for the **Fire Wisp** Nostr ecosystem (Web/PWA, Android APK, PoW 
 | Web / PWA | ⏸ Paused (Android first) |
 
 ### Web / PWA — ⏸ Paused
+- [ ] 📋 **Live Chat `@` Mention Autocomplete (NIP-53)**: `LiveStreamPage.tsx` only has emote autocomplete (`EmoteAutocomplete`); add `@` user autocomplete ranked by active stream chatters + host first, then follows and cached profiles (NIP-50 search fallback, debounced), insert `nostr:nprofile…` and add the matching `p` tags on send.
+- [ ] 📋 **Live Chat Delivery Hardening (NIP-53)**: widen the 8-relay cap in `useLiveStore.ts` `subscribeFocusedChat` / `liveStreamSub.ts` (`normalizeRelayUrls(streamRelays, 8)`) so host/streamer NIP-65 relays never push out `LIVE_DISCOVERY_RELAYS` or the user's read relays, merge the global `subChatDiscovery` kind `1311` events into the open stream, add kind `9735` zap fetch by `#e` as well as `#a`, and replace the hard `slice(-300)` message cap with scroll-back pagination (`until`) so older chatters are not dropped.
 - [ ] **Encrypted Direct Messages UI (NIP-17)**: wire the fail-closed NIP-17 gift-wrap/seal engine in `src/lib/nostr/nip17.ts` into a full DM inbox & thread view.
 - [ ] **Live NIP-05 Verification Checkmark**: verify `user@domain` via `/.well-known/nostr.json` with caching and show a verified badge on profiles & hover preview cards.
 - [ ] **NIP-69 Zap Polls**: interactive zap-weighted poll voting/creation.
