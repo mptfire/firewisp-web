@@ -14,6 +14,7 @@ import {
   RefreshCw,
   Repeat2,
   Server,
+  ShieldCheck,
   Zap,
 } from 'lucide-react'
 import { parseNoteContent } from '../lib/nostr/content'
@@ -24,6 +25,7 @@ import {
   makeInterestFeedKey,
   makeRelaySetFeedKey,
 } from '../lib/nostr/nip51Sets'
+import { getYouTubeThumbnailForMode } from '../lib/nostr/youtube'
 import { useAuthStore } from '../lib/store/useAuthStore'
 import { useListsStore } from '../lib/store/useListsStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
@@ -64,6 +66,7 @@ const TrendingPostCard = memo(function TrendingPostCard({ eventId }: { eventId: 
   const privateMutedHashtags = useSettingsStore((s) => s.privateMutedHashtags)
   const mutedWords = useSettingsStore((s) => s.mutedWords)
   const privateMutedWords = useSettingsStore((s) => s.privateMutedWords)
+  const inlineMediaPlayback = useSettingsStore((s) => s.inlineMediaPlayback)
   const profile = useNostrStore((s) => (ev ? s.profiles[ev.pubkey] : undefined))
   const likes = useNostrStore((s) => s.reactionCounts[eventId] || 0)
   const reposts = useNostrStore((s) => s.repostCounts[eventId] || 0)
@@ -94,6 +97,9 @@ const TrendingPostCard = memo(function TrendingPostCard({ eventId }: { eventId: 
   const firstImg = parsed.media.find((m) => m.kind === 'image')?.url
   const firstVideo = parsed.media.find((m) => m.kind === 'video')
   const firstYoutube = parsed.youtube[0]
+  const youtubeThumbUrl = firstYoutube
+    ? getYouTubeThumbnailForMode(firstYoutube, inlineMediaPlayback)
+    : null
   const snippet = stripPreviewText(ev.content)
   const hasStats = likes > 0 || reposts > 0 || replies > 0 || zapSats > 0
 
@@ -170,18 +176,28 @@ const TrendingPostCard = memo(function TrendingPostCard({ eventId }: { eventId: 
       )}
       {!firstImg && !firstVideo && firstYoutube && (
         <div className="mt-2 relative rounded-lg overflow-hidden border border-[#2a2d3d] bg-black aspect-video max-h-40">
-          <img
-            src={firstYoutube.thumbnailUrl}
-            alt=""
-            loading="lazy"
-            referrerPolicy="no-referrer"
-            className="w-full h-full object-cover group-hover:scale-[1.02] transition duration-300"
-          />
+          {youtubeThumbUrl ? (
+            <img
+              src={youtubeThumbUrl}
+              alt=""
+              loading="lazy"
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover group-hover:scale-[1.02] transition duration-300"
+            />
+          ) : (
+            <div className="w-full h-full bg-gradient-to-br from-[#231214] via-[#15161e] to-[#0e0e11]" />
+          )}
           <div className="absolute inset-0 bg-black/25 flex items-center justify-center pointer-events-none">
             <span className="w-9 h-9 rounded-full bg-red-600/90 text-white flex items-center justify-center shadow-lg">
               <Play className="w-4 h-4 fill-white ml-0.5" />
             </span>
           </div>
+          {!youtubeThumbUrl && (
+            <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/80 text-[9px] font-semibold text-emerald-300 border border-emerald-500/35 inline-flex items-center gap-1">
+              <ShieldCheck className="w-2.5 h-2.5" />
+              Private
+            </span>
+          )}
           <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/80 text-[9px] font-bold tracking-wider uppercase text-red-400">
             YouTube
           </span>

@@ -50,6 +50,18 @@ export function formatYouTubeTimestamp(seconds: number): string {
 }
 
 /**
+ * Returns the YouTube thumbnail URL only when inline media playback is enabled.
+ * When set to Out / Privacy mode (`inlineMediaPlayback === false`), returns null
+ * so no passive requests are made to `i.ytimg.com`.
+ */
+export function getYouTubeThumbnailForMode(
+  video: Pick<YouTubeRef, 'thumbnailUrl'>,
+  inlineMediaPlayback: boolean,
+): string | null {
+  return inlineMediaPlayback ? video.thumbnailUrl : null
+}
+
+/**
  * Extracts a validated YouTube video reference from a public YouTube URL.
  * Rejects spoofed hostnames, embedded credentials, and malformed IDs.
  */

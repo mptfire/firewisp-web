@@ -49,7 +49,11 @@ import {
   shouldAcceptLiveActivityUpdate,
   sortLiveStreams,
 } from '../nostr/nip53'
-import { extractYouTubeRefsFromText, extractYouTubeVideo } from '../nostr/youtube'
+import {
+  extractYouTubeRefsFromText,
+  extractYouTubeVideo,
+  getYouTubeThumbnailForMode,
+} from '../nostr/youtube'
 import {
   buildBud03BlossomListTags,
   buildNip65RelayListTags,
@@ -3172,5 +3176,15 @@ describe('Profile editor (kind 0) validation & custom-field preservation', () =>
     expect(parsedAlbum?.trackRefs).toEqual([
       { pubkey: pk, dTag: '0c5e5da0', aTag: `36787:${pk}:0c5e5da0` },
     ])
+  })
+
+  it('gates sidebar YouTube thumbnails behind Inline/Out mode to avoid passive i.ytimg.com fetches', () => {
+    const ref = extractYouTubeVideo('https://youtu.be/dQw4w9WgXcQ')
+    expect(ref).not.toBeNull()
+    expect(ref!.thumbnailUrl).toBe('https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg')
+    expect(getYouTubeThumbnailForMode(ref!, false)).toBeNull()
+    expect(getYouTubeThumbnailForMode(ref!, true)).toBe(
+      'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg',
+    )
   })
 })
