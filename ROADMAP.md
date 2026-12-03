@@ -24,18 +24,25 @@ Public roadmap for the **Fire Wisp** Nostr ecosystem (Web/PWA, Android APK, PoW 
 
 ---
 
-## Paused Roadmap — Next Phase
+## Roadmap — Next Phase
 
-### Web / PWA (Paused)
+**Status legend:** 🚧 In development (active) · 📋 Planned (queued) · ⏸ Paused · ✅ Done
+
+| Platform | Status |
+|---|---|
+| Android mobile app (`v1.3.10+`) | 🚧 In development |
+| Web / PWA | ⏸ Paused (Android first) |
+
+### Web / PWA — ⏸ Paused
 - [ ] **Encrypted Direct Messages UI (NIP-17)**: wire the fail-closed NIP-17 gift-wrap/seal engine in `src/lib/nostr/nip17.ts` into a full DM inbox & thread view.
 - [ ] **Live NIP-05 Verification Checkmark**: verify `user@domain` via `/.well-known/nostr.json` with caching and show a verified badge on profiles & hover preview cards.
 - [ ] **NIP-69 Zap Polls**: interactive zap-weighted poll voting/creation.
 - [x] ~~**Domain Migration Helper**~~: skipped migration wizard; `firewisp.rtard.de` permanently redirects (`301`) to `https://firewisp.de`.
 
-### Android — Next Release (`v1.3.10+`)
-- [ ] **Video / Live Player Controls Layout**: move the volume bar down just above the bottom `LIVE` / timeline bar, move the mini equaliser onto the `LIVE` bar row, and remove the duplicate mute button (keep one mute toggle on the volume bar).
-- [ ] **Live Streams Freshness & Ended-Show Filtering (NIP-53)**: port Web's tombstone-aware `latestActivitySeen` guard (so older `live` events from lagging relays cannot resurrect `ended` streams), parse `ends` and enforce the 2h heartbeat / 3h active-chat freshness window + playable HTTPS `streamingUrl` check, and add a recency `since` bound to `live-activities` discovery.
-- [ ] **Live Stream Chat Delivery Parity (NIP-53)**: cap host/streamer NIP-65 relays so `LIVE_DISCOVERY_RELAYS` and `wss://relay.firewisp.de` are never truncated by `.take(10)`, forward matching `live-chat-discovery` kind `1311` events to the open stream, bypass bad-relay/cooldown gates for active chat relays, eliminate the kind `10002` EOSE-vs-`EventRouter` race, normalize `a`-tag case & `30311:` prefix, fetch kind `9735` zap comments by `#e` as well as `#a`, re-subscribe after `forceReconnectAll()`, and observe `profileVersion` on chat bubbles.
-- [ ] **Live Stream Chat `@` Mention Autocomplete**: wire `eventPersistence` and shared `KeyRepository` into `LiveStreamViewModel`, fix blank `@` `.take(5)` before `.mapNotNull`, rank active stream chatters/host first and include `ProfileRepository.search()`, debounce NIP-50 search and add `"mention-"` to `SubscriptionTracker.PRIORITY_PREFIXES`, fix keyboard-open dropdown clipping, and render `@displayName` instead of raw `nostr:nprofile1...`.
-- [ ] **Wave-3 Tor Spark Wallet Hardening**: dedicated Tor/wallet release from `fix/v1.3.8-wave3-spark-tor` with pcap verification.
-- [ ] **Remaining Web Parity**: `.jsonl` archive backup/restore and optional Zapped Posts feed.
+### Android — Next Release (`v1.3.10+`) — 🚧 In development
+- [ ] 🚧 **Video / Live Player Controls Layout**: move the volume bar down just above the bottom `LIVE` / timeline bar, move the mini equaliser onto the `LIVE` bar row, and remove the duplicate mute button (keep one mute toggle on the volume bar).
+- [ ] 🚧 **Live Streams Freshness & Ended-Show Filtering (NIP-53)**: port Web's tombstone-aware `latestActivitySeen` guard (so older `live` events from lagging relays cannot resurrect `ended` streams), parse `ends` and enforce the 2h heartbeat / 3h active-chat freshness window + playable HTTPS `streamingUrl` check, and add a recency `since` bound to `live-activities` discovery.
+- [ ] 🚧 **Live Stream Chat Delivery Parity (NIP-53)**: cap host/streamer NIP-65 relays so `LIVE_DISCOVERY_RELAYS` and `wss://relay.firewisp.de` are never truncated by `.take(10)`, forward matching `live-chat-discovery` kind `1311` events to the open stream, bypass bad-relay/cooldown gates for active chat relays, eliminate the kind `10002` EOSE-vs-`EventRouter` race, normalize `a`-tag case & `30311:` prefix, fetch kind `9735` zap comments by `#e` as well as `#a`, re-subscribe after `forceReconnectAll()`, and observe `profileVersion` on chat bubbles.
+- [ ] 🚧 **Live Stream Chat `@` Mention Autocomplete**: wire `eventPersistence` and shared `KeyRepository` into `LiveStreamViewModel`, fix blank `@` `.take(5)` before `.mapNotNull`, rank active stream chatters/host first and include `ProfileRepository.search()`, debounce NIP-50 search and add `"mention-"` to `SubscriptionTracker.PRIORITY_PREFIXES`, fix keyboard-open dropdown clipping, and render `@displayName` instead of raw `nostr:nprofile1...`.
+- [ ] 📋 **Wave-3 Tor Spark Wallet Hardening**: dedicated Tor/wallet release from `fix/v1.3.8-wave3-spark-tor` with pcap verification.
+- [ ] 📋 **Remaining Web Parity**: `.jsonl` archive backup/restore and optional Zapped Posts feed.
