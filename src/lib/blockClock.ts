@@ -208,6 +208,27 @@ export function extractEventBlockHeight(
 }
 
 /**
+ * Extracts a validated Bitcoin block height from a NIP-57 zap receipt (`kind: 9735`),
+ * checking outer receipt tags first and falling back to the embedded `description` JSON
+ * (`kind: 9734` zap request tags). Returns null when absent or invalid.
+ */
+export function extractZapReceiptBlockHeight(
+  event: { kind?: number; tags?: readonly string[][] } | null | undefined,
+): number | null {
+  const outer = extractEventBlockHeight(event)
+  if (outer !== null) return outer
+  if (!event || !Array.isArray(event.tags)) return null
+  const descTag = event.tags.find((t) => Array.isArray(t) && t[0] === 'description' && typeof t[1] === 'string')
+  if (!descTag?.[1]) return null
+  try {
+    const parsed = JSON.parse(descTag[1]) as { tags?: readonly string[][] } | null
+    return extractEventBlockHeight(parsed)
+  } catch {
+    return null
+  }
+}
+
+/**
  * Returns the latest Bitcoin block height for stamping published events.
  * Uses the fresh module cache when polled within 90s; otherwise performs a fast
  * 1.5s same-origin fetch to `/api/block-height`. Fails silently with cached height or null.

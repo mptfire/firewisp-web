@@ -162,6 +162,7 @@ export interface SettingsState {
   hoverProfilePreview: boolean
   hoverStreamPreview: boolean
   inlineMediaPlayback: boolean
+  strictRelayOnly: boolean
   mobileDataSaving: boolean
   mediaVolume: number
   mediaMuted: boolean
@@ -240,6 +241,7 @@ export interface SettingsState {
   setHoverProfilePreview: (enabled: boolean) => void
   setHoverStreamPreview: (enabled: boolean) => void
   setInlineMediaPlayback: (enabled: boolean) => void
+  setStrictRelayOnly: (enabled: boolean) => void
   setMobileDataSaving: (enabled: boolean) => void
   setMediaVolume: (volume: number) => void
   setMediaMuted: (muted: boolean) => void
@@ -302,6 +304,7 @@ interface PersistedSettings {
   hoverProfilePreview: boolean
   hoverStreamPreview: boolean
   inlineMediaPlayback: boolean
+  strictRelayOnly: boolean
   mobileDataSaving: boolean
   mediaVolume: number
   mediaMuted: boolean
@@ -394,6 +397,7 @@ function loadInitial(): PersistedSettings & {
     hoverProfilePreview: true,
     hoverStreamPreview: true,
     inlineMediaPlayback: true,
+    strictRelayOnly: false,
     mobileDataSaving: false,
     mediaVolume: 0.85,
     mediaMuted: false,
@@ -631,6 +635,7 @@ function persist(state: SettingsState) {
     hoverProfilePreview: state.hoverProfilePreview,
     hoverStreamPreview: state.hoverStreamPreview,
     inlineMediaPlayback: state.inlineMediaPlayback,
+    strictRelayOnly: state.strictRelayOnly,
     mobileDataSaving: state.mobileDataSaving,
     mediaVolume: state.mediaVolume,
     mediaMuted: state.mediaMuted,
@@ -1136,6 +1141,10 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   },
   setInlineMediaPlayback: (inlineMediaPlayback) => {
     set({ inlineMediaPlayback })
+    persist(get())
+  },
+  setStrictRelayOnly: (strictRelayOnly) => {
+    set({ strictRelayOnly })
     persist(get())
   },
   setMobileDataSaving: (mobileDataSaving) => {

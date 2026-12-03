@@ -3,6 +3,8 @@ import { SimplePool } from 'nostr-tools/pool'
 import * as nip04 from 'nostr-tools/nip04'
 import { hexToBytes } from 'nostr-tools/utils'
 import type { FireWispSigner } from './signer'
+import { getBlockHeightForTag } from '../blockClock'
+import { useSettingsStore } from '../store/useSettingsStore'
 import { sanitizePublicHttpsUrl, sanitizeRelayUrl } from '../sanitize'
 
 export interface LnurlPayMetadata {
@@ -104,6 +106,7 @@ export async function requestZapInvoice(params: {
   relays: string[]
   signer?: FireWispSigner | null
   fetchImpl?: typeof fetch
+  blockHeight?: number | null
 }): Promise<string> {
   const fetchFn = params.fetchImpl || fetch
   const meta = await fetchLnurlPayMetadata(params.lud16, fetchFn)
@@ -125,6 +128,15 @@ export async function requestZapInvoice(params: {
     ]
     if (params.eventId) tags.push(['e', params.eventId])
     if (params.eventATag) tags.push(['a', params.eventATag])
+    const bh =
+      params.blockHeight !== undefined
+        ? params.blockHeight
+        : useSettingsStore.getState().blockHeightTagEnabled
+          ? await getBlockHeightForTag()
+          : null
+    if (bh !== null && Number.isSafeInteger(bh) && bh >= 100_000) {
+      tags.push(['blockheight', String(bh)])
+    }
     const zapRequest = await params.signer.signEvent({
       kind: 9734,
       created_at: Math.floor(Date.now() / 1000),

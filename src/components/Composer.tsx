@@ -2,8 +2,10 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { Event } from 'nostr-tools/pure'
 import { ImagePlus, Send, Cpu, Smile, X, FileText, Loader2, Eye, Pencil, Radio } from 'lucide-react'
 import { useEmoteInput } from '../hooks/useEmoteInput'
+import { useMentionInput } from '../hooks/useMentionInput'
 import { EmoteAutocomplete } from './emotes/EmoteAutocomplete'
 import { EmotePicker } from './emotes/EmotePicker'
+import { MentionAutocomplete } from './MentionAutocomplete'
 import {
   buildImetaTag,
   formatBlossomHost,
@@ -255,6 +257,7 @@ export function Composer({
   const pubkey = useAuthStore((s) => s.pubkey)
   const openAuthModal = useAuthStore((s) => s.openAuthModal)
   const profile = useNostrStore((s) => (pubkey ? s.profiles[pubkey] : undefined))
+  const follows = useNostrStore((s) => s.follows)
   const publishNote = useNostrStore((s) => s.publishNote)
   const pendingShareText = useNostrStore((s) => s.pendingShareText)
   const setPendingShareText = useNostrStore((s) => s.setPendingShareText)
@@ -275,6 +278,14 @@ export function Composer({
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const pickerBtnRef = useRef<HTMLButtonElement>(null)
   const handlePublishRef = useRef<() => Promise<void>>(async () => {})
+
+  const mentions = useMentionInput({
+    value: text,
+    onChange: setText,
+    inputRef: textareaRef,
+    followPubkeys: follows,
+    excludePubkey: pubkey,
+  })
 
   const emotes = useEmoteInput({
     value: text,
@@ -473,6 +484,15 @@ export function Composer({
           ) : (
             <>
               <div className="relative">
+                <MentionAutocomplete
+                  isOpen={mentions.isOpen}
+                  query={mentions.query}
+                  results={mentions.results}
+                  activeIndex={mentions.activeIndex}
+                  onSelect={mentions.selectCandidate}
+                  onHoverIndex={mentions.setActiveIndex}
+                  position="top"
+                />
                 <EmoteAutocomplete
                   isOpen={emotes.autocompleteOpen}
                   query={emotes.autocompleteQuery}
@@ -493,10 +513,22 @@ export function Composer({
                 <textarea
                   ref={textareaRef}
                   value={text}
-                  onChange={emotes.inputProps.onChange}
-                  onKeyDown={emotes.inputProps.onKeyDown}
-                  onSelect={emotes.inputProps.onSelect}
-                  onClick={emotes.inputProps.onClick}
+                  onChange={(e) => {
+                    emotes.inputProps.onChange(e)
+                    mentions.syncFromText(e.target.value, e.target.selectionStart ?? e.target.value.length)
+                  }}
+                  onKeyDown={(e) => {
+                    if (mentions.handleKeyDown(e)) return
+                    emotes.inputProps.onKeyDown(e)
+                  }}
+                  onSelect={(e) => {
+                    mentions.syncFromElement(e.currentTarget, e.currentTarget.value)
+                    emotes.inputProps.onSelect(e)
+                  }}
+                  onClick={(e) => {
+                    mentions.syncFromElement(e.currentTarget, e.currentTarget.value)
+                    emotes.inputProps.onClick(e)
+                  }}
                   onPaste={(e) => {
                     const dt = e.clipboardData
                     if (!dt) return

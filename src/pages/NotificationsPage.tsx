@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Ban, Bell, CheckCheck, Heart, Quote, Repeat2, MessageCircle, Zap, Loader2, UserPlus, UserMinus, ShieldCheck } from 'lucide-react'
 import { formatRelativeTime } from '../lib/format'
-import { extractEventBlockHeight } from '../lib/blockClock'
+import { extractEventBlockHeight, extractZapReceiptBlockHeight } from '../lib/blockClock'
 import { useAuthStore } from '../lib/store/useAuthStore'
 import { getBuiltinEmoteByKey, resolveReactionEmoteSrc } from '../lib/nostr/customEmotes'
 import { buildEmojiMapFromRecord, extractNip30EmojiMap } from '../lib/emotes/nip30'
@@ -276,7 +276,8 @@ export function NotificationsPage() {
             ev.created_at > notificationsLastSeenAt &&
             !readNotificationIds[ev.id]
           const isMe = actorPubkey.toLowerCase() === pubkey.toLowerCase()
-          const blockHeight = extractEventBlockHeight(ev)
+          const blockHeight =
+            ev.kind === 9735 ? extractZapReceiptBlockHeight(ev) : extractEventBlockHeight(ev)
 
           const profileTarget = `/p/${actorPubkey}`
           const openNotification = () => {

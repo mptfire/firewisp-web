@@ -403,6 +403,14 @@ export function LiveZapsCard({ compact = false }: { compact?: boolean }) {
                       variant="icon"
                       className="opacity-0 group-hover/zap:opacity-100 focus-within:opacity-100"
                     />
+                    {z.blockHeight != null && (
+                      <span
+                        className="text-[9px] font-mono tabular-nums text-[#7c7a72] hover:text-[#d4a359] transition-colors shrink-0"
+                        title={`Bitcoin block ${z.blockHeight.toLocaleString()}`}
+                      >
+                        {z.blockHeight.toLocaleString()}
+                      </span>
+                    )}
                     <span className="text-[9px] text-[#6f6d66]">
                       {formatRelativeTime(z.createdAt, {
                         nowSec,

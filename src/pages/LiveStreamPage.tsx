@@ -23,10 +23,12 @@ import {
   Zap,
 } from 'lucide-react'
 import { useEmoteInput } from '../hooks/useEmoteInput'
+import { useMentionInput } from '../hooks/useMentionInput'
 import { buildEmojiMapFromRecord, extractNip30EmojiMap } from '../lib/emotes/nip30'
 import { EmoteAutocomplete } from '../components/emotes/EmoteAutocomplete'
 import { EmotePicker } from '../components/emotes/EmotePicker'
 import { EmoteText } from '../components/emotes/EmoteText'
+import { MentionAutocomplete } from '../components/MentionAutocomplete'
 import {
   buildCandidateServers,
   buildImetaTag,
@@ -307,7 +309,20 @@ const ChatBubble = memo(function ChatBubble({
             </Link>
             <span className="shrink-0">zapped {(msg.zapAmountSats || 0).toLocaleString()} sats</span>
           </div>
-          <AddToListButton pubkey={msg.senderPubkey} displayName={name} variant="icon" />
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span className="text-[10px] font-normal text-[#8c8a82]">
+              {formatChatTime(msg.createdAt)}
+            </span>
+            {msg.blockHeight != null && (
+              <span
+                className="text-[10px] font-mono tabular-nums text-[#d4a359]/85"
+                title={`Sent at Bitcoin block ${msg.blockHeight.toLocaleString()}`}
+              >
+                · {msg.blockHeight.toLocaleString()}
+              </span>
+            )}
+            <AddToListButton pubkey={msg.senderPubkey} displayName={name} variant="icon" />
+          </div>
         </div>
         {hasRichContent && <div className="mt-1">{richContent}</div>}
       </div>
@@ -406,10 +421,13 @@ export function LiveStreamPage() {
 
   const activeActivity = useLiveStore((s) => s.activeActivity)
   const rawMessages = useLiveStore((s) => s.currentChatMessages)
+  const loadingOlderChat = useLiveStore((s) => s.loadingOlderChat)
+  const noMoreOlderChat = useLiveStore((s) => s.noMoreOlderChat)
   const streamZapTotal = useLiveStore((s) => s.streamZapTotal)
   const loadingStream = useLiveStore((s) => s.loadingStream)
   const subscribeActiveStream = useLiveStore((s) => s.subscribeActiveStream)
   const subscribeFocusedChat = useLiveStore((s) => s.subscribeFocusedChat)
+  const loadOlderChatMessages = useLiveStore((s) => s.loadOlderChatMessages)
   const sendChatMessage = useLiveStore((s) => s.sendChatMessage)
   const markStreamOffline = useLiveStore((s) => s.markStreamOffline)
   const markStreamOnline = useLiveStore((s) => s.markStreamOnline)
@@ -620,6 +638,31 @@ export function LiveStreamPage() {
     for (const m of messages) map.set(m.id, m)
     return map
   }, [messages])
+
+  const recentChatters = useMemo(() => {
+    const out: string[] = []
+    const seen = new Set<string>()
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const pk = messages[i].senderPubkey.toLowerCase()
+      if (!seen.has(pk)) {
+        seen.add(pk)
+        out.push(pk)
+        if (out.length >= 60) break
+      }
+    }
+    return out
+  }, [messages])
+
+  const chatMentions = useMentionInput<HTMLInputElement>({
+    value: draft,
+    onChange: setDraft,
+    inputRef: chatInputRef,
+    hostPubkey: focusedChatHost,
+    chatterPubkeys: recentChatters,
+    followPubkeys: follows,
+    excludePubkey: myPubkey,
+    relayHints: focusedChatRelays,
+  })
 
   const lastMessageId = messages[messages.length - 1]?.id
   useEffect(() => {
@@ -1275,17 +1318,38 @@ export function LiveStreamPage() {
                     No live chat messages yet. Say hello!
                   </div>
                 ) : (
-                  messages.map((m) => (
-                    <ChatBubble
-                      key={m.id}
-                      msg={m}
-                      replyParent={m.replyToId ? messageById.get(m.replyToId) : undefined}
-                      myPubkey={myPubkey}
-                      onReply={setReplyTarget}
-                      onBlock={handleBlockChatter}
-                      onOpenLightbox={setLightboxMedia}
-                    />
-                  ))
+                  <>
+                    {messages.length >= 20 && (
+                      <div className="flex justify-center py-1">
+                        {noMoreOlderChat ? (
+                          <span className="text-[10px] text-[#6f6d66]">Start of loaded chat</span>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={loadingOlderChat}
+                            onClick={() => void loadOlderChatMessages()}
+                            className="px-2.5 py-1 rounded-lg bg-[#161822] hover:bg-[#1e2130] border border-[#262938] text-[10px] font-medium text-[#b5b3ab] hover:text-white disabled:opacity-50 inline-flex items-center gap-1 cursor-pointer transition"
+                          >
+                            {loadingOlderChat && (
+                              <Loader2 className="w-3 h-3 animate-spin text-[#e8590c]" />
+                            )}
+                            {loadingOlderChat ? 'Loading older…' : 'Load older chat'}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    {messages.map((m) => (
+                      <ChatBubble
+                        key={m.id}
+                        msg={m}
+                        replyParent={m.replyToId ? messageById.get(m.replyToId) : undefined}
+                        myPubkey={myPubkey}
+                        onReply={setReplyTarget}
+                        onBlock={handleBlockChatter}
+                        onOpenLightbox={setLightboxMedia}
+                      />
+                    ))}
+                  </>
                 )}
               </div>
 
@@ -1355,6 +1419,15 @@ export function LiveStreamPage() {
                     }}
                     className="flex gap-1.5 items-center"
                   >
+                    <MentionAutocomplete
+                      isOpen={chatMentions.isOpen}
+                      query={chatMentions.query}
+                      results={chatMentions.results}
+                      activeIndex={chatMentions.activeIndex}
+                      onSelect={chatMentions.selectCandidate}
+                      onHoverIndex={chatMentions.setActiveIndex}
+                      position="top"
+                    />
                     <EmoteAutocomplete
                       isOpen={chatEmotes.autocompleteOpen}
                       query={chatEmotes.autocompleteQuery}
@@ -1413,10 +1486,25 @@ export function LiveStreamPage() {
                       ref={chatInputRef}
                       type="text"
                       value={draft}
-                      onChange={chatEmotes.inputProps.onChange}
-                      onKeyDown={chatEmotes.inputProps.onKeyDown}
-                      onSelect={chatEmotes.inputProps.onSelect}
-                      onClick={chatEmotes.inputProps.onClick}
+                      onChange={(e) => {
+                        chatEmotes.inputProps.onChange(e)
+                        chatMentions.syncFromText(
+                          e.target.value,
+                          e.target.selectionStart ?? e.target.value.length,
+                        )
+                      }}
+                      onKeyDown={(e) => {
+                        if (chatMentions.handleKeyDown(e)) return
+                        chatEmotes.inputProps.onKeyDown(e)
+                      }}
+                      onSelect={(e) => {
+                        chatMentions.syncFromElement(e.currentTarget, e.currentTarget.value)
+                        chatEmotes.inputProps.onSelect(e)
+                      }}
+                      onClick={(e) => {
+                        chatMentions.syncFromElement(e.currentTarget, e.currentTarget.value)
+                        chatEmotes.inputProps.onClick(e)
+                      }}
                       onPaste={(e) => {
                         const dt = e.clipboardData
                         if (!dt) return

@@ -1,4 +1,5 @@
 import type { Event } from 'nostr-tools/pure'
+import { extractZapReceiptBlockHeight } from '../blockClock'
 import { isValidHex64 } from '../sanitize'
 import { encodeLiveNaddr, KIND_LIVE_ACTIVITY } from './nip53'
 import { parseBolt11AmountSats } from './nip57'
@@ -12,6 +13,7 @@ export interface LiveZapItem {
   targetEventId?: string
   targetLiveNaddr?: string
   createdAt: number
+  blockHeight?: number | null
 }
 
 export interface LiveZapsStats {
@@ -106,6 +108,7 @@ export function parseLiveZapReceipt(
     targetEventId: targetLiveNaddr ? undefined : targetEventId,
     targetLiveNaddr,
     createdAt: ev.created_at,
+    blockHeight: extractZapReceiptBlockHeight(ev),
   }
 }
 

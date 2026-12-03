@@ -8,11 +8,15 @@ import {
 } from './pool'
 import type { LivenessDomain } from './feedLiveness'
 
+export const MAX_LIVE_CHAT_RELAYS = 14
+
 export interface StartLiveStreamSubConfig {
   streamCoord: string // `30311:<hostPubkey>:<dTag>`
   hostPubkey: string
   dTag: string
   streamRelays: readonly string[]
+  activityEventId?: string
+  maxRelays?: number
   domainId?: string
   isAllowedEvent?: (ev: Event) => boolean
   onActivityUpdate: (ev: Event) => void
@@ -22,12 +26,50 @@ export interface StartLiveStreamSubConfig {
   pool?: FireWispPool
 }
 
+/**
+ * Merges live chat relays with fixed priority so host/streamer NIP-65 relays (capped at 4)
+ * never crowd out FIREWISP_RELAY, naddr hints, stream relayHints, LIVE_DISCOVERY_RELAYS,
+ * or the user's configured read relays.
+ */
+export function mergeLiveChatRelays(params: {
+  firewispRelay: string
+  naddrRelays?: readonly string[]
+  relayHints?: readonly string[]
+  hostRelays?: readonly string[]
+  discoveryRelays: readonly string[]
+  userReadRelays: readonly string[]
+  maxRelays?: number
+}): string[] {
+  const {
+    firewispRelay,
+    naddrRelays = [],
+    relayHints = [],
+    hostRelays = [],
+    discoveryRelays,
+    userReadRelays,
+    maxRelays = MAX_LIVE_CHAT_RELAYS,
+  } = params
+  return normalizeRelayUrls(
+    [
+      firewispRelay,
+      ...naddrRelays,
+      ...relayHints,
+      ...discoveryRelays,
+      ...hostRelays.slice(0, 4),
+      ...userReadRelays,
+    ],
+    maxRelays,
+  )
+}
+
 export function startLiveStreamSubscription(config: StartLiveStreamSubConfig): SubHandle {
   const {
     streamCoord,
     hostPubkey,
     dTag,
     streamRelays,
+    activityEventId,
+    maxRelays = 8,
     domainId = 'livestream',
     isAllowedEvent = () => true,
     onActivityUpdate,
@@ -37,7 +79,7 @@ export function startLiveStreamSubscription(config: StartLiveStreamSubConfig): S
     pool = nostrPool,
   } = config
 
-  const relays = normalizeRelayUrls(streamRelays, 8)
+  const relays = normalizeRelayUrls(streamRelays, maxRelays)
   if (relays.length === 0) return { close: () => {} }
 
   const seenIds = new Set<string>()
@@ -127,6 +169,38 @@ export function startLiveStreamSubscription(config: StartLiveStreamSubConfig): S
       onclose: (relayUrl) => notifyRelayDrop(domainId, relayUrl),
     })
 
+    const cleanActivityEventId =
+      activityEventId && /^[0-9a-f]{64}$/i.test(activityEventId)
+        ? activityEventId.toLowerCase()
+        : null
+    const zapByEventFilter: Filter | null = cleanActivityEventId
+      ? {
+          kinds: [9735],
+          '#e': [cleanActivityEventId],
+          limit: isResync ? 50 : 120,
+          ...(isResync && newestChatTs > 0 ? { since: Math.max(0, newestChatTs - 30) } : {}),
+        }
+      : null
+
+    const zapByEventHandle = zapByEventFilter
+      ? pool.subscribeVerified(relays, zapByEventFilter, {
+          signal: abort.signal,
+          onevent: (ev) => {
+            if (disposed || seenIds.has(ev.id)) return
+            const mutable = ev as Event
+            if (!isAllowedEvent(mutable)) return
+            seenIds.add(ev.id)
+            if (ev.created_at > newestChatTs) newestChatTs = ev.created_at
+            chatBuffer.push(mutable)
+            if (flushTimer === null) {
+              flushTimer = setTimeout(flushChat, 50)
+            }
+          },
+          oneose: flushChat,
+          onclose: (relayUrl) => notifyRelayDrop(domainId, relayUrl),
+        })
+      : null
+
     activeHandles = [
       activityHandle,
       {
@@ -134,6 +208,7 @@ export function startLiveStreamSubscription(config: StartLiveStreamSubConfig): S
           if (flushTimer !== null) clearTimeout(flushTimer)
           chatBuffer.length = 0
           chatHandle.close()
+          zapByEventHandle?.close()
         },
       },
     ]

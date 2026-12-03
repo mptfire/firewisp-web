@@ -32,15 +32,15 @@ Public roadmap for the **Fire Wisp** Nostr ecosystem (Web/PWA, Android APK, PoW 
 | Platform | Status |
 |---|---|
 | Android mobile app (`v1.3.10+`) | 🚧 In development |
-| Web / PWA | ⏸ Paused (Android first) |
+| Web / PWA | 🚧 In development (Wave 1 shipped, Wave 2 next) |
 
-### Web / PWA — ⏸ Paused
+### Web / PWA — 🚧 In development
 - [x] ✅ **Sync `firewisp-web` `main` (Gitea → GitHub & `ngit`)**: pushed the accumulated private `main` release commits from Umbrel Gitea to GitHub (`github/main`) and `ngit` (`origin/main`) after verifying the live release.
-- [ ] 📋 **Block-Height Stamping for Sent Zaps**: add the Bitcoin block-height tag (via `getBlockHeightForTag()` in `src/lib/blockClock.ts`, respecting the existing opt-in toggle) to the kind `9734` zap request built in the zap flow (note, profile and live-stream zaps), and show the block height on sent-zap rows/receipts the same way notes and chat messages do.
-- [ ] 📋 **Strict Relay-Only Mode (Primal Opt-Out Toggle)**: add a Settings toggle to disable `wss://cache2.primal.net/v1` trending/metadata queries (`src/lib/nostr/trending.ts`) and `wss://relay.primal.net` NIP-45 counts (`src/lib/store/useLiveStore.ts`) for strictly user-chosen relays.
-- [ ] 📋 **Live Chat `@` Mention Autocomplete (NIP-53)**: `LiveStreamPage.tsx` only has emote autocomplete (`EmoteAutocomplete`); add `@` user autocomplete ranked by active stream chatters + host first, then follows and cached profiles (NIP-50 search fallback, debounced), insert `nostr:nprofile…` and add the matching `p` tags on send.
-- [ ] 📋 **Composer `@` Mention Autocomplete**: share the `@` user mention picker with `Composer.tsx` as well as live chat.
-- [ ] 📋 **Live Chat Delivery Hardening (NIP-53)**: widen the 8-relay cap in `useLiveStore.ts` `subscribeFocusedChat` / `liveStreamSub.ts` (`normalizeRelayUrls(streamRelays, 8)`) so host/streamer NIP-65 relays never push out `LIVE_DISCOVERY_RELAYS` or the user's read relays, merge the global `subChatDiscovery` kind `1311` events into the open stream, add kind `9735` zap fetch by `#e` as well as `#a`, and replace the hard `slice(-300)` message cap with scroll-back pagination (`until`) so older chatters are not dropped.
+- [x] ✅ **Block-Height Stamping for Sent Zaps**: stamped Bitcoin block height onto `kind: 9734` zap requests in `nip57.ts` (respecting the existing opt-in toggle) and rendered extracted `kind: 9735` block heights across Profile Zaps, Live Zaps, Notifications, and Live Chat zap announcements.
+- [x] ✅ **Strict Relay-Only Mode (Primal Opt-Out Toggle)**: added Settings toggle (`strictRelayOnly`) blocking passive `wss://cache2.primal.net/v1` trending queries and `wss://relay.primal.net` NIP-45 follower counts in favor of user-configured relays.
+- [x] ✅ **Live Chat `@` Mention Autocomplete (NIP-53)**: added `@` user autocomplete (`useMentionInput.ts` / `MentionAutocomplete.tsx`) ranked by active stream chatters + host first, then follows, cached profiles, and debounced NIP-50 search, inserting `nostr:nprofile…` + `p` tags on send.
+- [x] ✅ **Composer `@` Mention Autocomplete**: wired the shared `@` user mention picker into `Composer.tsx` and automatic `p` tag extraction in `publishNote`.
+- [x] ✅ **Live Chat Delivery Hardening (NIP-53)**: widened live chat relay capacity (`MAX_LIVE_CHAT_RELAYS = 14`, host NIP-65 capped at 4 via `mergeLiveChatRelays`), forwarded matching `subChatDiscovery` kind `1311` messages into active chat, added kind `9735` `#e` subscription alongside `#a`, and added `until` scroll-back pagination (`Load older chat`).
 - [ ] 📋 **Search Overhaul (Remaining)**: add `Hashtags` and `Live Streams` tabs in `SearchPage.tsx`, direct `user@domain` NIP-05 lookup, author/date/media filters, recent vs. popular sort, clearable local search history, and extra NIP-50 search relays (`search.nos.today`, `relay.nostr.wine`, `antiprimal.net`).
 - [ ] 📋 **Profile Overhaul (Remaining)**: add **Followers** list alongside Following/Mutuals (`FollowingListModal.tsx`), optional **Live & Streams** / **Likes** / **Bookmarks** profile tabs, and a **Live Now** banner in the profile header when streaming.
 - [ ] 📋 **Day / Night (Light / Dark) Theme Toggle**: optional light theme switch saved for a later UI pass.

@@ -53,8 +53,9 @@ import {
 } from './speedPassHelpers'
 import { isValidHex64, sanitizePublicHttpsUrl, sanitizePublicRelayUrl } from '../sanitize'
 import { minePowAsync } from '../crypto/nip13'
-import { getBlockHeightForTag } from '../blockClock'
+import { extractZapReceiptBlockHeight, getBlockHeightForTag } from '../blockClock'
 import { extractEventHashtags, extractReplyRefs } from '../nostr/content'
+import { extractMentionPubkeysFromContent } from '../nostr/mentions'
 import { extractNip30EmojiUrl, extractShortcode, getBuiltinEmoteByKey } from '../nostr/customEmotes'
 import { extractProfileNip30Emojis } from '../emotes/nip30'
 import { clearRecentEmotes } from '../../hooks/useEmoteInput'
@@ -819,7 +820,9 @@ export function parseZapReceiptInfo(ev: Event): {
   sats: number
   comment?: string
   tags?: string[][]
+  blockHeight: number | null
 } {
+  const blockHeight = extractZapReceiptBlockHeight(ev)
   const bolt11 = ev.tags.find((t) => t[0] === 'bolt11' && t[1])?.[1]
   const rawSats = bolt11 ? parseBolt11Sats(bolt11) : 0
   const desc = ev.tags.find((t) => t[0] === 'description' && t[1])?.[1]
@@ -855,13 +858,14 @@ export function parseZapReceiptInfo(ev: Event): {
               ? parsed.content.trim()
               : undefined,
           tags: cleanTags && cleanTags.length > 0 ? cleanTags : undefined,
+          blockHeight,
         }
       }
     } catch {
       // fallback to receipt pubkey
     }
   }
-  return { senderPubkey: ev.pubkey.toLowerCase(), sats: rawSats }
+  return { senderPubkey: ev.pubkey.toLowerCase(), sats: rawSats, blockHeight }
 }
 
 function insertSortedUnique(ids: string[], ev: Event, eventsMap: Record<string, Event>): string[] {
@@ -4317,6 +4321,14 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         !tags.some((t) => t[0] === 'p' && t[1]?.toLowerCase() === ref.authorPubkey)
       ) {
         tags.push(['p', ref.authorPubkey])
+      }
+    }
+
+    // Extract inline NIP-27 `nostr:npub1...` / `nostr:nprofile1...` mention `p` tags
+    const mentionedPubkeys = extractMentionPubkeysFromContent(cleanedContent)
+    for (const pk of mentionedPubkeys) {
+      if (!tags.some((t) => t[0] === 'p' && t[1]?.toLowerCase() === pk)) {
+        tags.push(['p', pk])
       }
     }
 

@@ -1,6 +1,6 @@
 import * as nip19 from 'nostr-tools/nip19'
 import { verifyEvent, type Event } from 'nostr-tools/pure'
-import { extractEventBlockHeight } from '../blockClock'
+import { extractEventBlockHeight, extractZapReceiptBlockHeight } from '../blockClock'
 import { isValidHex64, sanitizeHttpUrl } from '../sanitize'
 import { parseNoteContent, type MediaAttachment } from './content'
 import { parseBolt11AmountSats } from './nip57'
@@ -273,6 +273,7 @@ export interface ProfileZapEntry {
   sats: number
   comment?: string
   targetEventId?: string
+  blockHeight?: number | null
 }
 
 export function extractPinnedNoteIds(pinListEvent: Event | null, maxPins = 10): string[] {
@@ -385,6 +386,7 @@ export interface ProfileZapActivityEntry {
   sats: number
   comment?: string
   targetEventId?: string
+  blockHeight?: number | null
 }
 
 interface ParsedVerifiedZapReceipt {
@@ -395,6 +397,7 @@ interface ParsedVerifiedZapReceipt {
   recipientPubkey?: string
   comment?: string
   targetEventId?: string
+  blockHeight?: number | null
 }
 
 function parseVerifiedZapReceipt(ev: Event): ParsedVerifiedZapReceipt | null {
@@ -467,6 +470,7 @@ function parseVerifiedZapReceipt(ev: Event): ParsedVerifiedZapReceipt | null {
     recipientPubkey,
     comment,
     targetEventId,
+    blockHeight: extractZapReceiptBlockHeight(ev),
   }
 }
 
@@ -501,6 +505,7 @@ export function buildProfileZapEntries(
       sats: parsed.sats,
       comment: parsed.comment,
       targetEventId: parsed.targetEventId,
+      ...(parsed.blockHeight != null ? { blockHeight: parsed.blockHeight } : {}),
     })
   }
 
@@ -675,6 +680,7 @@ export function buildProfileZapActivity(
       sats: parsed.sats,
       comment: parsed.comment,
       targetEventId: parsed.targetEventId,
+      ...(parsed.blockHeight != null ? { blockHeight: parsed.blockHeight } : {}),
     })
   }
 
@@ -694,6 +700,7 @@ export function buildProfileZapActivity(
       sats: parsed.sats,
       comment: parsed.comment,
       targetEventId: parsed.targetEventId,
+      ...(parsed.blockHeight != null ? { blockHeight: parsed.blockHeight } : {}),
     })
   }
 
@@ -738,6 +745,7 @@ export function buildProfileReceivedAndSentZaps(
       sats: parsed.sats,
       comment: parsed.comment,
       targetEventId: parsed.targetEventId,
+      ...(parsed.blockHeight != null ? { blockHeight: parsed.blockHeight } : {}),
     })
   }
 
@@ -760,6 +768,7 @@ export function buildProfileReceivedAndSentZaps(
       sats: parsed.sats,
       comment: parsed.comment,
       targetEventId: parsed.targetEventId,
+      ...(parsed.blockHeight != null ? { blockHeight: parsed.blockHeight } : {}),
     })
   }
 

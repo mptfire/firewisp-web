@@ -186,6 +186,17 @@ function ProfileZapColumn({
                       <span className="text-[11px] text-[#7c7a72] shrink-0">
                         {formatRelativeTime(zap.createdAt)}
                       </span>
+                      {zap.blockHeight != null && (
+                        <>
+                          <span className="text-[11px] text-[#55544e] shrink-0" aria-hidden="true">·</span>
+                          <span
+                            className="text-[11px] font-mono tabular-nums text-[#7c7a72] hover:text-[#d4a359] transition-colors shrink-0"
+                            title={`Bitcoin block ${zap.blockHeight.toLocaleString()}`}
+                          >
+                            {zap.blockHeight.toLocaleString()}
+                          </span>
+                        </>
+                      )}
                     </div>
                     <span
                       className={`px-2 py-0.5 rounded-full border text-[11px] font-bold tabular-nums inline-flex items-center gap-1 shrink-0 ${

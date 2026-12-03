@@ -1,4 +1,5 @@
 import { verifyEvent, type Event } from 'nostr-tools/pure'
+import { useSettingsStore } from '../store/useSettingsStore'
 
 const PRIMAL_CACHE_URL = 'wss://cache2.primal.net/v1'
 
@@ -30,6 +31,7 @@ function isRecordEvent(x: unknown): x is Event {
  */
 export async function fetchGlobalTrendingEvents(
   timeoutMs = 4500,
+  options?: { strictRelayOnly?: boolean },
 ): Promise<GlobalTrendingBundle> {
   const empty: GlobalTrendingBundle = {
     hotNotes: [],
@@ -37,6 +39,8 @@ export async function fetchGlobalTrendingEvents(
     profiles: [],
     zaps: [],
   }
+  const strict = options?.strictRelayOnly ?? useSettingsStore.getState().strictRelayOnly
+  if (strict) return empty
   if (typeof WebSocket === 'undefined') return empty
 
   return new Promise((resolve) => {

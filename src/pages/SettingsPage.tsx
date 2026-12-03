@@ -801,6 +801,29 @@ export function SettingsPage() {
           />
         </label>
 
+        <label className="flex items-center justify-between gap-3 text-xs p-3 rounded-xl bg-[#15161c] border border-[#232530] cursor-pointer">
+          <div className="space-y-0.5">
+            <div className="font-medium text-white flex items-center gap-2 flex-wrap">
+              <span>Strict relay-only mode (disable Primal cache)</span>
+              {settings.strictRelayOnly && (
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-semibold text-emerald-300">
+                  <ShieldCheck className="w-3 h-3" />
+                  Relay-only
+                </span>
+              )}
+            </div>
+            <div className="text-[#8c8a82]">
+              Blocks passive connections to wss://cache2.primal.net/v1 (trending/hot feed) and wss://relay.primal.net (NIP-45 follower counts), using only your configured relays.
+            </div>
+          </div>
+          <input
+            type="checkbox"
+            checked={settings.strictRelayOnly}
+            onChange={(e) => settings.setStrictRelayOnly(e.target.checked)}
+            className="accent-[#e8590c]"
+          />
+        </label>
+
         <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-[#15161c] border border-[#232530] cursor-pointer">
           <div>
             <div className="font-medium text-white">Show Fire Wisp relay tab</div>
