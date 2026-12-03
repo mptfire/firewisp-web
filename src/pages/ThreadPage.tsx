@@ -28,6 +28,7 @@ export function ThreadPage() {
   )
   const ingestEvent = useNostrStore((s) => s.ingestEvent)
   const fetchProfiles = useNostrStore((s) => s.fetchProfiles)
+  const getCachedReplies = useNostrStore((s) => s.getCachedReplies)
   const isEventMuted = useNostrStore((s) => s.isEventMuted)
   const isEventDeleted = useNostrStore((s) => s.isEventDeleted)
   const deletedByAuthor = useNostrStore((s) => s.deletedByAuthor)
@@ -54,14 +55,20 @@ export function ThreadPage() {
     [relays, userReadRelays],
   )
 
-  const [replies, setReplies] = useState<Event[]>([])
+  const [replies, setReplies] = useState<Event[]>(() =>
+    eventId ? useNostrStore.getState().getCachedReplies(eventId) : [],
+  )
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
     if (!eventId) return
     let active = true
     setLoading(true)
-    setReplies([])
+    const cachedInitial = getCachedReplies(eventId)
+    setReplies(cachedInitial)
+    if (cachedInitial.length > 0) {
+      void fetchProfiles([...new Set(cachedInitial.map((r) => r.pubkey))])
+    }
 
     void (async () => {
       try {
@@ -73,9 +80,10 @@ export function ThreadPage() {
         for (const ev of mainList) ingestEvent(ev)
         for (const ev of replyList) ingestEvent(ev)
 
+        const cachedAfterIngest = getCachedReplies(eventId)
         const authors = new Set<string>()
         const allIds = new Set<string>([eventId])
-        for (const ev of [...mainList, ...replyList]) {
+        for (const ev of [...mainList, ...cachedInitial, ...cachedAfterIngest, ...replyList]) {
           authors.add(ev.pubkey)
           allIds.add(ev.id)
         }
@@ -99,11 +107,21 @@ export function ThreadPage() {
         }
 
         void fetchProfiles([...authors])
-        setReplies(
-          replyList
-            .filter((r) => r.id !== eventId)
-            .sort((a, b) => a.created_at - b.created_at),
-        )
+        setReplies((prev) => {
+          const byId = new Map<string, Event>()
+          for (const ev of prev) {
+            if (ev.id !== eventId && ev.tags.some((t) => t[0] === 'e' && t[1] === eventId)) {
+              byId.set(ev.id, ev)
+            }
+          }
+          for (const ev of cachedAfterIngest) {
+            if (ev.id !== eventId) byId.set(ev.id, ev)
+          }
+          for (const ev of replyList) {
+            if (ev.id !== eventId) byId.set(ev.id, ev)
+          }
+          return [...byId.values()].sort((a, b) => a.created_at - b.created_at)
+        })
 
         // Load reactions, reposts & zaps for the thread so counters populate
         void nostrPool
@@ -124,7 +142,7 @@ export function ThreadPage() {
     return () => {
       active = false
     }
-  }, [eventId, readRelays])
+  }, [eventId, readRelays, getCachedReplies, fetchProfiles, ingestEvent])
 
   const followSet = useMemo(() => new Set(follows.map((f) => f.toLowerCase())), [follows])
 
@@ -208,7 +226,13 @@ export function ThreadPage() {
             replyTo={focusEvent}
             placeholder="Write a reply…"
             compact
-            onPublished={(ev) => setReplies((prev) => [...prev, ev])}
+            onPublished={(ev) =>
+              setReplies((prev) =>
+                prev.some((r) => r.id === ev.id)
+                  ? prev
+                  : [...prev, ev].sort((a, b) => a.created_at - b.created_at),
+              )
+            }
           />
         </>
       ) : loading ? (

@@ -359,6 +359,7 @@ export interface NostrState {
       | (Pick<Event, 'id' | 'pubkey'> & Partial<Pick<Event, 'kind' | 'tags' | 'created_at'>>)
       | string,
   ) => boolean
+  getCachedReplies: (targetId: string) => Event[]
 }
 
 const NOTIF_SEEN_STORAGE_KEY = 'firewisp_notif_seen_v1'
@@ -469,6 +470,8 @@ let activeOutboxDeltaSession: {
 } | null = null
 
 const replySeen = new Set<string>()
+const countedReplyTargets = new Map<string, string>()
+const replyIdsByTarget = new Map<string, Set<string>>()
 const reactionSeen = new Set<string>()
 const repostSeen = new Set<string>()
 const quoteSeen = new Set<string>()
@@ -476,6 +479,41 @@ const zapSeen = new Set<string>()
 const seenDmWraps = new Set<string>()
 const MAX_KIND5_SEEN = 5000
 const kind5Seen = new Set<string>()
+
+let lastFollowsRef: string[] | null = null
+let cachedFollowsSet = new Set<string>()
+
+function getCompiledFollowsSet(follows: string[]): Set<string> {
+  if (follows !== lastFollowsRef) {
+    lastFollowsRef = follows
+    cachedFollowsSet = new Set(follows.map((f) => f.toLowerCase()))
+  }
+  return cachedFollowsSet
+}
+
+function indexReplyEvent(event: Event): void {
+  const refs = extractReplyRefs(event)
+  for (const targetId of [refs.replyId, refs.rootId]) {
+    if (!targetId || targetId === event.id) continue
+    let set = replyIdsByTarget.get(targetId)
+    if (!set) {
+      set = new Set<string>()
+      replyIdsByTarget.set(targetId, set)
+    }
+    set.add(event.id)
+  }
+}
+
+function unindexReplyEvent(event: Event): void {
+  const refs = extractReplyRefs(event)
+  for (const targetId of [refs.replyId, refs.rootId]) {
+    if (!targetId) continue
+    const set = replyIdsByTarget.get(targetId)
+    if (!set) continue
+    set.delete(event.id)
+    if (set.size === 0) replyIdsByTarget.delete(targetId)
+  }
+}
 
 let lastMutedPubkeysRef: string[] | null = null
 let lastPrivateMutedPubkeysRef: string[] | null = null
@@ -1112,12 +1150,16 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     requestedProfilesAt.clear()
     inFlightProfilePubkeys.clear()
     replySeen.clear()
+    countedReplyTargets.clear()
+    replyIdsByTarget.clear()
     reactionSeen.clear()
     repostSeen.clear()
     quoteSeen.clear()
     zapSeen.clear()
     kind5Seen.clear()
     lastMutedPubkeysRef = null
+    lastFollowsRef = null
+    cachedFollowsSet = new Set()
     if (profileSaveTimer) {
       clearTimeout(profileSaveTimer)
       profileSaveTimer = null
@@ -1311,6 +1353,20 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     })
   },
 
+  getCachedReplies: (targetId) => {
+    const ids = replyIdsByTarget.get(targetId)
+    if (!ids || ids.size === 0) return []
+    const s = get()
+    const out: Event[] = []
+    for (const id of ids) {
+      if (id === targetId) continue
+      const ev = s.events[id]
+      if (!ev || s.isEventDeleted(ev)) continue
+      out.push(ev)
+    }
+    return out.sort((a, b) => a.created_at - b.created_at)
+  },
+
   ingestEvent: (event) => {
     get().ingestEventsBatch([event])
   },
@@ -1417,13 +1473,14 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       }
 
       if (purged.kind === 1 || purged.kind === 1111) {
-        const refs = extractReplyRefs(purged)
-        const directTarget = refs.replyId || refs.rootId
-        if (directTarget) {
-          const prevReplies = (nextReplyCounts ?? state.replyCounts)[directTarget] || 0
+        unindexReplyEvent(purged)
+        const countedTarget = countedReplyTargets.get(purged.id)
+        if (countedTarget) {
+          countedReplyTargets.delete(purged.id)
+          const prevReplies = (nextReplyCounts ?? state.replyCounts)[countedTarget] || 0
           if (prevReplies > 0) {
             nextReplyCounts ??= { ...state.replyCounts }
-            nextReplyCounts[directTarget] = prevReplies - 1
+            nextReplyCounts[countedTarget] = prevReplies - 1
           }
         }
         const seenQ = new Set<string>()
@@ -1490,6 +1547,8 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     }
 
     // Pass 2: Ingest non-deletion events gated by two-tier pubkey-scoped NIP-09 checks
+    const spamFilterEnabled = useSettingsStore.getState().spamFilterEnabled
+    const followsSet = getCompiledFollowsSet(state.follows)
     for (const event of nonDeletions) {
       const deletionState = {
         confirmedDeletedIds: readConfirmed(),
@@ -1636,23 +1695,34 @@ export const useNostrStore = create<NostrState>((set, get) => ({
           }
         }
 
-        let directTarget: string | undefined
+        let countedDirectTarget: string | undefined
         if (!replySeen.has(event.id)) {
           const refs = extractReplyRefs(event)
-          directTarget = refs.replyId || refs.rootId
-          if (directTarget) {
+          if (refs.replyId || refs.rootId) {
+            indexReplyEvent(event)
+          }
+          const directTarget = refs.replyId || refs.rootId
+          if (directTarget && directTarget !== event.id) {
             replySeen.add(event.id)
+            const excluded =
+              state.isEventMuted(event) ||
+              (spamFilterEnabled &&
+                evaluateNoteSpam(event, { myPubkey, follows: followsSet }).isSpam)
+            if (!excluded) {
+              countedReplyTargets.set(event.id, directTarget)
+              countedDirectTarget = directTarget
+            }
           }
         }
 
         const evMap = nextEvents ?? state.events
-        if (directTarget || nextQuoteIncrements.length > 0 || !evMap[event.id]) {
+        if (countedDirectTarget || nextQuoteIncrements.length > 0 || !evMap[event.id]) {
           if (!evMap[event.id]) {
             ensureEvents()[event.id] = event
           }
-          if (directTarget) {
+          if (countedDirectTarget) {
             nextReplyCounts ??= { ...state.replyCounts }
-            nextReplyCounts[directTarget] = (nextReplyCounts[directTarget] || 0) + 1
+            nextReplyCounts[countedDirectTarget] = (nextReplyCounts[countedDirectTarget] || 0) + 1
           }
           if (nextQuoteIncrements.length > 0) {
             nextQuoteCounts ??= { ...state.quoteCounts }
