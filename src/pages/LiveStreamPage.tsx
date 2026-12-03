@@ -42,7 +42,7 @@ import { formatAudioSourceLabel } from '../lib/mediaAudio'
 import { buildLiveATag, decodeLiveNaddr, encodeLiveNaddr, isPlayableStreamUrl } from '../lib/nostr/nip53'
 import { sanitizePublicHttpsUrl } from '../lib/sanitize'
 import { useAuthStore } from '../lib/store/useAuthStore'
-import { useLiveStore, type LiveChatMessage } from '../lib/store/useLiveStore'
+import { filterUnmutedStreamZappers, useLiveStore, type LiveChatMessage } from '../lib/store/useLiveStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { AddToListButton } from '../components/AddToListButton'
@@ -132,6 +132,7 @@ const ChatBubble = memo(function ChatBubble({
   msg,
   replyParent,
   myPubkey,
+  isMutedMsg = false,
   onReply,
   onBlock,
   onOpenLightbox,
@@ -139,6 +140,7 @@ const ChatBubble = memo(function ChatBubble({
   msg: LiveChatMessage
   replyParent?: LiveChatMessage
   myPubkey: string | null
+  isMutedMsg?: boolean
   onReply: (m: LiveChatMessage) => void
   onBlock: (pk: string, name: string) => void
   onOpenLightbox: (m: MediaAttachment) => void
@@ -296,7 +298,11 @@ const ChatBubble = memo(function ChatBubble({
   if (msg.isZapAnnouncement) {
     const hasRichContent = hasVisibleSegments || parsed.media.length > 0 || parsed.youtube.length > 0
     return (
-      <div className="px-3 py-2 rounded-xl bg-[#f59f00]/12 border border-[#f59f00]/35 text-xs">
+      <div
+        className={`group px-3 py-2 rounded-xl bg-[#f59f00]/12 border border-[#f59f00]/35 text-xs ${
+          isMutedMsg ? 'opacity-65' : ''
+        }`}
+      >
         <div className="flex items-center justify-between gap-1.5">
           <div className="flex items-center gap-1.5 text-[#f59f00] font-semibold min-w-0">
             <Zap className="w-3.5 h-3.5 fill-[#f59f00] shrink-0" />
@@ -308,6 +314,11 @@ const ChatBubble = memo(function ChatBubble({
               />
             </Link>
             <span className="shrink-0">zapped {(msg.zapAmountSats || 0).toLocaleString()} sats</span>
+            {isMutedMsg && (
+              <span className="px-1.5 py-0.5 rounded bg-red-500/15 border border-red-500/30 text-[9px] font-semibold text-red-300 shrink-0">
+                Muted
+              </span>
+            )}
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
             <span className="text-[10px] font-normal text-[#8c8a82]">
@@ -321,6 +332,28 @@ const ChatBubble = memo(function ChatBubble({
                 · {msg.blockHeight.toLocaleString()}
               </span>
             )}
+            <div className="opacity-0 group-hover:opacity-100 flex items-center gap-0.5 transition">
+              <button
+                type="button"
+                onClick={() => onReply(msg)}
+                title="Reply"
+                aria-label={`Reply to ${name}`}
+                className="p-1 rounded text-[#8c8a82] hover:text-white hover:bg-white/10 cursor-pointer"
+              >
+                <MessageCircle className="w-3 h-3" />
+              </button>
+              {!isMe && (
+                <button
+                  type="button"
+                  onClick={() => onBlock(msg.senderPubkey, name)}
+                  title={`Block ${name}`}
+                  aria-label={`Block ${name}`}
+                  className="p-1 rounded text-red-400 hover:bg-red-500/15 cursor-pointer"
+                >
+                  <Ban className="w-3 h-3" />
+                </button>
+              )}
+            </div>
             <AddToListButton pubkey={msg.senderPubkey} displayName={name} variant="icon" />
           </div>
         </div>
@@ -330,7 +363,11 @@ const ChatBubble = memo(function ChatBubble({
   }
 
   return (
-    <div className="group px-2.5 py-1.5 rounded-xl hover:bg-white/[0.03] transition">
+    <div
+      className={`group px-2.5 py-1.5 rounded-xl hover:bg-white/[0.03] transition ${
+        isMutedMsg ? 'opacity-65' : ''
+      }`}
+    >
       {replyParent && (
         <div className="flex items-center gap-1 text-[10px] text-[#8c8a82] mb-0.5 truncate">
           <CornerDownRight className="w-2.5 h-2.5 shrink-0" />
@@ -373,6 +410,11 @@ const ChatBubble = memo(function ChatBubble({
                     {msg.blockHeight.toLocaleString()}
                   </span>
                 </>
+              )}
+              {isMutedMsg && (
+                <span className="px-1.5 py-0.5 rounded bg-red-500/15 border border-red-500/30 text-[9px] font-semibold text-red-300 shrink-0">
+                  Muted
+                </span>
               )}
             </div>
             <div className="opacity-0 group-hover:opacity-100 flex items-center gap-1 transition shrink-0">
@@ -423,7 +465,7 @@ export function LiveStreamPage() {
   const rawMessages = useLiveStore((s) => s.currentChatMessages)
   const loadingOlderChat = useLiveStore((s) => s.loadingOlderChat)
   const noMoreOlderChat = useLiveStore((s) => s.noMoreOlderChat)
-  const streamZapTotal = useLiveStore((s) => s.streamZapTotal)
+  const streamZappers = useLiveStore((s) => s.streamZappers)
   const loadingStream = useLiveStore((s) => s.loadingStream)
   const subscribeActiveStream = useLiveStore((s) => s.subscribeActiveStream)
   const subscribeFocusedChat = useLiveStore((s) => s.subscribeFocusedChat)
@@ -495,6 +537,7 @@ export function LiveStreamPage() {
   const [sending, setSending] = useState(false)
   const [replyTarget, setReplyTarget] = useState<LiveChatMessage | null>(null)
   const [shareOpen, setShareOpen] = useState(false)
+  const [showMutedChat, setShowMutedChat] = useState(false)
   const [showOtherStreams, setShowOtherStreams] = useState(false)
   const [lightboxMedia, setLightboxMedia] = useState<MediaAttachment | null>(null)
 
@@ -555,6 +598,7 @@ export function LiveStreamPage() {
   useEffect(() => {
     if (!focusedChatHost || !focusedChatDTag) return
     setReplyTarget(null)
+    setShowMutedChat(false)
     stickToBottomRef.current = true
     return subscribeFocusedChat(
       focusedChatHost,
@@ -618,20 +662,48 @@ export function LiveStreamPage() {
     }
   }, [])
 
-  const messages = useMemo(() => {
-    const allMutedPks =
-      privateMutedPubkeys.length > 0 ? [...mutedPubkeys, ...privateMutedPubkeys] : mutedPubkeys
-    const allMutedWords =
-      privateMutedWords.length > 0 ? [...mutedWords, ...privateMutedWords] : mutedWords
-    return rawMessages.filter((m) => {
-      if (allMutedPks.includes(m.senderPubkey)) return false
-      if (allMutedWords.length > 0 && m.content) {
-        const lower = m.content.toLowerCase()
-        if (allMutedWords.some((w) => w.length >= 2 && lower.includes(w))) return false
+  const mutedPkSet = useMemo(
+    () =>
+      new Set(
+        [...mutedPubkeys, ...privateMutedPubkeys].map((p) => p.trim().toLowerCase()).filter(Boolean),
+      ),
+    [mutedPubkeys, privateMutedPubkeys],
+  )
+
+  const mutedWordList = useMemo(
+    () =>
+      [...mutedWords, ...privateMutedWords]
+        .map((w) => w.trim().toLowerCase())
+        .filter((w) => w.length >= 2),
+    [mutedWords, privateMutedWords],
+  )
+
+  const { visibleMessages, mutedMessageIds } = useMemo(() => {
+    const visible: LiveChatMessage[] = []
+    const mutedIds = new Set<string>()
+    for (const m of rawMessages) {
+      const senderMuted = mutedPkSet.has(m.senderPubkey.toLowerCase())
+      const wordMuted =
+        !senderMuted &&
+        mutedWordList.length > 0 &&
+        Boolean(m.content) &&
+        mutedWordList.some((w) => m.content.toLowerCase().includes(w))
+      if (senderMuted || wordMuted) {
+        mutedIds.add(m.id)
+      } else {
+        visible.push(m)
       }
-      return true
-    })
-  }, [rawMessages, mutedPubkeys, mutedWords, privateMutedPubkeys, privateMutedWords])
+    }
+    return { visibleMessages: visible, mutedMessageIds: mutedIds }
+  }, [rawMessages, mutedPkSet, mutedWordList])
+
+  const hiddenMutedCount = mutedMessageIds.size
+  const messages = showMutedChat ? rawMessages : visibleMessages
+
+  const visibleZapTotal = useMemo(
+    () => filterUnmutedStreamZappers(streamZappers, [...mutedPkSet]).totalSats,
+    [streamZappers, mutedPkSet],
+  )
 
   const messageById = useMemo(() => {
     const map = new Map<string, LiveChatMessage>()
@@ -642,8 +714,8 @@ export function LiveStreamPage() {
   const recentChatters = useMemo(() => {
     const out: string[] = []
     const seen = new Set<string>()
-    for (let i = messages.length - 1; i >= 0; i--) {
-      const pk = messages[i].senderPubkey.toLowerCase()
+    for (let i = visibleMessages.length - 1; i >= 0; i--) {
+      const pk = visibleMessages[i].senderPubkey.toLowerCase()
       if (!seen.has(pk)) {
         seen.add(pk)
         out.push(pk)
@@ -651,7 +723,7 @@ export function LiveStreamPage() {
       }
     }
     return out
-  }, [messages])
+  }, [visibleMessages])
 
   const chatMentions = useMentionInput<HTMLInputElement>({
     value: draft,
@@ -1245,9 +1317,25 @@ export function LiveStreamPage() {
                     <MessageCircle className="w-3.5 h-3.5 text-[#f59f00] shrink-0" />
                     <span className="truncate">Live Chat</span>
                   </span>
-                  <span className="text-[11px] font-normal text-[#8c8a82] shrink-0">
-                    {messages.length}
-                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {hiddenMutedCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowMutedChat((v) => !v)}
+                        title="Toggle visibility of messages hidden by your mute list"
+                        className={`px-1.5 py-0.5 rounded-md border text-[10px] font-medium transition cursor-pointer ${
+                          showMutedChat
+                            ? 'bg-red-500/20 border-red-500/45 text-red-200'
+                            : 'bg-[#181a24] border-[#292c3b] text-[#9a9890] hover:text-white'
+                        }`}
+                      >
+                        {showMutedChat ? 'Hide muted' : `${hiddenMutedCount} muted`}
+                      </button>
+                    )}
+                    <span className="text-[11px] font-normal text-[#8c8a82]">
+                      {visibleMessages.length}
+                    </span>
+                  </div>
                 </div>
 
                 {/* Independent Chat Tabs in Watch With mode — switch chats freely without changing audio */}
@@ -1344,6 +1432,7 @@ export function LiveStreamPage() {
                         msg={m}
                         replyParent={m.replyToId ? messageById.get(m.replyToId) : undefined}
                         myPubkey={myPubkey}
+                        isMutedMsg={mutedMessageIds.has(m.id)}
                         onReply={setReplyTarget}
                         onBlock={handleBlockChatter}
                         onOpenLightbox={setLightboxMedia}
@@ -1573,10 +1662,10 @@ export function LiveStreamPage() {
                   {focusedActivity?.currentParticipants !== undefined && (
                     <span>{focusedActivity.currentParticipants.toLocaleString()} watching</span>
                   )}
-                  {streamZapTotal > 0 && (
+                  {visibleZapTotal > 0 && (
                     <span className="text-[#f59f00] font-medium flex items-center gap-0.5">
                       <Zap className="w-3 h-3 fill-[#f59f00]" />
-                      {streamZapTotal.toLocaleString()} sats
+                      {visibleZapTotal.toLocaleString()} sats
                     </span>
                   )}
                 </div>

@@ -3,20 +3,28 @@ import { Link } from 'react-router-dom'
 import { Trophy, Zap } from 'lucide-react'
 import { formatCompactCount } from '../lib/format'
 import { rankTopZappers } from '../lib/nostr/nip53'
-import { useLiveStore } from '../lib/store/useLiveStore'
+import { filterUnmutedStreamZappers, useLiveStore } from '../lib/store/useLiveStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
+import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { Avatar } from './Avatar'
 
 export function StreamTopZappersCard({ compact = false }: { compact?: boolean }) {
   const streamZappers = useLiveStore((s) => s.streamZappers)
-  const streamZapTotal = useLiveStore((s) => s.streamZapTotal)
   const focusedChatTitle = useLiveStore((s) => s.focusedChatTitle)
   const profiles = useNostrStore((s) => s.profiles)
+  const mutedPubkeys = useSettingsStore((s) => s.mutedPubkeys)
+  const privateMutedPubkeys = useSettingsStore((s) => s.privateMutedPubkeys)
 
-  const topZappers = useMemo(
-    () => rankTopZappers(streamZappers, compact ? 6 : 10),
-    [streamZappers, compact],
-  )
+  const { topZappers, visibleZapTotal } = useMemo(() => {
+    const filtered = filterUnmutedStreamZappers(streamZappers, [
+      ...mutedPubkeys,
+      ...privateMutedPubkeys,
+    ])
+    return {
+      topZappers: rankTopZappers(filtered.zappers, compact ? 6 : 10),
+      visibleZapTotal: filtered.totalSats,
+    }
+  }, [streamZappers, mutedPubkeys, privateMutedPubkeys, compact])
 
   return (
     <div className="p-3 rounded-2xl bg-[#15161c] border border-[#f59f00]/25 space-y-2">
@@ -25,10 +33,10 @@ export function StreamTopZappersCard({ compact = false }: { compact?: boolean })
           <Trophy className="w-3.5 h-3.5 text-[#f59f00] shrink-0" />
           Top Zappers
         </span>
-        {streamZapTotal > 0 && (
+        {visibleZapTotal > 0 && (
           <span className="px-1.5 py-0.5 rounded-md bg-[#f59f00]/15 text-[#f59f00] text-[10px] font-bold flex items-center gap-0.5 shrink-0">
             <Zap className="w-2.5 h-2.5 fill-[#f59f00]" />
-            {formatCompactCount(streamZapTotal, { kThreshold: 10_000, formatPlain: true })}
+            {formatCompactCount(visibleZapTotal, { kThreshold: 10_000, formatPlain: true })}
           </span>
         )}
       </div>

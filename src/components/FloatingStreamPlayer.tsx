@@ -561,15 +561,19 @@ export function FloatingStreamPlayer() {
   }, [miniPlayer?.aTag, decoded, subscribeMiniChat])
 
   const messages = useMemo(() => {
-    const allMutedPks =
-      privateMutedPubkeys.length > 0 ? [...mutedPubkeys, ...privateMutedPubkeys] : mutedPubkeys
-    const allMutedWords =
+    const mutedPkSet = new Set(
+      [...mutedPubkeys, ...privateMutedPubkeys].map((p) => p.trim().toLowerCase()).filter(Boolean),
+    )
+    const allMutedWords = (
       privateMutedWords.length > 0 ? [...mutedWords, ...privateMutedWords] : mutedWords
+    )
+      .map((w) => w.trim().toLowerCase())
+      .filter((w) => w.length >= 2)
     return rawMiniMessages.filter((m) => {
-      if (allMutedPks.includes(m.senderPubkey)) return false
+      if (mutedPkSet.has(m.senderPubkey.toLowerCase())) return false
       if (allMutedWords.length > 0 && m.content) {
         const lower = m.content.toLowerCase()
-        if (allMutedWords.some((w) => w.length >= 2 && lower.includes(w))) return false
+        if (allMutedWords.some((w) => lower.includes(w))) return false
       }
       return true
     })

@@ -137,6 +137,22 @@ export function selectNip45CountRelays(strictRelayOnly: boolean): string[] {
     : [...NIP45_COUNT_RELAYS]
 }
 
+export function filterUnmutedStreamZappers(
+  zappers: Record<string, StreamZapperSummary>,
+  mutedPubkeys: readonly string[],
+): { zappers: Record<string, StreamZapperSummary>; totalSats: number } {
+  const mutedSet = new Set(mutedPubkeys.map((pk) => pk.trim().toLowerCase()).filter(Boolean))
+  const out: Record<string, StreamZapperSummary> = {}
+  let totalSats = 0
+  for (const [key, summary] of Object.entries(zappers)) {
+    const cleanPk = (summary.pubkey || key).trim().toLowerCase()
+    if (mutedSet.has(cleanPk)) continue
+    out[key] = summary
+    totalSats += summary.totalSats
+  }
+  return { zappers: out, totalSats }
+}
+
 function isClientOnline(): boolean {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return false
   const statuses = Object.values(useNostrStore.getState().relayStatuses)
@@ -530,7 +546,7 @@ export const useLiveStore = create<LiveState>((set, get) => ({
           const curState = get()
           if (curState.focusedChatATag === aTag || curState.miniPlayer?.aTag === aTag) {
             const ns = useNostrStore.getState()
-            if (ns.isEventMuted(ev) || ns.isEventDeleted(ev)) return
+            if (ns.isEventDeleted(ev)) return
             queueProfile(pk)
             const replyToId = ev.tags.find(
               (t) => t[0] === 'e' && t[1] && (!t[3] || t[3] === 'reply'),
@@ -802,7 +818,10 @@ export const useLiveStore = create<LiveState>((set, get) => ({
           get().liveStreams[aTag]?.activity ||
           cached
 
-        const userReads = useSettingsStore.getState().getReadRelays()
+        const userReads = [
+          ...useSettingsStore.getState().getReadRelays(),
+          ...useNostrStore.getState().userReadRelays,
+        ]
         const chatRelays = mergeLiveChatRelays({
           firewispRelay: FIREWISP_RELAY,
           naddrRelays: safeNaddrRelays,
@@ -814,6 +833,30 @@ export const useLiveStore = create<LiveState>((set, get) => ({
         set((s) => (s.focusedChatATag === aTag ? { activeChatRelays: chatRelays } : s))
 
         // Split NIP-53 live subscription: unclamped kind:30311 metadata + 30s-overlap kind:1311 chat & kind:9735 zaps
+        let dynamicZapEventId =
+          latestCached?.eventId && /^[0-9a-f]{64}$/i.test(latestCached.eventId)
+            ? latestCached.eventId.toLowerCase()
+            : ''
+        let dynamicZapSub: { close: () => void } | null = null
+
+        const attachDynamicZapEventSub = (nextEventId?: string | null) => {
+          if (!active || !nextEventId) return
+          const cleanId = nextEventId.trim().toLowerCase()
+          if (!/^[0-9a-f]{64}$/.test(cleanId) || cleanId === dynamicZapEventId) return
+          dynamicZapSub?.close()
+          dynamicZapEventId = cleanId
+          dynamicZapSub = nostrPool.subscribeVerified(
+            chatRelays,
+            { kinds: [9735], '#e': [cleanId], limit: 120 },
+            {
+              onevent: (ev) => {
+                if (!active) return
+                get().ingestLiveZapEvents(aTag, [ev as Event])
+              },
+            },
+          )
+        }
+
         const streamSub = startLiveStreamSubscription({
           streamCoord: aTag,
           hostPubkey: cleanHost,
@@ -822,14 +865,12 @@ export const useLiveStore = create<LiveState>((set, get) => ({
           activityEventId: latestCached?.eventId,
           maxRelays: MAX_LIVE_CHAT_RELAYS,
           domainId: 'livestream',
-          isAllowedEvent: (ev) => {
-            const ns = useNostrStore.getState()
-            return !ns.isEventMuted(ev) && !ns.isEventDeleted(ev)
-          },
+          isAllowedEvent: (ev) => !useNostrStore.getState().isEventDeleted(ev),
           onActivityUpdate: (ev: Event) => {
             if (!active) return
             const parsed = parseLiveActivity(ev)
             if (!parsed) return
+            attachDynamicZapEventSub(parsed.eventId)
             set((s) => {
               if (s.activeATag !== aTag) return s
               if (!shouldAcceptLiveActivityUpdate(s.activeActivity || undefined, parsed)) return s
@@ -927,6 +968,27 @@ export const useLiveStore = create<LiveState>((set, get) => ({
             useNostrStore.getState().notifyLivenessRelayDrop(domainId, relayUrl),
         })
         closers.push(streamSub)
+        const unsubActivity = useLiveStore.subscribe((st) => {
+          if (!active || st.focusedChatATag !== aTag) return
+          const nextId =
+            st.activeATag === aTag
+              ? st.activeActivity?.eventId
+              : st.liveStreams[aTag]?.activity?.eventId
+          attachDynamicZapEventSub(nextId)
+        })
+        const currentNow = get()
+        const currentEventId =
+          currentNow.activeATag === aTag
+            ? currentNow.activeActivity?.eventId
+            : currentNow.liveStreams[aTag]?.activity?.eventId
+        attachDynamicZapEventSub(currentEventId)
+        closers.push({
+          close: () => {
+            unsubActivity()
+            dynamicZapSub?.close()
+            dynamicZapSub = null
+          },
+        })
       } catch {
         // Ignore transient relay lookup failures
       }
@@ -999,7 +1061,7 @@ export const useLiveStore = create<LiveState>((set, get) => ({
       for (const ev of batches.flat()) {
         if (!ev || seenBatch.has(ev.id)) continue
         seenBatch.add(ev.id)
-        if (ns.isEventMuted(ev) || ns.isEventDeleted(ev)) continue
+        if (ns.isEventDeleted(ev)) continue
         if (ev.kind === KIND_LIVE_CHAT_MESSAGE) {
           const replyToId = ev.tags.find(
             (t) => t[0] === 'e' && t[1] && (!t[3] || t[3] === 'reply'),
@@ -1113,7 +1175,10 @@ export const useLiveStore = create<LiveState>((set, get) => ({
       relayHints: cached?.relayHints,
       hostRelays: get().miniChatRelays,
       discoveryRelays: LIVE_DISCOVERY_RELAYS,
-      userReadRelays: useSettingsStore.getState().getReadRelays(),
+      userReadRelays: [
+        ...useSettingsStore.getState().getReadRelays(),
+        ...useNostrStore.getState().userReadRelays,
+      ],
       maxRelays: 12,
     })
 
@@ -1127,10 +1192,7 @@ export const useLiveStore = create<LiveState>((set, get) => ({
       activityEventId: cached?.eventId,
       maxRelays: 12,
       domainId: 'livestream-mini',
-      isAllowedEvent: (ev) => {
-        const ns = useNostrStore.getState()
-        return !ns.isEventMuted(ev) && !ns.isEventDeleted(ev)
-      },
+      isAllowedEvent: (ev) => !useNostrStore.getState().isEventDeleted(ev),
       onActivityUpdate: () => {},
       onChatOrZapBatch: (batch: Event[]) => {
         if (!active || batch.length === 0) return
@@ -1220,7 +1282,10 @@ export const useLiveStore = create<LiveState>((set, get) => ({
           : mergeLiveChatRelays({
               firewispRelay: FIREWISP_RELAY,
               discoveryRelays: LIVE_DISCOVERY_RELAYS,
-              userReadRelays: useSettingsStore.getState().getWriteRelays(),
+              userReadRelays: [
+                ...useSettingsStore.getState().getWriteRelays(),
+                ...useNostrStore.getState().userWriteRelays,
+              ],
             })
 
     const tags: string[][] = [
@@ -1303,7 +1368,7 @@ export const useLiveStore = create<LiveState>((set, get) => ({
     for (const ev of events) {
       if (!ev || ev.kind !== 9735 || seenBatch.has(ev.id)) continue
       seenBatch.add(ev.id)
-      if (ns.isEventMuted(ev) || ns.isEventDeleted(ev)) continue
+      if (ns.isEventDeleted(ev)) continue
       const info = parseZapReceiptInfo(ev)
       if (info.sats <= 0) continue
 

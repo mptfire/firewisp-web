@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Filter } from 'nostr-tools/filter'
 import { finalizeEvent, generateSecretKey, getPublicKey, type Event } from 'nostr-tools/pure'
 import { resetBlockHeightCacheForTests } from '../blockClock'
 import { startLiveStreamSubscription } from '../nostr/liveStreamSub'
 import { FireWispPool, nostrPool, type RelaySubscribeFn } from '../nostr/pool'
 import { LocalKeySigner } from '../nostr/signer'
 import { useAuthStore } from '../store/useAuthStore'
-import { useLiveStore } from '../store/useLiveStore'
+import { filterUnmutedStreamZappers, useLiveStore } from '../store/useLiveStore'
+import { useNostrStore } from '../store/useNostrStore'
 import { useSettingsStore } from '../store/useSettingsStore'
 
 function signZap(
@@ -259,5 +261,134 @@ describe('sendChatMessage blockheight stamping', () => {
     expect(state.currentChatMessages[0].blockHeight).toBeNull()
     expect(state.miniChatMessages).toHaveLength(1)
     expect(state.miniChatMessages[0].blockHeight).toBeNull()
+  })
+})
+
+describe('live chat mute handling, Top Zappers filtering, and dynamic #e zap sync', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    useSettingsStore.setState({ mutedPubkeys: [], privateMutedPubkeys: [] })
+    useNostrStore.setState({
+      confirmedDeletedIds: {},
+      pendingEventDeletions: {},
+      addressDeletions: {},
+    })
+  })
+
+  it('subscribeFocusedChat dynamically attaches and rotates #e kind-9735 subscription when activeActivity eventId arrives or changes', async () => {
+    const subCalls: Array<{ filter: Filter; close: ReturnType<typeof vi.fn>; onEvent?: (ev: Event) => void }> = []
+    vi.spyOn(nostrPool, 'query').mockResolvedValue([])
+    vi.spyOn(nostrPool, 'subscribeVerified').mockImplementation((_relays, filter, handlers) => {
+      const closeSpy = vi.fn()
+      const singleFilter = Array.isArray(filter) ? filter[0] : filter
+      subCalls.push({
+        filter: singleFilter,
+        close: closeSpy,
+        onEvent: (ev) => handlers.onevent?.(ev as never),
+      })
+      return { close: closeSpy }
+    })
+
+    const relaySk = generateSecretKey()
+    const hostPk = getPublicKey(generateSecretKey())
+    const senderPk = getPublicKey(generateSecretKey())
+    const dTag = 'cold-load-stream'
+    const aTag = `30311:${hostPk}:${dTag}`
+    const evId1 = '1'.repeat(64)
+    const evId2 = '2'.repeat(64)
+
+    useLiveStore.setState({
+      activeATag: aTag,
+      activeActivity: null,
+      liveStreams: {},
+    })
+
+    const unsub = useLiveStore.getState().subscribeFocusedChat(hostPk, dTag, ['wss://relay.firewisp.de'], 'Test')
+    // Wait for initial relayListEvs query microtask to settle
+    await new Promise((r) => setTimeout(r, 0))
+
+    // Initially only kind:30311 + #a [1311, 9735] exist
+    expect(subCalls.length).toBe(2)
+
+    // Simulate subscribeActiveStream resolving activeActivity late
+    useLiveStore.setState({
+      activeActivity: {
+        eventId: evId1,
+        dTag,
+        hostPubkey: hostPk,
+        participants: [],
+        relayHints: ['wss://relay.firewisp.de'],
+        createdAt: 1_750_000_000,
+      },
+    })
+
+    expect(subCalls.length).toBe(3)
+    expect(subCalls[2].filter).toMatchObject({ kinds: [9735], '#e': [evId1] })
+
+    // Verify receipts arriving via dynamic #e sub ingest into streamZapTotal + chat
+    const zap1 = signZap(relaySk, senderPk, hostPk, aTag, 42, 'late #e zap', 2_500)
+    subCalls[2].onEvent?.(zap1)
+    expect(useLiveStore.getState().streamZapTotal).toBe(42)
+
+    // Rotate to newer kind:30311 eventId closes previous #e sub and opens new one
+    useLiveStore.setState({
+      activeActivity: {
+        eventId: evId2,
+        dTag,
+        hostPubkey: hostPk,
+        participants: [],
+        relayHints: ['wss://relay.firewisp.de'],
+        createdAt: 1_750_000_060,
+      },
+    })
+
+    expect(subCalls[2].close).toHaveBeenCalledTimes(1)
+    expect(subCalls.length).toBe(4)
+    expect(subCalls[3].filter).toMatchObject({ kinds: [9735], '#e': [evId2] })
+
+    unsub()
+    expect(subCalls[3].close).toHaveBeenCalledTimes(1)
+  })
+
+  it('filterUnmutedStreamZappers excludes muted pubkeys case-insensitively and recalculates totalSats', () => {
+    const pk1 = getPublicKey(generateSecretKey())
+    const pk2 = getPublicKey(generateSecretKey())
+    const zappers = {
+      [pk1]: { pubkey: pk1, totalSats: 121, zapCount: 2, lastZapAt: 100 },
+      [pk2]: { pubkey: pk2, totalSats: 69, zapCount: 1, lastZapAt: 120 },
+    }
+
+    const filtered = filterUnmutedStreamZappers(zappers, [pk2.toUpperCase()])
+    expect(filtered.totalSats).toBe(121)
+    expect(Object.keys(filtered.zappers)).toEqual([pk1])
+  })
+
+  it('ingestLiveZapEvents retains muted-sender zaps in raw chat state for UI toggle/unmute recovery while still dropping deleted events', () => {
+    const skRelay = generateSecretKey()
+    const hostPk = getPublicKey(generateSecretKey())
+    const mutedSenderPk = getPublicKey(generateSecretKey())
+    const aTag = `30311:${hostPk}:stream-mute`
+
+    useSettingsStore.setState({ mutedPubkeys: [mutedSenderPk] })
+    useLiveStore.setState({
+      focusedChatATag: aTag,
+      currentChatMessages: [],
+      streamZapTotal: 0,
+      streamZappers: {},
+      miniPlayer: null,
+      miniChatMessages: [],
+    })
+
+    const mutedZap = signZap(skRelay, mutedSenderPk, hostPk, aTag, 50, 'hello', 3_000)
+    const deletedZap = signZap(skRelay, mutedSenderPk, hostPk, aTag, 25, 'deleted', 3_100)
+    useNostrStore.setState({ confirmedDeletedIds: { [deletedZap.id]: true } })
+
+    useLiveStore.getState().ingestLiveZapEvents(aTag, [mutedZap, deletedZap])
+
+    const state = useLiveStore.getState()
+    expect(state.currentChatMessages).toHaveLength(1)
+    expect(state.currentChatMessages[0].id).toBe(`zap-${mutedZap.id}`)
+    // Top Zappers card / LiveStreamPage header scrub muted accounts at display time
+    expect(filterUnmutedStreamZappers(state.streamZappers, [mutedSenderPk]).totalSats).toBe(0)
   })
 })

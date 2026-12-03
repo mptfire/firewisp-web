@@ -133,19 +133,37 @@ export function StreamZapBar({
       if (eventATag) {
         const paidAt = Math.floor(Date.now() / 1000)
         const targetCoord = eventATag
+        const cleanEventId =
+          eventId && /^[0-9a-f]{64}$/i.test(eventId) ? eventId.toLowerCase() : null
         const queryList = [...zapRelays]
         if (backfillTimerRef.current) clearTimeout(backfillTimerRef.current)
         backfillTimerRef.current = setTimeout(() => {
           backfillTimerRef.current = null
-          void nostrPool
-            .queryFast(
-              queryList,
-              { kinds: [9735], '#a': [targetCoord], since: paidAt - 15, limit: 15 },
-              { maxWaitMs: 3000, eoseGraceMs: 300 },
+          const queries = [
+            nostrPool
+              .queryFast(
+                queryList,
+                { kinds: [9735], '#a': [targetCoord], since: paidAt - 15, limit: 15 },
+                { maxWaitMs: 3000, eoseGraceMs: 300 },
+              )
+              .catch(() => []),
+          ]
+          if (cleanEventId) {
+            queries.push(
+              nostrPool
+                .queryFast(
+                  queryList,
+                  { kinds: [9735], '#e': [cleanEventId], since: paidAt - 15, limit: 15 },
+                  { maxWaitMs: 3000, eoseGraceMs: 300 },
+                )
+                .catch(() => []),
             )
-            .then((evs) => {
-              if (evs.length > 0) {
-                useLiveStore.getState().ingestLiveZapEvents(targetCoord, evs)
+          }
+          void Promise.all(queries)
+            .then((batches) => {
+              const merged = batches.flat()
+              if (merged.length > 0) {
+                useLiveStore.getState().ingestLiveZapEvents(targetCoord, merged)
               }
             })
             .catch(() => {})
