@@ -155,6 +155,51 @@ describe('Wave 1 roadmap features', () => {
     expect(extractZapReceiptBlockHeight(validZap)).toBe(978241)
     expect(extractZapReceiptBlockHeight(invalidHeightZap)).toBeNull()
 
+    const embeddedPreferredZap = finalizeEvent(
+      {
+        kind: 9735,
+        created_at: now - 10,
+        tags: [
+          ['p', recipientPk],
+          ['bolt11', 'lnbc210n1p3mock'],
+          ['blockheight', '978999'],
+          [
+            'description',
+            JSON.stringify({
+              pubkey: senderPk,
+              content: 'embedded wins',
+              tags: [['blockheight', '978241']],
+            }),
+          ],
+        ],
+        content: '',
+      },
+      relaySk,
+    )
+    const outerFallbackZap = finalizeEvent(
+      {
+        kind: 9735,
+        created_at: now - 5,
+        tags: [
+          ['p', recipientPk],
+          ['bolt11', 'lnbc210n1p3mock'],
+          ['blockheight', '978500'],
+          [
+            'description',
+            JSON.stringify({
+              pubkey: senderPk,
+              content: 'no embedded height',
+              tags: [['amount', '21000']],
+            }),
+          ],
+        ],
+        content: '',
+      },
+      relaySk,
+    )
+    expect(extractZapReceiptBlockHeight(embeddedPreferredZap)).toBe(978241)
+    expect(extractZapReceiptBlockHeight(outerFallbackZap)).toBe(978500)
+
     const liveItem = parseLiveZapReceipt(validZap, now)
     expect(liveItem?.blockHeight).toBe(978241)
 

@@ -1,9 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  buildBlockHeightTag,
   extractEventBlockHeight,
+  extractEventBlockTip,
   formatBlockTiles,
   getBlockHeightForTag,
+  getBlockTipForTag,
+  parseBlockHash,
   parseBlockHeight,
+  parseBlockTip,
   resetBlockHeightCacheForTests,
 } from '../blockClock'
 
@@ -147,5 +152,62 @@ describe('extractEventBlockHeight & getBlockHeightForTag', () => {
     resetBlockHeightCacheForTests()
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
     expect(await getBlockHeightForTag()).toBeNull()
+  })
+
+  it('parses and validates optional blockhash in tips and event tags', async () => {
+    const validHash = '00000000000000000001b4119e9181ccdb308cbb8d1e8cf742dad8ded46e9e74'
+
+    expect(parseBlockHash(validHash)).toBe(validHash)
+    expect(parseBlockHash(validHash.toUpperCase())).toBeNull()
+    expect(parseBlockHash('not-hex')).toBeNull()
+
+    expect(parseBlockTip(`{"height":978662,"hash":"${validHash}"}`)).toEqual({
+      height: 978662,
+      hash: validHash,
+    })
+    expect(parseBlockTip('{"height":978662,"hash":"bad"}')).toEqual({
+      height: 978662,
+      hash: null,
+    })
+    expect(parseBlockTip('978662\n')).toEqual({ height: 978662, hash: null })
+    expect(parseBlockTip('<html>502</html>')).toBeNull()
+
+    expect(extractEventBlockTip({ tags: [['blockheight', '978662', validHash]] })).toEqual({
+      height: 978662,
+      hash: validHash,
+    })
+    expect(extractEventBlockTip({ tags: [['blockheight', '978662', 'bad']] })).toEqual({
+      height: 978662,
+      hash: null,
+    })
+
+    expect(buildBlockHeightTag({ height: 978662, hash: validHash })).toEqual([
+      'blockheight',
+      '978662',
+      validHash,
+    ])
+    expect(buildBlockHeightTag({ height: 978662, hash: validHash }, false)).toEqual([
+      'blockheight',
+      '978662',
+    ])
+
+    const tipFetch = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        text: async () => `{"height":978662,"hash":"${validHash}"}`,
+      })
+    vi.stubGlobal('fetch', tipFetch)
+    expect(await getBlockTipForTag()).toEqual({ height: 978662, hash: validHash })
+    expect(tipFetch).toHaveBeenCalledTimes(1)
+
+    resetBlockHeightCacheForTests()
+    const fallbackFetch = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, text: async () => '' })
+      .mockResolvedValueOnce({ ok: true, text: async () => '978663\n' })
+    vi.stubGlobal('fetch', fallbackFetch)
+    expect(await getBlockTipForTag()).toEqual({ height: 978663, hash: null })
+    expect(fallbackFetch).toHaveBeenCalledTimes(2)
   })
 })

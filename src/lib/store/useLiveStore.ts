@@ -26,9 +26,10 @@ import { parseZapReceiptInfo, useNostrStore } from './useNostrStore'
 import { useSettingsStore } from './useSettingsStore'
 import { stripTrackingParamsInText } from '../nostr/urlClean'
 import {
+  buildBlockHeightTag,
   extractEventBlockHeight,
   extractZapReceiptBlockHeight,
-  getBlockHeightForTag,
+  getBlockTipForTag,
 } from '../blockClock'
 
 export const MAX_FOCUSED_CHAT_MESSAGES = 1500
@@ -1305,8 +1306,8 @@ export const useLiveStore = create<LiveState>((set, get) => ({
       useSettingsStore.getState().blockHeightTagEnabled &&
       !tags.some((t) => t[0]?.toLowerCase() === 'blockheight')
     ) {
-      const bh = await getBlockHeightForTag()
-      if (bh !== null) tags.push(['blockheight', String(bh)])
+      const tip = await getBlockTipForTag()
+      if (tip !== null) tags.push(buildBlockHeightTag(tip))
     }
 
     const signed = await signer.signEvent({
