@@ -2,7 +2,7 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SSH_KEY="${FIREWISP_SSH_KEY:-/home/mynameissteve/.ssh/oracle_key}"
+SSH_KEY="${FIREWISP_SSH_KEY:-$HOME/.ssh/oracle_key}"
 REMOTE_TARGET="${FIREWISP_REMOTE:-billy@178.254.39.208:/srv/firewisp.rtard.de/}"
 SITE_URL="${FIREWISP_URL:-https://firewisp.de}"
 
