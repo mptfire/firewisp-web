@@ -3,9 +3,12 @@ import { Link, useNavigate } from 'react-router-dom'
 import { formatCompactCount } from '../lib/format'
 import {
   ArrowRight,
+  CheckCircle2,
+  Loader2,
   PictureInPicture2,
   Play,
   Radio,
+  RefreshCw,
   Search,
   Users,
   X,
@@ -18,6 +21,7 @@ import {
   isStreamFollowed,
   sortLiveStreams,
 } from '../lib/nostr/nip53'
+import { probeLiveStreamsBatch } from '../lib/nostr/streamProbe'
 import { formatAudioSourceLabel, isConnectionSaveData } from '../lib/mediaAudio'
 import { useLiveStore, type LiveStreamEntry } from '../lib/store/useLiveStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
@@ -185,6 +189,7 @@ function LiveDirectoryCard({
                 aTag: stream.aTagValue,
                 naddr,
                 streamUrl: previewUrl,
+                whepUrl: stream.activity.whepUrl,
                 posterUrl: thumb,
                 title,
                 hostName,
@@ -227,6 +232,7 @@ function LiveDirectoryCard({
                   aTag: stream.aTagValue,
                   naddr,
                   streamUrl: previewUrl,
+                  whepUrl: stream.activity.whepUrl,
                   posterUrl: thumb,
                   title,
                   hostName,
@@ -299,6 +305,7 @@ export function LiveDirectoryPage() {
   const navigate = useNavigate()
   const liveStreams = useLiveStore((s) => s.liveStreams)
   const followerCounts = useLiveStore((s) => s.streamerFollowerCounts)
+  const markStreamOffline = useLiveStore((s) => s.markStreamOffline)
   const follows = useNostrStore((s) => s.follows)
   const profiles = useNostrStore((s) => s.profiles)
   const mutedPubkeys = useSettingsStore((s) => s.mutedPubkeys)
@@ -308,6 +315,8 @@ export function LiveDirectoryPage() {
   const [filterMode, setFilterMode] = useState<'all' | 'following'>('all')
   const [selectedTag, setSelectedTag] = useState<string | null>(null)
   const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000))
+  const [verifyingLive, setVerifyingLive] = useState(false)
+  const [verifySummary, setVerifySummary] = useState<string | null>(null)
 
   useEffect(() => {
     const t = setInterval(() => setNowSec(Math.floor(Date.now() / 1000)), 60_000)
@@ -387,6 +396,33 @@ export function LiveDirectoryPage() {
     [pastedNaddr],
   )
 
+  const handleVerifyLive = async () => {
+    if (verifyingLive || allFreshSorted.length === 0) return
+    setVerifyingLive(true)
+    setVerifySummary(null)
+    try {
+      const targets = allFreshSorted.slice(0, 40).map((s) => ({
+        aTag: s.aTagValue,
+        url: s.activity.streamingUrl,
+      }))
+      const results = await probeLiveStreamsBatch(targets, { concurrency: 4, bypassCache: true })
+      let pruned = 0
+      for (const [aTag, status] of Object.entries(results)) {
+        if (status === 'offline' || status === 'ended') {
+          markStreamOffline(aTag)
+          pruned += 1
+        }
+      }
+      setVerifySummary(
+        pruned > 0
+          ? `Hid ${pruned} offline`
+          : `Checked ${targets.length} streams`,
+      )
+    } finally {
+      setVerifyingLive(false)
+    }
+  }
+
   return (
     <div className="min-h-screen">
       {/* Sticky Header */}
@@ -403,33 +439,55 @@ export function LiveDirectoryPage() {
             </span>
           </div>
 
-          <div className="flex items-center gap-1 bg-fw-surface-1 border border-fw-outline-variant rounded-xl p-0.5 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
-              onClick={() => setFilterMode('all')}
-              className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
-                filterMode === 'all'
-                  ? 'bg-fw-primary text-fw-on-primary'
-                  : 'text-fw-muted hover:text-fw-text'
-              }`}
+              onClick={() => void handleVerifyLive()}
+              disabled={verifyingLive || allFreshSorted.length === 0}
+              title="Check HLS stream manifests to hide offline streams (privacy-safe, opt-in)"
+              aria-label="Verify live streams"
+              className="px-2.5 py-1 rounded-xl bg-fw-surface-1 hover:bg-fw-surface-2 disabled:opacity-50 border border-fw-outline-variant text-xs font-semibold text-fw-text flex items-center gap-1.5 transition cursor-pointer disabled:cursor-not-allowed"
             >
-              All
-            </button>
-            <button
-              type="button"
-              onClick={() => setFilterMode('following')}
-              className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 transition cursor-pointer ${
-                filterMode === 'following'
-                  ? 'bg-emerald-600 text-white'
-                  : 'text-fw-muted hover:text-fw-text'
-              }`}
-            >
-              <Users className="w-3 h-3" />
-              Following
-              {followedCount > 0 && (
-                <span className="text-[10px] opacity-85">({followedCount})</span>
+              {verifyingLive ? (
+                <Loader2 className="w-3 h-3 animate-spin text-fw-accent-text" />
+              ) : verifySummary ? (
+                <CheckCircle2 className="w-3 h-3 text-emerald-400" />
+              ) : (
+                <RefreshCw className="w-3 h-3 text-fw-muted" />
               )}
+              <span className="hidden sm:inline">
+                {verifyingLive ? 'Checking…' : verifySummary || 'Verify Live'}
+              </span>
             </button>
+
+            <div className="flex items-center gap-1 bg-fw-surface-1 border border-fw-outline-variant rounded-xl p-0.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setFilterMode('all')}
+                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                  filterMode === 'all'
+                    ? 'bg-fw-primary text-fw-on-primary'
+                    : 'text-fw-muted hover:text-fw-text'
+                }`}
+              >
+                All
+              </button>
+              <button
+                type="button"
+                onClick={() => setFilterMode('following')}
+                className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 transition cursor-pointer ${
+                  filterMode === 'following'
+                    ? 'bg-emerald-600 text-white'
+                    : 'text-fw-muted hover:text-fw-text'
+                }`}
+              >
+                <Users className="w-3 h-3" />
+                Following
+                {followedCount > 0 && (
+                  <span className="text-[10px] opacity-85">({followedCount})</span>
+                )}
+              </button>
+            </div>
           </div>
         </div>
 

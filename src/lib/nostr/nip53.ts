@@ -22,6 +22,7 @@ export interface LiveActivity {
   image?: string
   status?: 'live' | 'planned' | 'ended' | string
   streamingUrl?: string
+  whepUrl?: string
   recordingUrl?: string
   starts?: number
   ends?: number
@@ -56,13 +57,23 @@ export function parseLiveActivity(event: Pick<Event, 'id' | 'kind' | 'pubkey' | 
     sanitizePublicHttpsUrl(getTag('thumb')) ||
     undefined
   const status = getTag('status')?.trim().toLowerCase()
-  // Events may include multiple `streaming` tags (e.g., moq:// + https://.../live.m3u8); pick the first playable HTTPS URL.
+  // Events may include multiple `streaming` tags (e.g., moq:// + https://.../live.m3u8 or .../whep);
+  // keep WHEP low-latency URL separately while preferring playable HLS/video URLs for fallback.
   const streamingCandidates = event.tags
     .filter((t) => t[0] === 'streaming' && t[1])
     .map((t) => sanitizePublicHttpsUrl(t[1]))
     .filter((u): u is string => Boolean(u))
+  const whepCandidates = event.tags
+    .filter((t) => t[0] === 'whep' && t[1])
+    .map((t) => sanitizePublicHttpsUrl(t[1]))
+    .filter((u): u is string => Boolean(u))
+  const whepUrl =
+    whepCandidates[0] || streamingCandidates.find((u) => isWhepStreamUrl(u)) || undefined
   const streamingUrl =
-    streamingCandidates.find((u) => isPlayableStreamUrl(u)) || streamingCandidates[0] || undefined
+    streamingCandidates.find((u) => !isWhepStreamUrl(u) && isPlayableStreamUrl(u)) ||
+    streamingCandidates.find((u) => isPlayableStreamUrl(u)) ||
+    streamingCandidates[0] ||
+    undefined
   const recordingUrl = sanitizePublicHttpsUrl(getTag('recording')) || undefined
 
   const rawCount = getTag('current_participants')
@@ -125,6 +136,7 @@ export function parseLiveActivity(event: Pick<Event, 'id' | 'kind' | 'pubkey' | 
     image,
     status,
     streamingUrl,
+    whepUrl,
     recordingUrl,
     starts,
     ends,
@@ -189,7 +201,7 @@ export interface RankableLiveStream {
 }
 
 export interface FreshnessLiveStream {
-  activity: Pick<LiveActivity, 'status' | 'streamingUrl' | 'ends' | 'createdAt'>
+  activity: Pick<LiveActivity, 'status' | 'streamingUrl' | 'whepUrl' | 'ends' | 'createdAt'>
   chatters?: string[]
   lastChatAt?: number
 }
@@ -209,6 +221,25 @@ const NON_STREAM_HOSTS = new Set([
   'njump.me',
   'nostr.com',
 ])
+
+/**
+ * Detects whether a sanitized HTTPS stream URL points to a WebRTC-HTTP Egress Protocol (WHEP) endpoint.
+ */
+export function isWhepStreamUrl(rawUrl?: string | null): boolean {
+  if (!rawUrl) return false
+  const safe = sanitizePublicHttpsUrl(rawUrl)
+  if (!safe) return false
+  try {
+    const u = new URL(safe)
+    const path = u.pathname.toLowerCase()
+    if (/(^|\/)whep(\/|$)/.test(path)) return true
+    if (u.searchParams.has('whep')) return true
+    if (u.hostname.toLowerCase().startsWith('whep.') && !/\.m3u8(\?.*)?$/i.test(path)) return true
+    return false
+  } catch {
+    return false
+  }
+}
 
 /**
  * Rejects obvious HTML webpage URLs placed in NIP-53 `streaming` tags that cannot play in HLS/video players.
@@ -257,7 +288,7 @@ export function isLiveStreamFresh(
 ): boolean {
   const { activity } = stream
   if (activity.status !== 'live') return false
-  if (!isPlayableStreamUrl(activity.streamingUrl)) return false
+  if (!isPlayableStreamUrl(activity.streamingUrl) && !isWhepStreamUrl(activity.whepUrl)) return false
   if (activity.ends && activity.ends > 0 && activity.ends <= nowSec) return false
   // Reject far-future created_at timestamps trying to stay "fresh" indefinitely
   if (activity.createdAt > nowSec + 300) return false

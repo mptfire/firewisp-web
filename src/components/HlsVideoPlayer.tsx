@@ -15,6 +15,8 @@ import {
   unlockSharedAudioContext,
 } from '../lib/mediaAudio'
 import { createSafeHlsConfig } from '../lib/nostr/hlsSafe'
+import { isWhepStreamUrl } from '../lib/nostr/nip53'
+import { connectWhepStream, type WhepSession } from '../lib/nostr/whepClient'
 import { sanitizePublicHttpsUrl } from '../lib/sanitize'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import {
@@ -27,6 +29,7 @@ import { VideoControlBar, type HlsQualityOption } from './VideoControlBar'
 
 interface HlsVideoPlayerProps {
   streamUrl: string
+  whepUrl?: string
   posterUrl?: string
   title?: string
   sourceLabel?: string
@@ -44,6 +47,7 @@ interface HlsVideoPlayerProps {
 
 export function HlsVideoPlayer({
   streamUrl,
+  whepUrl,
   posterUrl,
   title,
   sourceLabel,
@@ -84,6 +88,12 @@ export function HlsVideoPlayer({
   const setMediaMuted = useSettingsStore((s) => s.setMediaMuted)
 
   const safeStreamUrl = useMemo(() => sanitizePublicHttpsUrl(streamUrl), [streamUrl])
+  const safeWhepUrl = useMemo(
+    () =>
+      sanitizePublicHttpsUrl(whepUrl) ||
+      (safeStreamUrl && isWhepStreamUrl(safeStreamUrl) ? safeStreamUrl : null),
+    [whepUrl, safeStreamUrl],
+  )
   const safePosterUrl = useMemo(() => sanitizePublicHttpsUrl(posterUrl) || undefined, [posterUrl])
 
   const [started, setStarted] = useState(autoStart)
@@ -100,6 +110,7 @@ export function HlsVideoPlayer({
   const [playbackRate, setPlaybackRate] = useState(1)
   const [isMseStream, setIsMseStream] = useState(false)
   const [nativeCorsOk, setNativeCorsOk] = useState(false)
+  const [transportMode, setTransportMode] = useState<'whep' | 'hls' | 'native' | null>(null)
   const [qualityLevels, setQualityLevels] = useState<HlsQualityOption[]>([])
   const [selectedQuality, setSelectedQuality] = useState(-1)
   const [activeQualityHeight, setActiveQualityHeight] = useState<number | undefined>(undefined)
@@ -115,13 +126,14 @@ export function HlsVideoPlayer({
   const webAudioCapable = isWebAudioAvailable() && !ios && (isMseStream || nativeCorsOk)
 
   const streamHost = useMemo(() => {
-    if (!safeStreamUrl) return 'external stream'
+    const target = safeStreamUrl || safeWhepUrl
+    if (!target) return 'external stream'
     try {
-      return new URL(safeStreamUrl).hostname
+      return new URL(target).hostname
     } catch {
       return 'external stream'
     }
-  }, [safeStreamUrl])
+  }, [safeStreamUrl, safeWhepUrl])
 
   useEffect(() => {
     if (autoStart) setStarted(true)
@@ -130,12 +142,13 @@ export function HlsVideoPlayer({
   useEffect(() => {
     setError(null)
     setBuffering(false)
+    setTransportMode(null)
     setQualityLevels([])
     setSelectedQuality(-1)
     setActiveQualityHeight(undefined)
     setActiveQualityBitrate(undefined)
     setAudioOnly(false)
-  }, [safeStreamUrl])
+  }, [safeStreamUrl, safeWhepUrl])
 
   useEffect(() => {
     const onFs = () => {
@@ -169,7 +182,7 @@ export function HlsVideoPlayer({
     onPlaybackStartRef.current?.()
     const video = videoRef.current
     if (!video) return
-    if (!safeStreamUrl) {
+    if (!safeStreamUrl && !safeWhepUrl) {
       setError('Stream URL is invalid or blocked for security.')
       setBuffering(false)
       return
@@ -177,6 +190,8 @@ export function HlsVideoPlayer({
 
     let destroyed = false
     let hlsInstance: Hls | null = null
+    let whepSession: WhepSession | null = null
+    let stallTimer: ReturnType<typeof setInterval> | null = null
     let mediaRecoveryAttempts = 0
     let networkRecoveryAttempts = 0
     let nativeCanPlay: (() => void) | null = null
@@ -188,10 +203,15 @@ export function HlsVideoPlayer({
     video.volume = Math.min(1, st.mediaVolume)
     setError(null)
     setBuffering(true)
+    setTransportMode(null)
     setIsMseStream(false)
     setNativeCorsOk(false)
 
     const destroyHls = () => {
+      if (stallTimer) {
+        clearInterval(stallTimer)
+        stallTimer = null
+      }
       if (hlsInstance) {
         hlsInstance.destroy()
         hlsInstance = null
@@ -199,9 +219,19 @@ export function HlsVideoPlayer({
       hlsRef.current = null
     }
 
-    const isHls = /\.m3u8(\?.*)?$/i.test(safeStreamUrl) || safeStreamUrl.includes('/hls/')
+    const fallbackStreamUrl =
+      safeStreamUrl && safeStreamUrl !== safeWhepUrl ? safeStreamUrl : null
+    const isHls = Boolean(
+      fallbackStreamUrl &&
+        (/\.m3u8(\?.*)?$/i.test(fallbackStreamUrl) || fallbackStreamUrl.includes('/hls/')),
+    )
 
     const attachNativePlayback = () => {
+      if (!fallbackStreamUrl) {
+        setError('Unable to play this live stream.')
+        setBuffering(false)
+        return
+      }
       // Safari native HLS (when MSE/ManagedMediaSource isn't supported) or direct MP4/WebM recording.
       // On iOS Safari, setting crossOrigin="anonymous" breaks native AVPlayer fMP4 HLS streams (e.g. streamstr.net),
       // and we already skip Web Audio on iOS anyway — so skip crossOrigin cleanly on iOS!
@@ -211,7 +241,8 @@ export function HlsVideoPlayer({
       } else {
         video.crossOrigin = 'anonymous'
       }
-      video.src = safeStreamUrl
+      setTransportMode('native')
+      video.src = fallbackStreamUrl
       nativeCanPlay = () => {
         if (!destroyed) {
           setNativeCorsOk(!triedWithoutCors)
@@ -226,7 +257,7 @@ export function HlsVideoPlayer({
           triedWithoutCors = true
           setNativeCorsOk(false)
           video.removeAttribute('crossorigin')
-          video.src = safeStreamUrl
+          video.src = fallbackStreamUrl
           video.load()
           return
         }
@@ -245,8 +276,9 @@ export function HlsVideoPlayer({
       video.addEventListener('error', nativeErr)
     }
 
-    void (async () => {
-      if (isHls) {
+    const attachHlsOrNative = async () => {
+      if (destroyed) return
+      if (isHls && fallbackStreamUrl) {
         try {
           // ALWAYS prefer hls.js whenever MSE / ManagedMediaSource is supported!
           // Modern Chromium/Chrome reports canPlayType('application/vnd.apple.mpegurl') === 'maybe'
@@ -275,9 +307,34 @@ export function HlsVideoPlayer({
           )
           hlsInstance = hls
           hlsRef.current = hls
+          setTransportMode('hls')
           setIsMseStream(true)
-          hls.loadSource(safeStreamUrl)
+          hls.loadSource(fallbackStreamUrl)
           hls.attachMedia(video)
+
+          // Live-stall watchdog: recover muted/background/active streams if playhead freezes for >= 18s
+          let lastObservedTime = -1
+          let frozenElapsedMs = 0
+          let stallRecoveryCount = 0
+          stallTimer = setInterval(() => {
+            if (destroyed || !hlsInstance || !isLiveRef.current || video.paused || video.ended) {
+              frozenElapsedMs = 0
+              lastObservedTime = video.currentTime
+              return
+            }
+            const cur = video.currentTime
+            if (lastObservedTime >= 0 && Math.abs(cur - lastObservedTime) < 0.05) {
+              frozenElapsedMs += 6000
+              if (frozenElapsedMs >= 18_000 && stallRecoveryCount < 2) {
+                stallRecoveryCount += 1
+                frozenElapsedMs = 0
+                hlsInstance.startLoad()
+              }
+            } else {
+              lastObservedTime = cur
+              frozenElapsedMs = 0
+            }
+          }, 6000)
 
           const syncLevels = () => {
             if (destroyed) return
@@ -339,7 +396,7 @@ export function HlsVideoPlayer({
                   hls.startLoad()
                 } else {
                   // Reload master manifest on 2nd recovery so short-lived session tokens (e.g. streamstr ?vt=) refresh
-                  hls.loadSource(safeStreamUrl)
+                  hls.loadSource(fallbackStreamUrl)
                 }
                 return
               }
@@ -374,19 +431,80 @@ export function HlsVideoPlayer({
       } else {
         attachNativePlayback()
       }
+    }
+
+    void (async () => {
+      if (safeWhepUrl && isLiveRef.current) {
+        try {
+          whepSession = await connectWhepStream(safeWhepUrl, video, {
+            onDisconnected: () => {
+              if (destroyed) return
+              const activeSession = whepSession
+              whepSession = null
+              if (activeSession) void activeSession.close()
+              if (fallbackStreamUrl) {
+                setBuffering(true)
+                void attachHlsOrNative()
+              } else {
+                const isOnline = typeof navigator === 'undefined' || navigator.onLine !== false
+                setError('Low-latency WebRTC stream disconnected. Click Retry to reconnect.')
+                setBuffering(false)
+                if (isLiveRef.current && isOnline) {
+                  onStreamOfflineRef.current?.()
+                }
+              }
+            },
+          })
+          if (destroyed) {
+            await whepSession.close()
+            whepSession = null
+            return
+          }
+          setTransportMode('whep')
+          setBuffering(false)
+          onPlaybackReadyRef.current?.()
+          void video.play().catch(() => {})
+          return
+        } catch {
+          if (destroyed) return
+          whepSession = null
+          if (fallbackStreamUrl) {
+            await attachHlsOrNative()
+            return
+          }
+          const isOnline = typeof navigator === 'undefined' || navigator.onLine !== false
+          setError(
+            isLiveRef.current && onStreamOfflineRef.current
+              ? 'WebRTC stream could not be connected — it may be offline. Click Retry to reconnect.'
+              : 'WebRTC stream could not be connected.',
+          )
+          setBuffering(false)
+          if (isLiveRef.current && isOnline) {
+            onStreamOfflineRef.current?.()
+          }
+          return
+        }
+      }
+
+      await attachHlsOrNative()
     })()
 
     return () => {
       destroyed = true
+      if (whepSession) {
+        void whepSession.close()
+        whepSession = null
+      }
       destroyHls()
       if (nativeCanPlay) video.removeEventListener('canplay', nativeCanPlay)
       if (nativeErr) video.removeEventListener('error', nativeErr)
       exitVideoPiPIfActive(video)
       video.pause()
+      video.srcObject = null
       video.removeAttribute('src')
       video.load()
     }
-  }, [started, safeStreamUrl, retryNonce])
+  }, [started, safeStreamUrl, safeWhepUrl, retryNonce])
 
   // Dynamically adapt HLS ABR ceiling for Mobile Data Saving, Audio-Only, muted Watch With/Mini-player, and hidden tabs
   useEffect(() => {
@@ -682,6 +800,16 @@ export function HlsVideoPlayer({
             poster={safePosterUrl}
             className="w-full h-full object-contain bg-black cursor-pointer"
           />
+
+          {transportMode === 'whep' && !error && (
+            <span
+              title="Low-latency WebRTC (WHEP) playback"
+              className="pointer-events-none absolute top-2.5 left-2.5 z-10 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-600/85 border border-emerald-300/35 text-[10px] font-bold tracking-wide text-white shadow"
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+              WebRTC
+            </span>
+          )}
 
           {audioOnly && !error && (
             <div className="absolute inset-0 z-10 bg-[#0d0e14]/95 flex flex-col items-center justify-center p-4 text-center gap-2.5">

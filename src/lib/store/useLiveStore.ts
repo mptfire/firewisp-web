@@ -59,6 +59,7 @@ export interface MiniPlayerStream {
   aTag: string
   naddr: string
   streamUrl: string
+  whepUrl?: string
   posterUrl?: string
   title: string
   hostName: string

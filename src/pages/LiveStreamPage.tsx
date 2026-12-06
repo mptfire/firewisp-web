@@ -44,7 +44,7 @@ import {
 } from '../lib/nostr/content'
 import { formatChatTime } from '../lib/format'
 import { formatAudioSourceLabel } from '../lib/mediaAudio'
-import { buildLiveATag, decodeLiveNaddr, encodeLiveNaddr, isPlayableStreamUrl } from '../lib/nostr/nip53'
+import { buildLiveATag, decodeLiveNaddr, encodeLiveNaddr, isPlayableStreamUrl, isWhepStreamUrl } from '../lib/nostr/nip53'
 import { containsNsecSecret, NSEC_BLOCK_MESSAGE } from '../lib/nostr/nsecGuard'
 import { sanitizePublicHttpsUrl } from '../lib/sanitize'
 import { useAuthStore } from '../lib/store/useAuthStore'
@@ -748,8 +748,10 @@ export function LiveStreamPage() {
   const rawCandidateUrl =
     activeActivity?.status === 'ended' || isExpired
       ? activeActivity?.recordingUrl
-      : activeActivity?.streamingUrl || activeActivity?.recordingUrl
+      : activeActivity?.streamingUrl || activeActivity?.recordingUrl || activeActivity?.whepUrl
   const playableUrl = isPlayableStreamUrl(rawCandidateUrl) ? rawCandidateUrl : undefined
+  const playableWhepUrl =
+    isLive && isWhepStreamUrl(activeActivity?.whepUrl) ? activeActivity?.whepUrl : undefined
   const aTag = currentATagStr
   const primaryTitle = activeActivity?.title || `${primaryHostName}'s stream`
 
@@ -760,8 +762,12 @@ export function LiveStreamPage() {
   const companionRawUrl =
     companionActivity?.status === 'ended' || companionExpired
       ? companionActivity?.recordingUrl
-      : companionActivity?.streamingUrl || companionActivity?.recordingUrl
+      : companionActivity?.streamingUrl || companionActivity?.recordingUrl || companionActivity?.whepUrl
   const companionPlayableUrl = isPlayableStreamUrl(companionRawUrl) ? companionRawUrl : undefined
+  const companionPlayableWhepUrl =
+    companionIsLive && isWhepStreamUrl(companionActivity?.whepUrl)
+      ? companionActivity?.whepUrl
+      : undefined
   const companionTitle = companionActivity?.title || `${companionHostName}'s stream`
 
   // Active chat tab drives Stream Info, Zap, Follow, Share, Live Chat & Top Zappers (independent of Audio!)
@@ -810,6 +816,7 @@ export function LiveStreamPage() {
       aTag: useCompanion ? companionATag : aTag,
       naddr: addr,
       streamUrl: targetUrl,
+      whepUrl: useCompanion ? companionPlayableWhepUrl : playableWhepUrl,
       posterUrl: (useCompanion ? companionActivity : activeActivity)?.image,
       title: useCompanion ? companionTitle : primaryTitle,
       hostName: useCompanion ? companionHostName : primaryHostName,
@@ -1080,6 +1087,7 @@ export function LiveStreamPage() {
                 <HlsVideoPlayer
                   key={aTag}
                   streamUrl={playableUrl}
+                  whepUrl={playableWhepUrl}
                   posterUrl={activeActivity?.image}
                   title={activeActivity?.title}
                   sourceLabel={formatAudioSourceLabel(primaryHostName, primaryTitle, playableUrl)}
@@ -1225,6 +1233,7 @@ export function LiveStreamPage() {
                   <HlsVideoPlayer
                     key={companionATag}
                     streamUrl={companionPlayableUrl}
+                    whepUrl={companionPlayableWhepUrl}
                     posterUrl={companionActivity?.image}
                     title={companionTitle}
                     sourceLabel={formatAudioSourceLabel(companionHostName, companionTitle, companionPlayableUrl)}

@@ -1153,6 +1153,7 @@ function FloatingMiniWindow({
           <HlsVideoPlayer
             key={stream.aTag}
             streamUrl={stream.streamUrl}
+            whepUrl={stream.whepUrl}
             posterUrl={stream.posterUrl}
             title={stream.title}
             sourceLabel={formatAudioSourceLabel(stream.hostName, stream.title, stream.streamUrl)}
