@@ -3,7 +3,8 @@ import type { Event } from 'nostr-tools/pure'
 import { FIREWISP_RELAY } from '../constants'
 import { isValidHex64, sanitizeRelayUrl } from '../sanitize'
 
-const QUOTE_URI_RE = /nostr:(nevent1[0-9a-z]+|note1[0-9a-z]+)/gi
+const QUOTE_URI_RE =
+  /https?:\/\/[^\s]+|(?:nostr:|(?<![a-zA-Z0-9_/:@]))(nevent1[0-9a-z]{30,}|note1[0-9a-z]{30,})/gi
 const STANDALONE_QUOTE_URI_RE = /(^|\s)nostr:(?:nevent1|note1)[0-9a-z]+(?=$|\s)/gi
 
 export interface ExtractedQuoteRef {
@@ -59,7 +60,7 @@ export function extractQuoteTagsFromContent(
   knownEvents?: Record<string, Event>,
   defaultRelay = FIREWISP_RELAY,
 ): ExtractedQuoteRef[] {
-  if (!content || !content.includes('nostr:')) return []
+  if (!content || !/(?:note1|nevent1)/i.test(content)) return []
 
   const seen = new Set<string>()
   const out: ExtractedQuoteRef[] = []

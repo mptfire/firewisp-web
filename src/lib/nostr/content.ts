@@ -114,7 +114,7 @@ export interface ImetaEntry {
 }
 
 const TOKEN_RE =
-  /(https?:\/\/[^\s<>"{}|\\^`[\]]+|nostr:(?:npub1|nprofile1|note1|nevent1|naddr1)[0-9a-z]+|#[a-zA-Z0-9_]{1,64})/g
+  /(https?:\/\/[^\s<>"{}|\\^`[\]]+|nostr:(?:npub1|nprofile1|note1|nevent1|naddr1)[0-9a-z]+|(?<![a-zA-Z0-9_/:@])(?:npub1|nprofile1|note1|nevent1|naddr1)[0-9a-z]{30,}|#[a-zA-Z0-9_]{1,64})/g
 
 /**
  * Parses NIP-92 `imeta` tags into a map keyed by URL so alt text & MIME metadata attach to rendered media.
@@ -351,8 +351,11 @@ export function parseNoteContent(
         segments.push({ type: 'text', text: trimmed })
       }
       if (trailing) segments.push({ type: 'text', text: trailing })
-    } else if (token.startsWith('nostr:')) {
-      const bech32 = token.slice(6)
+    } else if (
+      token.startsWith('nostr:') ||
+      /^(?:npub1|nprofile1|note1|nevent1|naddr1)[0-9a-z]{30,}$/.test(token)
+    ) {
+      const bech32 = token.startsWith('nostr:') ? token.slice(6) : token
       try {
         const decoded = nip19.decode(bech32)
         if (decoded.type === 'npub') {

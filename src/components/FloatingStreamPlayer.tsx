@@ -46,6 +46,7 @@ import { useLiveStore, type LiveChatMessage } from '../lib/store/useLiveStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { BlossomBlobMedia } from './BlossomBlobMedia'
+import { ChatQuotedNoteCard } from './ChatQuotedNoteCard'
 import { HlsVideoPlayer } from './HlsVideoPlayer'
 import { MediaLightbox } from './MediaLightbox'
 import { YouTubeCard } from './YouTubeCard'
@@ -175,9 +176,21 @@ const MiniChatRow = memo(function MiniChatRow({
     () => new Set(parsed.media.map((m) => m.url)),
     [parsed.media],
   )
+  const quoteSegments = useMemo(() => {
+    const out: Array<{ bech32: string; eventId: string }> = []
+    const seen = new Set<string>()
+    for (const seg of parsed.segments) {
+      if (seg.type !== 'quote' || !seg.eventId || seen.has(seg.eventId)) continue
+      seen.add(seg.eventId)
+      out.push({ bech32: seg.bech32, eventId: seg.eventId })
+      if (out.length >= 2) break
+    }
+    return out
+  }, [parsed.segments])
   const hasVisibleSegments = useMemo(
     () =>
       parsed.segments.some((seg) => {
+        if (seg.type === 'quote') return false
         if (seg.type === 'text') return seg.text.trim().length > 0
         if (seg.type === 'link') {
           const pub = sanitizePublicHttpsUrl(seg.url)
@@ -237,15 +250,7 @@ const MiniChatRow = memo(function MiniChatRow({
               return <MiniChatMention key={i} pubkey={seg.pubkey} bech32={seg.bech32} />
             }
             if (seg.type === 'quote' && seg.eventId) {
-              return (
-                <Link
-                  key={i}
-                  to={`/e/${seg.eventId}`}
-                  className="text-fw-accent-text hover:underline"
-                >
-                  nostr:{seg.bech32.slice(0, 14)}…
-                </Link>
-              )
+              return null
             }
             if (seg.type === 'live') {
               return (
@@ -296,6 +301,19 @@ const MiniChatRow = memo(function MiniChatRow({
           )}
         </div>
       )}
+      {quoteSegments.length > 0 && (
+        <div className="mt-1 space-y-1 relative z-[6]">
+          {quoteSegments.map((q) => (
+            <ChatQuotedNoteCard
+              key={q.eventId}
+              eventId={q.eventId}
+              bech32={q.bech32}
+              compact
+              onOpenLightbox={onOpenLightbox}
+            />
+          ))}
+        </div>
+      )}
       {parsed.youtube.length > 0 && (
         <div className="mt-1 space-y-1">
           {parsed.youtube.map((yt) => (
@@ -307,7 +325,11 @@ const MiniChatRow = memo(function MiniChatRow({
   )
 
   if (msg.isZapAnnouncement) {
-    const hasRichContent = hasVisibleSegments || parsed.media.length > 0 || parsed.youtube.length > 0
+    const hasRichContent =
+      hasVisibleSegments ||
+      parsed.media.length > 0 ||
+      parsed.youtube.length > 0 ||
+      quoteSegments.length > 0
     return (
       <div className="px-2 py-1 rounded-lg bg-fw-zap/12 border border-fw-zap/30 text-[11px] leading-snug">
         <div className="flex items-center justify-between gap-1.5">

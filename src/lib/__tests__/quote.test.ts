@@ -84,7 +84,8 @@ describe('extractQuoteTagsFromContent', () => {
     const content = [
       `Check nostr:${nevent}`,
       `and again nostr:${nevent}`,
-      `plus nostr:${note}`,
+      `plus ${note}`,
+      `ignore https://njump.me/${note}`,
       'and bad nostr:nevent1invalidtokenhere',
     ].join(' ')
 

@@ -54,6 +54,7 @@ import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { AddToListButton } from '../components/AddToListButton'
 import { Avatar } from '../components/Avatar'
 import { BlossomBlobMedia } from '../components/BlossomBlobMedia'
+import { ChatQuotedNoteCard } from '../components/ChatQuotedNoteCard'
 import { HlsVideoPlayer } from '../components/HlsVideoPlayer'
 import { LiveNowRow } from '../components/LiveNowRow'
 import { MediaLightbox } from '../components/MediaLightbox'
@@ -112,9 +113,21 @@ const ChatBubble = memo(function ChatBubble({
     () => new Set(parsed.media.map((m) => m.url)),
     [parsed.media],
   )
+  const quoteSegments = useMemo(() => {
+    const out: Array<{ bech32: string; eventId: string }> = []
+    const seen = new Set<string>()
+    for (const seg of parsed.segments) {
+      if (seg.type !== 'quote' || !seg.eventId || seen.has(seg.eventId)) continue
+      seen.add(seg.eventId)
+      out.push({ bech32: seg.bech32, eventId: seg.eventId })
+      if (out.length >= 3) break
+    }
+    return out
+  }, [parsed.segments])
   const hasVisibleSegments = useMemo(
     () =>
       parsed.segments.some((seg) => {
+        if (seg.type === 'quote') return false
         if (seg.type === 'text') return seg.text.trim().length > 0
         if (seg.type === 'link') {
           const pub = sanitizePublicHttpsUrl(seg.url)
@@ -174,15 +187,7 @@ const ChatBubble = memo(function ChatBubble({
               return <ChatMention key={idx} pubkey={seg.pubkey} bech32={seg.bech32} />
             }
             if (seg.type === 'quote' && seg.eventId) {
-              return (
-                <Link
-                  key={idx}
-                  to={`/e/${seg.eventId}`}
-                  className="text-fw-accent-text hover:underline"
-                >
-                  nostr:{seg.bech32.slice(0, 14)}…
-                </Link>
-              )
+              return null
             }
             if (seg.type === 'live') {
               return (
@@ -236,6 +241,20 @@ const ChatBubble = memo(function ChatBubble({
         </div>
       )}
 
+      {/* Embedded referenced notes (note1… / nevent1…) */}
+      {quoteSegments.length > 0 && (
+        <div className="mt-1.5 space-y-1.5 relative z-[6]">
+          {quoteSegments.map((q) => (
+            <ChatQuotedNoteCard
+              key={q.eventId}
+              eventId={q.eventId}
+              bech32={q.bech32}
+              onOpenLightbox={onOpenLightbox}
+            />
+          ))}
+        </div>
+      )}
+
       {/* YouTube link preview cards in Live Chat */}
       {parsed.youtube.length > 0 && (
         <div className="mt-1.5 space-y-1.5">
@@ -248,7 +267,11 @@ const ChatBubble = memo(function ChatBubble({
   )
 
   if (msg.isZapAnnouncement) {
-    const hasRichContent = hasVisibleSegments || parsed.media.length > 0 || parsed.youtube.length > 0
+    const hasRichContent =
+      hasVisibleSegments ||
+      parsed.media.length > 0 ||
+      parsed.youtube.length > 0 ||
+      quoteSegments.length > 0
     return (
       <div
         className={`group px-3 py-2 rounded-xl bg-fw-zap/12 border border-fw-zap/35 text-xs ${

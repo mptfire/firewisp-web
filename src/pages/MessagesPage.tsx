@@ -25,6 +25,7 @@ import { useAuthStore } from '../lib/store/useAuthStore'
 import { useNostrStore, type NostrProfile } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { Avatar } from '../components/Avatar'
+import { ChatQuotedNoteCard } from '../components/ChatQuotedNoteCard'
 import { MediaLightbox } from '../components/MediaLightbox'
 import { EmoteText } from '../components/emotes/EmoteText'
 
@@ -67,9 +68,21 @@ function DmBubble({
     [dm.content],
   )
   const mediaUrlSet = useMemo(() => new Set(parsed.media.map((m) => m.url)), [parsed.media])
+  const quoteSegments = useMemo(() => {
+    const out: Array<{ bech32: string; eventId: string }> = []
+    const seen = new Set<string>()
+    for (const seg of parsed.segments) {
+      if (seg.type !== 'quote' || !seg.eventId || seen.has(seg.eventId)) continue
+      seen.add(seg.eventId)
+      out.push({ bech32: seg.bech32, eventId: seg.eventId })
+      if (out.length >= 3) break
+    }
+    return out
+  }, [parsed.segments])
   const hasVisibleTextSegments = useMemo(
     () =>
       parsed.segments.some((seg) => {
+        if (seg.type === 'quote') return false
         if (seg.type === 'text') return seg.text.trim().length > 0
         if (seg.type === 'link') {
           const pub = sanitizePublicHttpsUrl(seg.url)
@@ -133,15 +146,7 @@ function DmBubble({
                 )
               }
               if (seg.type === 'quote' && seg.eventId) {
-                return (
-                  <Link
-                    key={idx}
-                    to={`/e/${seg.eventId}`}
-                    className="text-fw-accent-text hover:underline font-mono text-xs"
-                  >
-                    nostr:{seg.bech32.slice(0, 14)}…
-                  </Link>
-                )
+                return null
               }
               if (seg.type === 'live') {
                 return (
@@ -235,6 +240,22 @@ function DmBubble({
               >
                 {yt.url}
               </a>
+            ))}
+          </div>
+        )}
+
+        {quoteSegments.length > 0 && (
+          <div className="space-y-1.5">
+            {quoteSegments.map((q) => (
+              <ChatQuotedNoteCard
+                key={q.eventId}
+                eventId={q.eventId}
+                bech32={q.bech32}
+                allowAutoMedia={dmAutoLoadMedia}
+                revealedMediaUrls={revealedMediaUrls}
+                onRevealMedia={onRevealMedia}
+                onOpenLightbox={onOpenLightbox}
+              />
             ))}
           </div>
         )}

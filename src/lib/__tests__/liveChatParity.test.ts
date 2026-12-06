@@ -1,8 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as nip19 from 'nostr-tools/nip19'
 import type { Filter } from 'nostr-tools/filter'
 import { finalizeEvent, generateSecretKey, getPublicKey, type Event } from 'nostr-tools/pure'
 import { resetBlockHeightCacheForTests } from '../blockClock'
 import { classifyMediaUrl, parseNoteContent, withVideoPreviewFragment } from '../nostr/content'
+import {
+  clearQuotedEventFetchCacheForTests,
+  fetchQuotedEventOnce,
+} from '../../components/ChatQuotedNoteCard'
 import {
   clearBlossomProbeCacheForTests,
   probeBlossomMediaKind,
@@ -507,5 +512,82 @@ describe('Live chat & note #fragment media parsing', () => {
     // Cached hit does not trigger another fetch
     expect(await probeBlossomMediaKind('https://blossom.example/vid', { fetchFn: mockFetch })).toBe('video')
     expect(mockFetch).toHaveBeenCalledTimes(5)
+  })
+
+  it('parses bare note1, nevent1, and npub1 references without splitting URLs or corrupting malformed tokens', () => {
+    const bareNote = 'note1ul9j8qgdj63u0mm8k3hxvpkxpccpevspl9hz92ddruwqj7x6g42qkz26zt'
+    const decodedHex = 'e7cb23810d96a3c7ef67b46e6606c60e301cb201f96e22a9ad1f1c0978da4554'
+    const samplePk = getPublicKey(generateSecretKey())
+    const bareNpub = nip19.npubEncode(samplePk)
+    const bareNevent = nip19.neventEncode({ id: decodedHex, author: samplePk })
+
+    const parsed = parseNoteContent({
+      kind: 1311,
+      content: `Check ${bareNote} and ${bareNpub} plus ${bareNevent} and https://njump.me/${bareNote} also note1invalidtoken00000000000000000000000000`,
+      tags: [],
+    })
+
+    expect(parsed.quotes).toEqual([decodedHex, decodedHex])
+    expect(parsed.segments).toContainEqual({
+      type: 'quote',
+      bech32: bareNote,
+      eventId: decodedHex,
+    })
+    expect(parsed.segments).toContainEqual({
+      type: 'quote',
+      bech32: bareNevent,
+      eventId: decodedHex,
+    })
+    expect(parsed.segments).toContainEqual({
+      type: 'mention',
+      bech32: bareNpub,
+      pubkey: samplePk,
+    })
+    expect(parsed.segments).toContainEqual({
+      type: 'link',
+      url: `https://njump.me/${bareNote}`,
+      display: `njump.me/${bareNote}`.slice(0, 60),
+    })
+    expect(
+      parsed.segments.some(
+        (s) => s.type === 'text' && s.text.includes('note1invalidtoken00000000000000000000000000'),
+      ),
+    ).toBe(true)
+  })
+
+  it('fetchQuotedEventOnce queries relays for missing note IDs, ingests them into store, and deduplicates in-flight', async () => {
+    clearQuotedEventFetchCacheForTests()
+    useNostrStore.setState({ events: {}, profiles: {} })
+
+    const sk = generateSecretKey()
+    const targetEvent = finalizeEvent(
+      {
+        kind: 1,
+        created_at: 1_760_000_000,
+        tags: [],
+        content: 'Embedded note body',
+      },
+      sk,
+    )
+    const noteIdBech = nip19.noteEncode(targetEvent.id)
+    const querySpy = vi.spyOn(nostrPool, 'query').mockResolvedValue([targetEvent])
+    vi.spyOn(useNostrStore.getState(), 'fetchProfiles').mockResolvedValue(undefined)
+
+    try {
+      await Promise.all([
+        fetchQuotedEventOnce(targetEvent.id, noteIdBech),
+        fetchQuotedEventOnce(targetEvent.id, noteIdBech),
+      ])
+
+      expect(querySpy).toHaveBeenCalledTimes(1)
+      expect(querySpy).toHaveBeenCalledWith(
+        expect.any(Array),
+        { ids: [targetEvent.id] },
+        4500,
+      )
+      expect(useNostrStore.getState().events[targetEvent.id]?.content).toBe('Embedded note body')
+    } finally {
+      querySpy.mockRestore()
+    }
   })
 })
