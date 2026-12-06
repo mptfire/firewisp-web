@@ -1,12 +1,14 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { Event } from 'nostr-tools/pure'
 import {
+  Cloud,
   ImagePlus,
   Send,
   Cpu,
   Smile,
   X,
   FileText,
+  Film,
   Loader2,
   Eye,
   Pencil,
@@ -22,6 +24,7 @@ import { EmoteAutocomplete } from './emotes/EmoteAutocomplete'
 import { EmotePicker } from './emotes/EmotePicker'
 import { MentionAutocomplete } from './MentionAutocomplete'
 import {
+  blobItemToUploadResult,
   buildImetaTag,
   formatBlossomHost,
   uploadToBlossom,
@@ -39,11 +42,12 @@ import { useLiveStore } from '../lib/store/useLiveStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { Avatar } from './Avatar'
+import { BlossomGalleryModal } from './BlossomGalleryModal'
 import { YouTubeCard } from './YouTubeCard'
 
 interface StagedAttachment {
   id: string
-  file: File
+  file?: File
   previewUrl: string
   mimeType: string
   alt: string
@@ -363,6 +367,7 @@ export function Composer({
   const [pollType, setPollType] = useState<ZapPollType>('singlechoice')
   const [uploading, setUploading] = useState(false)
   const [uploadingHost, setUploadingHost] = useState<string | null>(null)
+  const [blossomGalleryOpen, setBlossomGalleryOpen] = useState(false)
   const [publishing, setPublishing] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -426,7 +431,7 @@ export function Composer({
   useEffect(() => {
     return () => {
       for (const att of attachmentsRef.current) {
-        URL.revokeObjectURL(att.previewUrl)
+        if (att.previewUrl.startsWith('blob:')) URL.revokeObjectURL(att.previewUrl)
       }
     }
   }, [])
@@ -452,7 +457,7 @@ export function Composer({
   const uploadSingleAttachment = async (
     att: StagedAttachment,
   ): Promise<BlossomUploadResult | null> => {
-    if (!signer?.canSign) return null
+    if (!signer?.canSign || !att.file) return null
     setAttachments((prev) =>
       prev.map((a) =>
         a.id === att.id ? { ...a, status: 'uploading', error: undefined } : a,
@@ -533,7 +538,7 @@ export function Composer({
     setUploading(true)
     try {
       const res = await uploadSingleAttachment(att)
-      if (!res) setError(`Failed to upload ${att.file.name || 'file'}`)
+      if (!res) setError(`Failed to upload ${att.file?.name || 'file'}`)
     } finally {
       setUploading(false)
       setUploadingHost(null)
@@ -630,7 +635,7 @@ export function Composer({
         replyTo,
       })
       for (const att of attachments) {
-        URL.revokeObjectURL(att.previewUrl)
+        if (att.previewUrl.startsWith('blob:')) URL.revokeObjectURL(att.previewUrl)
       }
       setText('')
       setAttachments([])
@@ -1028,6 +1033,11 @@ export function Composer({
                           referrerPolicy="no-referrer"
                           className="w-24 h-24 object-cover"
                         />
+                      ) : att.mimeType.startsWith('video/') ? (
+                        <div className="w-24 h-24 flex flex-col items-center justify-center gap-1 text-[11px] text-fw-accent-text p-2 text-center">
+                          <Film className="w-5 h-5" />
+                          <span>Video</span>
+                        </div>
                       ) : (
                         <div className="w-24 h-24 flex items-center justify-center text-xs text-fw-muted p-2 text-center">
                           {att.mimeType}
@@ -1057,7 +1067,7 @@ export function Composer({
                       <button
                         type="button"
                         onClick={() => {
-                          URL.revokeObjectURL(att.previewUrl)
+                          if (att.previewUrl.startsWith('blob:')) URL.revokeObjectURL(att.previewUrl)
                           setAttachments((p) => p.filter((a) => a.id !== att.id))
                           if (editingAltId === att.id) setEditingAltId(null)
                         }}
@@ -1160,6 +1170,24 @@ export function Composer({
               )}
 
               <button
+                type="button"
+                disabled={uploading}
+                onClick={() => {
+                  if (!signer?.canSign) {
+                    openAuthModal()
+                    return
+                  }
+                  setBlossomGalleryOpen(true)
+                }}
+                className="p-2 rounded-lg text-fw-muted hover:text-fw-accent-text hover:bg-fw-surface-3 transition flex items-center gap-1.5 text-xs cursor-pointer shrink-0"
+                title="Browse Blossom Cloud uploads"
+                aria-label="Browse Blossom Cloud"
+              >
+                <Cloud className="w-4 h-4" />
+                <span className="hidden sm:inline">Cloud</span>
+              </button>
+
+              <button
                 ref={pickerBtnRef}
                 type="button"
                 disabled={previewMode}
@@ -1239,6 +1267,29 @@ export function Composer({
           </div>
         </div>
       </div>
+
+      <BlossomGalleryModal
+        isOpen={blossomGalleryOpen}
+        onClose={() => setBlossomGalleryOpen(false)}
+        onInsertBlob={(blob) => {
+          const id = `cloud:${blob.url}`
+          setAttachments((prev) => {
+            if (prev.some((a) => a.id === id || a.upload?.url === blob.url)) return prev
+            return [
+              ...prev,
+              {
+                id,
+                previewUrl: blob.url,
+                mimeType: blob.mimeType || 'image/*',
+                alt: '',
+                status: 'uploaded',
+                upload: blobItemToUploadResult(blob),
+              },
+            ]
+          })
+          requestAnimationFrame(() => textareaRef.current?.focus())
+        }}
+      />
     </div>
   )
 }

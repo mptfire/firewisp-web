@@ -5,6 +5,7 @@ import {
   Ban,
   ChevronDown,
   ChevronUp,
+  Cloud,
   Columns2,
   CornerDownRight,
   ImagePlus,
@@ -30,6 +31,7 @@ import { EmotePicker } from '../components/emotes/EmotePicker'
 import { EmoteText } from '../components/emotes/EmoteText'
 import { MentionAutocomplete } from '../components/MentionAutocomplete'
 import {
+  blobItemToUploadResult,
   buildCandidateServers,
   buildImetaTag,
   formatBlossomHost,
@@ -53,6 +55,7 @@ import { useNostrStore } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { AddToListButton } from '../components/AddToListButton'
 import { Avatar } from '../components/Avatar'
+import { BlossomGalleryModal } from '../components/BlossomGalleryModal'
 import { BlossomBlobMedia } from '../components/BlossomBlobMedia'
 import { ChatQuotedNoteCard } from '../components/ChatQuotedNoteCard'
 import { HlsVideoPlayer } from '../components/HlsVideoPlayer'
@@ -504,6 +507,7 @@ export function LiveStreamPage() {
   const [attachments, setAttachments] = useState<BlossomUploadResult[]>([])
   const [uploading, setUploading] = useState(false)
   const [uploadingHost, setUploadingHost] = useState<string | null>(null)
+  const [blossomGalleryOpen, setBlossomGalleryOpen] = useState(false)
   const [dragOver, setDragOver] = useState(false)
   const primaryBlossomHost = useMemo(() => {
     const first = buildCandidateServers(blossomServers)[0]
@@ -1556,6 +1560,22 @@ export function LiveStreamPage() {
                       )}
                     </button>
                     <button
+                      type="button"
+                      disabled={uploading}
+                      onClick={() => {
+                        if (!signer?.canSign) {
+                          openAuthModal()
+                          return
+                        }
+                        setBlossomGalleryOpen(true)
+                      }}
+                      title="Browse Blossom Cloud uploads"
+                      aria-label="Browse Blossom Cloud"
+                      className="p-1.5 rounded-lg text-fw-muted hover:text-fw-accent-text hover:bg-fw-surface-3 disabled:opacity-40 cursor-pointer shrink-0"
+                    >
+                      <Cloud className="w-4 h-4" />
+                    </button>
+                    <button
                       ref={chatEmoteBtnRef}
                       type="button"
                       onClick={chatEmotes.togglePicker}
@@ -1838,6 +1858,18 @@ export function LiveStreamPage() {
       )}
 
       <MediaLightbox media={lightboxMedia} onClose={() => setLightboxMedia(null)} />
+      <BlossomGalleryModal
+        isOpen={blossomGalleryOpen}
+        onClose={() => setBlossomGalleryOpen(false)}
+        onInsertBlob={(blob) => {
+          setAttachments((prev) =>
+            prev.some((a) => a.url === blob.url)
+              ? prev
+              : [...prev, blobItemToUploadResult(blob)],
+          )
+          requestAnimationFrame(() => chatInputRef.current?.focus())
+        }}
+      />
     </div>
   )
 }

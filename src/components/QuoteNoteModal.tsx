@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import type { Event } from 'nostr-tools/pure'
 import {
   ArrowDownUp,
+  Cloud,
   Cpu,
   Eye,
   FileText,
@@ -24,6 +25,7 @@ import { EmotePicker } from './emotes/EmotePicker'
 import { EmoteText } from './emotes/EmoteText'
 import { formatRelativeTime } from '../lib/format'
 import {
+  blobItemToUploadResult,
   buildImetaTag,
   formatBlossomHost,
   uploadToBlossom,
@@ -35,6 +37,7 @@ import { useAuthStore } from '../lib/store/useAuthStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { Avatar } from './Avatar'
+import { BlossomGalleryModal } from './BlossomGalleryModal'
 
 interface UploadedDraft {
   upload: BlossomUploadResult
@@ -67,6 +70,7 @@ export function QuoteNoteModal({ target, onClose, onPublished }: QuoteNoteModalP
   const [quoteExpanded, setQuoteExpanded] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [uploadingHost, setUploadingHost] = useState<string | null>(null)
+  const [blossomGalleryOpen, setBlossomGalleryOpen] = useState(false)
   const [publishing, setPublishing] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
@@ -617,6 +621,18 @@ export function QuoteNoteModal({ target, onClose, onPublished }: QuoteNoteModalP
                 </button>
 
                 <button
+                  type="button"
+                  disabled={uploading || publishing}
+                  onClick={() => setBlossomGalleryOpen(true)}
+                  className="p-2 rounded-lg text-fw-muted hover:text-fw-accent-text hover:bg-fw-surface-3 transition flex items-center gap-1.5 text-xs cursor-pointer shrink-0"
+                  title="Browse Blossom Cloud uploads"
+                  aria-label="Browse Blossom Cloud"
+                >
+                  <Cloud className="w-4 h-4" />
+                  <span className="hidden sm:inline">Cloud</span>
+                </button>
+
+                <button
                   ref={pickerBtnRef}
                   type="button"
                   disabled={previewMode || uploading || publishing}
@@ -701,6 +717,18 @@ export function QuoteNoteModal({ target, onClose, onPublished }: QuoteNoteModalP
           </div>
         </div>
       </div>
+      <BlossomGalleryModal
+        isOpen={blossomGalleryOpen}
+        onClose={() => setBlossomGalleryOpen(false)}
+        onInsertBlob={(blob) => {
+          setAttachments((prev) =>
+            prev.some((a) => a.upload.url === blob.url)
+              ? prev
+              : [...prev, { upload: blobItemToUploadResult(blob), alt: '' }],
+          )
+          requestAnimationFrame(() => textareaRef.current?.focus())
+        }}
+      />
     </div>
   )
 

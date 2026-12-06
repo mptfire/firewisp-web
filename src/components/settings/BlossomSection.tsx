@@ -1,8 +1,9 @@
 import { useState } from 'react'
-import { ArrowUp, Loader2, Plus, Send, Trash2, UploadCloud } from 'lucide-react'
+import { ArrowUp, Cloud, Loader2, Plus, Send, Trash2, UploadCloud } from 'lucide-react'
 import { useAuthStore } from '../../lib/store/useAuthStore'
 import { useNostrStore } from '../../lib/store/useNostrStore'
 import { useSettingsStore } from '../../lib/store/useSettingsStore'
+import { BlossomGalleryModal } from '../BlossomGalleryModal'
 import { SettingsSection } from './SettingsSection'
 
 interface BlossomSectionProps {
@@ -21,6 +22,7 @@ export function BlossomSection({ isOpen, onToggle }: BlossomSectionProps) {
   const openAuthModal = useAuthStore((s) => s.openAuthModal)
 
   const [newBlossom, setNewBlossom] = useState('')
+  const [blossomGalleryOpen, setBlossomGalleryOpen] = useState(false)
   const [publishingBlossom, setPublishingBlossom] = useState(false)
   const [blossomPublishStatus, setBlossomPublishStatus] = useState<{
     ok: boolean
@@ -36,8 +38,16 @@ export function BlossomSection({ isOpen, onToggle }: BlossomSectionProps) {
       isOpen={isOpen}
       onToggle={onToggle}
     >
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
         <span className="text-[11px] text-fw-muted">BUD-03 (kind 10063)</span>
+        <button
+          type="button"
+          onClick={() => setBlossomGalleryOpen(true)}
+          className="px-2.5 py-1 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant text-xs font-medium text-fw-accent-text flex items-center gap-1.5 cursor-pointer"
+        >
+          <Cloud className="w-3.5 h-3.5" />
+          Browse Blossom Cloud
+        </button>
       </div>
       <div className="space-y-1.5">
         {blossomServers.map((url, idx) => (
@@ -147,6 +157,10 @@ export function BlossomSection({ isOpen, onToggle }: BlossomSectionProps) {
           </p>
         )}
       </div>
+      <BlossomGalleryModal
+        isOpen={blossomGalleryOpen}
+        onClose={() => setBlossomGalleryOpen(false)}
+      />
     </SettingsSection>
   )
 }

@@ -24,6 +24,15 @@ export interface BlossomUploadProgress {
   endpoint: '/media' | '/upload'
 }
 
+export interface BlossomBlobItem {
+  url: string
+  sha256: string
+  mimeType: string
+  size: number
+  uploaded: number
+  server: string
+}
+
 export function formatBlossomHost(serverUrl: string): string {
   try {
     return new URL(serverUrl).hostname
@@ -48,20 +57,21 @@ export async function sha256Hex(data: ArrayBuffer | Uint8Array): Promise<string>
  */
 export async function buildBlossomAuthHeader(
   signer: FireWispSigner,
-  action: 'upload' | 'media' | 'delete',
-  fileSha256: string,
-  description = 'Fire Wisp media upload',
+  action: 'upload' | 'media' | 'delete' | 'list',
+  fileSha256?: string,
+  description = action === 'list' ? 'List blobs' : 'Fire Wisp media upload',
 ): Promise<string> {
   const now = Math.floor(Date.now() / 1000)
+  const tags: string[][] = [['t', action]]
+  if (fileSha256) {
+    tags.push(['x', fileSha256])
+  }
+  tags.push(['expiration', String(now + 300)])
   const signed = await signer.signEvent({
     kind: KIND_BLOSSOM_AUTH,
     created_at: now,
     content: description,
-    tags: [
-      ['t', action],
-      ['x', fileSha256],
-      ['expiration', String(now + 300)],
-    ],
+    tags,
   })
   const json = JSON.stringify(signed)
   const utf8Bytes = new TextEncoder().encode(json)
@@ -273,16 +283,138 @@ export async function uploadToBlossom(
  * Builds a NIP-92 `imeta` tag carrying URL, MIME type, SHA-256 hash, size, and optional alt text.
  */
 export function buildImetaTag(upload: BlossomUploadResult, altText?: string): string[] {
-  const tag = [
-    'imeta',
-    `url ${upload.url}`,
-    `m ${upload.type}`,
-    `x ${upload.sha256}`,
-    `size ${upload.size}`,
-  ]
+  const tag = ['imeta', `url ${upload.url}`]
+  if (upload.type) {
+    tag.push(`m ${upload.type}`)
+  }
+  if (upload.sha256) {
+    tag.push(`x ${upload.sha256}`)
+  }
+  if (upload.size > 0) {
+    tag.push(`size ${upload.size}`)
+  }
   const cleanAlt = altText?.trim()
   if (cleanAlt) {
     tag.push(`alt ${cleanAlt}`)
   }
   return tag
+}
+
+const MAX_LIST_BLOBS_JSON_CHARS = 2 * 1024 * 1024
+
+/** Normalizes a configured Blossom server URL for BUD-02 `/list/<pubkey>` queries. */
+export function normalizeBlossomListServer(serverUrl: string): string | null {
+  const clean = sanitizeBlossomUrl(serverUrl)
+  if (!clean) return null
+  if (clean.toLowerCase() === 'https://nostr.build') {
+    return 'https://blossom.band'
+  }
+  return clean
+}
+
+/** Parses and validates a BUD-02 `GET /list/<pubkey>` JSON response array. */
+export function parseListBlobsJson(rawJson: string, serverBaseUrl: string): BlossomBlobItem[] {
+  const cleanBase = sanitizeBlossomUrl(serverBaseUrl)
+  if (!cleanBase || !rawJson) return []
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(rawJson.slice(0, MAX_LIST_BLOBS_JSON_CHARS))
+  } catch {
+    return []
+  }
+  if (!Array.isArray(parsed)) return []
+
+  const items: BlossomBlobItem[] = []
+  const seenUrls = new Set<string>()
+  for (const entry of parsed) {
+    if (!entry || typeof entry !== 'object') continue
+    const obj = entry as Record<string, unknown>
+    const rawSha = typeof obj.sha256 === 'string' ? obj.sha256.trim().toLowerCase() : ''
+    const sha256 = isValidHex64(rawSha) ? rawSha : ''
+    const candidateUrl =
+      typeof obj.url === 'string' && obj.url.trim()
+        ? obj.url.trim()
+        : sha256
+          ? `${cleanBase}/${sha256}`
+          : ''
+    const safeUrl = sanitizePublicHttpsUrl(candidateUrl)
+    if (!safeUrl || seenUrls.has(safeUrl)) continue
+    seenUrls.add(safeUrl)
+
+    const mimeType = typeof obj.type === 'string' ? obj.type.trim().toLowerCase() : ''
+    const size = typeof obj.size === 'number' && Number.isFinite(obj.size) && obj.size > 0
+      ? Math.floor(obj.size)
+      : 0
+    const uploaded =
+      typeof obj.uploaded === 'number' && Number.isFinite(obj.uploaded) && obj.uploaded > 0
+        ? Math.floor(obj.uploaded)
+        : 0
+
+    items.push({
+      url: safeUrl,
+      sha256,
+      mimeType,
+      size,
+      uploaded,
+      server: cleanBase,
+    })
+  }
+
+  return items.sort((a, b) => b.uploaded - a.uploaded)
+}
+
+/** Lists uploaded blobs for `pubkeyHex` from a Blossom server via BUD-02 `GET /list/<pubkey>`. */
+export async function listBlossomBlobs(
+  serverUrl: string,
+  pubkeyHex: string,
+  signer?: FireWispSigner | null,
+  fetchImpl: typeof fetch = fetch,
+  signal?: AbortSignal,
+): Promise<BlossomBlobItem[]> {
+  const cleanPubkey = (pubkeyHex || '').trim().toLowerCase()
+  if (!isValidHex64(cleanPubkey)) {
+    throw new Error('Sign in to browse your Blossom Cloud')
+  }
+  const cleanServer = normalizeBlossomListServer(serverUrl)
+  if (!cleanServer) {
+    throw new Error('Invalid or insecure Blossom server URL')
+  }
+
+  const headers: Record<string, string> = {}
+  if (signer?.canSign) {
+    try {
+      headers.Authorization = await buildBlossomAuthHeader(signer, 'list')
+    } catch {
+      // Allow public /list/<pubkey> read if user skips or signer declines auth signing.
+    }
+  }
+
+  const resp = await fetchImpl(`${cleanServer}/list/${cleanPubkey}`, {
+    method: 'GET',
+    credentials: 'omit',
+    referrerPolicy: 'no-referrer',
+    signal,
+    ...(Object.keys(headers).length > 0 ? { headers } : {}),
+  })
+  if (!resp.ok) {
+    const reason = resp.headers.get('X-Reason') || resp.statusText || `HTTP ${resp.status}`
+    throw new Error(`${formatBlossomHost(cleanServer)}: ${reason}`)
+  }
+
+  const rawText = await resp.text()
+  if (rawText.length > MAX_LIST_BLOBS_JSON_CHARS) {
+    throw new Error(`${formatBlossomHost(cleanServer)} list response exceeded size limit`)
+  }
+  return parseListBlobsJson(rawText, cleanServer)
+}
+
+/** Converts a Blossom Cloud blob descriptor into a `BlossomUploadResult` for attachments & `imeta`. */
+export function blobItemToUploadResult(blob: BlossomBlobItem): BlossomUploadResult {
+  return {
+    url: blob.url,
+    sha256: blob.sha256,
+    size: blob.size,
+    type: blob.mimeType || 'application/octet-stream',
+    server: blob.server,
+  }
 }

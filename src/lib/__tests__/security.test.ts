@@ -12,9 +12,12 @@ import {
 import { countLeadingZeroBits, minePowSync, verifyEventPow } from '../crypto/nip13'
 import { LocalKeySigner } from '../nostr/signer'
 import {
+  blobItemToUploadResult,
   buildBlossomAuthHeader,
   buildCandidateServers,
   buildImetaTag,
+  listBlossomBlobs,
+  parseListBlobsJson,
   uploadToBlossom,
 } from '../nostr/blossom'
 import { createGiftWrappedDm, unwrapGiftWrap, KIND_DM_RUMOR, KIND_GIFT_WRAP, KIND_SEAL } from '../nostr/nip17'
@@ -215,6 +218,71 @@ describe('Blossom BUD-02/05/11 auth, fallback, and fail-closed SHA-256 verificat
     const imeta = buildImetaTag(res, 'Alt description')
     expect(imeta).toContain('alt Alt description')
     expect(imeta).toContain(`url ${res.url}`)
+  })
+
+  it('builds t=list BUD-11 header without empty x tag and parses/dedupes BUD-02 list responses safely', async () => {
+    const signer = new LocalKeySigner(generateSecretKey())
+    try {
+      const listAuth = await buildBlossomAuthHeader(signer, 'list')
+      const listEv = JSON.parse(atob(listAuth.replace('Nostr ', '')))
+      expect(listEv.kind).toBe(24242)
+      expect(listEv.tags.find((t: string[]) => t[0] === 't')?.[1]).toBe('list')
+      expect(listEv.tags.find((t: string[]) => t[0] === 'x')).toBeUndefined()
+
+      const shaA = 'a'.repeat(64)
+      const shaB = 'b'.repeat(64)
+      const parsed = parseListBlobsJson(
+        JSON.stringify([
+          { url: `https://blossom.example/${shaA}.jpg`, sha256: shaA, type: 'IMAGE/JPEG', size: 100, uploaded: 10 },
+          { url: `https://blossom.example/${shaA}.jpg`, sha256: shaA, type: 'image/jpeg', size: 100, uploaded: 9 },
+          { sha256: shaB, type: 'video/mp4', size: 2048, uploaded: 20 },
+          { url: 'http://insecure.example/x.png', sha256: 'c'.repeat(64), uploaded: 50 },
+          { url: 'https://127.0.0.1/local.png', sha256: 'd'.repeat(64), uploaded: 50 },
+        ]),
+        'https://blossom.example',
+      )
+      expect(parsed.map((b) => b.url)).toEqual([
+        `https://blossom.example/${shaB}`,
+        `https://blossom.example/${shaA}.jpg`,
+      ])
+      expect(parsed[1].mimeType).toBe('image/jpeg')
+
+      const converted = blobItemToUploadResult(parsed[0])
+      expect(buildImetaTag(converted)).toEqual([
+        'imeta',
+        `url https://blossom.example/${shaB}`,
+        'm video/mp4',
+        `x ${shaB}`,
+        'size 2048',
+      ])
+
+      const fetchCalls: Array<{ url: string; credentials?: RequestCredentials; referrerPolicy?: ReferrerPolicy; auth?: string }> = []
+      const fakeFetch: typeof fetch = async (input, init) => {
+        const headers = init?.headers as Record<string, string> | undefined
+        fetchCalls.push({
+          url: String(input),
+          credentials: init?.credentials,
+          referrerPolicy: init?.referrerPolicy,
+          auth: headers?.Authorization,
+        })
+        return new Response(
+          JSON.stringify([{ url: `https://blossom.band/${shaA}.webp`, sha256: shaA, type: 'image/webp', size: 42, uploaded: 99 }]),
+          { status: 200 },
+        )
+      }
+
+      const listed = await listBlossomBlobs('https://nostr.build', signer.pubkey, signer, fakeFetch)
+      expect(listed).toHaveLength(1)
+      expect(fetchCalls[0].url).toBe(`https://blossom.band/list/${signer.pubkey}`)
+      expect(fetchCalls[0].credentials).toBe('omit')
+      expect(fetchCalls[0].referrerPolicy).toBe('no-referrer')
+      expect(fetchCalls[0].auth?.startsWith('Nostr ')).toBe(true)
+
+      await expect(listBlossomBlobs('https://192.168.1.50', signer.pubkey, signer, fakeFetch)).rejects.toThrow()
+      await expect(listBlossomBlobs('https://blossom.primal.net', 'not-hex', signer, fakeFetch)).rejects.toThrow()
+    } finally {
+      signer.destroy()
+    }
   })
 })
 

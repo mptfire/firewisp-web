@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import * as nip19 from 'nostr-tools/nip19'
 import {
   ArrowLeft,
+  Cloud,
   Eye,
   Loader2,
   Lock,
@@ -25,6 +26,7 @@ import { useAuthStore } from '../lib/store/useAuthStore'
 import { useNostrStore, type NostrProfile } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { Avatar } from '../components/Avatar'
+import { BlossomGalleryModal } from '../components/BlossomGalleryModal'
 import { ChatQuotedNoteCard } from '../components/ChatQuotedNoteCard'
 import { MediaLightbox } from '../components/MediaLightbox'
 import { EmoteText } from '../components/emotes/EmoteText'
@@ -298,6 +300,7 @@ export function MessagesPage() {
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
   const [sendError, setSendError] = useState<string | null>(null)
+  const [blossomGalleryOpen, setBlossomGalleryOpen] = useState(false)
   const [revealedMediaUrls, setRevealedMediaUrls] = useState<Set<string>>(() => new Set())
   const [lightboxMedia, setLightboxMedia] = useState<MediaAttachment | null>(null)
 
@@ -712,6 +715,16 @@ export function MessagesPage() {
               }}
               className="p-2.5 border-t border-fw-outline-variant bg-fw-surface-0 flex items-center gap-2 shrink-0"
             >
+              <button
+                type="button"
+                disabled={sending}
+                onClick={() => setBlossomGalleryOpen(true)}
+                title="Browse Blossom Cloud uploads"
+                aria-label="Browse Blossom Cloud"
+                className="p-2 rounded-xl text-fw-muted hover:text-fw-accent-text hover:bg-fw-surface-3 disabled:opacity-40 cursor-pointer shrink-0"
+              >
+                <Cloud className="w-4 h-4" />
+              </button>
               <input
                 ref={inputRef}
                 type="text"
@@ -750,6 +763,15 @@ export function MessagesPage() {
       </section>
 
       <MediaLightbox media={lightboxMedia} onClose={() => setLightboxMedia(null)} />
+      <BlossomGalleryModal
+        isOpen={blossomGalleryOpen}
+        onClose={() => setBlossomGalleryOpen(false)}
+        onInsertBlob={(blob) => {
+          setDraft((prev) => (prev.trim() ? `${prev.trim()} ${blob.url}` : blob.url))
+          if (sendError) setSendError(null)
+          requestAnimationFrame(() => inputRef.current?.focus())
+        }}
+      />
     </div>
   )
 }
