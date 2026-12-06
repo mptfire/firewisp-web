@@ -1,4 +1,16 @@
 import { useId } from 'react'
+import {
+  Bell,
+  Bookmark,
+  Flame,
+  List,
+  Mail,
+  Radio,
+  Search,
+  Settings,
+  User,
+} from 'lucide-react'
+import { useSettingsStore } from '../lib/store/useSettingsStore'
 
 export interface NavIconProps {
   className?: string
@@ -9,8 +21,46 @@ function normalizeId(raw: string): string {
   return raw.replace(/[^a-zA-Z0-9_-]/g, '')
 }
 
+function PixelSvg({
+  className = 'w-4 h-4',
+  children,
+}: {
+  className?: string
+  children: React.ReactNode
+}) {
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      fill="none"
+      shapeRendering="crispEdges"
+      className={className}
+      aria-hidden="true"
+    >
+      {children}
+    </svg>
+  )
+}
+
 export function NavFeedIcon({ className = 'w-4 h-4', highlighted = false }: NavIconProps) {
+  const themeId = useSettingsStore((s) => s.themeId)
   const uid = normalizeId(useId())
+
+  if (themeId === 'retro') {
+    return (
+      <PixelSvg className={className}>
+        <path
+          d="M8 1h2v2h1v2h2v3h1v4h-1v2h-2v1H5v-1H3v-2H2V8h1V6h2v2h1V5h1V3h1V1Z"
+          fill="currentColor"
+        />
+        <path d="M7 7h2v2h2v3h-1v2H6v-2H5V9h2V7Z" fill="var(--fw-retro-gold)" />
+      </PixelSvg>
+    )
+  }
+
+  if (themeId !== 'ember') {
+    return <Flame className={className} strokeWidth={themeId === 'telemetry' ? 1.5 : 1.85} aria-hidden="true" />
+  }
+
   const outerId = `fw-nav-feed-outer-${uid}`
   const innerId = `fw-nav-feed-inner-${uid}`
   return (
@@ -40,7 +90,24 @@ export function NavFeedIcon({ className = 'w-4 h-4', highlighted = false }: NavI
 }
 
 export function NavNotificationsIcon({ className = 'w-4 h-4', highlighted = false }: NavIconProps) {
+  const themeId = useSettingsStore((s) => s.themeId)
   const uid = normalizeId(useId())
+
+  if (themeId === 'retro') {
+    return (
+      <PixelSvg className={className}>
+        <path
+          d="M7 1h2v2h2v1h1v2h1v5h2v2H1v-2h2V6h1V4h1V3h2V1ZM6 14h4v1H6v-1Z"
+          fill="currentColor"
+        />
+      </PixelSvg>
+    )
+  }
+
+  if (themeId !== 'ember') {
+    return <Bell className={className} strokeWidth={themeId === 'telemetry' ? 1.5 : 1.85} aria-hidden="true" />
+  }
+
   const bellId = `fw-nav-notif-bell-${uid}`
   const dotId = `fw-nav-notif-dot-${uid}`
   return (
@@ -70,10 +137,7 @@ export function NavNotificationsIcon({ className = 'w-4 h-4', highlighted = fals
         d="M12 2.5a1.25 1.25 0 0 1 1.25 1.25v.6A6.25 6.25 0 0 1 18.25 10.5v4.1l1.55 2.15a1 1 0 0 1-.81 1.58H5.01a1 1 0 0 1-.81-1.58l1.55-2.15v-4.1a6.25 6.25 0 0 1 5-6.15v-.6A1.25 1.25 0 0 1 12 2.5Z"
         fill={`url(#${bellId})`}
       />
-      <path
-        d="M9.6 18.8h4.8a2.4 2.4 0 0 1-4.8 0Z"
-        fill={`url(#${dotId})`}
-      />
+      <path d="M9.6 18.8h4.8a2.4 2.4 0 0 1-4.8 0Z" fill={`url(#${dotId})`} />
       <path
         d="M9.2 7.1a3.7 3.7 0 0 0-1.9 3.2v2.4"
         stroke={highlighted ? '#ecfdf5' : '#fff9db'}
@@ -86,7 +150,24 @@ export function NavNotificationsIcon({ className = 'w-4 h-4', highlighted = fals
 }
 
 export function NavSearchIcon({ className = 'w-4 h-4' }: NavIconProps) {
+  const themeId = useSettingsStore((s) => s.themeId)
   const uid = normalizeId(useId())
+
+  if (themeId === 'retro') {
+    return (
+      <PixelSvg className={className}>
+        <path
+          d="M4 2h5v1h1v1h1v5h-1v1H9v1H4v-1H3V9H2V4h1V3h1V2Zm1 2v1H4v3h1v1h3V8h1V5H8V4H5Zm5 6h2v1h1v1h1v2h-2v-1h-1v-1h-1v-2Z"
+          fill="currentColor"
+        />
+      </PixelSvg>
+    )
+  }
+
+  if (themeId !== 'ember') {
+    return <Search className={className} strokeWidth={themeId === 'telemetry' ? 1.5 : 1.85} aria-hidden="true" />
+  }
+
   const lensId = `fw-nav-search-lens-${uid}`
   const ringId = `fw-nav-search-ring-${uid}`
   const handleId = `fw-nav-search-handle-${uid}`
@@ -114,7 +195,25 @@ export function NavSearchIcon({ className = 'w-4 h-4' }: NavIconProps) {
 }
 
 export function NavLiveIcon({ className = 'w-4 h-4' }: NavIconProps) {
+  const themeId = useSettingsStore((s) => s.themeId)
   const uid = normalizeId(useId())
+
+  if (themeId === 'retro') {
+    return (
+      <PixelSvg className={className}>
+        <rect x="6" y="6" width="4" height="4" fill="var(--fw-retro-pink)" />
+        <path
+          d="M3 3h2v2H4v6h1v2H3v-2H2V5h1V3Zm8 0h2v2h1v6h-1v2h-2v-2h1V5h-1V3Z"
+          fill="currentColor"
+        />
+      </PixelSvg>
+    )
+  }
+
+  if (themeId !== 'ember') {
+    return <Radio className={className} strokeWidth={themeId === 'telemetry' ? 1.5 : 1.85} aria-hidden="true" />
+  }
+
   const coreId = `fw-nav-live-core-${uid}`
   const outerArcId = `fw-nav-live-arc-${uid}`
   return (
@@ -149,7 +248,21 @@ export function NavLiveIcon({ className = 'w-4 h-4' }: NavIconProps) {
 }
 
 export function NavBookmarksIcon({ className = 'w-4 h-4' }: NavIconProps) {
+  const themeId = useSettingsStore((s) => s.themeId)
   const uid = normalizeId(useId())
+
+  if (themeId === 'retro') {
+    return (
+      <PixelSvg className={className}>
+        <path d="M4 2h8v12h-2v-1H9v-1H7v1H6v1H4V2Z" fill="currentColor" />
+      </PixelSvg>
+    )
+  }
+
+  if (themeId !== 'ember') {
+    return <Bookmark className={className} strokeWidth={themeId === 'telemetry' ? 1.5 : 1.85} aria-hidden="true" />
+  }
+
   const ribbonId = `fw-nav-bm-ribbon-${uid}`
   return (
     <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden="true">
@@ -173,7 +286,24 @@ export function NavBookmarksIcon({ className = 'w-4 h-4' }: NavIconProps) {
 }
 
 export function NavListsIcon({ className = 'w-4 h-4' }: NavIconProps) {
+  const themeId = useSettingsStore((s) => s.themeId)
   const uid = normalizeId(useId())
+
+  if (themeId === 'retro') {
+    return (
+      <PixelSvg className={className}>
+        <path
+          d="M2 3h2v2H2V3Zm4 0h8v2H6V3ZM2 7h2v2H2V7Zm4 0h8v2H6V7Zm-4 4h2v2H2v-2Zm4 0h8v2H6v-2Z"
+          fill="currentColor"
+        />
+      </PixelSvg>
+    )
+  }
+
+  if (themeId !== 'ember') {
+    return <List className={className} strokeWidth={themeId === 'telemetry' ? 1.5 : 1.85} aria-hidden="true" />
+  }
+
   const bar1Id = `fw-nav-list-1-${uid}`
   const bar2Id = `fw-nav-list-2-${uid}`
   const bar3Id = `fw-nav-list-3-${uid}`
@@ -204,7 +334,24 @@ export function NavListsIcon({ className = 'w-4 h-4' }: NavIconProps) {
 }
 
 export function NavProfileIcon({ className = 'w-4 h-4' }: NavIconProps) {
+  const themeId = useSettingsStore((s) => s.themeId)
   const uid = normalizeId(useId())
+
+  if (themeId === 'retro') {
+    return (
+      <PixelSvg className={className}>
+        <path
+          d="M6 2h4v1h1v4h-1v1H6V7H5V3h1V2Zm-3 9h2v-1h6v1h2v3H3v-3Z"
+          fill="currentColor"
+        />
+      </PixelSvg>
+    )
+  }
+
+  if (themeId !== 'ember') {
+    return <User className={className} strokeWidth={themeId === 'telemetry' ? 1.5 : 1.85} aria-hidden="true" />
+  }
+
   const bgId = `fw-nav-prof-bg-${uid}`
   const fgId = `fw-nav-prof-fg-${uid}`
   return (
@@ -221,16 +368,30 @@ export function NavProfileIcon({ className = 'w-4 h-4' }: NavIconProps) {
       </defs>
       <circle cx="12" cy="12" r="9.5" fill={`url(#${bgId})`} />
       <circle cx="12" cy="9.4" r="3.1" fill={`url(#${fgId})`} />
-      <path
-        d="M6.4 18.2a6.4 6.4 0 0 1 11.2 0 9.4 9.4 0 0 1-11.2 0Z"
-        fill={`url(#${fgId})`}
-      />
+      <path d="M6.4 18.2a6.4 6.4 0 0 1 11.2 0 9.4 9.4 0 0 1-11.2 0Z" fill={`url(#${fgId})`} />
     </svg>
   )
 }
 
 export function NavSettingsIcon({ className = 'w-4 h-4' }: NavIconProps) {
+  const themeId = useSettingsStore((s) => s.themeId)
   const uid = normalizeId(useId())
+
+  if (themeId === 'retro') {
+    return (
+      <PixelSvg className={className}>
+        <path
+          d="M7 1h2v2h2V2h2v2h-1v2h2v2h-2v2h1v2h-2v-1H9v2H7v-2H5v1H3v-2h1v-2H2V8h2V6H3V4h2V2h2V1Zm0 5v4h2V6H7Z"
+          fill="currentColor"
+        />
+      </PixelSvg>
+    )
+  }
+
+  if (themeId !== 'ember') {
+    return <Settings className={className} strokeWidth={themeId === 'telemetry' ? 1.5 : 1.85} aria-hidden="true" />
+  }
+
   const gearId = `fw-nav-set-gear-${uid}`
   const coreId = `fw-nav-set-core-${uid}`
   return (
@@ -258,7 +419,24 @@ export function NavSettingsIcon({ className = 'w-4 h-4' }: NavIconProps) {
 }
 
 export function NavMessagesIcon({ className = 'w-4 h-4' }: NavIconProps) {
+  const themeId = useSettingsStore((s) => s.themeId)
   const uid = normalizeId(useId())
+
+  if (themeId === 'retro') {
+    return (
+      <PixelSvg className={className}>
+        <path
+          d="M2 3h12v9H6l-3 2v-2H2V3Zm2 2v1h2v1h4V6h2V5h-2v1H6V5H4Z"
+          fill="currentColor"
+        />
+      </PixelSvg>
+    )
+  }
+
+  if (themeId !== 'ember') {
+    return <Mail className={className} strokeWidth={themeId === 'telemetry' ? 1.5 : 1.85} aria-hidden="true" />
+  }
+
   const bubbleId = `fw-nav-dm-bubble-${uid}`
   const lockId = `fw-nav-dm-lock-${uid}`
   return (

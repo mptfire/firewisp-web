@@ -68,7 +68,7 @@ export const TimechainHoverWheel = forwardRef<HTMLElement, TimechainHoverWheelPr
         onPointerEnter={onPointerEnter}
         onPointerLeave={onPointerLeave}
         style={{ left: `${left}px`, top: `${top}px`, width: `${CARD_WIDTH}px` }}
-        className="fixed z-[60] rounded-2xl border border-fw-outline-variant bg-fw-surface-0 text-fw-text shadow-[0_20px_46px_rgba(0,0,0,0.62),0_3px_10px_rgba(0,0,0,0.42)] select-none"
+        className="fixed z-[60] rounded-2xl border border-[#2a2d3a] bg-[#0e0e11] text-[#f4f1ea] shadow-[0_20px_46px_rgba(0,0,0,0.62),0_3px_10px_rgba(0,0,0,0.42)] select-none"
       >
         {/* Top ember accent line */}
         <div
@@ -76,7 +76,7 @@ export const TimechainHoverWheel = forwardRef<HTMLElement, TimechainHoverWheelPr
           className="pointer-events-none absolute inset-x-2.5 top-0 h-px"
           style={{
             background:
-              'linear-gradient(90deg, transparent, var(--color-primary) 50%, transparent)',
+              'linear-gradient(90deg, transparent, #9d5a31 37%, #654029 62%, transparent)',
           }}
         />
 
@@ -84,7 +84,7 @@ export const TimechainHoverWheel = forwardRef<HTMLElement, TimechainHoverWheelPr
         <div
           aria-hidden="true"
           style={{ top: `${arrowTop}px` }}
-          className="pointer-events-none absolute -left-[5.5px] w-2.5 h-2.5 bg-fw-surface-0 border-l border-b border-fw-outline-variant rotate-45"
+          className="pointer-events-none absolute -left-[5.5px] w-2.5 h-2.5 bg-[#0e0e11] border-l border-b border-[#2a2d3a] rotate-45"
         />
 
         {/* Invisible hover bridge across the 20px gap so pointer travel stays open */}
@@ -98,26 +98,26 @@ export const TimechainHoverWheel = forwardRef<HTMLElement, TimechainHoverWheelPr
         <div className="relative h-[252px] mx-3">
           {/* Top-Left: TO HALVING */}
           <div className="absolute top-[17px] left-[3px] grid gap-[3px] font-mono leading-[1.25]">
-            <span className="text-[8px] font-bold tracking-[0.07em] text-fw-muted flex items-center gap-[5px]">
-              <i className="w-[5px] h-[5px] rounded-[1px] bg-fw-primary inline-block" />
+            <span className="text-[8px] font-bold tracking-[0.07em] text-[#bbb8b1] flex items-center gap-[5px]">
+              <i className="w-[5px] h-[5px] rounded-[1px] bg-[#ff9145] inline-block" />
               TO HALVING
             </span>
-            <strong className="text-[12px] font-semibold text-fw-text tabular-nums">
+            <strong className="text-[12px] font-semibold text-[#f4f1ea] tabular-nums">
               {metrics.blocksToHalving.toLocaleString('en-US')}
             </strong>
-            <span className="text-[9px] text-fw-muted">est. {metrics.estHalvingLabel}</span>
+            <span className="text-[9px] text-[#bbb8b1]">est. {metrics.estHalvingLabel}</span>
           </div>
 
           {/* Top-Right: TO ADJUST */}
           <div className="absolute top-[17px] right-[3px] grid gap-[3px] font-mono leading-[1.25] text-right">
-            <span className="text-[8px] font-bold tracking-[0.07em] text-fw-muted flex items-center justify-end gap-[5px]">
-              <i className="w-[5px] h-[5px] rounded-[1px] bg-fw-error inline-block" />
+            <span className="text-[8px] font-bold tracking-[0.07em] text-[#bbb8b1] flex items-center justify-end gap-[5px]">
+              <i className="w-[5px] h-[5px] rounded-[1px] bg-[#ef4444] inline-block" />
               TO ADJUST
             </span>
-            <strong className="text-[12px] font-semibold text-fw-text tabular-nums">
+            <strong className="text-[12px] font-semibold text-[#f4f1ea] tabular-nums">
               {metrics.blocksToAdjust.toLocaleString('en-US')}
             </strong>
-            <span className="text-[9px] text-fw-muted">~{metrics.adjustDays.toFixed(1)}d</span>
+            <span className="text-[9px] text-[#bbb8b1]">~{metrics.adjustDays.toFixed(1)}d</span>
           </div>
 
           {/* Concentric Dual-Ring Wheel */}
@@ -137,9 +137,9 @@ export const TimechainHoverWheel = forwardRef<HTMLElement, TimechainHoverWheelPr
                   x2="46"
                   y2="171"
                 >
-                  <stop stopColor="var(--color-primary)" />
-                  <stop offset="0.54" stopColor="var(--color-primary-hover)" />
-                  <stop offset="1" stopColor="var(--color-zap)" />
+                  <stop stopColor="#e8590c" />
+                  <stop offset="0.54" stopColor="#ff9235" />
+                  <stop offset="1" stopColor="#ffd43b" />
                 </linearGradient>
                 <filter
                   id={glowId}
@@ -153,8 +153,8 @@ export const TimechainHoverWheel = forwardRef<HTMLElement, TimechainHoverWheelPr
                 </filter>
               </defs>
 
-              <circle cx={CENTER} cy={CENTER} r="109" fill="none" stroke="var(--color-outline-variant)" />
-              <g stroke="var(--color-muted)" strokeWidth="1">
+              <circle cx={CENTER} cy={CENTER} r="109" fill="none" stroke="#1b1d27" />
+              <g stroke="#656574" strokeWidth="1">
                 {DIAL_TICKS.map((t) => (
                   <line
                     key={t.key}
@@ -166,15 +166,15 @@ export const TimechainHoverWheel = forwardRef<HTMLElement, TimechainHoverWheelPr
                   />
                 ))}
               </g>
-              <circle cx={CENTER} cy={CENTER} r="91" fill="none" stroke="var(--color-surface-2)" strokeWidth="10" />
-              <circle cx={CENTER} cy={CENTER} r="74.5" fill="none" stroke="var(--color-outline-variant)" />
-              <circle cx={CENTER} cy={CENTER} r="63" fill="none" stroke="var(--color-surface-2)" strokeWidth="6" />
-              <circle cx={CENTER} cy={CENTER} r="52" fill="var(--color-surface-1)" stroke="var(--color-outline-variant)" />
+              <circle cx={CENTER} cy={CENTER} r="91" fill="none" stroke="#1c1e29" strokeWidth="10" />
+              <circle cx={CENTER} cy={CENTER} r="74.5" fill="none" stroke="#252633" />
+              <circle cx={CENTER} cy={CENTER} r="63" fill="none" stroke="#1c1e29" strokeWidth="6" />
+              <circle cx={CENTER} cy={CENTER} r="52" fill="#12131a" stroke="#20222b" />
 
               <path
                 d={halvingArc.d}
                 fill="none"
-                stroke="var(--color-primary)"
+                stroke="#ff842c"
                 strokeWidth="11"
                 opacity="0.23"
                 filter={`url(#${glowId})`}
@@ -189,7 +189,7 @@ export const TimechainHoverWheel = forwardRef<HTMLElement, TimechainHoverWheelPr
               <path
                 d={difficultyArc.d}
                 fill="none"
-                stroke="var(--color-error)"
+                stroke="#ef4444"
                 strokeWidth="5.5"
                 strokeLinecap="round"
               />
@@ -197,20 +197,20 @@ export const TimechainHoverWheel = forwardRef<HTMLElement, TimechainHoverWheelPr
                 cx={halvingArc.endX}
                 cy={halvingArc.endY}
                 r="3"
-                fill="var(--color-surface-1)"
-                stroke="var(--color-primary)"
+                fill="#fff3ba"
+                stroke="#ffd14f"
                 strokeWidth="1.3"
               />
             </svg>
 
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-[5px]">
-              <span className="font-mono text-[8px] font-semibold leading-[1.1] tracking-[0.13em] text-fw-text-secondary px-1.5 py-1 border border-fw-outline-variant rounded bg-fw-surface-2">
+              <span className="font-mono text-[8px] font-semibold leading-[1.1] tracking-[0.13em] text-[#d4d2cb] px-1.5 py-1 border border-[#2a2d3a] rounded bg-[#20222c]">
                 EPOCH {metrics.epochRoman}
               </span>
-              <strong className="font-mono text-[22px] font-bold leading-[1.16] tracking-[-0.06em] tabular-nums text-fw-text">
+              <strong className="font-mono text-[22px] font-bold leading-[1.16] tracking-[-0.06em] tabular-nums text-[#f4f1ea]">
                 {metrics.height.toLocaleString('en-US')}
               </strong>
-              <span className="font-mono text-[10px] font-semibold leading-[1.1] text-fw-zap-text">
+              <span className="font-mono text-[10px] font-semibold leading-[1.1] text-[#ffa940]">
                 {metrics.subsidyBtc} BTC
               </span>
             </div>
@@ -218,22 +218,22 @@ export const TimechainHoverWheel = forwardRef<HTMLElement, TimechainHoverWheelPr
 
           {/* Bottom-Left: SUPPLY */}
           <div className="absolute bottom-[17px] left-[3px] grid gap-[3px] font-mono leading-[1.25]">
-            <span className="text-[8px] font-bold tracking-[0.07em] text-fw-muted">SUPPLY</span>
-            <strong className="text-[12px] font-semibold text-fw-text tabular-nums">
+            <span className="text-[8px] font-bold tracking-[0.07em] text-[#bbb8b1]">SUPPLY</span>
+            <strong className="text-[12px] font-semibold text-[#f4f1ea] tabular-nums">
               {(metrics.supplyMinedBtc / 1_000_000).toFixed(2)}M BTC
             </strong>
-            <span className="text-[9px] text-fw-muted">
+            <span className="text-[9px] text-[#bbb8b1]">
               {metrics.issuedPercent.toFixed(2)}% issued
             </span>
           </div>
 
           {/* Bottom-Right: SUBSIDY */}
           <div className="absolute bottom-[17px] right-[3px] grid gap-[3px] font-mono leading-[1.25] text-right">
-            <span className="text-[8px] font-bold tracking-[0.07em] text-fw-muted">SUBSIDY</span>
-            <strong className="text-[12px] font-semibold text-fw-text tabular-nums">
+            <span className="text-[8px] font-bold tracking-[0.07em] text-[#bbb8b1]">SUBSIDY</span>
+            <strong className="text-[12px] font-semibold text-[#f4f1ea] tabular-nums">
               {metrics.subsidyBtc} BTC
             </strong>
-            <span className="text-[9px] text-fw-muted">next {metrics.nextSubsidyBtc}</span>
+            <span className="text-[9px] text-[#bbb8b1]">next {metrics.nextSubsidyBtc}</span>
           </div>
         </div>
       </section>

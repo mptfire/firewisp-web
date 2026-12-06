@@ -516,7 +516,7 @@ export function FeedPage() {
   return (
     <div>
       {/* Sticky Feed Tabs */}
-      <div className="sticky top-[calc(52px+env(safe-area-inset-top,0px))] md:top-0 z-20 bg-fw-surface-0/90 backdrop-blur-md border-b border-fw-outline-variant flex overflow-x-auto text-xs sm:text-sm font-medium">
+      <div data-fw-feed-tabs="" className="sticky top-[calc(52px+env(safe-area-inset-top,0px))] md:top-0 z-20 bg-fw-surface-0/90 backdrop-blur-md border-b border-fw-outline-variant flex overflow-x-auto text-xs sm:text-sm font-medium">
         {visibleTabs.map(([id, label, Icon]) => {
           const isCustomTab = isAnyCustomFeedKey(id)
           const inactiveAccent = isInterestFeedKey(id)

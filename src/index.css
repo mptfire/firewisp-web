@@ -2,6 +2,7 @@
 @import "./styles/tokens.css";
 @import "./styles/components.css";
 @import "./styles/motion.css";
+@import "./styles/themes-chrome.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 

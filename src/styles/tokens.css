@@ -87,6 +87,17 @@
   --fw-label-medium: 500 var(--fw-size-12) / var(--fw-body-leading) var(--fw-font);
   --fw-label-small: 500 var(--fw-size-10) / var(--fw-body-leading) var(--fw-font);
 
+  /* Theme-specific display/UI font & multi-accent primitives */
+  --fw-theme-display-font: var(--fw-font);
+  --fw-theme-ui-font: var(--fw-font);
+  --fw-cyber-cyan: #38eaff;
+  --fw-cyber-magenta: #ff2a85;
+  --fw-retro-gold: #ffd768;
+  --fw-retro-pink: #ff4d94;
+  --fw-retro-teal: #187a70;
+  --fw-ink-rule: #2e2822;
+  --fw-ink-wash: #eddcc4;
+
   /* Grouped chat bubble corner runs */
   --fw-bubble-me: 1.125rem 1.125rem 0.25rem 1.125rem;
   --fw-bubble-me-top: 1.125rem 1.125rem 0.375rem 0.375rem;
@@ -419,6 +430,7 @@
   --color-relay-disconnected: var(--color-status-red);
   --color-bitcoin: var(--color-zap);
   --fw-card-radius: 0.5rem;
+  --fw-theme-display-font: "Shippori Mincho", Georgia, serif;
   --fw-radius-sm: 0.375rem;
   --fw-radius-md: 0.5rem;
   --fw-radius-lg: 0.625rem;
@@ -506,7 +518,8 @@
   --color-relay-connecting: var(--color-warning);
   --color-relay-disconnected: var(--color-status-red);
   --color-bitcoin: var(--color-zap);
-  --fw-card-radius: 0.5rem;
+  --fw-card-radius: 0.375rem;
+  --fw-theme-display-font: "Orbitron", var(--fw-font);
   --fw-ring: 2px solid var(--color-focus);
   --fw-elevation-1: 0 1px 4px rgb(8 14 21 / 0.38);
   --fw-elevation-2: 0 6px 20px rgb(56 234 255 / 0.08), 0 6px 20px rgb(0 0 0 / 0.32);
@@ -592,6 +605,7 @@
   --color-relay-disconnected: var(--color-status-red);
   --color-bitcoin: var(--color-zap);
   --fw-card-radius: 0px;
+  --fw-theme-display-font: "Silkscreen", ui-monospace, monospace;
   --fw-radius-sm: 0px;
   --fw-radius-md: 0px;
   --fw-radius-lg: 0px;
@@ -679,6 +693,8 @@
   --color-relay-disconnected: var(--color-status-red);
   --color-bitcoin: var(--color-zap);
   --fw-card-radius: 2px;
+  --fw-theme-display-font: "JetBrains Mono", ui-monospace, monospace;
+  --fw-theme-ui-font: "JetBrains Mono", ui-monospace, monospace;
   --fw-radius-sm: 2px;
   --fw-radius-md: 2px;
   --fw-radius-lg: 2px;

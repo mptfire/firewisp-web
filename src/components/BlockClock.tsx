@@ -225,7 +225,7 @@ export function BlockClock({ enabled }: { enabled: boolean }) {
             'w-[17px] h-[18px] rounded-[2.5px] flex items-center justify-center font-mono font-bold text-[11px] leading-none tabular-nums select-none relative overflow-hidden',
             'shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]',
             '[backface-visibility:hidden] [transform-origin:50%_50%]',
-            'bg-fw-surface-1 border border-fw-outline-variant/85 text-fw-text group-hover:text-fw-accent-text transition-colors',
+            'bg-[#15161c] border border-[#2a2d3a] text-[#f4f1ea] group-hover:text-[#ffa940] transition-colors',
             i === 4 ? 'ml-[1.5px]' : '',
             isTurning ? 'fw-tile-turning' : '',
             isTurning && turn.phase === 'out' ? 'fw-tile-turn-out' : '',

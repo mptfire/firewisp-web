@@ -43,6 +43,7 @@ import { Avatar } from './Avatar'
 import { AccountSwitcher } from './AccountSwitcher'
 import { BlockClock } from './BlockClock'
 import { LiveZapsCard } from './LiveZapsCard'
+import { ThemeBrandLogo } from './ThemeBrandLogo'
 import { ProfileHoverCard } from './ProfileHoverCard'
 import { StreamTopZappersCard } from './StreamTopZappersCard'
 import { TrendingSidebar } from './TrendingSidebar'
@@ -426,15 +427,12 @@ export function Layout({ children }: { children: ReactNode }) {
                   aria-label="Fire Wisp Home"
                   className="shrink-0"
                 >
-                  <img
-                    src="/firewisp-logo.png"
-                    alt="Fire Wisp"
-                    className="relative z-[6] w-9 h-9 rounded-xl"
-                  />
+                  <ThemeBrandLogo className="relative z-[6] w-9 h-9 rounded-xl" />
                 </Link>
                 <div className="min-w-0">
                   <Link
                     to="/"
+                    data-fw-brand=""
                     onClick={(e) => scrollTopIfCurrent(e, '/')}
                     className="block font-bold text-lg leading-tight tracking-tight text-fw-text group-hover:text-fw-accent-text transition"
                   >
@@ -445,7 +443,7 @@ export function Layout({ children }: { children: ReactNode }) {
               </div>
             </div>
 
-            <nav className="space-y-1">
+            <nav data-fw-nav="" className="space-y-1">
               {navItems.map(({ to, label, icon: Icon, end, badge, badgeTone }) => (
                 <NavLink
                   key={to}
@@ -716,8 +714,8 @@ export function Layout({ children }: { children: ReactNode }) {
                 onClick={(e) => scrollTopIfCurrent(e, '/')}
                 className="flex items-center gap-2"
               >
-                <img src="/firewisp-logo.png" alt="Fire Wisp" className="w-7 h-7 rounded-lg" />
-                <span className="font-bold text-base">Fire Wisp</span>
+                <ThemeBrandLogo className="w-7 h-7 rounded-lg" />
+                <span data-fw-brand="" className="font-bold text-base">Fire Wisp</span>
               </Link>
               <div className="flex items-center gap-2">
                 {isIos ? (
