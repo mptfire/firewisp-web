@@ -48,7 +48,9 @@ function LiveDirectoryCard({
   const hoverStreamPreview = useSettingsStore((s) => s.hoverStreamPreview)
   const mobileDataSaving = useSettingsStore((s) => s.mobileDataSaving)
   const openMiniPlayer = useLiveStore((s) => s.openMiniPlayer)
-  const isInMiniPlayer = useLiveStore((s) => s.miniPlayer?.aTag === stream.aTagValue)
+  const isInMiniPlayer = useLiveStore((s) =>
+    s.miniPlayers.some((m) => m.aTag === stream.aTagValue),
+  )
 
   const [imgFailed, setImgFailed] = useState(false)
   const [hoverActive, setHoverActive] = useState(false)

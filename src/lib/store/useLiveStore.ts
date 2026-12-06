@@ -33,6 +33,8 @@ import {
 } from '../blockClock'
 
 export const MAX_FOCUSED_CHAT_MESSAGES = 1500
+export const MAX_MINI_PLAYERS = 2
+export type LiveAudioOwner = 'main' | string
 
 export interface LiveChatMessage {
   id: string
@@ -77,11 +79,12 @@ interface LiveState {
   streamZapTotal: number
   streamZappers: Record<string, StreamZapperSummary>
   loadingStream: boolean
-  miniPlayer: MiniPlayerStream | null
-  miniChatMessages: LiveChatMessage[]
-  miniChatRelays: string[]
+  miniPlayers: MiniPlayerStream[]
+  miniChatByATag: Record<string, LiveChatMessage[]>
+  miniChatRelaysByATag: Record<string, string[]>
   activeInlineStreamKey: string | null
-  audioOwner: 'main' | 'mini'
+  audioOwner: LiveAudioOwner
+  lastMiniAudioATag: string | null
   mainPlayerActive: boolean
 
   subscribeLiveDiscovery: () => () => void
@@ -94,9 +97,11 @@ interface LiveState {
   markStreamOffline: (aTag: string) => void
   markStreamOnline: (aTag: string) => void
   openMiniPlayer: (stream: MiniPlayerStream) => void
-  closeMiniPlayer: () => void
+  closeMiniPlayer: (aTag?: string) => void
   setActiveInlineStream: (key: string | null) => void
-  setAudioOwner: (owner: 'main' | 'mini') => void
+  setAudioOwner: (owner: LiveAudioOwner) => void
+  restoreMiniAudio: () => void
+  swapAudioFromMini: (currentATag: string) => void
   setMainPlayerActive: (active: boolean) => void
   subscribeMiniChat: (
     hostPubkey: string,
@@ -258,49 +263,129 @@ export const useLiveStore = create<LiveState>((set, get) => ({
   streamZapTotal: 0,
   streamZappers: {},
   loadingStream: false,
-  miniPlayer: null,
-  miniChatMessages: [],
-  miniChatRelays: [],
+  miniPlayers: [],
+  miniChatByATag: {},
+  miniChatRelaysByATag: {},
   activeInlineStreamKey: null,
   audioOwner: 'main',
+  lastMiniAudioATag: null,
   mainPlayerActive: false,
 
-  openMiniPlayer: (stream) =>
-    set((s) => ({
-      activeInlineStreamKey: s.activeInlineStreamKey === stream.aTag ? null : s.activeInlineStreamKey,
-      miniPlayer: stream,
-      audioOwner: 'mini',
-      miniChatMessages:
-        s.focusedChatATag === stream.aTag
-          ? s.currentChatMessages.slice(-120)
-          : s.miniPlayer?.aTag === stream.aTag
-            ? s.miniChatMessages
-            : [],
-      miniChatRelays:
-        s.focusedChatATag === stream.aTag && s.activeChatRelays.length > 0
-          ? s.activeChatRelays
-          : s.miniPlayer?.aTag === stream.aTag
-            ? s.miniChatRelays
-            : [],
-    })),
-  closeMiniPlayer: () =>
-    set({ miniPlayer: null, miniChatMessages: [], miniChatRelays: [], audioOwner: 'main' }),
+  openMiniPlayer: (stream) => {
+    let replacedLabel: string | null = null
+    set((s) => {
+      const nextInline = s.activeInlineStreamKey === stream.aTag ? null : s.activeInlineStreamKey
+      const nextChat = { ...s.miniChatByATag }
+      const nextRelays = { ...s.miniChatRelaysByATag }
+      const existingIdx = s.miniPlayers.findIndex((m) => m.aTag === stream.aTag)
+
+      let nextMinis: MiniPlayerStream[]
+      if (existingIdx >= 0) {
+        nextMinis = s.miniPlayers.map((m, idx) => (idx === existingIdx ? stream : m))
+      } else {
+        if (s.miniPlayers.length < MAX_MINI_PLAYERS) {
+          nextMinis = [...s.miniPlayers, stream]
+        } else {
+          // Keep the currently audible slot anchored in slot 0 and replace the muted slot with the new stream in slot 1
+          const audibleSlot = s.miniPlayers.find((m) => m.aTag === s.audioOwner)
+          const keepSlot = audibleSlot ?? s.miniPlayers[s.miniPlayers.length - 1]
+          const dropSlot = s.miniPlayers.find((m) => m.aTag !== keepSlot.aTag) ?? s.miniPlayers[0]
+          if (dropSlot) {
+            delete nextChat[dropSlot.aTag]
+            delete nextRelays[dropSlot.aTag]
+            replacedLabel = dropSlot.title || dropSlot.hostName || 'muted stream'
+          }
+          nextMinis = keepSlot ? [keepSlot, stream] : [stream]
+        }
+        nextChat[stream.aTag] =
+          s.focusedChatATag === stream.aTag
+            ? s.currentChatMessages.slice(-120)
+            : (nextChat[stream.aTag] ?? [])
+        nextRelays[stream.aTag] =
+          s.focusedChatATag === stream.aTag && s.activeChatRelays.length > 0
+            ? s.activeChatRelays
+            : (nextRelays[stream.aTag] ?? [])
+      }
+
+      return {
+        activeInlineStreamKey: nextInline,
+        miniPlayers: nextMinis,
+        miniChatByATag: nextChat,
+        miniChatRelaysByATag: nextRelays,
+        audioOwner: stream.aTag,
+        lastMiniAudioATag: stream.aTag,
+      }
+    })
+    if (replacedLabel) {
+      useNostrStore.getState().setToast(`Replaced ${replacedLabel} in mini-player`)
+    }
+  },
+  closeMiniPlayer: (aTag) =>
+    set((s) => {
+      if (!aTag) {
+        return {
+          miniPlayers: [],
+          miniChatByATag: {},
+          miniChatRelaysByATag: {},
+          audioOwner: 'main',
+          lastMiniAudioATag: null,
+        }
+      }
+      if (!s.miniPlayers.some((m) => m.aTag === aTag)) return s
+      const remaining = s.miniPlayers.filter((m) => m.aTag !== aTag)
+      const nextChat = { ...s.miniChatByATag }
+      const nextRelays = { ...s.miniChatRelaysByATag }
+      delete nextChat[aTag]
+      delete nextRelays[aTag]
+
+      let nextAudioOwner: LiveAudioOwner = s.audioOwner
+      if (s.audioOwner === aTag) {
+        nextAudioOwner =
+          remaining.length > 0 && !s.mainPlayerActive && !s.activeInlineStreamKey
+            ? remaining[0].aTag
+            : 'main'
+      }
+      const nextLastMini =
+        s.lastMiniAudioATag === aTag
+          ? nextAudioOwner !== 'main'
+            ? nextAudioOwner
+            : (remaining[0]?.aTag ?? null)
+          : s.lastMiniAudioATag
+
+      return {
+        miniPlayers: remaining,
+        miniChatByATag: nextChat,
+        miniChatRelaysByATag: nextRelays,
+        audioOwner: nextAudioOwner,
+        lastMiniAudioATag: nextLastMini,
+      }
+    }),
   setActiveInlineStream: (key) =>
     set((s) => {
       if (!key) {
+        const preferredMini =
+          s.miniPlayers.find((m) => m.aTag === s.lastMiniAudioATag)?.aTag ??
+          s.miniPlayers[0]?.aTag
         return {
           activeInlineStreamKey: null,
-          ...(s.miniPlayer && !s.mainPlayerActive ? { audioOwner: 'mini' as const } : {}),
+          ...(preferredMini && !s.mainPlayerActive ? { audioOwner: preferredMini } : {}),
         }
       }
-      // If playing the same stream inline that is floating in mini-player, dock it; otherwise keep mini-player open & muted
-      if (s.miniPlayer && s.miniPlayer.aTag === key) {
+      // If playing one of the floating mini-players inline, dock only that slot and keep any second mini-player
+      if (s.miniPlayers.some((m) => m.aTag === key)) {
+        const remaining = s.miniPlayers.filter((m) => m.aTag !== key)
+        const nextChat = { ...s.miniChatByATag }
+        const nextRelays = { ...s.miniChatRelaysByATag }
+        delete nextChat[key]
+        delete nextRelays[key]
         return {
           activeInlineStreamKey: key,
-          miniPlayer: null,
-          miniChatMessages: [],
-          miniChatRelays: [],
+          miniPlayers: remaining,
+          miniChatByATag: nextChat,
+          miniChatRelaysByATag: nextRelays,
           audioOwner: 'main' as const,
+          lastMiniAudioATag:
+            s.lastMiniAudioATag === key ? (remaining[0]?.aTag ?? null) : s.lastMiniAudioATag,
         }
       }
       return {
@@ -308,14 +393,44 @@ export const useLiveStore = create<LiveState>((set, get) => ({
         audioOwner: 'main' as const,
       }
     }),
-  setAudioOwner: (audioOwner) => set({ audioOwner }),
-  setMainPlayerActive: (mainPlayerActive) =>
+  setAudioOwner: (audioOwner) =>
     set((s) => ({
-      mainPlayerActive,
-      ...(!mainPlayerActive && !s.activeInlineStreamKey && s.miniPlayer
-        ? { audioOwner: 'mini' as const }
-        : {}),
+      audioOwner,
+      lastMiniAudioATag: audioOwner !== 'main' ? audioOwner : s.lastMiniAudioATag,
     })),
+  restoreMiniAudio: () =>
+    set((s) => {
+      if (s.mainPlayerActive || s.activeInlineStreamKey || s.miniPlayers.length === 0) return s
+      const preferred =
+        s.miniPlayers.find((m) => m.aTag === s.lastMiniAudioATag)?.aTag ?? s.miniPlayers[0].aTag
+      if (s.audioOwner === preferred) return s
+      return { audioOwner: preferred, lastMiniAudioATag: preferred }
+    }),
+  swapAudioFromMini: (currentATag) =>
+    set((s) => {
+      if (s.audioOwner !== currentATag) {
+        return { audioOwner: currentATag, lastMiniAudioATag: currentATag }
+      }
+      const otherMini = s.miniPlayers.find((m) => m.aTag !== currentATag)
+      if (otherMini) {
+        return { audioOwner: otherMini.aTag, lastMiniAudioATag: otherMini.aTag }
+      }
+      if (s.mainPlayerActive || s.activeInlineStreamKey) {
+        return { audioOwner: 'main' as const }
+      }
+      return s
+    }),
+  setMainPlayerActive: (mainPlayerActive) =>
+    set((s) => {
+      const preferred =
+        s.miniPlayers.find((m) => m.aTag === s.lastMiniAudioATag)?.aTag ?? s.miniPlayers[0]?.aTag
+      return {
+        mainPlayerActive,
+        ...(!mainPlayerActive && !s.activeInlineStreamKey && preferred
+          ? { audioOwner: preferred }
+          : {}),
+      }
+    }),
 
   fetchStreamerFollowerCounts: async (pubkeys) => {
     const allPending = [
@@ -456,14 +571,14 @@ export const useLiveStore = create<LiveState>((set, get) => ({
               activity.ends && activity.ends > 0 && activity.ends <= Math.floor(Date.now() / 1000),
             )
             if (activity.status !== 'live' || !isPlayableStreamUrl(activity.streamingUrl) || isExpired) {
-              const nextMini =
-                s.miniPlayer && s.miniPlayer.aTag === aTag
-                  ? { ...s.miniPlayer, isLive: false }
-                  : s.miniPlayer
+              const hasMiniMatch = s.miniPlayers.some((m) => m.aTag === aTag)
+              const nextMinis = hasMiniMatch
+                ? s.miniPlayers.map((m) => (m.aTag === aTag ? { ...m, isLive: false } : m))
+                : s.miniPlayers
               if (!existing) {
                 return {
                   activeActivity: s.activeATag === aTag ? activity : s.activeActivity,
-                  miniPlayer: nextMini,
+                  miniPlayers: nextMinis,
                 }
               }
               const next = { ...s.liveStreams }
@@ -471,7 +586,7 @@ export const useLiveStore = create<LiveState>((set, get) => ({
               return {
                 liveStreams: next,
                 activeActivity: s.activeATag === aTag ? activity : s.activeActivity,
-                miniPlayer: nextMini,
+                miniPlayers: nextMinis,
               }
             }
 
@@ -545,7 +660,10 @@ export const useLiveStore = create<LiveState>((set, get) => ({
 
           // Forward matching kind:1311 discovery events into active focused/mini chat immediately
           const curState = get()
-          if (curState.focusedChatATag === aTag || curState.miniPlayer?.aTag === aTag) {
+          if (
+            curState.focusedChatATag === aTag ||
+            curState.miniPlayers.some((m) => m.aTag === aTag)
+          ) {
             const ns = useNostrStore.getState()
             if (ns.isEventDeleted(ev)) return
             queueProfile(pk)
@@ -571,13 +689,16 @@ export const useLiveStore = create<LiveState>((set, get) => ({
                   .sort((a, b) => a.createdAt - b.createdAt)
                   .slice(-MAX_FOCUSED_CHAT_MESSAGES)
               }
-              if (
-                s.miniPlayer?.aTag === aTag &&
-                !s.miniChatMessages.some((m) => m.id === ev.id)
-              ) {
-                next.miniChatMessages = [...s.miniChatMessages, msg]
-                  .sort((a, b) => a.createdAt - b.createdAt)
-                  .slice(-150)
+              if (s.miniPlayers.some((m) => m.aTag === aTag)) {
+                const existingMini = s.miniChatByATag[aTag] || []
+                if (!existingMini.some((m) => m.id === ev.id)) {
+                  next.miniChatByATag = {
+                    ...s.miniChatByATag,
+                    [aTag]: [...existingMini, msg]
+                      .sort((a, b) => a.createdAt - b.createdAt)
+                      .slice(-150),
+                  }
+                }
               }
               return Object.keys(next).length > 0 ? next : s
             })
@@ -1150,7 +1271,7 @@ export const useLiveStore = create<LiveState>((set, get) => ({
     const cached = get().liveStreams[aTag]?.activity || null
 
     let active = true
-    const seenIds = new Set<string>(get().miniChatMessages.map((m) => m.id))
+    const seenIds = new Set<string>((get().miniChatByATag[aTag] || []).map((m) => m.id))
     const closers: Array<{ close: () => void }> = []
 
     const profileQueue = new Set<string>()
@@ -1174,7 +1295,7 @@ export const useLiveStore = create<LiveState>((set, get) => ({
       firewispRelay: FIREWISP_RELAY,
       naddrRelays: safeNaddrRelays,
       relayHints: cached?.relayHints,
-      hostRelays: get().miniChatRelays,
+      hostRelays: get().miniChatRelaysByATag[aTag],
       discoveryRelays: LIVE_DISCOVERY_RELAYS,
       userReadRelays: [
         ...useSettingsStore.getState().getReadRelays(),
@@ -1183,7 +1304,12 @@ export const useLiveStore = create<LiveState>((set, get) => ({
       maxRelays: 12,
     })
 
-    set({ miniChatRelays: chatRelays })
+    set((s) => ({
+      miniChatRelaysByATag: {
+        ...s.miniChatRelaysByATag,
+        [aTag]: chatRelays,
+      },
+    }))
 
     const miniSub = startLiveStreamSubscription({
       streamCoord: aTag,
@@ -1192,7 +1318,7 @@ export const useLiveStore = create<LiveState>((set, get) => ({
       streamRelays: chatRelays,
       activityEventId: cached?.eventId,
       maxRelays: 12,
-      domainId: 'livestream-mini',
+      domainId: `livestream-mini:${aTag}`,
       isAllowedEvent: (ev) => !useNostrStore.getState().isEventDeleted(ev),
       onActivityUpdate: () => {},
       onChatOrZapBatch: (batch: Event[]) => {
@@ -1237,14 +1363,18 @@ export const useLiveStore = create<LiveState>((set, get) => ({
         }
         if (added.length === 0) return
         set((s) => {
-          if (s.miniPlayer?.aTag !== aTag) return s
-          const existingSet = new Set(s.miniChatMessages.map((m) => m.id))
+          if (!s.miniPlayers.some((m) => m.aTag === aTag)) return s
+          const currentMini = s.miniChatByATag[aTag] || []
+          const existingSet = new Set(currentMini.map((m) => m.id))
           const fresh = added.filter((m) => !existingSet.has(m.id))
           if (fresh.length === 0) return s
           return {
-            miniChatMessages: [...s.miniChatMessages, ...fresh]
-              .sort((a, b) => a.createdAt - b.createdAt)
-              .slice(-150),
+            miniChatByATag: {
+              ...s.miniChatByATag,
+              [aTag]: [...currentMini, ...fresh]
+                .sort((a, b) => a.createdAt - b.createdAt)
+                .slice(-150),
+            },
           }
         })
       },
@@ -1275,11 +1405,12 @@ export const useLiveStore = create<LiveState>((set, get) => ({
     const cleanHost = hostPubkey.toLowerCase()
     const aTag = buildLiveATag(cleanHost, dTag)
     const state = get()
+    const miniRelaysForATag = state.miniChatRelaysByATag[aTag] || []
     const relays =
       state.focusedChatATag === aTag && state.activeChatRelays.length > 0
         ? state.activeChatRelays
-        : state.miniPlayer?.aTag === aTag && state.miniChatRelays.length > 0
-          ? state.miniChatRelays
+        : state.miniPlayers.some((m) => m.aTag === aTag) && miniRelaysForATag.length > 0
+          ? miniRelaysForATag
           : mergeLiveChatRelays({
               firewispRelay: FIREWISP_RELAY,
               discoveryRelays: LIVE_DISCOVERY_RELAYS,
@@ -1334,10 +1465,16 @@ export const useLiveStore = create<LiveState>((set, get) => ({
           .sort((a, b) => a.createdAt - b.createdAt)
           .slice(-MAX_FOCUSED_CHAT_MESSAGES)
       }
-      if (s.miniPlayer?.aTag === aTag && !s.miniChatMessages.some((m) => m.id === signed.id)) {
-        next.miniChatMessages = [...s.miniChatMessages, msg]
-          .sort((a, b) => a.createdAt - b.createdAt)
-          .slice(-150)
+      if (s.miniPlayers.some((m) => m.aTag === aTag)) {
+        const currentMini = s.miniChatByATag[aTag] || []
+        if (!currentMini.some((m) => m.id === signed.id)) {
+          next.miniChatByATag = {
+            ...s.miniChatByATag,
+            [aTag]: [...currentMini, msg]
+              .sort((a, b) => a.createdAt - b.createdAt)
+              .slice(-150),
+          }
+        }
       }
       return next
     })
@@ -1347,7 +1484,12 @@ export const useLiveStore = create<LiveState>((set, get) => ({
       // Roll back optimistic message if every relay rejected or timed out
       set((s) => ({
         currentChatMessages: s.currentChatMessages.filter((m) => m.id !== signed.id),
-        miniChatMessages: s.miniChatMessages.filter((m) => m.id !== signed.id),
+        miniChatByATag: s.miniChatByATag[aTag]
+          ? {
+              ...s.miniChatByATag,
+              [aTag]: s.miniChatByATag[aTag].filter((m) => m.id !== signed.id),
+            }
+          : s.miniChatByATag,
       }))
       throw new Error('Could not deliver chat message to any relay')
     }
@@ -1427,13 +1569,17 @@ export const useLiveStore = create<LiveState>((set, get) => ({
         }
       }
 
-      if (s.miniPlayer?.aTag === aTag) {
-        const existingMini = new Set(s.miniChatMessages.map((m) => m.id))
+      if (s.miniPlayers.some((m) => m.aTag === aTag)) {
+        const currentMini = s.miniChatByATag[aTag] || []
+        const existingMini = new Set(currentMini.map((m) => m.id))
         const freshMini = parsedZaps.filter((z) => !existingMini.has(z.id)).map((f) => f.msg)
         if (freshMini.length > 0) {
-          next.miniChatMessages = [...s.miniChatMessages, ...freshMini]
-            .sort((a, b) => a.createdAt - b.createdAt)
-            .slice(-150)
+          next.miniChatByATag = {
+            ...s.miniChatByATag,
+            [aTag]: [...currentMini, ...freshMini]
+              .sort((a, b) => a.createdAt - b.createdAt)
+              .slice(-150),
+          }
         }
       }
 

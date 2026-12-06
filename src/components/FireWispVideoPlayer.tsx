@@ -111,8 +111,8 @@ export function FireWispVideoPlayer({
       const noneLeft = releaseFeedVideoFocus(playerId)
       if (noneLeft) {
         const live = useLiveStore.getState()
-        if (live.miniPlayer && !live.mainPlayerActive && !live.activeInlineStreamKey) {
-          live.setAudioOwner('mini')
+        if (live.miniPlayers.length > 0 && !live.mainPlayerActive && !live.activeInlineStreamKey) {
+          live.restoreMiniAudio()
         }
       }
     }
@@ -261,7 +261,7 @@ export function FireWispVideoPlayer({
           claimFeedVideoFocus(playerId)
           // Auto-mute floating live mini-player so strictly 1 audio plays at a time
           const live = useLiveStore.getState()
-          if (live.miniPlayer && live.audioOwner === 'mini') {
+          if (live.miniPlayers.length > 0 && live.audioOwner !== 'main') {
             live.setAudioOwner('main')
           }
           bumpControlsVisibility()
@@ -272,8 +272,8 @@ export function FireWispVideoPlayer({
           const noneLeft = releaseFeedVideoFocus(playerId)
           if (noneLeft) {
             const live = useLiveStore.getState()
-            if (live.miniPlayer && !live.mainPlayerActive && !live.activeInlineStreamKey) {
-              live.setAudioOwner('mini')
+            if (live.miniPlayers.length > 0 && !live.mainPlayerActive && !live.activeInlineStreamKey) {
+              live.restoreMiniAudio()
             }
           }
         }}
@@ -283,8 +283,8 @@ export function FireWispVideoPlayer({
           const noneLeft = releaseFeedVideoFocus(playerId)
           if (noneLeft) {
             const live = useLiveStore.getState()
-            if (live.miniPlayer && !live.mainPlayerActive && !live.activeInlineStreamKey) {
-              live.setAudioOwner('mini')
+            if (live.miniPlayers.length > 0 && !live.mainPlayerActive && !live.activeInlineStreamKey) {
+              live.restoreMiniAudio()
             }
           }
         }}

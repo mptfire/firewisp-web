@@ -42,7 +42,7 @@ import { decodeLiveNaddr } from '../lib/nostr/nip53'
 import { containsNsecSecret, NSEC_BLOCK_MESSAGE } from '../lib/nostr/nsecGuard'
 import { sanitizePublicHttpsUrl } from '../lib/sanitize'
 import { useAuthStore } from '../lib/store/useAuthStore'
-import { useLiveStore, type LiveChatMessage } from '../lib/store/useLiveStore'
+import { useLiveStore, type LiveChatMessage, type MiniPlayerStream } from '../lib/store/useLiveStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { BlossomBlobMedia } from './BlossomBlobMedia'
@@ -67,6 +67,7 @@ const MIN_MINI_WIDTH = 260
 const MAX_MINI_WIDTH = 760
 const MIN_CHAT_HEIGHT = 96
 const MAX_CHAT_HEIGHT = 480
+const EMPTY_MINI_CHAT: LiveChatMessage[] = []
 
 const SIZE_PRESETS: Array<{ label: 'S' | 'M' | 'L'; width: number; chatHeight: number }> = [
   { label: 'S', width: 300, chatHeight: 160 },
@@ -89,7 +90,13 @@ function clampSize(width: number, chatHeight: number): MiniPlayerSize {
   }
 }
 
-function loadSavedMiniSize(): MiniPlayerSize {
+function loadSavedMiniSize(compactOverrideWidth?: number): MiniPlayerSize {
+  if (compactOverrideWidth) {
+    return clampSize(
+      typeof window !== 'undefined' && window.innerWidth < 640 ? 290 : compactOverrideWidth,
+      152,
+    )
+  }
   const defaultWidth = typeof window !== 'undefined' && window.innerWidth < 640 ? 300 : 350
   const fallback = clampSize(defaultWidth, 176)
   if (typeof localStorage === 'undefined') return fallback
@@ -400,17 +407,80 @@ const MiniChatRow = memo(function MiniChatRow({
 })
 
 /**
- * Persistent draggable floating Picture-in-Picture mini-player with compact Live Chat,
- * mounted in Layout.tsx so streams & chat stay live while browsing anywhere in Fire Wisp.
- * Also supports OS-level browser Picture-in-Picture across tabs/apps.
+ * Persistent draggable floating Picture-in-Picture mini-player manager supporting up to 2 simultaneous streams
+ * stacked along the right edge (slot #2 pops out cleanly above slot #1) with 1-click audio switching.
  */
 export function FloatingStreamPlayer() {
-  const miniPlayer = useLiveStore((s) => s.miniPlayer)
+  const miniPlayers = useLiveStore((s) => s.miniPlayers)
+  const [frontATag, setFrontATag] = useState<string | null>(null)
+  const [slot0Height, setSlot0Height] = useState(232)
+  const [viewportMetrics, setViewportMetrics] = useState(() =>
+    typeof window !== 'undefined'
+      ? { width: window.innerWidth, height: window.innerHeight }
+      : { width: 1280, height: 800 },
+  )
+
+  useEffect(() => {
+    const onResize = () => {
+      setViewportMetrics({ width: window.innerWidth, height: window.innerHeight })
+    }
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+
+  if (miniPlayers.length === 0) return null
+
+  const baseBottom = viewportMetrics.width < 768 ? 68 : 16
+  const slot1DockBottomPx = baseBottom + slot0Height + 12
+
+  return (
+    <>
+      {miniPlayers.map((stream, idx) => (
+        <FloatingMiniWindow
+          key={stream.aTag}
+          stream={stream}
+          slotIndex={idx === 0 ? 0 : 1}
+          totalSlots={miniPlayers.length}
+          isFront={
+            frontATag
+              ? frontATag === stream.aTag
+              : idx === miniPlayers.length - 1
+          }
+          dockBottomPx={idx === 1 ? slot1DockBottomPx : undefined}
+          viewportHeight={viewportMetrics.height}
+          onBringToFront={() => setFrontATag(stream.aTag)}
+          onHeightChange={idx === 0 ? setSlot0Height : undefined}
+        />
+      ))}
+    </>
+  )
+}
+
+function FloatingMiniWindow({
+  stream,
+  slotIndex,
+  totalSlots,
+  isFront,
+  dockBottomPx,
+  viewportHeight,
+  onBringToFront,
+  onHeightChange,
+}: {
+  stream: MiniPlayerStream
+  slotIndex: 0 | 1
+  totalSlots: number
+  isFront: boolean
+  dockBottomPx?: number
+  viewportHeight: number
+  onBringToFront: () => void
+  onHeightChange?: (height: number) => void
+}) {
   const audioOwner = useLiveStore((s) => s.audioOwner)
   const setAudioOwner = useLiveStore((s) => s.setAudioOwner)
+  const swapAudioFromMini = useLiveStore((s) => s.swapAudioFromMini)
   const mainPlayerActive = useLiveStore((s) => s.mainPlayerActive)
   const hasInlineStream = useLiveStore((s) => Boolean(s.activeInlineStreamKey))
-  const rawMiniMessages = useLiveStore((s) => s.miniChatMessages)
+  const rawMiniMessages = useLiveStore((s) => s.miniChatByATag[stream.aTag] ?? EMPTY_MINI_CHAT)
   const closeMiniPlayer = useLiveStore((s) => s.closeMiniPlayer)
   const markStreamOffline = useLiveStore((s) => s.markStreamOffline)
   const markStreamOnline = useLiveStore((s) => s.markStreamOnline)
@@ -426,12 +496,15 @@ export function FloatingStreamPlayer() {
   const privateMutedPubkeys = useSettingsStore((s) => s.privateMutedPubkeys)
   const privateMutedWords = useSettingsStore((s) => s.privateMutedWords)
 
-  const [size, setSize] = useState<MiniPlayerSize>(() => loadSavedMiniSize())
+  const [size, setSize] = useState<MiniPlayerSize>(() =>
+    loadSavedMiniSize(slotIndex === 1 ? 310 : undefined),
+  )
   const latestSizeRef = useRef(size)
   latestSizeRef.current = size
   const [chatOpen, setChatOpen] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 640 : true,
+    slotIndex === 0 && typeof window !== 'undefined' ? window.innerWidth >= 640 : false,
   )
+  const [selfHeight, setSelfHeight] = useState(220)
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
   const [replyTarget, setReplyTarget] = useState<LiveChatMessage | null>(null)
@@ -489,8 +562,8 @@ export function FloatingStreamPlayer() {
   const suppressNextLinkClickRef = useRef(false)
 
   const decoded = useMemo(
-    () => (miniPlayer?.naddr ? decodeLiveNaddr(miniPlayer.naddr) : null),
-    [miniPlayer?.naddr],
+    () => (stream.naddr ? decodeLiveNaddr(stream.naddr) : null),
+    [stream.naddr],
   )
   const primaryBlossomHost = useMemo(
     () => formatBlossomHost(buildCandidateServers(blossomServers)[0]),
@@ -505,10 +578,42 @@ export function FloatingStreamPlayer() {
     )
     return () => {
       if (suppressTimerRef.current) clearTimeout(suppressTimerRef.current)
+      if (
+        typeof document !== 'undefined' &&
+        document.pictureInPictureElement &&
+        document.pictureInPictureElement === videoElRef.current
+      ) {
+        void document.exitPictureInPicture().catch(() => {})
+      }
     }
   }, [])
 
-  // Reset per-stream transient UI state & exit leaked native PiP on stream switch or close
+  // Measure rendered container height so slot #2 stays positioned cleanly above slot #1
+  useEffect(() => {
+    const el = containerRef.current
+    if (!el) return
+    const measure = () => {
+      const h = Math.round(el.getBoundingClientRect().height)
+      if (h > 0) {
+        setSelfHeight(h)
+        onHeightChange?.(h)
+      }
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [onHeightChange, size.width, size.chatHeight, chatOpen, stream.aTag])
+
+  // Collapse chat automatically on slot #2 when viewport is tight (<640px)
+  useEffect(() => {
+    if (slotIndex === 1 && typeof window !== 'undefined' && window.innerWidth < 640) {
+      setChatOpen(false)
+    }
+  }, [slotIndex])
+
+  // Reset per-stream transient UI state on unmount or stream swap
   useEffect(() => {
     setDraft('')
     setReplyTarget(null)
@@ -518,23 +623,13 @@ export function FloatingStreamPlayer() {
     setDragging(false)
     dragStateRef.current = null
     stickToBottomRef.current = true
-    if (!miniPlayer) {
-      setLightboxMedia(null)
-      if (
-        typeof document !== 'undefined' &&
-        document.pictureInPictureElement &&
-        document.pictureInPictureElement === videoElRef.current
-      ) {
-        void document.exitPictureInPicture().catch(() => {})
-      }
-    }
-  }, [miniPlayer?.aTag, closeEmotePicker])
+  }, [stream.aTag, closeEmotePicker])
 
-  // Subscribe to live chat & zaps whenever a mini-player stream is active
+  // Subscribe to live chat & zaps for this mini-player slot
   useEffect(() => {
-    if (!miniPlayer || !decoded) return
+    if (!decoded) return
     return subscribeMiniChat(decoded.hostPubkey, decoded.dTag, decoded.relays)
-  }, [miniPlayer?.aTag, decoded, subscribeMiniChat])
+  }, [stream.aTag, decoded, subscribeMiniChat])
 
   const messages = useMemo(() => {
     const mutedPkSet = new Set(
@@ -586,7 +681,7 @@ export function FloatingStreamPlayer() {
 
   // Continuously keep dragged mini-player clamped inside the viewport across resizes, reopen, size changes, or chat toggle
   useEffect(() => {
-    if (!pos || !miniPlayer) return
+    if (!pos) return
     const el = containerRef.current
     if (!el) return
     const reclamp = () => {
@@ -609,7 +704,7 @@ export function FloatingStreamPlayer() {
       ro?.disconnect()
       window.removeEventListener('resize', reclamp)
     }
-  }, [pos !== null, Boolean(miniPlayer), size.width, size.chatHeight, chatOpen])
+  }, [pos !== null, stream.aTag, size.width, size.chatHeight, chatOpen])
 
   // Corner drag-to-resize listeners
   useEffect(() => {
@@ -708,8 +803,6 @@ export function FloatingStreamPlayer() {
   const handleVideoElement = useCallback((el: HTMLVideoElement | null) => {
     videoElRef.current = el
   }, [])
-
-  if (!miniPlayer) return null
 
   const handleHeaderPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return
@@ -863,24 +956,38 @@ export function FloatingStreamPlayer() {
   }
 
   const hasCompetingPlayer = mainPlayerActive || hasInlineStream
-  const miniHasAudio = audioOwner === 'mini'
+  const miniHasAudio = audioOwner === stream.aTag
+  const canSwapAudio = totalSlots > 1 || hasCompetingPlayer || !miniHasAudio
   const showChatPanel = chatOpen && Boolean(decoded)
+  const clampedDockBottomPx =
+    dockBottomPx !== undefined
+      ? Math.min(dockBottomPx, Math.max(EDGE_MARGIN, viewportHeight - selfHeight - EDGE_MARGIN))
+      : undefined
 
   return (
     <>
       <div
         ref={containerRef}
+        onPointerDownCapture={onBringToFront}
         style={{
           width: `${size.width}px`,
-          ...(pos ? { left: `${pos.x}px`, top: `${pos.y}px` } : {}),
+          ...(pos
+            ? { left: `${pos.x}px`, top: `${pos.y}px` }
+            : clampedDockBottomPx !== undefined
+              ? { bottom: `${clampedDockBottomPx}px` }
+              : {}),
         }}
-        className={`fixed z-40 rounded-2xl overflow-visible bg-fw-surface-1/95 backdrop-blur-md border shadow-2xl shadow-black/75 max-w-[calc(100vw-16px)] max-h-[calc(100dvh-16px)] flex flex-col ${
-          pos ? '' : 'bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] md:bottom-4 right-2 sm:right-4'
+        className={`fixed ${isFront ? 'z-[42]' : 'z-40'} rounded-2xl overflow-visible bg-fw-surface-1/95 backdrop-blur-md border shadow-2xl shadow-black/75 max-w-[calc(100vw-16px)] max-h-[calc(100dvh-16px)] flex flex-col ${
+          pos
+            ? ''
+            : clampedDockBottomPx !== undefined
+              ? 'right-2 sm:right-4'
+              : 'bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] md:bottom-4 right-2 sm:right-4'
         } ${
           dragging || resizing
             ? 'border-fw-primary select-none'
             : miniHasAudio
-              ? 'border-fw-primary/60 transition-[width]'
+              ? 'border-fw-primary/65 ring-1 ring-fw-primary/25 transition-[width]'
               : 'border-fw-outline-variant transition-[width]'
         }`}
       >
@@ -904,8 +1011,13 @@ export function FloatingStreamPlayer() {
         >
           <div className="flex items-center gap-1 min-w-0 flex-1">
             <GripVertical className="w-3.5 h-3.5 text-fw-muted shrink-0" />
+            {totalSlots > 1 && (
+              <span className="px-1 py-0.5 rounded bg-fw-surface-3 border border-fw-outline-variant text-[9px] font-mono font-bold text-fw-muted shrink-0">
+                #{slotIndex + 1}
+              </span>
+            )}
             <Link
-              to={`/live/${miniPlayer.naddr}`}
+              to={`/live/${stream.naddr}`}
               draggable={false}
               onClick={(e) => {
                 if (suppressNextLinkClickRef.current) {
@@ -916,7 +1028,7 @@ export function FloatingStreamPlayer() {
               className="flex items-center gap-1.5 min-w-0 flex-1 group"
               title="Click to return to full stream & live chat · Drag to move"
             >
-              {miniPlayer.isLive && (
+              {stream.isLive && (
                 <span className="px-1.5 py-0.5 rounded bg-red-600 text-white text-[9px] font-bold uppercase flex items-center gap-1 shrink-0">
                   <Radio className="w-2.5 h-2.5 animate-pulse" />
                   LIVE
@@ -924,26 +1036,28 @@ export function FloatingStreamPlayer() {
               )}
               <div className="min-w-0">
                 <div className="text-[11px] font-semibold text-fw-text group-hover:text-fw-accent-text truncate leading-tight transition">
-                  {miniPlayer.title}
+                  {stream.title}
                 </div>
                 <div className="text-[10px] text-fw-muted truncate leading-tight">
-                  {miniPlayer.hostName}
+                  {stream.hostName}
                 </div>
               </div>
             </Link>
           </div>
 
           <div className="flex items-center gap-0.5 shrink-0">
-            {(hasCompetingPlayer || !miniHasAudio) && (
+            {canSwapAudio && (
               <button
                 type="button"
-                onClick={() => setAudioOwner(miniHasAudio ? 'main' : 'mini')}
+                onClick={() => swapAudioFromMini(stream.aTag)}
                 title={
                   miniHasAudio
-                    ? 'Mini-player audio is on — click to swap audio to main stream'
-                    : 'Swap audio to mini-player (mutes main stream)'
+                    ? totalSlots > 1
+                      ? 'Audio playing here — click to switch audio to the other mini-player'
+                      : 'Mini-player audio is on — click to swap audio to main stream'
+                    : 'Switch audio to this mini-player (mutes other streams)'
                 }
-                aria-label={miniHasAudio ? 'Swap audio to main stream' : 'Swap audio to mini-player'}
+                aria-label={miniHasAudio ? 'Audio active — switch audio' : 'Switch audio to this mini-player'}
                 className={`px-1.5 py-1 rounded-lg flex items-center gap-1 text-[10px] font-semibold transition cursor-pointer ${
                   miniHasAudio
                     ? 'bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary'
@@ -958,7 +1072,7 @@ export function FloatingStreamPlayer() {
                 ) : (
                   <>
                     <VolumeX className="w-3 h-3" />
-                    <span>Swap</span>
+                    <span>{totalSlots > 1 ? 'Listen' : 'Swap'}</span>
                   </>
                 )}
               </button>
@@ -1005,7 +1119,7 @@ export function FloatingStreamPlayer() {
               <span>{currentPresetLabel}</span>
             </button>
             <Link
-              to={`/live/${miniPlayer.naddr}`}
+              to={`/live/${stream.naddr}`}
               data-no-drag
               title="Open full stream & chat"
               aria-label="Open full stream & chat"
@@ -1023,7 +1137,7 @@ export function FloatingStreamPlayer() {
                 ) {
                   void document.exitPictureInPicture().catch(() => {})
                 }
-                closeMiniPlayer()
+                closeMiniPlayer(stream.aTag)
               }}
               title="Close mini-player"
               aria-label="Close mini-player"
@@ -1037,19 +1151,19 @@ export function FloatingStreamPlayer() {
         {/* Persistent HLS video player */}
         <div className={`shrink-0 ${showChatPanel ? 'overflow-hidden' : 'overflow-hidden rounded-b-2xl'}`}>
           <HlsVideoPlayer
-            key={miniPlayer.aTag}
-            streamUrl={miniPlayer.streamUrl}
-            posterUrl={miniPlayer.posterUrl}
-            title={miniPlayer.title}
-            sourceLabel={formatAudioSourceLabel(miniPlayer.hostName, miniPlayer.title, miniPlayer.streamUrl)}
-            isLive={miniPlayer.isLive}
+            key={stream.aTag}
+            streamUrl={stream.streamUrl}
+            posterUrl={stream.posterUrl}
+            title={stream.title}
+            sourceLabel={formatAudioSourceLabel(stream.hostName, stream.title, stream.streamUrl)}
+            isLive={stream.isLive}
             autoStart
             compact
             forceMuted={!miniHasAudio}
-            onRequestFocus={() => setAudioOwner('mini')}
+            onRequestFocus={() => setAudioOwner(stream.aTag)}
             onVideoElement={handleVideoElement}
-            onPlaybackReady={() => markStreamOnline(miniPlayer.aTag)}
-            onStreamOffline={() => markStreamOffline(miniPlayer.aTag)}
+            onPlaybackReady={() => markStreamOnline(stream.aTag)}
+            onStreamOffline={() => markStreamOffline(stream.aTag)}
           />
         </div>
 

@@ -66,8 +66,11 @@ describe('live stream zap ingestion and relay capacity', () => {
       currentChatMessages: [],
       streamZapTotal: 0,
       streamZappers: {},
-      miniPlayer: null,
-      miniChatMessages: [],
+      miniPlayers: [],
+      miniChatByATag: {},
+      miniChatRelaysByATag: {},
+      audioOwner: 'main',
+      lastMiniAudioATag: null,
     })
   })
 
@@ -79,14 +82,16 @@ describe('live stream zap ingestion and relay capacity', () => {
 
     useLiveStore.setState({
       focusedChatATag: aTag,
-      miniPlayer: {
-        aTag,
-        naddr: 'naddr1test',
-        streamUrl: 'https://cdn.example.com/live.m3u8',
-        title: 'Live Test',
-        hostName: 'Host',
-        isLive: true,
-      },
+      miniPlayers: [
+        {
+          aTag,
+          naddr: 'naddr1test',
+          streamUrl: 'https://cdn.example.com/live.m3u8',
+          title: 'Live Test',
+          hostName: 'Host',
+          isLive: true,
+        },
+      ],
     })
 
     const validZap = signZap(skRelay, senderPk, hostPk, aTag, 21, 'gamestr', 2_000)
@@ -109,8 +114,8 @@ describe('live stream zap ingestion and relay capacity', () => {
       isZapAnnouncement: true,
       zapAmountSats: 21,
     })
-    expect(state.miniChatMessages).toHaveLength(1)
-    expect(state.miniChatMessages[0].id).toBe(`zap-${validZap.id}`)
+    expect(state.miniChatByATag[aTag]).toHaveLength(1)
+    expect(state.miniChatByATag[aTag][0].id).toBe(`zap-${validZap.id}`)
 
     // Re-ingesting the same zap ID does not double-count totals
     useLiveStore.getState().ingestLiveZapEvents(aTag, [validZap])
@@ -166,9 +171,9 @@ describe('sendChatMessage blockheight stamping', () => {
       focusedChatATag: null,
       activeChatRelays: [],
       currentChatMessages: [],
-      miniPlayer: null,
-      miniChatRelays: [],
-      miniChatMessages: [],
+      miniPlayers: [],
+      miniChatRelaysByATag: {},
+      miniChatByATag: {},
     })
   })
 
@@ -191,15 +196,17 @@ describe('sendChatMessage blockheight stamping', () => {
     useLiveStore.setState({
       focusedChatATag: aTag,
       activeChatRelays: ['wss://relay.firewisp.de'],
-      miniPlayer: {
-        aTag,
-        naddr: 'naddr1test',
-        streamUrl: 'https://cdn.example.com/live.m3u8',
-        title: 'Live Test',
-        hostName: 'Host',
-        isLive: true,
-      },
-      miniChatRelays: ['wss://relay.firewisp.de'],
+      miniPlayers: [
+        {
+          aTag,
+          naddr: 'naddr1test',
+          streamUrl: 'https://cdn.example.com/live.m3u8',
+          title: 'Live Test',
+          hostName: 'Host',
+          isLive: true,
+        },
+      ],
+      miniChatRelaysByATag: { [aTag]: ['wss://relay.firewisp.de'] },
     })
 
     vi.stubGlobal(
@@ -223,8 +230,8 @@ describe('sendChatMessage blockheight stamping', () => {
     const state = useLiveStore.getState()
     expect(state.currentChatMessages).toHaveLength(1)
     expect(state.currentChatMessages[0].blockHeight).toBe(978400)
-    expect(state.miniChatMessages).toHaveLength(1)
-    expect(state.miniChatMessages[0].blockHeight).toBe(978400)
+    expect(state.miniChatByATag[aTag]).toHaveLength(1)
+    expect(state.miniChatByATag[aTag][0].blockHeight).toBe(978400)
   })
 
   it('omits blockheight tag and sets blockHeight to null when disabled', async () => {
@@ -239,15 +246,17 @@ describe('sendChatMessage blockheight stamping', () => {
     useLiveStore.setState({
       focusedChatATag: aTag,
       activeChatRelays: ['wss://relay.firewisp.de'],
-      miniPlayer: {
-        aTag,
-        naddr: 'naddr1test',
-        streamUrl: 'https://cdn.example.com/live.m3u8',
-        title: 'Live Test',
-        hostName: 'Host',
-        isLive: true,
-      },
-      miniChatRelays: ['wss://relay.firewisp.de'],
+      miniPlayers: [
+        {
+          aTag,
+          naddr: 'naddr1test',
+          streamUrl: 'https://cdn.example.com/live.m3u8',
+          title: 'Live Test',
+          hostName: 'Host',
+          isLive: true,
+        },
+      ],
+      miniChatRelaysByATag: { [aTag]: ['wss://relay.firewisp.de'] },
     })
 
     const fetchMock = vi.fn().mockResolvedValue({
@@ -269,8 +278,8 @@ describe('sendChatMessage blockheight stamping', () => {
     const state = useLiveStore.getState()
     expect(state.currentChatMessages).toHaveLength(1)
     expect(state.currentChatMessages[0].blockHeight).toBeNull()
-    expect(state.miniChatMessages).toHaveLength(1)
-    expect(state.miniChatMessages[0].blockHeight).toBeNull()
+    expect(state.miniChatByATag[aTag]).toHaveLength(1)
+    expect(state.miniChatByATag[aTag][0].blockHeight).toBeNull()
   })
 })
 
@@ -385,8 +394,8 @@ describe('live chat mute handling, Top Zappers filtering, and dynamic #e zap syn
       currentChatMessages: [],
       streamZapTotal: 0,
       streamZappers: {},
-      miniPlayer: null,
-      miniChatMessages: [],
+      miniPlayers: [],
+      miniChatByATag: {},
     })
 
     const mutedZap = signZap(skRelay, mutedSenderPk, hostPk, aTag, 50, 'hello', 3_000)
@@ -589,5 +598,85 @@ describe('Live chat & note #fragment media parsing', () => {
     } finally {
       querySpy.mockRestore()
     }
+  })
+
+  it('supports up to 2 simultaneous mini-players with stacked slots, audio swapping, single-slot docking, and isolated chat buffers', () => {
+    const s1 = {
+      aTag: '30311:1111:show-1',
+      naddr: 'naddr1s1',
+      streamUrl: 'https://cdn.example.com/1.m3u8',
+      title: 'Show One',
+      hostName: 'Alice',
+      isLive: true,
+    }
+    const s2 = {
+      aTag: '30311:2222:show-2',
+      naddr: 'naddr1s2',
+      streamUrl: 'https://cdn.example.com/2.m3u8',
+      title: 'Show Two',
+      hostName: 'Bob',
+      isLive: true,
+    }
+    const s3 = {
+      aTag: '30311:3333:show-3',
+      naddr: 'naddr1s3',
+      streamUrl: 'https://cdn.example.com/3.m3u8',
+      title: 'Show Three',
+      hostName: 'Carol',
+      isLive: true,
+    }
+
+    useLiveStore.setState({
+      miniPlayers: [],
+      miniChatByATag: {},
+      miniChatRelaysByATag: {},
+      audioOwner: 'main',
+      lastMiniAudioATag: null,
+      mainPlayerActive: false,
+      activeInlineStreamKey: null,
+    })
+
+    const store = useLiveStore.getState()
+    store.openMiniPlayer(s1)
+    expect(useLiveStore.getState().miniPlayers.map((m) => m.aTag)).toEqual([s1.aTag])
+    expect(useLiveStore.getState().audioOwner).toBe(s1.aTag)
+
+    store.openMiniPlayer(s2)
+    expect(useLiveStore.getState().miniPlayers.map((m) => m.aTag)).toEqual([s1.aTag, s2.aTag])
+    expect(useLiveStore.getState().audioOwner).toBe(s2.aTag)
+
+    // Swapping audio switches cleanly between slot #2 and slot #1
+    store.swapAudioFromMini(s1.aTag)
+    expect(useLiveStore.getState().audioOwner).toBe(s1.aTag)
+    store.swapAudioFromMini(s1.aTag)
+    expect(useLiveStore.getState().audioOwner).toBe(s2.aTag)
+
+    // Opening a 3rd stream keeps the audible slot (s2) in slot #1 and replaces the muted one (s1) with s3
+    store.openMiniPlayer(s3)
+    expect(useLiveStore.getState().miniPlayers.map((m) => m.aTag)).toEqual([s2.aTag, s3.aTag])
+    expect(useLiveStore.getState().audioOwner).toBe(s3.aTag)
+
+    // Isolated zap chat streams stay keyed per stream
+    const skRelay = generateSecretKey()
+    const pk1 = getPublicKey(generateSecretKey())
+    const pk2 = getPublicKey(generateSecretKey())
+    store.ingestLiveZapEvents(s2.aTag, [signZap(skRelay, pk1, '2'.repeat(64), s2.aTag, 100, 'for s2', 4_000)])
+    store.ingestLiveZapEvents(s3.aTag, [signZap(skRelay, pk2, '3'.repeat(64), s3.aTag, 250, 'for s3', 4_100)])
+    expect(useLiveStore.getState().miniChatByATag[s2.aTag]?.map((m) => m.content)).toEqual(['for s2'])
+    expect(useLiveStore.getState().miniChatByATag[s3.aTag]?.map((m) => m.content)).toEqual(['for s3'])
+
+    // Playing s2 inline docks ONLY s2 and preserves s3
+    store.setActiveInlineStream(s2.aTag)
+    expect(useLiveStore.getState().miniPlayers.map((m) => m.aTag)).toEqual([s3.aTag])
+    expect(useLiveStore.getState().audioOwner).toBe('main')
+    store.setActiveInlineStream(null)
+    expect(useLiveStore.getState().audioOwner).toBe(s3.aTag)
+
+    // Re-opening s1 then closing audible s1 hands audio automatically to s3
+    store.openMiniPlayer(s1)
+    expect(useLiveStore.getState().audioOwner).toBe(s1.aTag)
+    store.closeMiniPlayer(s1.aTag)
+    expect(useLiveStore.getState().miniPlayers.map((m) => m.aTag)).toEqual([s3.aTag])
+    expect(useLiveStore.getState().audioOwner).toBe(s3.aTag)
   })
 })

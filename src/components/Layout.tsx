@@ -165,7 +165,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const powBusyMessage = useNostrStore((s) => s.powBusyMessage)
   const toastMessage = useNostrStore((s) => s.toastMessage)
   const setToast = useNostrStore((s) => s.setToast)
-  const hasMiniPlayer = useLiveStore((s) => Boolean(s.miniPlayer))
+  const hasMiniPlayer = useLiveStore((s) => s.miniPlayers.length > 0)
   const liveStreams = useLiveStore((s) => s.liveStreams)
   const liveCount = useMemo(
     () => filterActiveLiveStreams(liveStreams, [...mutedPubkeys, ...privateMutedPubkeys]).length,

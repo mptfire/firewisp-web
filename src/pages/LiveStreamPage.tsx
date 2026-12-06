@@ -450,7 +450,7 @@ export function LiveStreamPage() {
   const markStreamOnline = useLiveStore((s) => s.markStreamOnline)
   const openMiniPlayer = useLiveStore((s) => s.openMiniPlayer)
   const closeMiniPlayer = useLiveStore((s) => s.closeMiniPlayer)
-  const hasMiniPlayer = useLiveStore((s) => Boolean(s.miniPlayer))
+  const hasMiniPlayer = useLiveStore((s) => s.miniPlayers.length > 0)
   const mainPlayerActive = useLiveStore((s) => s.mainPlayerActive)
   const audioOwner = useLiveStore((s) => s.audioOwner)
   const setAudioOwner = useLiveStore((s) => s.setAudioOwner)
@@ -458,7 +458,7 @@ export function LiveStreamPage() {
   const [resumedFromMini, setResumedFromMini] = useState(() => {
     if (!decoded) return false
     const aTagInit = buildLiveATag(decoded.hostPubkey, decoded.dTag)
-    return useLiveStore.getState().miniPlayer?.aTag === aTagInit
+    return useLiveStore.getState().miniPlayers.some((m) => m.aTag === aTagInit)
   })
 
   const [companion, setCompanion] = useState<WatchWithSelection | null>(null)
@@ -620,10 +620,10 @@ export function LiveStreamPage() {
       setResumedFromMini(false)
       return
     }
-    const activeMini = useLiveStore.getState().miniPlayer
-    if (activeMini && activeMini.aTag === currentATagStr) {
+    const activeMinis = useLiveStore.getState().miniPlayers
+    if (activeMinis.some((m) => m.aTag === currentATagStr)) {
       setResumedFromMini(true)
-      closeMiniPlayer()
+      closeMiniPlayer(currentATagStr)
     } else if (streamChanged) {
       setResumedFromMini(false)
       setMainPlayerActive(false)
@@ -929,7 +929,17 @@ export function LiveStreamPage() {
           {hasMiniPlayer && mainPlayerActive && !isSplitView && (
             <button
               type="button"
-              onClick={() => setAudioOwner(audioOwner === 'main' ? 'mini' : 'main')}
+              onClick={() => {
+                if (audioOwner === 'main') {
+                  const st = useLiveStore.getState()
+                  const target =
+                    st.miniPlayers.find((m) => m.aTag === st.lastMiniAudioATag)?.aTag ??
+                    st.miniPlayers[0]?.aTag
+                  if (target) setAudioOwner(target)
+                } else {
+                  setAudioOwner('main')
+                }
+              }}
               title={
                 audioOwner === 'main'
                   ? 'Main stream audio is on (mini-player muted) — click to swap audio to mini-player'
@@ -1092,8 +1102,8 @@ export function LiveStreamPage() {
                   onPlaybackStart={() => {
                     const st = useLiveStore.getState()
                     // Keep any different floating mini-player open, just auto-muted (1 audio at a time)
-                    if (st.miniPlayer?.aTag === aTag) {
-                      closeMiniPlayer()
+                    if (st.miniPlayers.some((m) => m.aTag === aTag)) {
+                      closeMiniPlayer(aTag)
                     }
                     st.setMainPlayerActive(true)
                     st.setAudioOwner('main')
@@ -1228,8 +1238,8 @@ export function LiveStreamPage() {
                     }}
                     onPlaybackStart={() => {
                       const st = useLiveStore.getState()
-                      if (st.miniPlayer?.aTag === companionATag) {
-                        closeMiniPlayer()
+                      if (st.miniPlayers.some((m) => m.aTag === companionATag)) {
+                        closeMiniPlayer(companionATag)
                       }
                       st.setMainPlayerActive(true)
                       st.setActiveInlineStream(null)
