@@ -2,10 +2,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { finalizeEvent, generateSecretKey, getPublicKey, type Event } from 'nostr-tools/pure'
 import {
   clearArchiveCache,
+  estimateBlockHeightFromTimestamp,
+  extractArchiveYears,
   fetchArchiveEngagement,
   filterAndSortArchiveItems,
   getCachedArchive,
   matchArchiveNotes,
+  parseBlockHeightFilter,
   resolveArchiveDisplayEvent,
   scanAuthorArchive,
   setCachedArchive,
@@ -265,5 +268,94 @@ describe('Step 5b: Deep Archive Search', () => {
     expect(stats.reactionsById[targetId]).toBe(1)
     expect(stats.repostsById[targetId]).toBe(1)
     expect(stats.repliesById[targetId]).toBe(1)
+  })
+
+  it('filters archive notes by calendar year, month, and exact or estimated Bitcoin block height', () => {
+    expect(parseBlockHeightFilter('840,000')).toEqual({ min: 840_000, max: 840_000 })
+    expect(parseBlockHeightFilter('840000-880000')).toEqual({ min: 840_000, max: 880_000 })
+    expect(parseBlockHeightFilter('840000..880000')).toEqual({ min: 840_000, max: 880_000 })
+    expect(parseBlockHeightFilter('840000+')).toEqual({ min: 840_000, max: null })
+    expect(parseBlockHeightFilter('<=880000')).toEqual({ min: null, max: 880_000 })
+    expect(parseBlockHeightFilter('not-a-block')).toBeNull()
+
+    const ts2024Apr = Math.floor(Date.UTC(2024, 3, 20, 12, 0, 0) / 1000) // Apr 2024 (~block 840000)
+    const ts2024May = Math.floor(Date.UTC(2024, 4, 15, 12, 0, 0) / 1000) // May 2024
+    const ts2025Jan = Math.floor(Date.UTC(2025, 0, 20, 12, 0, 0) / 1000) // Jan 2025 (~block 880000)
+
+    const tagged2024 = makeEvent({
+      id: 'd1'.repeat(32),
+      created_at: ts2024Apr,
+      tags: [['blockheight', '840000']],
+      content: 'Halving day block',
+    })
+    const untagged2024May = makeEvent({
+      id: 'd2'.repeat(32),
+      created_at: ts2024May,
+      tags: [],
+      content: 'Untagged May 2024 note',
+    })
+    const tagged2025 = makeEvent({
+      id: 'd3'.repeat(32),
+      created_at: ts2025Jan,
+      tags: [['blockheight', '880100']],
+      content: 'Jan 2025 note',
+    })
+
+    const allEvents = [tagged2024, untagged2024May, tagged2025]
+    expect(extractArchiveYears(allEvents)).toEqual([2025, 2024])
+
+    const year = new Date(ts2024Apr * 1000).getFullYear()
+    const monthApr = new Date(ts2024Apr * 1000).getMonth() + 1
+
+    const byYear = filterAndSortArchiveItems({
+      events: allEvents,
+      query: '',
+      sortMode: 'newest',
+      mediaFilter: 'all',
+      repostFilter: 'all',
+      dateRange: 'any',
+      year,
+    })
+    expect(byYear.map((i) => i.rawEvent.id)).toEqual([untagged2024May.id, tagged2024.id])
+
+    const byMonth = filterAndSortArchiveItems({
+      events: allEvents,
+      query: '',
+      sortMode: 'newest',
+      mediaFilter: 'all',
+      repostFilter: 'all',
+      dateRange: 'any',
+      year,
+      month: monthApr,
+    })
+    expect(byMonth.map((i) => i.rawEvent.id)).toEqual([tagged2024.id])
+
+    const strictBlock = filterAndSortArchiveItems({
+      events: allEvents,
+      query: '',
+      sortMode: 'newest',
+      mediaFilter: 'all',
+      repostFilter: 'all',
+      dateRange: 'any',
+      blockHeightFilter: '839000-860000',
+      estimateUntaggedBlocks: false,
+    })
+    expect(strictBlock.map((i) => i.rawEvent.id)).toEqual([tagged2024.id])
+
+    const estBlockMay = estimateBlockHeightFromTimestamp(ts2024May)
+    expect(estBlockMay).toBeGreaterThan(840_000)
+    expect(estBlockMay).toBeLessThan(860_000)
+
+    const estimatedBlock = filterAndSortArchiveItems({
+      events: allEvents,
+      query: '',
+      sortMode: 'newest',
+      mediaFilter: 'all',
+      repostFilter: 'all',
+      dateRange: 'any',
+      blockHeightFilter: '839000-860000',
+      estimateUntaggedBlocks: true,
+    })
+    expect(estimatedBlock.map((i) => i.rawEvent.id)).toEqual([untagged2024May.id, tagged2024.id])
   })
 })

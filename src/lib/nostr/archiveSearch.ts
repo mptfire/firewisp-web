@@ -1,5 +1,6 @@
 import { verifyEvent, type Event } from 'nostr-tools/pure'
 import type { Filter } from 'nostr-tools/filter'
+import { extractEventBlockHeight } from '../blockClock'
 import { isValidHex64, sanitizeRelayUrl } from '../sanitize'
 import { parseZapReceiptInfo } from '../store/nostrStoreHelpers'
 import { parseNoteContent } from './content'
@@ -86,6 +87,113 @@ const ARCHIVE_DATE_SECONDS: Record<Exclude<ArchiveDateRange, 'any'>, number> = {
   '7d': 7 * 86_400,
   '30d': 30 * 86_400,
   '1y': 365 * 86_400,
+}
+
+export interface BlockHeightRange {
+  min: number | null
+  max: number | null
+}
+
+const MAX_VALID_BLOCK_HEIGHT = 99_999_999
+
+function parseSingleBlockHeight(raw: string): number | null {
+  const cleaned = raw.replace(/[\s,]+/g, '')
+  if (!/^\d{1,8}$/.test(cleaned)) return null
+  const n = Number.parseInt(cleaned, 10)
+  if (!Number.isSafeInteger(n) || n < 0 || n > MAX_VALID_BLOCK_HEIGHT) return null
+  return n
+}
+
+/**
+ * Parses an exact Bitcoin block height (`840000`, `840,000`), inclusive range (`840000-880000` /
+ * `840000..880000`), or open bound (`840000+`, `>=840000`, `<=880000`, `-880000`).
+ */
+export function parseBlockHeightFilter(raw: string): BlockHeightRange | null {
+  const trimmed = raw.trim()
+  if (!trimmed) return null
+
+  const exact = parseSingleBlockHeight(trimmed)
+  if (exact !== null) {
+    return { min: exact, max: exact }
+  }
+
+  const gteMatch = /^(?:>=|>)\s*(.+)$/.exec(trimmed)
+  if (gteMatch) {
+    const val = parseSingleBlockHeight(gteMatch[1])
+    if (val === null) return null
+    return { min: trimmed.startsWith('>=') ? val : val + 1, max: null }
+  }
+
+  const plusMatch = /^(.+?)\s*\+$/.exec(trimmed)
+  if (plusMatch) {
+    const val = parseSingleBlockHeight(plusMatch[1])
+    return val === null ? null : { min: val, max: null }
+  }
+
+  const lteMatch = /^(?:<=|<)\s*(.+)$/.exec(trimmed)
+  if (lteMatch) {
+    const val = parseSingleBlockHeight(lteMatch[1])
+    if (val === null) return null
+    return { min: null, max: trimmed.startsWith('<=') ? val : Math.max(0, val - 1) }
+  }
+
+  const rangeMatch = /^([^.\-]*?)\s*(?:\.\.|-)\s*([^.\-]*?)$/.exec(trimmed)
+  if (rangeMatch) {
+    const leftRaw = rangeMatch[1].trim()
+    const rightRaw = rangeMatch[2].trim()
+    if (!leftRaw && !rightRaw) return null
+    const min = leftRaw ? parseSingleBlockHeight(leftRaw) : null
+    const max = rightRaw ? parseSingleBlockHeight(rightRaw) : null
+    if (leftRaw && min === null) return null
+    if (rightRaw && max === null) return null
+    if (min !== null && max !== null && min > max) {
+      return { min: max, max: min }
+    }
+    return { min, max }
+  }
+
+  return null
+}
+
+// Known mainnet Bitcoin anchor points [height, unixTimestampSec]
+const BITCOIN_BLOCK_ANCHORS: ReadonlyArray<readonly [number, number]> = [
+  [0, 1_231_006_505],       // 2009-01-03
+  [630_000, 1_589_225_023], // 2020-05-11 halving
+  [700_000, 1_631_328_916], // 2021-09-11
+  [770_000, 1_672_580_000], // 2023-01-01
+  [800_000, 1_690_177_200], // 2023-07-24
+  [840_000, 1_713_571_767], // 2024-04-20 halving
+  [880_000, 1_737_313_200], // 2025-01-19
+  [900_000, 1_749_132_000], // 2025-06-05
+]
+
+/** Estimates approximate Bitcoin mainnet block height for a Unix timestamp when an event lacks a `blockheight` tag. */
+export function estimateBlockHeightFromTimestamp(createdAtSec: number): number {
+  if (!Number.isFinite(createdAtSec)) return 0
+  if (createdAtSec <= BITCOIN_BLOCK_ANCHORS[0][1]) return 0
+
+  for (let i = 1; i < BITCOIN_BLOCK_ANCHORS.length; i++) {
+    const [h0, t0] = BITCOIN_BLOCK_ANCHORS[i - 1]
+    const [h1, t1] = BITCOIN_BLOCK_ANCHORS[i]
+    if (createdAtSec <= t1) {
+      const ratio = (createdAtSec - t0) / (t1 - t0)
+      return Math.max(0, Math.round(h0 + ratio * (h1 - h0)))
+    }
+  }
+
+  const [lastH, lastT] = BITCOIN_BLOCK_ANCHORS[BITCOIN_BLOCK_ANCHORS.length - 1]
+  return Math.max(0, Math.round(lastH + (createdAtSec - lastT) / 600))
+}
+
+/** Returns unique calendar years present in scanned archive events, sorted newest first. */
+export function extractArchiveYears(events: readonly Event[]): number[] {
+  const years = new Set<number>()
+  for (const ev of events) {
+    if (!ev || !Number.isFinite(ev.created_at)) continue
+    const y = new Date(ev.created_at * 1000).getFullYear()
+    if (y >= 2009 && y <= 2100) years.add(y)
+  }
+  return [...years].sort((a, b) => b - a)
 }
 
 const archiveCache = new Map<string, CachedArchiveSnapshot>()
@@ -388,6 +496,10 @@ export function filterAndSortArchiveItems(options: {
   mediaFilter: ArchiveMediaFilter
   repostFilter: ArchiveRepostFilter
   dateRange: ArchiveDateRange
+  year?: number | null
+  month?: number | null
+  blockHeightFilter?: string
+  estimateUntaggedBlocks?: boolean
   storeEvents?: Readonly<Record<string, Event>>
   engagement?: ArchiveEngagementStats | null
   storeEngagement?: {
@@ -406,6 +518,10 @@ export function filterAndSortArchiveItems(options: {
     mediaFilter,
     repostFilter,
     dateRange,
+    year = null,
+    month = null,
+    blockHeightFilter = '',
+    estimateUntaggedBlocks = false,
     storeEvents = {},
     engagement,
     storeEngagement,
@@ -414,12 +530,34 @@ export function filterAndSortArchiveItems(options: {
 
   const minCreatedAt =
     dateRange !== 'any' ? nowSec - ARCHIVE_DATE_SECONDS[dateRange] : 0
+  const parsedBlockRange = blockHeightFilter.trim()
+    ? parseBlockHeightFilter(blockHeightFilter)
+    : null
 
   const filtered: FilteredArchiveItem[] = []
 
   for (const rawEv of events) {
     const resolved = resolveArchiveDisplayEvent(rawEv, storeEvents)
     if (minCreatedAt > 0 && resolved.sortCreatedAt < minCreatedAt) continue
+    if (year !== null || month !== null) {
+      const dt = new Date(resolved.sortCreatedAt * 1000)
+      if (year !== null && dt.getFullYear() !== year) continue
+      if (month !== null && dt.getMonth() + 1 !== month) continue
+    }
+    if (parsedBlockRange) {
+      const targetForBlock = resolved.displayEvent ?? resolved.rawEvent
+      const taggedHeight =
+        extractEventBlockHeight(resolved.rawEvent) ?? extractEventBlockHeight(targetForBlock)
+      const effectiveHeight =
+        taggedHeight !== null
+          ? taggedHeight
+          : estimateUntaggedBlocks
+            ? estimateBlockHeightFromTimestamp(resolved.sortCreatedAt)
+            : null
+      if (effectiveHeight === null) continue
+      if (parsedBlockRange.min !== null && effectiveHeight < parsedBlockRange.min) continue
+      if (parsedBlockRange.max !== null && effectiveHeight > parsedBlockRange.max) continue
+    }
     if (!matchArchiveItem(resolved, query)) continue
 
     const target = resolved.displayEvent ?? resolved.rawEvent

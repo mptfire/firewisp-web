@@ -35,9 +35,11 @@ import { parseNip05Handle } from '../lib/nostr/nip05'
 import { encodeLiveNaddr, parseLiveActivity, type LiveActivity } from '../lib/nostr/nip53'
 import {
   clearArchiveCache,
+  extractArchiveYears,
   fetchArchiveEngagement,
   filterAndSortArchiveItems,
   getCachedArchive,
+  parseBlockHeightFilter,
   scanAuthorArchive,
   setCachedArchive,
   type ArchiveDateRange,
@@ -222,6 +224,10 @@ export function SearchPage() {
   const [archiveMediaFilter, setArchiveMediaFilter] = useState<ArchiveMediaFilter>('all')
   const [archiveRepostFilter, setArchiveRepostFilter] = useState<ArchiveRepostFilter>('all')
   const [archiveDateRange, setArchiveDateRange] = useState<ArchiveDateRange>('any')
+  const [archiveYear, setArchiveYear] = useState<string>('')
+  const [archiveMonth, setArchiveMonth] = useState<string>('')
+  const [archiveBlockInput, setArchiveBlockInput] = useState<string>('')
+  const [archiveEstimateBlocks, setArchiveEstimateBlocks] = useState(false)
   const [archiveEngagement, setArchiveEngagement] = useState<ArchiveEngagementStats | null>(null)
   const [archiveLoadingStats, setArchiveLoadingStats] = useState(false)
   const [archiveStatsProgress, setArchiveStatsProgress] = useState<{
@@ -848,6 +854,11 @@ export function SearchPage() {
     })
   }, [initialQ, liveStreams, remoteLiveResults, profiles, mutedPubkeySet, selectedListAllowedSet])
 
+  const archiveYearOptions = useMemo(() => extractArchiveYears(archiveEvents), [archiveEvents])
+  const archiveBlockInvalid = Boolean(
+    archiveBlockInput.trim() && !parseBlockHeightFilter(archiveBlockInput),
+  )
+
   const filteredArchiveItems = useMemo(() => {
     if (searchScope !== 'archive') return []
     return filterAndSortArchiveItems({
@@ -857,6 +868,10 @@ export function SearchPage() {
       mediaFilter: archiveMediaFilter,
       repostFilter: archiveRepostFilter,
       dateRange: archiveDateRange,
+      year: archiveYear ? Number(archiveYear) : null,
+      month: archiveMonth ? Number(archiveMonth) : null,
+      blockHeightFilter: archiveBlockInput,
+      estimateUntaggedBlocks: archiveEstimateBlocks,
       storeEvents,
       engagement: archiveEngagement,
       storeEngagement: {
@@ -878,6 +893,10 @@ export function SearchPage() {
     archiveMediaFilter,
     archiveRepostFilter,
     archiveDateRange,
+    archiveYear,
+    archiveMonth,
+    archiveBlockInput,
+    archiveEstimateBlocks,
     storeEvents,
     archiveEngagement,
     isEventDeleted,
@@ -893,7 +912,10 @@ export function SearchPage() {
     (archiveSortMode !== 'newest' ? 1 : 0) +
     (archiveMediaFilter !== 'all' ? 1 : 0) +
     (archiveRepostFilter !== 'all' ? 1 : 0) +
-    (archiveDateRange !== 'any' ? 1 : 0)
+    (archiveDateRange !== 'any' ? 1 : 0) +
+    (archiveYear ? 1 : 0) +
+    (archiveMonth ? 1 : 0) +
+    (archiveBlockInput.trim() ? 1 : 0)
 
   const activeFilterCount =
     (authorFilter.trim() ? 1 : 0) +
@@ -1426,7 +1448,12 @@ export function SearchPage() {
                       aria-label="Archive date window"
                       value={archiveDateRange}
                       onChange={(e) => {
-                        setArchiveDateRange(e.target.value as ArchiveDateRange)
+                        const nextRange = e.target.value as ArchiveDateRange
+                        setArchiveDateRange(nextRange)
+                        if (nextRange !== 'any') {
+                          setArchiveYear('')
+                          setArchiveMonth('')
+                        }
                         setArchiveVisibleLimit(50)
                       }}
                       className="w-full px-2.5 py-1.5 rounded-lg bg-[#15161c] border border-[#2a2d3a] text-xs text-[#e4e1d8] focus:outline-none focus:border-[#e8590c] cursor-pointer"
@@ -1438,6 +1465,112 @@ export function SearchPage() {
                       <option value="1y">Last year</option>
                     </select>
                   </label>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <label className="space-y-1">
+                    <span className="text-[10px] uppercase tracking-wider text-[#7c7a72] block">
+                      Year
+                    </span>
+                    <select
+                      aria-label="Archive year filter"
+                      value={archiveYear}
+                      onChange={(e) => {
+                        const val = e.target.value
+                        setArchiveYear(val)
+                        if (val) setArchiveDateRange('any')
+                        setArchiveVisibleLimit(50)
+                      }}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#15161c] border border-[#2a2d3a] text-xs text-[#e4e1d8] focus:outline-none focus:border-[#e8590c] cursor-pointer"
+                    >
+                      <option value="">All years</option>
+                      {archiveYearOptions.map((y) => (
+                        <option key={y} value={String(y)}>
+                          {y}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="space-y-1">
+                    <span className="text-[10px] uppercase tracking-wider text-[#7c7a72] block">
+                      Month
+                    </span>
+                    <select
+                      aria-label="Archive month filter"
+                      value={archiveMonth}
+                      onChange={(e) => {
+                        const val = e.target.value
+                        setArchiveMonth(val)
+                        if (val) setArchiveDateRange('any')
+                        setArchiveVisibleLimit(50)
+                      }}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#15161c] border border-[#2a2d3a] text-xs text-[#e4e1d8] focus:outline-none focus:border-[#e8590c] cursor-pointer"
+                    >
+                      <option value="">All months</option>
+                      {[
+                        'January',
+                        'February',
+                        'March',
+                        'April',
+                        'May',
+                        'June',
+                        'July',
+                        'August',
+                        'September',
+                        'October',
+                        'November',
+                        'December',
+                      ].map((label, idx) => (
+                        <option key={label} value={String(idx + 1)}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <div className="col-span-2 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] uppercase tracking-wider text-[#7c7a72]">
+                        Bitcoin Block Height
+                      </span>
+                      <label
+                        title="Also match older notes without a blockheight tag using timestamp estimation"
+                        className="inline-flex items-center gap-1 text-[10px] text-[#9a9890] cursor-pointer select-none"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={archiveEstimateBlocks}
+                          onChange={(e) => {
+                            setArchiveEstimateBlocks(e.target.checked)
+                            setArchiveVisibleLimit(50)
+                          }}
+                          className="rounded border-[#2a2d3a] accent-[#e8590c]"
+                        />
+                        <span>~est untagged</span>
+                      </label>
+                    </div>
+                    <input
+                      type="text"
+                      value={archiveBlockInput}
+                      onChange={(e) => {
+                        setArchiveBlockInput(e.target.value)
+                        setArchiveVisibleLimit(50)
+                      }}
+                      placeholder="e.g. 840000 or 840000-880000"
+                      aria-label="Filter by Bitcoin block height or range"
+                      className={`w-full px-2.5 py-1.5 rounded-lg bg-[#15161c] border text-xs font-mono focus:outline-none ${
+                        archiveBlockInvalid
+                          ? 'border-red-500/60 focus:border-red-400'
+                          : 'border-[#2a2d3a] focus:border-[#e8590c]'
+                      }`}
+                    />
+                    {archiveBlockInvalid && (
+                      <p className="text-[10px] text-red-400">
+                        Use a block number (840000) or range (840000-880000).
+                      </p>
+                    )}
+                  </div>
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
@@ -1474,6 +1607,10 @@ export function SearchPage() {
                         setArchiveMediaFilter('all')
                         setArchiveRepostFilter('all')
                         setArchiveDateRange('any')
+                        setArchiveYear('')
+                        setArchiveMonth('')
+                        setArchiveBlockInput('')
+                        setArchiveEstimateBlocks(false)
                         setArchiveVisibleLimit(50)
                       }}
                       className="text-[#ff922b] hover:underline cursor-pointer"
