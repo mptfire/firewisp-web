@@ -25,8 +25,16 @@ interface FireWispVideoPlayerProps {
   src: string
   poster?: string
   sourceLabel?: string
+  notePath?: string
   compact?: boolean
   autoPlay?: boolean
+  disablePopOut?: boolean
+  forceMuted?: boolean
+  initialTimeSec?: number
+  onPopOutComplete?: () => void
+  onRequestFocus?: () => void
+  onVideoElement?: (el: HTMLVideoElement | null) => void
+  onMediaError?: () => void
   className?: string
   videoClassName?: string
 }
@@ -35,14 +43,23 @@ interface FireWispVideoPlayerProps {
  * Unified Fire Wisp video player for feed/quote/lightbox MP4 & WebM videos:
  * - Shared dark/ember control bar with remembered volume, 200% boost & live VU meter
  * - Safe CORS auto-fallback (tries crossOrigin="anonymous" for Web Audio boost/VU, falls back transparently on opaque hosts)
- * - Global 1-audio-at-a-time coordination across feed videos and floating live mini-player
+ * - Global 1-audio-at-a-time coordination across feed videos and floating mini-players
+ * - Pop-out floating mini-player with timestamp carry-over
  */
 export function FireWispVideoPlayer({
   src,
   poster,
   sourceLabel,
+  notePath,
   compact = false,
   autoPlay = false,
+  disablePopOut = false,
+  forceMuted = false,
+  initialTimeSec,
+  onPopOutComplete,
+  onRequestFocus,
+  onVideoElement,
+  onMediaError,
   className = '',
   videoClassName = 'w-full max-h-[560px] object-contain bg-black',
 }: FireWispVideoPlayerProps) {
@@ -69,14 +86,17 @@ export function FireWispVideoPlayer({
   const [isFullscreen, setIsFullscreen] = useState(false)
 
   const ios = useMemo(() => isIosDevice(), [])
+  const initialSeekDoneRef = useRef(false)
   const webAudioCapable = isWebAudioAvailable() && useCors && corsReady
+  const effectiveMuted = forceMuted || mediaMuted
   const audioLabel = useMemo(
     () => formatAudioSourceLabel(sourceLabel, undefined, src),
     [sourceLabel, src],
   )
 
-  // Reset CORS state if video URL changes
+  // Reset CORS & initial seek state if video URL changes
   useEffect(() => {
+    initialSeekDoneRef.current = false
     setUseCors(true)
     setCorsReady(false)
     setPlaying(false)
@@ -89,12 +109,12 @@ export function FireWispVideoPlayer({
   useEffect(() => {
     const video = videoRef.current
     if (!video) return
-    applyVideoAudioLevel(video, mediaVolume, mediaMuted, webAudioCapable, playing && webAudioCapable)
-    reportVideoSoundActive(video, playing && !mediaMuted && mediaVolume > 0, audioLabel)
+    applyVideoAudioLevel(video, mediaVolume, effectiveMuted, webAudioCapable, playing && webAudioCapable)
+    reportVideoSoundActive(video, playing && !effectiveMuted && mediaVolume > 0, audioLabel)
     return () => {
       reportVideoSoundActive(video, false)
     }
-  }, [mediaVolume, mediaMuted, webAudioCapable, playing, useCors, src, audioLabel])
+  }, [mediaVolume, effectiveMuted, webAudioCapable, playing, useCors, src, audioLabel])
 
   // Pause automatically if another feed video starts playing
   useEffect(() => {
@@ -107,6 +127,7 @@ export function FireWispVideoPlayer({
   // Release focus cleanly on unmount so any floating mini-player can reclaim audio
   useEffect(() => {
     return () => {
+      onVideoElement?.(null)
       if (hideTimerRef.current) clearTimeout(hideTimerRef.current)
       const noneLeft = releaseFeedVideoFocus(playerId)
       if (noneLeft) {
@@ -144,6 +165,7 @@ export function FireWispVideoPlayer({
     bumpControlsVisibility()
     if (v.paused) {
       resumeVideoAudioGraph(v)
+      onRequestFocus?.()
       void v.play().catch(() => {})
     } else {
       v.pause()
@@ -156,18 +178,53 @@ export function FireWispVideoPlayer({
 
   const handleVolumeChange = (nextVol: number) => {
     setMediaVolume(nextVol)
-    if (nextVol > 0 && mediaMuted) setMediaMuted(false)
+    if (nextVol > 0) {
+      if (mediaMuted) setMediaMuted(false)
+      onRequestFocus?.()
+    }
     if (nextVol === 0 && !mediaMuted) setMediaMuted(true)
     if (videoRef.current) resumeVideoAudioGraph(videoRef.current)
     bumpControlsVisibility()
   }
 
   const handleToggleMute = () => {
+    if (forceMuted && !mediaMuted) {
+      onRequestFocus?.()
+      if (videoRef.current) resumeVideoAudioGraph(videoRef.current)
+      bumpControlsVisibility()
+      return
+    }
     const nextMuted = !mediaMuted
     setMediaMuted(nextMuted)
-    if (!nextMuted && mediaVolume <= 0) setMediaVolume(0.85)
+    if (!nextMuted) {
+      if (mediaVolume <= 0) setMediaVolume(0.85)
+      onRequestFocus?.()
+    }
     if (videoRef.current) resumeVideoAudioGraph(videoRef.current)
     bumpControlsVisibility()
+  }
+
+  const handlePopOut = () => {
+    const v = videoRef.current
+    const startSec = v && Number.isFinite(v.currentTime) ? v.currentTime : currentTime
+    if (v && !v.paused) v.pause()
+    if (isDocumentFullscreen(containerRef.current)) {
+      void document.exitFullscreen().catch(() => {})
+    }
+    const label = sourceLabel || 'Note video'
+    useLiveStore.getState().openMiniPlayer({
+      aTag: `note-video:${src}`,
+      naddr: '',
+      streamUrl: src,
+      posterUrl: poster,
+      title: label,
+      hostName: '',
+      isLive: false,
+      kind: 'video',
+      initialTimeSec: startSec > 0.5 ? startSec : undefined,
+      notePath,
+    })
+    onPopOutComplete?.()
   }
 
   const handleCycleSpeed = () => {
@@ -225,12 +282,14 @@ export function FireWispVideoPlayer({
         ref={(el) => {
           videoRef.current = el
           setVideoNode((prev) => (prev === el ? prev : el))
+          onVideoElement?.(el)
         }}
         src={videoSrc}
         poster={poster}
         crossOrigin={useCors ? 'anonymous' : undefined}
         autoPlay={autoPlay}
         playsInline
+        muted={effectiveMuted}
         preload="metadata"
         onClick={() => {
           const isTouch =
@@ -247,12 +306,28 @@ export function FireWispVideoPlayer({
           const v = e.currentTarget
           if (useCors) setCorsReady(true)
           setDuration(Number.isFinite(v.duration) ? v.duration : 0)
-          applyVideoAudioLevel(v, mediaVolume, mediaMuted, useCors && isWebAudioAvailable(), false)
+          if (
+            !initialSeekDoneRef.current &&
+            typeof initialTimeSec === 'number' &&
+            initialTimeSec > 0 &&
+            (!Number.isFinite(v.duration) || initialTimeSec < v.duration)
+          ) {
+            initialSeekDoneRef.current = true
+            try {
+              v.currentTime = initialTimeSec
+              setCurrentTime(initialTimeSec)
+            } catch {
+              // ignore seek error before playable range
+            }
+          }
+          applyVideoAudioLevel(v, mediaVolume, effectiveMuted, useCors && isWebAudioAvailable(), false)
         }}
         onError={() => {
           // If crossOrigin="anonymous" failed on an opaque server without CORS headers, fall back transparently
           if (useCors && !corsReady) {
             setUseCors(false)
+          } else {
+            onMediaError?.()
           }
         }}
         onPlay={() => {
@@ -329,7 +404,7 @@ export function FireWispVideoPlayer({
         compact={compact}
         visible={controlsVisible}
         volume={mediaVolume}
-        muted={mediaMuted}
+        muted={effectiveMuted}
         canBoost={webAudioCapable}
         vuEnabled={webAudioCapable || !ios}
         hideVolumeSlider={ios && !webAudioCapable}
@@ -348,6 +423,7 @@ export function FireWispVideoPlayer({
           }
         }}
         onCycleSpeed={handleCycleSpeed}
+        onPopOut={disablePopOut ? undefined : handlePopOut}
         onToggleFullscreen={toggleFullscreen}
         onInteract={bumpControlsVisibility}
       />

@@ -679,4 +679,54 @@ describe('Live chat & note #fragment media parsing', () => {
     expect(useLiveStore.getState().miniPlayers.map((m) => m.aTag)).toEqual([s3.aTag])
     expect(useLiveStore.getState().audioOwner).toBe(s3.aTag)
   })
+
+  it('supports popping out VOD note videos into the floating mini-player', () => {
+    useLiveStore.setState({
+      miniPlayers: [],
+      miniChatByATag: {},
+      miniChatRelaysByATag: {},
+      audioOwner: 'main',
+      lastMiniAudioATag: null,
+      mainPlayerActive: false,
+      activeInlineStreamKey: null,
+    })
+
+    const noteVideoUrl = 'https://cdn.example.com/clip.mp4'
+    const store = useLiveStore.getState()
+    store.openMiniPlayer({
+      aTag: `note-video:${noteVideoUrl}`,
+      naddr: '',
+      streamUrl: noteVideoUrl,
+      title: 'Alice · Note video',
+      hostName: '',
+      isLive: false,
+      kind: 'video',
+      initialTimeSec: 12.5,
+      notePath: '/e/' + 'a'.repeat(64),
+    })
+
+    const active = useLiveStore.getState().miniPlayers
+    expect(active).toHaveLength(1)
+    expect(active[0]?.kind).toBe('video')
+    expect(active[0]?.initialTimeSec).toBe(12.5)
+    expect(active[0]?.notePath).toBe('/e/' + 'a'.repeat(64))
+    expect(useLiveStore.getState().audioOwner).toBe(`note-video:${noteVideoUrl}`)
+
+    store.closeMiniPlayer(`note-video:${noteVideoUrl}`)
+    expect(useLiveStore.getState().miniPlayers).toHaveLength(0)
+
+    store.openMiniPlayer({
+      aTag: 'youtube:dQw4w9WgXcQ',
+      naddr: '',
+      streamUrl: 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?autoplay=1&rel=0',
+      title: 'YouTube demo',
+      hostName: 'youtu.be/dQw4w9WgXcQ',
+      isLive: false,
+      kind: 'youtube',
+      notePath: '/e/' + 'b'.repeat(64),
+    })
+    expect(useLiveStore.getState().miniPlayers[0]?.kind).toBe('youtube')
+    store.closeMiniPlayer('youtube:dQw4w9WgXcQ')
+    expect(useLiveStore.getState().miniPlayers).toHaveLength(0)
+  })
 })

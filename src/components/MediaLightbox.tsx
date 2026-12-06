@@ -74,7 +74,9 @@ export function MediaLightbox({ media, threadEventId, onClose }: MediaLightboxPr
             src={media.url}
             poster={media.poster}
             sourceLabel={formatAudioSourceLabel(media.alt, undefined, media.url)}
+            notePath={threadEventId ? `/e/${threadEventId}` : undefined}
             autoPlay
+            onPopOutComplete={onClose}
             className="rounded-xl max-w-[90vw]"
             videoClassName="max-h-[85vh] max-w-full object-contain bg-black"
           />

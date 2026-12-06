@@ -47,6 +47,7 @@ import { useNostrStore } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { BlossomBlobMedia } from './BlossomBlobMedia'
 import { ChatQuotedNoteCard } from './ChatQuotedNoteCard'
+import { FireWispVideoPlayer } from './FireWispVideoPlayer'
 import { HlsVideoPlayer } from './HlsVideoPlayer'
 import { MediaLightbox } from './MediaLightbox'
 import { YouTubeCard } from './YouTubeCard'
@@ -957,7 +958,8 @@ function FloatingMiniWindow({
 
   const hasCompetingPlayer = mainPlayerActive || hasInlineStream
   const miniHasAudio = audioOwner === stream.aTag
-  const canSwapAudio = totalSlots > 1 || hasCompetingPlayer || !miniHasAudio
+  const canSwapAudio =
+    stream.kind !== 'youtube' && (totalSlots > 1 || hasCompetingPlayer || !miniHasAudio)
   const showChatPanel = chatOpen && Boolean(decoded)
   const clampedDockBottomPx =
     dockBottomPx !== undefined
@@ -1016,33 +1018,54 @@ function FloatingMiniWindow({
                 #{slotIndex + 1}
               </span>
             )}
-            <Link
-              to={`/live/${stream.naddr}`}
-              draggable={false}
-              onClick={(e) => {
-                if (suppressNextLinkClickRef.current) {
-                  e.preventDefault()
-                  e.stopPropagation()
+            {stream.naddr || stream.notePath ? (
+              <Link
+                to={stream.naddr ? `/live/${stream.naddr}` : stream.notePath!}
+                draggable={false}
+                onClick={(e) => {
+                  if (suppressNextLinkClickRef.current) {
+                    e.preventDefault()
+                    e.stopPropagation()
+                  }
+                }}
+                className="flex items-center gap-1.5 min-w-0 flex-1 group"
+                title={
+                  stream.naddr
+                    ? 'Click to return to full stream & live chat · Drag to move'
+                    : 'Click to open note · Drag to move'
                 }
-              }}
-              className="flex items-center gap-1.5 min-w-0 flex-1 group"
-              title="Click to return to full stream & live chat · Drag to move"
-            >
-              {stream.isLive && (
-                <span className="px-1.5 py-0.5 rounded bg-red-600 text-white text-[9px] font-bold uppercase flex items-center gap-1 shrink-0">
-                  <Radio className="w-2.5 h-2.5 animate-pulse" />
-                  LIVE
-                </span>
-              )}
-              <div className="min-w-0">
-                <div className="text-[11px] font-semibold text-fw-text group-hover:text-fw-accent-text truncate leading-tight transition">
-                  {stream.title}
+              >
+                {stream.isLive && (
+                  <span className="px-1.5 py-0.5 rounded bg-red-600 text-white text-[9px] font-bold uppercase flex items-center gap-1 shrink-0">
+                    <Radio className="w-2.5 h-2.5 animate-pulse" />
+                    LIVE
+                  </span>
+                )}
+                <div className="min-w-0">
+                  <div className="text-[11px] font-semibold text-fw-text group-hover:text-fw-accent-text truncate leading-tight transition">
+                    {stream.title}
+                  </div>
+                  {stream.hostName && (
+                    <div className="text-[10px] text-fw-muted truncate leading-tight">
+                      {stream.hostName}
+                    </div>
+                  )}
                 </div>
-                <div className="text-[10px] text-fw-muted truncate leading-tight">
-                  {stream.hostName}
+              </Link>
+            ) : (
+              <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                <div className="min-w-0">
+                  <div className="text-[11px] font-semibold text-fw-text truncate leading-tight">
+                    {stream.title}
+                  </div>
+                  {stream.hostName && (
+                    <div className="text-[10px] text-fw-muted truncate leading-tight">
+                      {stream.hostName}
+                    </div>
+                  )}
                 </div>
               </div>
-            </Link>
+            )}
           </div>
 
           <div className="flex items-center gap-0.5 shrink-0">
@@ -1093,7 +1116,7 @@ function FloatingMiniWindow({
                 {messages.length > 0 && <span>{messages.length}</span>}
               </button>
             )}
-            {nativePipSupported && (
+            {nativePipSupported && stream.kind !== 'youtube' && (
               <button
                 type="button"
                 onClick={() => void toggleNativePip()}
@@ -1118,15 +1141,17 @@ function FloatingMiniWindow({
               )}
               <span>{currentPresetLabel}</span>
             </button>
-            <Link
-              to={`/live/${stream.naddr}`}
-              data-no-drag
-              title="Open full stream & chat"
-              aria-label="Open full stream & chat"
-              className="p-1 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-3"
-            >
-              <ExternalLink className="w-3.5 h-3.5" />
-            </Link>
+            {(stream.naddr || stream.notePath) && (
+              <Link
+                to={stream.naddr ? `/live/${stream.naddr}` : stream.notePath!}
+                data-no-drag
+                title={stream.naddr ? 'Open full stream & chat' : 'Open note thread'}
+                aria-label={stream.naddr ? 'Open full stream & chat' : 'Open note thread'}
+                className="p-1 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-3"
+              >
+                <ExternalLink className="w-3.5 h-3.5" />
+              </Link>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -1148,24 +1173,54 @@ function FloatingMiniWindow({
           </div>
         </div>
 
-        {/* Persistent HLS video player */}
+        {/* Persistent video / stream / YouTube player */}
         <div className={`shrink-0 ${showChatPanel ? 'overflow-hidden' : 'overflow-hidden rounded-b-2xl'}`}>
-          <HlsVideoPlayer
-            key={stream.aTag}
-            streamUrl={stream.streamUrl}
-            whepUrl={stream.whepUrl}
-            posterUrl={stream.posterUrl}
-            title={stream.title}
-            sourceLabel={formatAudioSourceLabel(stream.hostName, stream.title, stream.streamUrl)}
-            isLive={stream.isLive}
-            autoStart
-            compact
-            forceMuted={!miniHasAudio}
-            onRequestFocus={() => setAudioOwner(stream.aTag)}
-            onVideoElement={handleVideoElement}
-            onPlaybackReady={() => markStreamOnline(stream.aTag)}
-            onStreamOffline={() => markStreamOffline(stream.aTag)}
-          />
+          {stream.kind === 'youtube' ? (
+            <div className="w-full aspect-video bg-black">
+              <iframe
+                key={stream.aTag}
+                src={stream.streamUrl}
+                title={stream.title}
+                referrerPolicy="strict-origin-when-cross-origin"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+                allowFullScreen
+                className="w-full h-full border-0"
+              />
+            </div>
+          ) : stream.kind === 'video' ? (
+            <FireWispVideoPlayer
+              key={stream.aTag}
+              src={stream.streamUrl}
+              poster={stream.posterUrl}
+              sourceLabel={stream.title}
+              notePath={stream.notePath}
+              compact
+              autoPlay
+              disablePopOut
+              forceMuted={!miniHasAudio}
+              initialTimeSec={stream.initialTimeSec}
+              onRequestFocus={() => setAudioOwner(stream.aTag)}
+              onVideoElement={handleVideoElement}
+              videoClassName="w-full max-h-[280px] object-contain bg-black"
+            />
+          ) : (
+            <HlsVideoPlayer
+              key={stream.aTag}
+              streamUrl={stream.streamUrl}
+              whepUrl={stream.whepUrl}
+              posterUrl={stream.posterUrl}
+              title={stream.title}
+              sourceLabel={formatAudioSourceLabel(stream.hostName, stream.title, stream.streamUrl)}
+              isLive={stream.isLive}
+              autoStart
+              compact
+              forceMuted={!miniHasAudio}
+              onRequestFocus={() => setAudioOwner(stream.aTag)}
+              onVideoElement={handleVideoElement}
+              onPlaybackReady={() => markStreamOnline(stream.aTag)}
+              onStreamOffline={() => markStreamOffline(stream.aTag)}
+            />
+          )}
         </div>
 
         {/* Compact Collapsible Live Chat (full emote, upload & reply parity) */}

@@ -64,6 +64,9 @@ export interface MiniPlayerStream {
   title: string
   hostName: string
   isLive: boolean
+  kind?: 'stream' | 'video' | 'youtube'
+  initialTimeSec?: number
+  notePath?: string
 }
 
 interface LiveState {

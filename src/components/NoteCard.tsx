@@ -605,6 +605,7 @@ const QuotedNoteCard = memo(function QuotedNoteCard({
                   firstVideo.alt || 'Quoted video',
                   firstVideo.url,
                 )}
+                notePath={`/e/${quoted.id}`}
                 compact
                 videoClassName="max-h-64 w-full object-contain bg-black"
               />
@@ -612,7 +613,7 @@ const QuotedNoteCard = memo(function QuotedNoteCard({
           )}
           {!firstImage && !firstVideo && firstYoutube && (
             <div className="relative z-[6] mt-2">
-              <YouTubeCard video={firstYoutube} compact />
+              <YouTubeCard video={firstYoutube} notePath={`/e/${quoted.id}`} compact />
             </div>
           )}
           {!firstImage && !firstVideo && !firstYoutube && firstSongLink && (
@@ -805,6 +806,7 @@ const ReplyContextLine = memo(function ReplyContextLine({
               parentVideo.alt || 'Reply video',
               parentVideo.url,
             )}
+            notePath={`/e/${replyTargetId}`}
             compact
             videoClassName="max-h-64 w-full object-contain bg-black"
           />
@@ -813,7 +815,7 @@ const ReplyContextLine = memo(function ReplyContextLine({
 
       {!parentImage && !parentVideo && parentYoutube && (
         <div className="relative z-[6] mt-2">
-          <YouTubeCard video={parentYoutube} compact />
+          <YouTubeCard video={parentYoutube} notePath={`/e/${replyTargetId}`} compact />
         </div>
       )}
       {!parentImage && !parentVideo && !parentYoutube && parentSongLink && (
@@ -1347,6 +1349,7 @@ export const NoteCard = memo(function NoteCard({
                           onOpenLightbox={setLightboxMedia}
                           variant="note"
                           authorPubkey={event.pubkey}
+                          notePath={`/e/${event.id}`}
                         />
                       )
                     }
@@ -1505,6 +1508,7 @@ export const NoteCard = memo(function NoteCard({
                           m.alt || 'Video note',
                           m.url,
                         )}
+                        notePath={`/e/${event.id}`}
                         videoClassName="w-full max-h-[560px] object-contain bg-black"
                       />
                     )}
@@ -1539,7 +1543,7 @@ export const NoteCard = memo(function NoteCard({
               }`}
             >
               {parsed.youtube.map((yt) => (
-                <YouTubeCard key={yt.videoId} video={yt} />
+                <YouTubeCard key={yt.videoId} video={yt} notePath={`/e/${event.id}`} />
               ))}
             </div>
           )}

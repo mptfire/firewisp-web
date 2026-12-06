@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react'
 import { ExternalLink, ImageOff, Loader2, RotateCcw } from 'lucide-react'
 import { formatBlossomHost } from '../lib/nostr/blossom'
 import { resolveBlossomFailover } from '../lib/nostr/blossomFailover'
-import { withVideoPreviewFragment, type MediaAttachment } from '../lib/nostr/content'
+import { type MediaAttachment } from '../lib/nostr/content'
 import { useNostrStore } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
+import { FireWispVideoPlayer } from './FireWispVideoPlayer'
 
 export type BlossomProbeKind = 'image' | 'video' | 'audio' | 'unknown'
 
@@ -102,6 +103,7 @@ export interface BlossomBlobMediaProps {
   onOpenLightbox: (media: MediaAttachment) => void
   variant?: 'chat' | 'mini' | 'note'
   authorPubkey?: string
+  notePath?: string
 }
 
 /**
@@ -114,6 +116,7 @@ export function BlossomBlobMedia({
   onOpenLightbox,
   variant = 'chat',
   authorPubkey,
+  notePath,
 }: BlossomBlobMediaProps) {
   const [mode, setMode] = useState<RenderMode>(() => initialModeForUrl(url))
   const [resolvedUrl, setResolvedUrl] = useState(url)
@@ -276,17 +279,21 @@ export function BlossomBlobMedia({
 
   if (mode === 'video' || mode === 'fallback-video') {
     return (
-      <video
-        src={objectUrl ? resolvedUrl : withVideoPreviewFragment(resolvedUrl)}
-        controls
-        playsInline
-        preload="metadata"
-        onClick={(e) => e.stopPropagation()}
-        onError={() => void attemptFailover('link')}
-        className={`relative z-[6] block ${spacingClass} ${maxHClass} ${
+      <div
+        className={`relative z-[6] ${spacingClass} ${
           variant === 'note' ? 'w-full' : 'max-w-full'
-        } ${radiusClass} border bg-black`}
-      />
+        } ${radiusClass} overflow-hidden border bg-black`}
+      >
+        <FireWispVideoPlayer
+          src={resolvedUrl}
+          sourceLabel={variant === 'note' ? 'Blossom video' : 'Chat video'}
+          notePath={notePath}
+          compact={variant !== 'note'}
+          disablePopOut={variant === 'mini' || Boolean(objectUrl)}
+          onMediaError={() => void attemptFailover('link')}
+          videoClassName={`${maxHClass} w-full object-contain bg-black`}
+        />
+      </div>
     )
   }
 

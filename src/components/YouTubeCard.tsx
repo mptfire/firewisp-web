@@ -1,15 +1,17 @@
 import { memo, useEffect, useState } from 'react'
-import { ExternalLink, Play, ShieldCheck } from 'lucide-react'
+import { ExternalLink, PictureInPicture2, Play, ShieldCheck } from 'lucide-react'
 import {
   fetchYouTubeMeta,
   formatYouTubeTimestamp,
   type YouTubeMeta,
   type YouTubeRef,
 } from '../lib/nostr/youtube'
+import { useLiveStore } from '../lib/store/useLiveStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 
 interface YouTubeCardProps {
   video: YouTubeRef
+  notePath?: string
   compact?: boolean
   previewOnly?: boolean
 }
@@ -17,11 +19,12 @@ interface YouTubeCardProps {
 /**
  * Click-to-play privacy YouTube card:
  * Respects the sidebar `inlineMediaPlayback` toggle:
- * - Inline: clicking Play embeds `youtube-nocookie.com` directly inside the note.
+ * - Inline: clicking Play embeds `youtube-nocookie.com` directly inside the note, with pop-out mini-player support.
  * - Player: clicking jumps straight to YouTube in a new tab (zero Google iframe).
  */
 export const YouTubeCard = memo(function YouTubeCard({
   video,
+  notePath,
   compact = false,
   previewOnly = false,
 }: YouTubeCardProps) {
@@ -56,6 +59,21 @@ export const YouTubeCard = memo(function YouTubeCard({
   const embedUrl = video.startSeconds
     ? `https://www.youtube-nocookie.com/embed/${video.videoId}?autoplay=1&rel=0&start=${video.startSeconds}`
     : `https://www.youtube-nocookie.com/embed/${video.videoId}?autoplay=1&rel=0`
+
+  const handlePopOut = () => {
+    setPlaying(false)
+    useLiveStore.getState().openMiniPlayer({
+      aTag: `youtube:${video.videoId}`,
+      naddr: '',
+      streamUrl: embedUrl,
+      posterUrl: thumbSrc,
+      title: meta?.title || 'YouTube video',
+      hostName: meta?.authorName || `youtu.be/${video.videoId}`,
+      isLive: false,
+      kind: 'youtube',
+      notePath,
+    })
+  }
 
   return (
     <div
@@ -146,32 +164,47 @@ export const YouTubeCard = memo(function YouTubeCard({
         </button>
       )}
 
-      <a
-        href={video.url}
-        target="_blank"
-        rel="noopener noreferrer"
+      <div
         className={`${
           compact ? 'px-2.5 py-2' : 'px-3 py-2.5'
         } flex items-center justify-between gap-2 bg-fw-surface-1 hover:bg-fw-surface-2 transition`}
       >
-        <div className="min-w-0 flex-1">
-          <p
-            className={`${
-              compact ? 'text-xs' : 'text-sm'
-            } font-semibold text-fw-text group-hover:text-fw-text truncate`}
+        <a
+          href={video.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="min-w-0 flex-1 flex items-center justify-between gap-2"
+        >
+          <div className="min-w-0 flex-1">
+            <p
+              className={`${
+                compact ? 'text-xs' : 'text-sm'
+              } font-semibold text-fw-text group-hover:text-fw-text truncate`}
+            >
+              {meta?.title || 'Watch on YouTube'}
+            </p>
+            <p className="text-[11px] text-fw-muted truncate">
+              {!inlineMediaPlayback
+                ? `No Google requests · youtu.be/${video.videoId}`
+                : meta?.authorName
+                  ? `${meta.authorName} · youtu.be/${video.videoId}`
+                  : `youtu.be/${video.videoId}`}
+            </p>
+          </div>
+          <ExternalLink className="w-3.5 h-3.5 text-fw-muted group-hover:text-fw-accent-text shrink-0 transition" />
+        </a>
+        {canPlayInline && (
+          <button
+            type="button"
+            onClick={handlePopOut}
+            title="Pop out mini-player"
+            aria-label="Pop out YouTube mini-player"
+            className="p-1.5 rounded-lg bg-fw-surface-2 hover:bg-[#e8590c] text-fw-text-secondary hover:text-white border border-fw-outline-variant transition cursor-pointer shrink-0"
           >
-            {meta?.title || 'Watch on YouTube'}
-          </p>
-          <p className="text-[11px] text-fw-muted truncate">
-            {!inlineMediaPlayback
-              ? `No Google requests · youtu.be/${video.videoId}`
-              : meta?.authorName
-                ? `${meta.authorName} · youtu.be/${video.videoId}`
-                : `youtu.be/${video.videoId}`}
-          </p>
-        </div>
-        <ExternalLink className="w-3.5 h-3.5 text-fw-muted group-hover:text-fw-accent-text shrink-0 transition" />
-      </a>
+            <PictureInPicture2 className="w-3.5 h-3.5" />
+          </button>
+        )}
+      </div>
     </div>
   )
 })
