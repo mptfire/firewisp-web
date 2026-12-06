@@ -25,11 +25,13 @@ import {
 import { formatRelativeTime } from '../lib/format'
 import { extractEventBlockHeight } from '../lib/blockClock'
 import {
+  BLOSSOM_HEX_URL_RE,
   encodeNpubCached,
   extractReplyRefs,
   parseNoteContent,
   type MediaAttachment,
 } from '../lib/nostr/content'
+import { sanitizePublicHttpsUrl } from '../lib/sanitize'
 import { extractNeventHintsFromBech32 } from '../lib/nostr/threadFallback'
 import {
   CUSTOM_REACTION_EMOTES,
@@ -47,6 +49,7 @@ import { useLiveStore } from '../lib/store/useLiveStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { Avatar } from './Avatar'
+import { BlossomBlobMedia } from './BlossomBlobMedia'
 import { FireWispVideoPlayer } from './FireWispVideoPlayer'
 import { HlsVideoPlayer } from './HlsVideoPlayer'
 import { LiveHoverPreview, type HoverPreviewStatus } from './LiveHoverPreview'
@@ -1305,6 +1308,18 @@ export const NoteCard = memo(function NoteCard({
                     return <EmoteText key={i} text={seg.text} emojiMap={eventEmojiMap} />
                   }
                   if (seg.type === 'link') {
+                    const publicHttps = sanitizePublicHttpsUrl(seg.url)
+                    if (publicHttps && BLOSSOM_HEX_URL_RE.test(publicHttps)) {
+                      return (
+                        <BlossomBlobMedia
+                          key={i}
+                          url={publicHttps}
+                          display={seg.display}
+                          onOpenLightbox={setLightboxMedia}
+                          variant="note"
+                        />
+                      )
+                    }
                     return (
                       <a
                         key={i}

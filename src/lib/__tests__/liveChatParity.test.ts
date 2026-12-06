@@ -3,6 +3,10 @@ import type { Filter } from 'nostr-tools/filter'
 import { finalizeEvent, generateSecretKey, getPublicKey, type Event } from 'nostr-tools/pure'
 import { resetBlockHeightCacheForTests } from '../blockClock'
 import { classifyMediaUrl, parseNoteContent, withVideoPreviewFragment } from '../nostr/content'
+import {
+  clearBlossomProbeCacheForTests,
+  probeBlossomMediaKind,
+} from '../../components/BlossomBlobMedia'
 import { startLiveStreamSubscription } from '../nostr/liveStreamSub'
 import { FireWispPool, nostrPool, type RelaySubscribeFn } from '../nostr/pool'
 import { LocalKeySigner } from '../nostr/signer'
@@ -419,5 +423,89 @@ describe('Live chat & note #fragment media parsing', () => {
 
     expect(withVideoPreviewFragment(nostrBuildVideo)).toBe(nostrBuildVideo)
     expect(withVideoPreviewFragment(plainVideo)).toBe(`${plainVideo}#t=0.001`)
+  })
+
+  it('matches extensionless Blossom URLs across mirrors via imeta x hash, handles #t=0.001 and .m3u8, and defaults kind 21/22 to video', () => {
+    const hashVideo = '1'.repeat(64)
+    const mirrorVideoUrl = `https://blossom.primal.net/${hashVideo}`
+    const imetaVideoUrl = `https://cdn.nostr.build/${hashVideo}`
+    const parsedVideo = parseNoteContent({
+      kind: 1,
+      content: `Mirror clip ${mirrorVideoUrl}`,
+      tags: [['imeta', `url ${imetaVideoUrl}`, `x ${hashVideo}`, 'm video/mp4']],
+    })
+    expect(parsedVideo.media).toHaveLength(1)
+    expect(parsedVideo.media[0]).toMatchObject({ url: mirrorVideoUrl, kind: 'video' })
+
+    const hashImg = '2'.repeat(64)
+    const mirrorImgUrl = `https://blossom.firewisp.de/${hashImg}`
+    const parsedImg = parseNoteContent({
+      kind: 1,
+      content: `Mirror photo ${mirrorImgUrl}`,
+      tags: [['imeta', `url https://cdn.nostr.build/${hashImg}`, `x ${hashImg}`, 'm image/webp']],
+    })
+    expect(parsedImg.media).toHaveLength(1)
+    expect(parsedImg.media[0]).toMatchObject({ url: mirrorImgUrl, kind: 'image' })
+
+    const fragVideoUrl = 'https://video.nostr.build/clip.mp4'
+    const parsedFrag = parseNoteContent({
+      kind: 1,
+      content: `Clip ${fragVideoUrl}#t=0.001`,
+      tags: [['imeta', `url ${fragVideoUrl}`, 'alt Demo clip', 'm video/mp4']],
+    })
+    expect(parsedFrag.media).toHaveLength(1)
+    expect(parsedFrag.media[0]).toMatchObject({
+      url: `${fragVideoUrl}#t=0.001`,
+      kind: 'video',
+      alt: 'Demo clip',
+    })
+
+    expect(classifyMediaUrl('https://stream.example.com/live/index.m3u8')).toBe('video')
+
+    const parsedKind21 = parseNoteContent({
+      kind: 21,
+      content: '',
+      tags: [['imeta', `url https://blossom.primal.net/${'3'.repeat(64)}`]],
+    })
+    expect(parsedKind21.media).toHaveLength(1)
+    expect(parsedKind21.media[0].kind).toBe('video')
+
+    const parsedKind22 = parseNoteContent({
+      kind: 22,
+      content: '',
+      tags: [['url', `https://blossom.primal.net/${'4'.repeat(64)}`]],
+    })
+    expect(parsedKind22.media).toHaveLength(1)
+    expect(parsedKind22.media[0].kind).toBe('video')
+  })
+
+  it('probes extensionless Blossom URLs via BUD-01 HEAD Content-Type and falls back cleanly', async () => {
+    clearBlossomProbeCacheForTests()
+
+    const mockFetch = vi.fn(async (input: RequestInfo | URL) => {
+      const u = String(input)
+      if (u.endsWith('/vid')) {
+        return new Response(null, { status: 200, headers: { 'content-type': 'video/mp4; codecs=avc1' } })
+      }
+      if (u.endsWith('/img')) {
+        return new Response(null, { status: 200, headers: { 'content-type': 'image/webp' } })
+      }
+      if (u.endsWith('/aud')) {
+        return new Response(null, { status: 200, headers: { 'content-type': 'audio/mpeg' } })
+      }
+      if (u.endsWith('/octet')) {
+        return new Response(null, { status: 200, headers: { 'content-type': 'application/octet-stream' } })
+      }
+      throw new TypeError('CORS blocked')
+    }) as unknown as typeof fetch
+
+    expect(await probeBlossomMediaKind('https://blossom.example/vid', { fetchFn: mockFetch })).toBe('video')
+    expect(await probeBlossomMediaKind('https://blossom.example/img', { fetchFn: mockFetch })).toBe('image')
+    expect(await probeBlossomMediaKind('https://blossom.example/aud', { fetchFn: mockFetch })).toBe('audio')
+    expect(await probeBlossomMediaKind('https://blossom.example/octet', { fetchFn: mockFetch })).toBe('unknown')
+    expect(await probeBlossomMediaKind('https://blossom.example/cors', { fetchFn: mockFetch })).toBe('unknown')
+    // Cached hit does not trigger another fetch
+    expect(await probeBlossomMediaKind('https://blossom.example/vid', { fetchFn: mockFetch })).toBe('video')
+    expect(mockFetch).toHaveBeenCalledTimes(5)
   })
 })

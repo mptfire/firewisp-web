@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as nip19 from 'nostr-tools/nip19'
 import { finalizeEvent, generateSecretKey, getPublicKey, type Event } from 'nostr-tools/pure'
 import {
+  ARCHIVE_SEARCH_KINDS,
   buildArchiveExportFilename,
   clearArchiveCache,
   estimateBlockHeightFromTimestamp,
@@ -17,6 +18,11 @@ import {
   scanAuthorArchive,
   setCachedArchive,
 } from '../nostr/archiveSearch'
+import {
+  findMatchingProfiles,
+  normalizeSearchText,
+  resolveAuthorFromProfiles,
+} from '../nostr/profileSearch'
 import { useNostrStore } from '../store/useNostrStore'
 
 const PK_ALICE = 'a'.repeat(64)
@@ -553,5 +559,118 @@ describe('Step 5b: Deep Archive Search', () => {
       replyToOrig.id,
       mentionOrig.id,
     ])
+  })
+
+  it('includes NIP-71 video kinds 21 and 22 in archive scan kinds and filters extensionless Blossom videos accurately', () => {
+    expect(ARCHIVE_SEARCH_KINDS).toContain(21)
+    expect(ARCHIVE_SEARCH_KINDS).toContain(22)
+
+    const blossomVideoHash = '9'.repeat(64)
+    const nip71VideoEv = makeEvent({
+      id: 'aa'.repeat(32),
+      kind: 21,
+      created_at: 1_900_000_400,
+      content: `Check out https://blossom.primal.net/${blossomVideoHash}`,
+      tags: [['imeta', `url https://blossom.primal.net/${blossomVideoHash}`]],
+    })
+
+    const videoMatches = filterAndSortArchiveItems({
+      events: [nip71VideoEv],
+      query: '',
+      sortMode: 'newest',
+      mediaFilter: 'videos',
+      repostFilter: 'all',
+      dateRange: 'any',
+    })
+    expect(videoMatches.map((i) => i.rawEvent.id)).toEqual([nip71VideoEv.id])
+
+    const photoMatches = filterAndSortArchiveItems({
+      events: [nip71VideoEv],
+      query: '',
+      sortMode: 'newest',
+      mediaFilter: 'photos',
+      repostFilter: 'all',
+      dateRange: 'any',
+    })
+    expect(photoMatches).toEqual([])
+  })
+
+  it('normalizes stylized Unicode names like 𝕞ptf for archive author lookup and person filtering', () => {
+    expect(normalizeSearchText('𝕞ptf')).toBe('mptf')
+
+    const profiles = {
+      [PK_OTHER]: { display_name: '𝕞ptf', name: 'mptf_fan' },
+      [PK_ALICE]: { display_name: '𝕞ptf', name: 'mptf' },
+    }
+    const matches = findMatchingProfiles('mptf', profiles, { myPubkey: PK_ALICE })
+    expect(matches.map((m) => m.pubkey)).toEqual([PK_ALICE, PK_OTHER])
+    expect(resolveAuthorFromProfiles('@mptf', profiles, { myPubkey: PK_ALICE })).toBe(PK_ALICE)
+
+    const taggedNote = makeEvent({
+      id: 'bb'.repeat(32),
+      pubkey: PK_OTHER,
+      created_at: 1_900_000_500,
+      tags: [['p', PK_ALICE]],
+      content: 'Shoutout',
+    })
+    const otherNote = makeEvent({
+      id: 'bc'.repeat(32),
+      pubkey: PK_OTHER,
+      created_at: 1_900_000_400,
+      tags: [],
+      content: 'Unrelated',
+    })
+    const personMatches = filterAndSortArchiveItems({
+      events: [taggedNote, otherNote],
+      query: '',
+      sortMode: 'newest',
+      mediaFilter: 'all',
+      repostFilter: 'all',
+      dateRange: 'any',
+      personFilter: 'mptf',
+      profiles: {
+        [PK_ALICE]: { display_name: '𝕞ptf' },
+      },
+    })
+    expect(personMatches.map((i) => i.rawEvent.id)).toEqual([taggedNote.id])
+  })
+
+  it('keeps existing notes and merges new + older events on additive deeper rescan (mergeWithExisting)', async () => {
+    const existingEv = makeEvent({
+      id: 'cc'.repeat(32),
+      created_at: 1_750_000_000,
+      content: 'Existing archive note',
+    })
+    const newerEv = makeEvent({
+      id: 'cd'.repeat(32),
+      created_at: 1_800_000_000,
+      content: 'Brand new note since last scan',
+    })
+    const olderEv = makeEvent({
+      id: 'ce'.repeat(32),
+      created_at: 1_650_000_000,
+      content: 'Deeper older note from relay',
+    })
+
+    const queryMock = vi
+      .fn()
+      .mockResolvedValueOnce([newerEv, existingEv, olderEv])
+      .mockResolvedValueOnce([])
+
+    const res = await scanAuthorArchive({
+      authorPubkey: PK_ALICE,
+      relays: ['wss://relay.firewisp.de'],
+      initialEvents: [existingEv],
+      mergeWithExisting: true,
+      queryFn: queryMock,
+    })
+
+    expect(queryMock).toHaveBeenNthCalledWith(
+      1,
+      ['wss://relay.firewisp.de'],
+      expect.not.objectContaining({ until: existingEv.created_at - 1 }),
+      expect.any(Number),
+    )
+    expect(res.events.map((e) => e.id)).toEqual([newerEv.id, existingEv.id, olderEv.id])
   })
 })

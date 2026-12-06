@@ -3,18 +3,17 @@ import type { Filter } from 'nostr-tools/filter'
 import { extractEventBlockHeight } from '../blockClock'
 import { isValidHex64, sanitizeRelayUrl } from '../sanitize'
 import { parseZapReceiptInfo } from '../store/nostrStoreHelpers'
-import { parseNoteContent } from './content'
+import { BLOSSOM_HEX_URL_RE, parseNoteContent } from './content'
 import { extractMentionPubkeysFromContent } from './mentions'
 import { nostrPool } from './pool'
-import { resolveDirectPubkey } from './profileSearch'
+import { normalizeSearchText, resolveDirectPubkey } from './profileSearch'
 
-export const ARCHIVE_SEARCH_KINDS = [1, 6, 16, 20, 1111, 6969] as const
+export const ARCHIVE_SEARCH_KINDS = [1, 6, 16, 20, 21, 22, 1111, 6969] as const
 export const DEFAULT_ARCHIVE_PAGE_LIMIT = 300
 export const DEFAULT_ARCHIVE_MAX_PAGES = 60
 const MAX_CACHED_ARCHIVES = 4
 const HEX_64_RE = /^[0-9a-f]{64}$/i
 const ARCHIVE_RELAY_CONCURRENCY = 3
-const BLOSSOM_HEX_URL_RE = /^https:\/\/[^/]+(?:\/[^/?#]+)*\/[0-9a-f]{64}(?:[?#].*)?$/i
 
 export type ArchiveSortMode = 'newest' | 'oldest' | 'popular' | 'most_zapped'
 export type ArchiveMediaFilter = 'all' | 'photos' | 'videos' | 'media' | 'links'
@@ -303,6 +302,7 @@ export async function scanAuthorArchive(options: {
   maxPages?: number
   pageTimeoutMs?: number
   initialEvents?: readonly Event[]
+  mergeWithExisting?: boolean
   startUntil?: number
   signal?: AbortSignal
   queryFn?: (relays: string[], filter: Filter, timeoutMs?: number) => Promise<Event[]>
@@ -343,7 +343,7 @@ export async function scanAuthorArchive(options: {
         oldestCreatedAt = ev.created_at
       }
     }
-    if (until === undefined && oldestCreatedAt !== null) {
+    if (!options.mergeWithExisting && until === undefined && oldestCreatedAt !== null) {
       until = Math.max(0, oldestCreatedAt - 1)
     }
   }
@@ -360,7 +360,7 @@ export async function scanAuthorArchive(options: {
       }
       const relayUrl = cleanRelays[relayCursor++]
       const relaySeenIds = new Set<string>()
-      let relayUntil: number | undefined = options.startUntil
+      let relayUntil: number | undefined = until
       let relayReachedEnd = false
       let relayErrored = false
 
@@ -606,7 +606,7 @@ export function filterAndSortArchiveItems(options: {
 
   const trimmedPerson = personFilter.trim().replace(/^nostr:/i, '')
   const directPersonPk = trimmedPerson ? resolveDirectPubkey(trimmedPerson) : null
-  const personNeedle = trimmedPerson.toLowerCase()
+  const personNeedle = normalizeSearchText(trimmedPerson.replace(/^@+/, ''))
 
   const filtered: FilteredArchiveItem[] = []
 
@@ -663,8 +663,9 @@ export function filterAndSortArchiveItems(options: {
         let matchedNameOrHandle = false
         for (const pk of involved) {
           const prof = profiles[pk]
-          const haystack =
-            `${prof?.display_name || ''} ${prof?.name || ''} ${prof?.nip05 || ''} ${pk}`.toLowerCase()
+          const haystack = normalizeSearchText(
+            `${prof?.display_name || ''} ${prof?.name || ''} ${prof?.nip05 || ''} ${pk}`,
+          )
           if (haystack.includes(personNeedle)) {
             matchedNameOrHandle = true
             break

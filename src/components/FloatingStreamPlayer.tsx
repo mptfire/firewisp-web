@@ -31,7 +31,12 @@ import {
   uploadToBlossom,
   type BlossomUploadResult,
 } from '../lib/nostr/blossom'
-import { parseNoteContent, withVideoPreviewFragment, type MediaAttachment } from '../lib/nostr/content'
+import {
+  BLOSSOM_HEX_URL_RE,
+  parseNoteContent,
+  withVideoPreviewFragment,
+  type MediaAttachment,
+} from '../lib/nostr/content'
 import { formatAudioSourceLabel } from '../lib/mediaAudio'
 import { decodeLiveNaddr } from '../lib/nostr/nip53'
 import { containsNsecSecret, NSEC_BLOCK_MESSAGE } from '../lib/nostr/nsecGuard'
@@ -40,11 +45,10 @@ import { useAuthStore } from '../lib/store/useAuthStore'
 import { useLiveStore, type LiveChatMessage } from '../lib/store/useLiveStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
+import { BlossomBlobMedia } from './BlossomBlobMedia'
 import { HlsVideoPlayer } from './HlsVideoPlayer'
 import { MediaLightbox } from './MediaLightbox'
 import { YouTubeCard } from './YouTubeCard'
-
-const BLOSSOM_HEX_URL_RE = /^https:\/\/[^/]+(?:\/[^/?#]+)*\/[0-9a-f]{64}(?:[?#].*)?$/i
 
 interface DragPosition {
   x: number
@@ -141,58 +145,6 @@ const MiniChatMention = memo(function MiniChatMention({
   )
 })
 
-function MiniBlossomMedia({
-  url,
-  display,
-  onOpenLightbox,
-}: {
-  url: string
-  display: string
-  onOpenLightbox: (m: MediaAttachment) => void
-}) {
-  const [mode, setMode] = useState<'img' | 'video' | 'link'>('img')
-  if (mode === 'link') {
-    return (
-      <a
-        href={url}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="text-[#ff8a3d] hover:underline break-all"
-      >
-        {display}
-      </a>
-    )
-  }
-  if (mode === 'video') {
-    return (
-      <video
-        src={withVideoPreviewFragment(url)}
-        controls
-        playsInline
-        preload="metadata"
-        onError={() => setMode('link')}
-        className="relative z-[6] mt-1 rounded-md max-h-24 max-w-full border border-[#2a2d3d] bg-black"
-      />
-    )
-  }
-  return (
-    <button
-      type="button"
-      onClick={() => onOpenLightbox({ url, kind: 'image', alt: 'Chat media' })}
-      className="relative z-[6] block mt-1 rounded-md overflow-hidden border border-[#2a2d3d] bg-[#0b0b0e] hover:border-[#e8590c]/60 transition cursor-pointer"
-    >
-      <img
-        src={url}
-        alt="Chat media"
-        loading="lazy"
-        referrerPolicy="no-referrer"
-        onError={() => setMode('video')}
-        className="max-h-24 max-w-full object-contain"
-      />
-    </button>
-  )
-}
-
 const MiniChatRow = memo(function MiniChatRow({
   msg,
   replyParent,
@@ -249,11 +201,12 @@ const MiniChatRow = memo(function MiniChatRow({
               if (publicHttps && parsedMediaUrls.has(publicHttps)) return null
               if (publicHttps && BLOSSOM_HEX_URL_RE.test(publicHttps)) {
                 return (
-                  <MiniBlossomMedia
+                  <BlossomBlobMedia
                     key={i}
                     url={publicHttps}
                     display={seg.display}
                     onOpenLightbox={onOpenLightbox}
+                    variant="mini"
                   />
                 )
               }

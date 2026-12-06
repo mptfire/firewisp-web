@@ -85,9 +85,33 @@ export type ContentSegment =
       relays?: string[]
     }
 
-const IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp|avif|svg)(?:[?#].*)?$/i
-const VIDEO_EXT_RE = /\.(mp4|webm|mov|m4v)(?:[?#].*)?$/i
+const IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp|avif|svg|heic|heif|jfif|bmp)(?:[?#].*)?$/i
+const VIDEO_EXT_RE = /\.(mp4|webm|mov|m4v|m3u8|mkv|ogv|3gp)(?:[?#].*)?$/i
 const AUDIO_EXT_RE = /\.(mp3|ogg|wav|m4a|flac|aac|opus|mpga)(?:[?#].*)?$/i
+
+/** Matches extensionless Blossom SHA-256 blob URLs (e.g. https://blossom.primal.net/<64-hex> or https://host/prefix/<64-hex>). */
+export const BLOSSOM_HEX_URL_RE =
+  /^https:\/\/[^/]+(?:\/[^/?#]+)*\/([0-9a-f]{64})(?:[?#].*)?$/i
+
+/** Extracts the lowercase 64-hex SHA-256 hash from an extensionless Blossom URL, or null. */
+export function extractBlossomSha256(url: string): string | null {
+  const match = BLOSSOM_HEX_URL_RE.exec(url.trim())
+  return match ? match[1].toLowerCase() : null
+}
+
+function stripUrlFragment(url: string): string {
+  const idx = url.indexOf('#')
+  return idx === -1 ? url : url.slice(0, idx)
+}
+
+export interface ImetaEntry {
+  alt?: string
+  mime?: string
+  poster?: string
+  width?: number
+  height?: number
+  sha256?: string
+}
 
 const TOKEN_RE =
   /(https?:\/\/[^\s<>"{}|\\^`[\]]+|nostr:(?:npub1|nprofile1|note1|nevent1|naddr1)[0-9a-z]+|#[a-zA-Z0-9_]{1,64})/g
@@ -95,13 +119,8 @@ const TOKEN_RE =
 /**
  * Parses NIP-92 `imeta` tags into a map keyed by URL so alt text & MIME metadata attach to rendered media.
  */
-export function extractImetaMap(
-  tags: string[][],
-): Map<string, { alt?: string; mime?: string; poster?: string; width?: number; height?: number }> {
-  const map = new Map<
-    string,
-    { alt?: string; mime?: string; poster?: string; width?: number; height?: number }
-  >()
+export function extractImetaMap(tags: string[][]): Map<string, ImetaEntry> {
+  const map = new Map<string, ImetaEntry>()
   for (const tag of tags) {
     if (tag[0] !== 'imeta') continue
     let url = ''
@@ -110,6 +129,7 @@ export function extractImetaMap(
     let poster: string | undefined
     let width: number | undefined
     let height: number | undefined
+    let sha256: string | undefined
     for (let i = 1; i < tag.length; i++) {
       const part = tag[i]
       const sp = part.indexOf(' ')
@@ -119,6 +139,7 @@ export function extractImetaMap(
       if (key === 'url') url = val
       else if (key === 'alt') alt = val
       else if (key === 'm') mime = val
+      else if (key === 'x' && /^[0-9a-f]{64}$/i.test(val)) sha256 = val.toLowerCase()
       else if (key === 'dim') {
         const dims = parseImetaDimensions(val)
         if (dims) {
@@ -131,7 +152,16 @@ export function extractImetaMap(
       }
     }
     const safe = sanitizePublicHttpsUrl(url)
-    if (safe) map.set(safe, { alt, mime, poster, width, height })
+    if (safe) {
+      map.set(safe, {
+        alt,
+        mime,
+        poster,
+        width,
+        height,
+        sha256: sha256 ?? extractBlossomSha256(safe) ?? undefined,
+      })
+    }
   }
   return map
 }
@@ -155,7 +185,7 @@ export function withVideoPreviewFragment(url: string): string {
 }
 
 export function parseNoteContent(
-  event: Pick<Event, 'content' | 'tags'> & { id?: string },
+  event: Pick<Event, 'content' | 'tags'> & { id?: string; kind?: number },
 ): ParsedNoteResult {
   const cacheId = typeof event.id === 'string' && event.id.length === 64 ? event.id : null
   if (cacheId) {
@@ -167,6 +197,20 @@ export function parseNoteContent(
     }
   }
   const imeta = extractImetaMap(event.tags)
+  const imetaByBaseUrl = new Map<string, { url: string; meta: ImetaEntry }>()
+  const imetaBySha256 = new Map<string, { url: string; meta: ImetaEntry }>()
+  for (const [imetaUrl, meta] of imeta.entries()) {
+    const base = stripUrlFragment(imetaUrl)
+    if (!imetaByBaseUrl.has(base)) imetaByBaseUrl.set(base, { url: imetaUrl, meta })
+    if (meta.sha256 && !imetaBySha256.has(meta.sha256)) {
+      imetaBySha256.set(meta.sha256, { url: imetaUrl, meta })
+    }
+  }
+  const topLevelMime = event.tags
+    .find((t) => t[0] === 'm' && typeof t[1] === 'string')?.[1]
+    ?.trim()
+  const isVideoEventKind = event.kind === 21 || event.kind === 22
+
   const media: MediaAttachment[] = []
   const mediaSeen = new Set<string>()
   const youtube: YouTubeRef[] = []
@@ -194,9 +238,19 @@ export function parseNoteContent(
       const safe = sanitizeHttpUrl(trimmed)
       if (safe) {
         const safePublicMedia = sanitizePublicHttpsUrl(trimmed)
-        const meta = safePublicMedia ? imeta.get(safePublicMedia) : undefined
+        const directMeta = safePublicMedia ? imeta.get(safePublicMedia) : undefined
+        const matchedImeta =
+          !directMeta && safePublicMedia
+            ? (imetaByBaseUrl.get(stripUrlFragment(safePublicMedia)) ??
+              (() => {
+                const sha = extractBlossomSha256(safePublicMedia)
+                return sha ? imetaBySha256.get(sha) : undefined
+              })())
+            : undefined
+        const meta = directMeta ?? matchedImeta?.meta
+        const effectiveMime = meta?.mime ?? (isVideoEventKind ? topLevelMime : undefined)
         const mediaKind = safePublicMedia
-          ? classifyMediaUrl(safePublicMedia, meta?.mime)
+          ? classifyMediaUrl(safePublicMedia, effectiveMime)
           : null
         const ytRef = extractYouTubeVideo(trimmed)
         // Also detect web stream URLs carrying a NIP-53 naddr1... (e.g. https://zap.stream/naddr1...)
@@ -273,11 +327,12 @@ export function parseNoteContent(
           } else if (mediaKind && safePublicMedia) {
             if (!mediaSeen.has(safePublicMedia)) {
               mediaSeen.add(safePublicMedia)
+              if (matchedImeta?.url) mediaSeen.add(matchedImeta.url)
               media.push({
                 url: safePublicMedia,
                 kind: mediaKind,
                 alt: meta?.alt,
-                mime: meta?.mime,
+                mime: effectiveMime,
                 poster: meta?.poster,
                 width: meta?.width,
                 height: meta?.height,
@@ -348,13 +403,13 @@ export function parseNoteContent(
   for (const [url, meta] of imeta.entries()) {
     if (!url.startsWith('https://')) continue
     if (!mediaSeen.has(url)) {
-      const kind = classifyMediaUrl(url, meta.mime) || 'image'
+      const kind = classifyMediaUrl(url, meta.mime ?? topLevelMime) || (isVideoEventKind ? 'video' : 'image')
       mediaSeen.add(url)
       media.push({
         url,
         kind,
         alt: meta.alt,
-        mime: meta.mime,
+        mime: meta.mime ?? topLevelMime,
         poster: meta.poster,
         width: meta.width,
         height: meta.height,
@@ -367,10 +422,10 @@ export function parseNoteContent(
     if (tag[0] !== 'url' || !tag[1]) continue
     const safe = sanitizePublicHttpsUrl(tag[1])
     if (!safe || mediaSeen.has(safe)) continue
-    const kind = classifyMediaUrl(safe)
+    const kind = classifyMediaUrl(safe, topLevelMime) || (isVideoEventKind ? 'video' : null)
     if (kind) {
       mediaSeen.add(safe)
-      media.push({ url: safe, kind })
+      media.push({ url: safe, kind, mime: topLevelMime })
     }
   }
 

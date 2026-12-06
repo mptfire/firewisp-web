@@ -36,7 +36,12 @@ import {
   uploadToBlossom,
   type BlossomUploadResult,
 } from '../lib/nostr/blossom'
-import { parseNoteContent, withVideoPreviewFragment, type MediaAttachment } from '../lib/nostr/content'
+import {
+  BLOSSOM_HEX_URL_RE,
+  parseNoteContent,
+  withVideoPreviewFragment,
+  type MediaAttachment,
+} from '../lib/nostr/content'
 import { formatChatTime } from '../lib/format'
 import { formatAudioSourceLabel } from '../lib/mediaAudio'
 import { buildLiveATag, decodeLiveNaddr, encodeLiveNaddr, isPlayableStreamUrl } from '../lib/nostr/nip53'
@@ -48,6 +53,7 @@ import { useNostrStore } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { AddToListButton } from '../components/AddToListButton'
 import { Avatar } from '../components/Avatar'
+import { BlossomBlobMedia } from '../components/BlossomBlobMedia'
 import { HlsVideoPlayer } from '../components/HlsVideoPlayer'
 import { LiveNowRow } from '../components/LiveNowRow'
 import { MediaLightbox } from '../components/MediaLightbox'
@@ -62,62 +68,6 @@ const ShareStreamModal = lazy(() =>
 const WatchWithModal = lazy(() =>
   import('../components/WatchWithModal').then((m) => ({ default: m.WatchWithModal })),
 )
-
-// Matches extensionless Blossom SHA-256 blob URLs (e.g. https://blossom.primal.net/<64-hex> or https://host/prefix/<64-hex>)
-const BLOSSOM_HEX_URL_RE = /^https:\/\/[^/]+(?:\/[^/?#]+)*\/[0-9a-f]{64}(?:[?#].*)?$/i
-
-/** Renders an extensionless Blossom SHA-256 URL as image -> video -> clickable link fallback */
-function BlossomBlobMedia({
-  url,
-  display,
-  onOpenLightbox,
-}: {
-  url: string
-  display: string
-  onOpenLightbox: (m: MediaAttachment) => void
-}) {
-  const [mode, setMode] = useState<'img' | 'video' | 'link'>('img')
-  if (mode === 'link') {
-    return (
-      <a
-        href={url}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="text-[#ff8a3d] hover:underline break-all"
-      >
-        {display}
-      </a>
-    )
-  }
-  if (mode === 'video') {
-    return (
-      <video
-        src={withVideoPreviewFragment(url)}
-        controls
-        playsInline
-        preload="metadata"
-        onError={() => setMode('link')}
-        className="relative z-[6] block mt-1.5 max-h-44 max-w-full rounded-lg border border-[#2a2d3d] bg-black"
-      />
-    )
-  }
-  return (
-    <button
-      type="button"
-      onClick={() => onOpenLightbox({ url, kind: 'image' })}
-      className="relative z-[6] block mt-1.5 rounded-lg overflow-hidden border border-[#2a2d3d] bg-[#0e0e11] hover:border-[#e8590c]/60 transition cursor-pointer"
-    >
-      <img
-        src={url}
-        alt="Chat media"
-        loading="lazy"
-        referrerPolicy="no-referrer"
-        onError={() => setMode('video')}
-        className="max-h-44 max-w-full object-contain"
-      />
-    </button>
-  )
-}
 
 function ChatMention({ pubkey, bech32 }: { pubkey: string; bech32: string }) {
   const profile = useNostrStore((s) => s.profiles[pubkey])
@@ -193,6 +143,7 @@ const ChatBubble = memo(function ChatBubble({
                     url={publicHttps}
                     display={seg.display}
                     onOpenLightbox={onOpenLightbox}
+                    variant="chat"
                   />
                 )
               }

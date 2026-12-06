@@ -55,7 +55,9 @@ import {
 } from '../lib/nostr/archiveSearch'
 import {
   filterEventsForSearch,
+  findMatchingProfiles,
   matchProfilesLocally,
+  resolveAuthorFromProfiles,
   resolveDirectPubkey,
   resolveNip05Pubkey,
   searchProfiles,
@@ -216,6 +218,14 @@ export function SearchPage() {
   const searchGenRef = useRef(0)
 
   const [archiveAuthorInput, setArchiveAuthorInput] = useState('')
+  const [archiveSelectedAuthor, setArchiveSelectedAuthor] = useState<{
+    pubkey: string
+    label: string
+  } | null>(null)
+  const [archiveAuthorFocused, setArchiveAuthorFocused] = useState(false)
+  const [archiveLoadedAuthorPk, setArchiveLoadedAuthorPk] = useState<string | null>(null)
+  const [archiveScanDepthPages, setArchiveScanDepthPages] = useState(60)
+  const [archiveLastAddedCount, setArchiveLastAddedCount] = useState<number | null>(null)
   const [archiveRelayChoice, setArchiveRelayChoice] = useState<string>('all')
   const [archiveCustomRelay, setArchiveCustomRelay] = useState('')
   const [archiveEvents, setArchiveEvents] = useState<Event[]>([])
@@ -261,27 +271,65 @@ export function SearchPage() {
     return safe ? { relays: [safe], relayKey: safe } : { relays: [], relayKey: archiveRelayChoice }
   }, [archiveRelayChoice, archiveCustomRelay, archiveRelayOptions])
 
+  const myArchiveLabel = useMemo(() => {
+    if (!myPubkey) return null
+    const pk = myPubkey.toLowerCase()
+    const prof = profiles[pk]
+    if (prof?.display_name || prof?.name) return prof.display_name || prof.name || null
+    try {
+      return `${nip19.npubEncode(pk).slice(0, 12)}…`
+    } catch {
+      return `${pk.slice(0, 10)}…`
+    }
+  }, [myPubkey, profiles])
+
+  const archiveAuthorSuggestions = useMemo(() => {
+    const trimmed = archiveAuthorInput.trim().replace(/^nostr:/i, '')
+    if (!trimmed || resolveDirectPubkey(trimmed)) return []
+    return findMatchingProfiles(trimmed, profiles, {
+      myPubkey,
+      follows,
+      limit: 6,
+    })
+  }, [archiveAuthorInput, profiles, myPubkey, follows])
+
   const resolveArchiveAuthor = useCallback(async (): Promise<string | null> => {
     const raw = archiveAuthorInput.trim()
     if (!raw) return myPubkey ? myPubkey.toLowerCase() : null
-    const direct = resolveDirectPubkey(raw)
+    if (archiveSelectedAuthor && archiveSelectedAuthor.label === raw) {
+      return archiveSelectedAuthor.pubkey
+    }
+    const cleaned = raw.replace(/^nostr:/i, '').trim()
+    const direct = resolveDirectPubkey(cleaned)
     if (direct) return direct
-    const parsedNip05 = parseNip05Handle(raw)
+    const parsedNip05 = parseNip05Handle(cleaned.replace(/^@+/, ''))
     if (parsedNip05) {
       return resolveNip05Pubkey(parsedNip05.handle)
     }
+    const localMatch = resolveAuthorFromProfiles(cleaned, profiles, { myPubkey, follows })
+    if (localMatch) return localMatch
+    const remoteHits = await searchProfiles(cleaned.replace(/^@+/, ''), searchRelays)
+    if (remoteHits[0]?.pubkey) return remoteHits[0].pubkey
     return null
-  }, [archiveAuthorInput, myPubkey])
+  }, [archiveAuthorInput, archiveSelectedAuthor, myPubkey, profiles, follows, searchRelays])
 
   useEffect(() => {
     if (searchScope !== 'archive') return
     const raw = archiveAuthorInput.trim()
-    const directPk = raw ? resolveDirectPubkey(raw) : myPubkey?.toLowerCase() ?? null
+    const cleaned = raw.replace(/^nostr:/i, '').trim()
+    const directPk = !raw
+      ? (myPubkey?.toLowerCase() ?? null)
+      : archiveSelectedAuthor && archiveSelectedAuthor.label === raw
+        ? archiveSelectedAuthor.pubkey
+        : (resolveDirectPubkey(cleaned) ??
+          resolveAuthorFromProfiles(cleaned, profiles, { myPubkey, follows }))
     if (!directPk) return
     const { relayKey } = resolveArchiveRelays()
     const cached = getCachedArchive(directPk, relayKey)
     if (cached) {
       setArchiveEvents(cached.events)
+      setArchiveLoadedAuthorPk(directPk)
+      setArchiveLastAddedCount(null)
       setArchiveReachedEnd(cached.reachedEnd)
       setArchiveEngagement(cached.engagement ?? null)
       setArchiveProgress({
@@ -293,7 +341,15 @@ export function SearchPage() {
       })
       setArchiveError(null)
     }
-  }, [searchScope, archiveAuthorInput, myPubkey, resolveArchiveRelays])
+  }, [
+    searchScope,
+    archiveAuthorInput,
+    archiveSelectedAuthor,
+    myPubkey,
+    profiles,
+    follows,
+    resolveArchiveRelays,
+  ])
 
   const handleStopArchiveScan = useCallback(() => {
     archiveAbortRef.current?.abort()
@@ -309,8 +365,8 @@ export function SearchPage() {
       if (!authorPk) {
         setArchiveError(
           myPubkey
-            ? 'Could not resolve author. Leave blank for your notes or enter a valid npub1 / hex / user@domain.'
-            : 'Sign in or enter an author (npub1, hex, or user@domain) to scan.',
+            ? 'Could not resolve author. Leave blank for your archive or enter a username, user@domain, npub1, or hex.'
+            : 'Sign in or enter a username, user@domain, npub1, or hex to scan.',
         )
         return
       }
@@ -325,6 +381,8 @@ export function SearchPage() {
         const cached = getCachedArchive(authorPk, relayKey)
         if (cached) {
           setArchiveEvents(cached.events)
+          setArchiveLoadedAuthorPk(authorPk)
+          setArchiveLastAddedCount(null)
           setArchiveReachedEnd(cached.reachedEnd)
           setArchiveEngagement(cached.engagement ?? null)
           setArchiveProgress({
@@ -338,21 +396,34 @@ export function SearchPage() {
         }
       }
 
+      const isSameAuthorAdditive =
+        forceRescan && archiveLoadedAuthorPk === authorPk && archiveEvents.length > 0
+
       archiveAbortRef.current?.abort()
       archiveStatsAbortRef.current?.abort()
       const ctrl = new AbortController()
       archiveAbortRef.current = ctrl
 
+      const nextDepthPages = isSameAuthorAdditive
+        ? Math.min(240, archiveScanDepthPages + 60)
+        : 60
+      const prevCount = isSameAuthorAdditive ? archiveEvents.length : 0
+
       setArchiveScanning(true)
       setArchiveReachedEnd(false)
-      setArchiveEvents([])
-      setArchiveEngagement(null)
+      setArchiveLastAddedCount(null)
+      setArchiveLoadedAuthorPk(authorPk)
+      if (!isSameAuthorAdditive) {
+        setArchiveScanDepthPages(60)
+        setArchiveEvents([])
+        setArchiveEngagement(null)
+      }
       setArchiveStatsProgress(null)
       setArchiveProgress({
         phase: 'scanning',
         pages: 0,
-        scanned: 0,
-        oldestCreatedAt: null,
+        scanned: prevCount,
+        oldestCreatedAt: isSameAuthorAdditive ? (archiveProgress?.oldestCreatedAt ?? null) : null,
         relaysUsed: targetRelays,
       })
       void fetchProfiles([authorPk])
@@ -361,6 +432,14 @@ export function SearchPage() {
         const result = await scanAuthorArchive({
           authorPubkey: authorPk,
           relays: targetRelays,
+          ...(isSameAuthorAdditive
+            ? {
+                initialEvents: archiveEvents,
+                mergeWithExisting: true,
+                maxPages: nextDepthPages,
+                pageTimeoutMs: 9_000,
+              }
+            : {}),
           signal: ctrl.signal,
           onBatch: (evs, prog) => {
             setArchiveEvents(evs)
@@ -370,6 +449,10 @@ export function SearchPage() {
         })
         setArchiveEvents(result.events)
         setArchiveReachedEnd(result.reachedEnd)
+        if (isSameAuthorAdditive) {
+          setArchiveScanDepthPages(nextDepthPages)
+          setArchiveLastAddedCount(Math.max(0, result.events.length - prevCount))
+        }
         if (!result.cancelled) {
           setCachedArchive({
             authorPubkey: authorPk,
@@ -378,6 +461,7 @@ export function SearchPage() {
             oldestCreatedAt: result.oldestCreatedAt,
             reachedEnd: result.reachedEnd,
             scannedAt: Date.now(),
+            ...(isSameAuthorAdditive && archiveEngagement ? { engagement: archiveEngagement } : {}),
           })
         }
       } catch (err) {
@@ -391,6 +475,11 @@ export function SearchPage() {
     },
     [
       archiveScanning,
+      archiveLoadedAuthorPk,
+      archiveEvents,
+      archiveScanDepthPages,
+      archiveProgress?.oldestCreatedAt,
+      archiveEngagement,
       resolveArchiveAuthor,
       resolveArchiveRelays,
       myPubkey,
@@ -476,7 +565,10 @@ export function SearchPage() {
     const ctrl = new AbortController()
     archiveAbortRef.current = ctrl
 
+    const prevCount = archiveEvents.length
     setArchiveScanning(true)
+    setArchiveLastAddedCount(null)
+    setArchiveLoadedAuthorPk(authorPk)
     setArchiveEngagement(null)
     setArchiveStatsProgress(null)
     try {
@@ -494,6 +586,7 @@ export function SearchPage() {
       })
       setArchiveEvents(result.events)
       setArchiveReachedEnd(result.reachedEnd)
+      setArchiveLastAddedCount(Math.max(0, result.events.length - prevCount))
       if (!result.cancelled) {
         setCachedArchive({
           authorPubkey: authorPk,
@@ -1374,6 +1467,9 @@ export function SearchPage() {
                   onClick={() => {
                     clearArchiveCache()
                     setArchiveEvents([])
+                    setArchiveLoadedAuthorPk(null)
+                    setArchiveScanDepthPages(60)
+                    setArchiveLastAddedCount(null)
                     setArchiveEngagement(null)
                     setArchiveStatsProgress(null)
                     setArchiveProgress(null)
@@ -1408,22 +1504,93 @@ export function SearchPage() {
                 </select>
               </label>
 
-              <label className="space-y-1">
-                <span className="text-[11px] text-[#9a9890] block">Account to Scan</span>
-                <input
-                  type="text"
-                  value={archiveAuthorInput}
-                  onChange={(e) => setArchiveAuthorInput(e.target.value)}
-                  disabled={archiveScanning}
-                  placeholder={
-                    myPubkey
-                      ? 'My account (default) or paste npub1… / user@domain'
-                      : 'Paste npub1…, hex pubkey, or user@domain'
-                  }
-                  className="w-full px-2.5 py-2 rounded-xl bg-[#15161c] border border-[#2a2d3a] text-xs focus:outline-none focus:border-[#e8590c]"
-                />
-              </label>
+              <div className="space-y-1 relative">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] text-[#9a9890]">Account to Scan</span>
+                  {!archiveAuthorInput.trim() && myPubkey ? (
+                    <span className="text-[10px] text-emerald-400 truncate max-w-[170px]">
+                      Your archive ({myArchiveLabel})
+                    </span>
+                  ) : archiveAuthorInput.trim() ? (
+                    <span className="text-[10px] text-[#ff922b]">Custom account</span>
+                  ) : null}
+                </div>
+                <div className="relative">
+                  <input
+                    type="text"
+                    aria-label="Account to Scan"
+                    value={archiveAuthorInput}
+                    onChange={(e) => {
+                      setArchiveAuthorInput(e.target.value)
+                      setArchiveSelectedAuthor(null)
+                    }}
+                    onFocus={() => setArchiveAuthorFocused(true)}
+                    onBlur={() => setArchiveAuthorFocused(false)}
+                    disabled={archiveScanning}
+                    placeholder={
+                      myPubkey
+                        ? 'Leave blank for your archive — or type username, user@domain, npub1…'
+                        : 'Type username, user@domain, or npub1…'
+                    }
+                    className="w-full px-2.5 pr-7 py-2 rounded-xl bg-[#15161c] border border-[#2a2d3a] text-xs focus:outline-none focus:border-[#e8590c]"
+                  />
+                  {archiveAuthorInput && !archiveScanning && (
+                    <button
+                      type="button"
+                      aria-label="Clear account to scan"
+                      title="Switch back to your own archive"
+                      onClick={() => {
+                        setArchiveAuthorInput('')
+                        setArchiveSelectedAuthor(null)
+                      }}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-[#7c7a72] hover:text-white cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+                {archiveAuthorFocused && !archiveScanning && archiveAuthorSuggestions.length > 0 && (
+                  <div className="absolute left-0 right-0 top-full mt-1 z-30 rounded-xl border border-[#2a2d3a] bg-[#15161c] shadow-xl overflow-hidden max-h-56 overflow-y-auto">
+                    {archiveAuthorSuggestions.map((hit) => {
+                      const primaryLabel =
+                        hit.display_name || hit.name || hit.nip05 || `${hit.pubkey.slice(0, 12)}…`
+                      const isMe = Boolean(myPubkey && hit.pubkey === myPubkey.toLowerCase())
+                      const secondary =
+                        hit.nip05 ||
+                        (hit.name && hit.name !== primaryLabel ? `@${hit.name}` : '') ||
+                        `${nip19.npubEncode(hit.pubkey).slice(0, 16)}…`
+                      return (
+                        <button
+                          key={hit.pubkey}
+                          type="button"
+                          onMouseDown={(e) => e.preventDefault()}
+                          onClick={() => {
+                            setArchiveAuthorInput(primaryLabel)
+                            setArchiveSelectedAuthor({ pubkey: hit.pubkey, label: primaryLabel })
+                            setArchiveAuthorFocused(false)
+                          }}
+                          className="w-full px-3 py-2 text-left hover:bg-[#1e2130] flex items-center justify-between gap-2 text-xs cursor-pointer border-b border-[#20222c] last:border-b-0"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-[#ece9e1] font-medium truncate">
+                              {primaryLabel}{' '}
+                              {isMe && <span className="text-[10px] text-emerald-400">(You)</span>}
+                            </div>
+                            <div className="text-[10px] text-[#8c8a82] truncate">{secondary}</div>
+                          </div>
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
             </div>
+
+            <p className="text-[11px] text-[#8c8a82]">
+              {myPubkey
+                ? 'Defaults to your own archive. Leave Account to Scan blank for your notes, or type a username, NIP-05, or npub1… to scan someone else.'
+                : 'Sign in to scan your own archive by default, or enter any username, NIP-05, or npub1…'}
+            </p>
 
             {archiveRelayChoice === 'custom' && (
               <input
@@ -1455,7 +1622,11 @@ export function SearchPage() {
                     className="px-3.5 py-2 rounded-xl bg-[#e8590c] hover:bg-[#d9480f] text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <Archive className="w-3.5 h-3.5" />
-                    {archiveEvents.length > 0 ? 'Load / Scan Archive' : 'Scan Archive'}
+                    {archiveEvents.length > 0
+                      ? 'Load / Scan Archive'
+                      : !archiveAuthorInput.trim() && myPubkey
+                        ? 'Scan My Archive'
+                        : 'Scan Archive'}
                   </button>
                   {archiveEvents.length > 0 && !archiveReachedEnd && (
                     <button
@@ -1469,11 +1640,12 @@ export function SearchPage() {
                   {archiveEvents.length > 0 && (
                     <button
                       type="button"
+                      title="Keeps existing notes, pulls newer posts, fills relay gaps, and scans deeper"
                       onClick={() => void handleStartArchiveScan(true)}
                       className="px-3 py-2 rounded-xl bg-[#181a24] hover:bg-[#222534] border border-[#2a2d3a] text-xs font-medium text-[#d4d2cb] inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <RefreshCw className="w-3.5 h-3.5" />
-                      Rescan
+                      Rescan deeper
                     </button>
                   )}
                 </>
@@ -1491,6 +1663,9 @@ export function SearchPage() {
                     {` · ${filteredArchiveItems.length.toLocaleString()} ${
                       filteredArchiveItems.length === 1 ? 'match' : 'matches'
                     }`}
+                    {!archiveScanning && archiveLastAddedCount !== null && archiveLastAddedCount > 0
+                      ? ` · +${archiveLastAddedCount.toLocaleString()} new`
+                      : ''}
                     {!archiveScanning && archiveReachedEnd
                       ? ' · full history reached'
                       : archiveProgress.phase === 'cancelled'
@@ -1798,38 +1973,6 @@ export function SearchPage() {
                         className="text-[#ff922b] hover:underline cursor-pointer"
                       >
                         Reset archive filters
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                <div className="space-y-1">
-                  <span className="text-[10px] uppercase tracking-wider text-[#7c7a72] block">
-                    Mentioned / Reposted Person (npub or name)
-                  </span>
-                  <div className="relative">
-                    <input
-                      type="text"
-                      value={archivePersonFilter}
-                      onChange={(e) => {
-                        setArchivePersonFilter(e.target.value)
-                        setArchiveVisibleLimit(50)
-                      }}
-                      placeholder="Paste npub1…, nprofile1…, hex pubkey, or name…"
-                      aria-label="Filter archive by npub or person"
-                      className="w-full px-2.5 pr-7 py-1.5 rounded-lg bg-[#15161c] border border-[#2a2d3a] text-xs focus:outline-none focus:border-[#e8590c]"
-                    />
-                    {archivePersonFilter && (
-                      <button
-                        type="button"
-                        aria-label="Clear npub filter"
-                        onClick={() => {
-                          setArchivePersonFilter('')
-                          setArchiveVisibleLimit(50)
-                        }}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 text-[#7c7a72] hover:text-white cursor-pointer"
-                      >
-                        <X className="w-3.5 h-3.5" />
                       </button>
                     )}
                   </div>

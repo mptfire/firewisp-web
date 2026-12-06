@@ -12,6 +12,74 @@ export interface ProfileSearchHit {
   nip05?: string
 }
 
+export function normalizeSearchText(raw: string): string {
+  return raw.normalize('NFKC').toLowerCase().trim()
+}
+
+export function findMatchingProfiles(
+  rawInput: string,
+  profiles: Readonly<
+    Record<string, { name?: string; display_name?: string; picture?: string; nip05?: string }>
+  >,
+  options?: { myPubkey?: string | null; follows?: readonly string[]; limit?: number },
+): ProfileSearchHit[] {
+  const needle = normalizeSearchText(rawInput.replace(/^@+/, ''))
+  if (!needle) return []
+
+  const myPk = options?.myPubkey ? options.myPubkey.toLowerCase() : null
+  const followSet = new Set((options?.follows ?? []).map((p) => p.toLowerCase()))
+  const scored: Array<{ score: number; label: string; hit: ProfileSearchHit }> = []
+
+  for (const [rawPk, prof] of Object.entries(profiles)) {
+    const pk = rawPk.toLowerCase()
+    const nameNorm = normalizeSearchText(prof?.name || '')
+    const displayNorm = normalizeSearchText(prof?.display_name || '')
+    const nip05Norm = normalizeSearchText(prof?.nip05 || '')
+    const nip05Local = nip05Norm.includes('@') ? nip05Norm.split('@')[0] : ''
+    const fields = [nameNorm, displayNorm, nip05Norm, nip05Local].filter(Boolean)
+
+    let score = 0
+    if (fields.some((f) => f === needle)) {
+      score = 100
+    } else if (fields.some((f) => f.startsWith(needle))) {
+      score = 60
+    } else {
+      const haystack = `${displayNorm} ${nameNorm} ${nip05Norm}`.trim()
+      if (!haystack.includes(needle)) continue
+      score = 25
+    }
+
+    if (myPk && pk === myPk) score += 30
+    else if (followSet.has(pk)) score += 15
+
+    const label = prof?.display_name || prof?.name || prof?.nip05 || pk.slice(0, 12)
+    scored.push({
+      score,
+      label: normalizeSearchText(label),
+      hit: {
+        pubkey: pk,
+        name: prof?.name,
+        display_name: prof?.display_name,
+        picture: prof?.picture,
+        nip05: prof?.nip05,
+      },
+    })
+  }
+
+  scored.sort((a, b) => b.score - a.score || a.label.localeCompare(b.label))
+  return scored.slice(0, options?.limit ?? 8).map((item) => item.hit)
+}
+
+export function resolveAuthorFromProfiles(
+  rawInput: string,
+  profiles: Readonly<
+    Record<string, { name?: string; display_name?: string; picture?: string; nip05?: string }>
+  >,
+  options?: { myPubkey?: string | null; follows?: readonly string[] },
+): string | null {
+  return findMatchingProfiles(rawInput, profiles, { ...options, limit: 1 })[0]?.pubkey ?? null
+}
+
 export function resolveDirectPubkey(raw: string): string | null {
   const clean = raw.trim()
   if (!clean) return null
@@ -102,10 +170,12 @@ export async function searchProfiles(
     }
   }
 
-  const lower = q.toLowerCase()
+  const normQuery = normalizeSearchText(q)
   for (const [pk, prof] of Object.entries(nostr.profiles)) {
-    const haystack = `${prof.display_name || ''} ${prof.name || ''} ${prof.nip05 || ''}`.toLowerCase()
-    if (haystack.includes(lower)) {
+    const haystack = normalizeSearchText(
+      `${prof.display_name || ''} ${prof.name || ''} ${prof.nip05 || ''}`,
+    )
+    if (haystack.includes(normQuery)) {
       addHit(pk)
       if (hits.size >= 15) break
     }
