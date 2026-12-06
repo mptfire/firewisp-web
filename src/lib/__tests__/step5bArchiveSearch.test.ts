@@ -29,6 +29,7 @@ import {
   resolveAuthorFromProfiles,
 } from '../nostr/profileSearch'
 import { useNostrStore } from '../store/useNostrStore'
+import { useSettingsStore } from '../store/useSettingsStore'
 
 const PK_ALICE = 'a'.repeat(64)
 const PK_OTHER = 'b'.repeat(64)
@@ -825,5 +826,57 @@ describe('Step 5b: Deep Archive Search', () => {
     const coveredAll = [{ since: null, until: null }]
     expect(isBoundsCovered(coveredAll, allHist)).toBe(true)
     expect(isBoundsCovered(coveredAll, y2023)).toBe(true)
+  })
+
+  it('validates and isolates personal archivalRelay per account in useSettingsStore', () => {
+    const prevStorage = globalThis.localStorage
+    const mem = new Map<string, string>()
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (k: string) => mem.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          mem.set(k, v)
+        },
+        removeItem: (k: string) => {
+          mem.delete(k)
+        },
+        clear: () => {
+          mem.clear()
+        },
+        key: (i: number) => [...mem.keys()][i] ?? null,
+        get length() {
+          return mem.size
+        },
+      },
+    })
+
+    try {
+      const settings = useSettingsStore.getState()
+      settings.clearAllAccountSettings()
+
+      settings.switchSettingsAccount(PK_ALICE)
+      expect(useSettingsStore.getState().archivalRelay).toBe('')
+      expect(settings.setArchivalRelay('http://insecure.example')).toBe(false)
+      expect(settings.setArchivalRelay('wss://archive.example.com/')).toBe(true)
+      expect(useSettingsStore.getState().archivalRelay).toBe('wss://archive.example.com')
+
+      settings.switchSettingsAccount(PK_OTHER)
+      expect(useSettingsStore.getState().archivalRelay).toBe('')
+      expect(settings.setArchivalRelay('ws://127.0.0.1:4869')).toBe(true)
+      expect(useSettingsStore.getState().archivalRelay).toBe('ws://127.0.0.1:4869')
+
+      settings.switchSettingsAccount(PK_ALICE)
+      expect(useSettingsStore.getState().archivalRelay).toBe('wss://archive.example.com')
+
+      expect(settings.setArchivalRelay('')).toBe(true)
+      expect(useSettingsStore.getState().archivalRelay).toBe('')
+      settings.clearAllAccountSettings()
+    } finally {
+      Object.defineProperty(globalThis, 'localStorage', {
+        configurable: true,
+        value: prevStorage,
+      })
+    }
   })
 })

@@ -168,6 +168,8 @@ export function SearchPage() {
   const privateMutedHashtags = useSettingsStore((s) => s.privateMutedHashtags)
   const privateMutedWords = useSettingsStore((s) => s.privateMutedWords)
   const relays = useSettingsStore((s) => s.relays)
+  const archivalRelay = useSettingsStore((s) => s.archivalRelay)
+  const setArchivalRelay = useSettingsStore((s) => s.setArchivalRelay)
   const strictRelayOnly = useSettingsStore((s) => s.strictRelayOnly)
   const wotFilterSearch = useSettingsStore((s) => s.wotFilterSearch)
   const setWotFilterSearch = useSettingsStore((s) => s.setWotFilterSearch)
@@ -240,6 +242,10 @@ export function SearchPage() {
   const [archiveCoveredBounds, setArchiveCoveredBounds] = useState<ArchiveBoundsInterval[]>([])
   const [archiveRelayChoice, setArchiveRelayChoice] = useState<string>('all')
   const [archiveCustomRelay, setArchiveCustomRelay] = useState('')
+  const [editingMyArchivalRelay, setEditingMyArchivalRelay] = useState(false)
+  const [myArchivalDraft, setMyArchivalDraft] = useState('')
+  const [myArchivalError, setMyArchivalError] = useState<string | null>(null)
+  const archiveCustomRelayRef = useRef<HTMLInputElement | null>(null)
   const [archiveEvents, setArchiveEvents] = useState<Event[]>([])
   const [archiveProgress, setArchiveProgress] = useState<ArchiveScanProgress | null>(null)
   const [archiveScanning, setArchiveScanning] = useState(false)
@@ -271,18 +277,6 @@ export function SearchPage() {
     }
   }, [])
 
-  const resolveArchiveRelays = useCallback((): { relays: string[]; relayKey: string } => {
-    if (archiveRelayChoice === 'all') {
-      return { relays: archiveRelayOptions, relayKey: 'all' }
-    }
-    if (archiveRelayChoice === 'custom') {
-      const safe = sanitizeRelayUrl(archiveCustomRelay)
-      return safe ? { relays: [safe], relayKey: safe } : { relays: [], relayKey: 'custom' }
-    }
-    const safe = sanitizeRelayUrl(archiveRelayChoice)
-    return safe ? { relays: [safe], relayKey: safe } : { relays: [], relayKey: archiveRelayChoice }
-  }, [archiveRelayChoice, archiveCustomRelay, archiveRelayOptions])
-
   const myArchiveLabel = useMemo(() => {
     if (!myPubkey) return null
     const pk = myPubkey.toLowerCase()
@@ -305,11 +299,21 @@ export function SearchPage() {
     })
   }, [archiveAuthorInput, profiles, myPubkey, follows])
 
-  const resolvedArchiveBadge = useMemo(() => {
+  const resolvedTargetInfo = useMemo(() => {
     const raw = archiveAuthorInput.trim()
     if (!raw) {
-      if (!myPubkey) return null
-      return { text: `Your archive (${myArchiveLabel})`, tone: 'emerald' as const }
+      if (!myPubkey) {
+        return {
+          isSelf: false,
+          displayLabel: 'Selected account',
+          badge: null,
+        }
+      }
+      return {
+        isSelf: true,
+        displayLabel: myArchiveLabel || 'Your account',
+        badge: { text: `Your archive (${myArchiveLabel})`, tone: 'emerald' as const },
+      }
     }
     const cleaned = raw.replace(/^nostr:/i, '').trim()
     const pk =
@@ -317,6 +321,7 @@ export function SearchPage() {
         ? archiveSelectedAuthor.pubkey
         : (resolveDirectPubkey(cleaned) ??
           resolveAuthorFromProfiles(cleaned, profiles, { myPubkey, follows }))
+    const isSelf = Boolean(myPubkey && pk && pk.toLowerCase() === myPubkey.toLowerCase())
     if (pk) {
       const prof = profiles[pk]
       const name = prof?.display_name || prof?.name
@@ -327,13 +332,21 @@ export function SearchPage() {
         // fallback to hex prefix
       }
       return {
-        text: name ? `${name} (${shortNpub})` : shortNpub,
-        tone: 'amber' as const,
+        isSelf,
+        displayLabel: name || shortNpub,
+        badge: {
+          text: name ? `${name} (${shortNpub})` : shortNpub,
+          tone: isSelf ? ('emerald' as const) : ('amber' as const),
+        },
       }
     }
     return {
-      text: `Lookup: ${raw.slice(0, 22)}${raw.length > 22 ? '…' : ''}`,
-      tone: 'muted' as const,
+      isSelf: false,
+      displayLabel: raw,
+      badge: {
+        text: `Lookup: ${raw.slice(0, 22)}${raw.length > 22 ? '…' : ''}`,
+        tone: 'muted' as const,
+      },
     }
   }, [
     archiveAuthorInput,
@@ -342,6 +355,52 @@ export function SearchPage() {
     myArchiveLabel,
     profiles,
     follows,
+  ])
+
+  const activeArchivalRelayDisplay = useMemo(() => {
+    if (resolvedTargetInfo.isSelf) {
+      if (archiveRelayChoice === 'custom') {
+        return sanitizeRelayUrl(archiveCustomRelay) || archivalRelay || null
+      }
+      return archivalRelay || null
+    }
+    if (archiveRelayChoice === 'custom') {
+      return sanitizeRelayUrl(archiveCustomRelay)
+    }
+    if (archiveRelayChoice === '__personal_archival__') {
+      return archivalRelay || null
+    }
+    if (archiveRelayChoice !== 'all') {
+      return sanitizeRelayUrl(archiveRelayChoice)
+    }
+    return null
+  }, [resolvedTargetInfo.isSelf, archiveRelayChoice, archiveCustomRelay, archivalRelay])
+
+  const resolveArchiveRelays = useCallback((): { relays: string[]; relayKey: string } => {
+    if (archiveRelayChoice === '__personal_archival__') {
+      return archivalRelay
+        ? { relays: [archivalRelay], relayKey: archivalRelay }
+        : { relays: [], relayKey: '__personal_archival__' }
+    }
+    if (archiveRelayChoice === 'all') {
+      const base =
+        resolvedTargetInfo.isSelf && archivalRelay
+          ? [archivalRelay, ...archiveRelayOptions.filter((u) => u !== archivalRelay)]
+          : archiveRelayOptions
+      return { relays: base, relayKey: 'all' }
+    }
+    if (archiveRelayChoice === 'custom') {
+      const safe = sanitizeRelayUrl(archiveCustomRelay)
+      return safe ? { relays: [safe], relayKey: safe } : { relays: [], relayKey: 'custom' }
+    }
+    const safe = sanitizeRelayUrl(archiveRelayChoice)
+    return safe ? { relays: [safe], relayKey: safe } : { relays: [], relayKey: archiveRelayChoice }
+  }, [
+    archiveRelayChoice,
+    archiveCustomRelay,
+    archiveRelayOptions,
+    archivalRelay,
+    resolvedTargetInfo.isSelf,
   ])
 
   const resolveArchiveAuthor = useCallback(async (): Promise<string | null> => {
@@ -1719,6 +1778,11 @@ export function SearchPage() {
                       ? `All configured relays (${archiveRelayOptions.length})`
                       : `All configured + author NIP-65 relays (${archiveRelayOptions.length}+)`}
                   </option>
+                  {archivalRelay && (
+                    <option value="__personal_archival__">
+                      My Archival Relay ({archivalRelay.replace(/^wss?:\/\//, '')})
+                    </option>
+                  )}
                   {archiveRelayOptions.map((url) => (
                     <option key={url} value={url}>
                       {url.replace(/^wss?:\/\//, '')}
@@ -1731,18 +1795,18 @@ export function SearchPage() {
               <div className="space-y-1 relative">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] text-[#9a9890] shrink-0">Account to Scan</span>
-                  {resolvedArchiveBadge && (
+                  {resolvedTargetInfo.badge && (
                     <span
-                      title={resolvedArchiveBadge.text}
+                      title={resolvedTargetInfo.badge.text}
                       className={`text-[10px] font-mono truncate max-w-[200px] ${
-                        resolvedArchiveBadge.tone === 'emerald'
+                        resolvedTargetInfo.badge.tone === 'emerald'
                           ? 'text-emerald-400'
-                          : resolvedArchiveBadge.tone === 'amber'
+                          : resolvedTargetInfo.badge.tone === 'amber'
                             ? 'text-[#ff922b]'
                             : 'text-[#9a9890]'
                       }`}
                     >
-                      {resolvedArchiveBadge.text}
+                      {resolvedTargetInfo.badge.text}
                     </span>
                   )}
                 </div>
@@ -1822,6 +1886,166 @@ export function SearchPage() {
                 ? `Defaults to your own archive and ${currentCalendarYear}. Pick any Year, Month, or Date Window below before scanning—or switch Year to All years for full history.`
                 : 'Sign in to scan your own archive by default, or enter any username, NIP-05, or npub1…'}
             </p>
+
+            {/* Dedicated Personal / Custom Archival Relay card (always separate from standard & NIP-65 relays) */}
+            <div className="rounded-xl bg-[#0e0f14] border border-[#262938] px-3 py-2.5 space-y-2 text-[11px]">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold text-[#e4e1d8]">
+                  {resolvedTargetInfo.isSelf
+                    ? 'Your Archival Relay'
+                    : `Archival Relay for ${resolvedTargetInfo.displayLabel}`}
+                </span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {activeArchivalRelayDisplay ? (
+                    <>
+                      <span className="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 font-mono text-[10px] text-emerald-300">
+                        ✓ {activeArchivalRelayDisplay.replace(/^wss?:\/\//, '')}
+                      </span>
+                      {resolvedTargetInfo.isSelf ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMyArchivalDraft(archivalRelay)
+                              setMyArchivalError(null)
+                              setEditingMyArchivalRelay(true)
+                            }}
+                            className="px-2 py-0.5 rounded bg-[#181a24] hover:bg-[#222534] border border-[#2a2d3a] text-[10px] text-[#d4d2cb] cursor-pointer"
+                          >
+                            Edit
+                          </button>
+                          {archivalRelay && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setArchivalRelay('')
+                                if (archiveRelayChoice === '__personal_archival__') {
+                                  setArchiveRelayChoice('all')
+                                }
+                              }}
+                              className="px-2 py-0.5 rounded bg-[#181a24] hover:bg-red-500/15 border border-[#2a2d3a] text-[10px] text-[#9a9890] hover:text-red-300 cursor-pointer"
+                            >
+                              Clear
+                            </button>
+                          )}
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setArchiveRelayChoice('custom')
+                            setTimeout(() => archiveCustomRelayRef.current?.focus(), 0)
+                          }}
+                          className="px-2 py-0.5 rounded bg-[#181a24] hover:bg-[#222534] border border-[#2a2d3a] text-[10px] text-[#d4d2cb] cursor-pointer"
+                        >
+                          Change
+                        </button>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <span className="px-2 py-0.5 rounded bg-[#181a24] border border-[#2a2d3a] text-[10px] text-[#ff922b]">
+                        None entered
+                      </span>
+                      {resolvedTargetInfo.isSelf ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMyArchivalDraft(archivalRelay)
+                            setMyArchivalError(null)
+                            setEditingMyArchivalRelay(true)
+                          }}
+                          className="px-2 py-0.5 rounded bg-[#e8590c]/20 hover:bg-[#e8590c]/30 border border-[#e8590c]/45 text-[10px] font-semibold text-[#ff922b] cursor-pointer"
+                        >
+                          Set archival relay
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setArchiveRelayChoice('custom')
+                            setTimeout(() => archiveCustomRelayRef.current?.focus(), 0)
+                          }}
+                          className="px-2 py-0.5 rounded bg-[#e8590c]/20 hover:bg-[#e8590c]/30 border border-[#e8590c]/45 text-[10px] font-semibold text-[#ff922b] cursor-pointer"
+                        >
+                          Enter custom archival relay
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {!activeArchivalRelayDisplay && !editingMyArchivalRelay && (
+                <p className="text-[10px] text-[#7c7a72]">
+                  {resolvedTargetInfo.isSelf
+                    ? 'No personal archival relay saved yet (e.g. Citrine ws://127.0.0.1:4869 or wss://archive.domain). Separate from your everyday relays.'
+                    : `No dedicated archival relay entered for ${resolvedTargetInfo.displayLabel}. Querying standard relays below unless you enter one.`}
+                </p>
+              )}
+
+              {editingMyArchivalRelay && resolvedTargetInfo.isSelf && (
+                <div className="space-y-1.5 pt-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={myArchivalDraft}
+                      onChange={(e) => {
+                        setMyArchivalDraft(e.target.value)
+                        setMyArchivalError(null)
+                      }}
+                      placeholder="wss://archive.yourdomain.com or ws://127.0.0.1:4869"
+                      aria-label="Personal archival relay URL"
+                      className="flex-1 min-w-[200px] px-2.5 py-1.5 rounded-lg bg-[#15161c] border border-[#2a2d3a] text-xs font-mono text-white focus:outline-none focus:border-[#e8590c]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const trimmed = myArchivalDraft.trim()
+                        if (!trimmed) {
+                          setArchivalRelay('')
+                          setEditingMyArchivalRelay(false)
+                          return
+                        }
+                        if (!setArchivalRelay(trimmed)) {
+                          setMyArchivalError('Invalid URL. Use wss://… or local ws://127.0.0.1:…')
+                          return
+                        }
+                        setEditingMyArchivalRelay(false)
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg bg-[#e8590c] hover:bg-[#d9480f] text-[11px] font-semibold text-white cursor-pointer"
+                    >
+                      Save
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingMyArchivalRelay(false)
+                        setMyArchivalError(null)
+                      }}
+                      className="px-2 py-1.5 rounded-lg bg-[#181a24] hover:bg-[#222534] border border-[#2a2d3a] text-[11px] text-[#c2bfb7] cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                  {myArchivalError && <p className="text-[10px] text-red-400">{myArchivalError}</p>}
+                </div>
+              )}
+            </div>
+
+            {archiveRelayChoice === 'custom' && (
+              <input
+                ref={archiveCustomRelayRef}
+                type="text"
+                value={archiveCustomRelay}
+                onChange={(e) => setArchiveCustomRelay(e.target.value)}
+                disabled={archiveScanning}
+                placeholder="wss://archive.example.com or ws://127.0.0.1:4869"
+                aria-label="Custom archival relay URL"
+                className="w-full px-3 py-2 rounded-xl bg-[#15161c] border border-[#e8590c]/50 text-xs font-mono focus:outline-none focus:border-[#e8590c]"
+              />
+            )}
+
             {(archiveScanning || archiveAuthorRelayLookupDone || Boolean(archiveProgress)) && (
               <div className="rounded-xl bg-[#0e0f14] border border-[#20222c] px-3 py-2 space-y-1.5 text-[11px]">
                 {archiveRelayChoice === 'all' && archiveAuthorRelayLookupDone && (
@@ -1830,56 +2054,63 @@ export function SearchPage() {
                       <span className="font-medium text-[#c2bfb7]">
                         Author&apos;s NIP-65 outbox relays:
                       </span>
-                      {archiveAuthorOutboxRelays.length > 0 ? (
-                        archiveAuthorOutboxRelays.map((u) => (
-                          <span
-                            key={u}
-                            className="px-1.5 py-0.5 rounded bg-[#181a24] border border-[#e8590c]/35 font-mono text-[10px] text-[#ff922b]"
-                          >
-                            {u.replace(/^wss?:\/\//, '')}
-                          </span>
-                        ))
+                      {archiveAuthorOutboxRelays.filter((u) => u !== activeArchivalRelayDisplay).length >
+                      0 ? (
+                        archiveAuthorOutboxRelays
+                          .filter((u) => u !== activeArchivalRelayDisplay)
+                          .map((u) => (
+                            <span
+                              key={u}
+                              className="px-1.5 py-0.5 rounded bg-[#181a24] border border-[#e8590c]/35 font-mono text-[10px] text-[#ff922b]"
+                            >
+                              {u.replace(/^wss?:\/\//, '')}
+                            </span>
+                          ))
                       ) : (
-                        <span>None published (kind: 10002) — using your configured relays.</span>
+                        <span>None published (kind: 10002) — using other relays.</span>
                       )}
                     </div>
-                    <p className="text-[10px] text-[#7c7a72]">
-                      NIP-65 lists public outbox relays. To query a private/home archival relay (Umbrel, Citrine, Haven), select it in Archival Relay Source or pick Custom relay URL….
-                    </p>
                   </div>
                 )}
-                {archiveProgress && (
-                  <div className="flex flex-wrap items-center gap-1.5 text-[#8c8a82]">
-                    {archiveScanning ? (
-                      <>
-                        <span className="font-medium text-[#c2bfb7]">
-                          Querying ({archiveProgress.completedRelays ?? 0}/
-                          {archiveProgress.totalRelays ?? archiveProgress.relaysUsed.length} relays):
-                        </span>
-                        <span className="font-mono text-[10px] text-[#d4d2cb]">
-                          {(archiveProgress.activeRelays ?? [])
-                            .map((u) => u.replace(/^wss?:\/\//, ''))
-                            .join(', ') || 'connecting…'}
-                        </span>
-                      </>
-                    ) : archiveProgress.relaysUsed.length > 0 ? (
-                      <>
-                        <span className="font-medium text-[#c2bfb7]">
-                          Searched {archiveProgress.relaysUsed.length}{' '}
-                          {archiveProgress.relaysUsed.length === 1 ? 'relay' : 'relays'}:
-                        </span>
-                        {archiveProgress.relaysUsed.map((u) => (
-                          <span
-                            key={u}
-                            className="px-1.5 py-0.5 rounded bg-[#161820] border border-[#262936] font-mono text-[10px] text-[#b5b2aa]"
-                          >
-                            {u.replace(/^wss?:\/\//, '')}
+                {archiveProgress && (() => {
+                  const otherRelays = archiveProgress.relaysUsed.filter(
+                    (u) => u !== activeArchivalRelayDisplay,
+                  )
+                  const otherActiveRelays = (archiveProgress.activeRelays ?? []).filter(
+                    (u) => u !== activeArchivalRelayDisplay,
+                  )
+                  return (
+                    <div className="flex flex-wrap items-center gap-1.5 text-[#8c8a82]">
+                      {archiveScanning ? (
+                        <>
+                          <span className="font-medium text-[#c2bfb7]">
+                            Querying ({archiveProgress.completedRelays ?? 0}/
+                            {archiveProgress.totalRelays ?? archiveProgress.relaysUsed.length}{' '}
+                            relays):
                           </span>
-                        ))}
-                      </>
-                    ) : null}
-                  </div>
-                )}
+                          <span className="font-mono text-[10px] text-[#d4d2cb]">
+                            {otherActiveRelays.map((u) => u.replace(/^wss?:\/\//, '')).join(', ') ||
+                              'connecting…'}
+                          </span>
+                        </>
+                      ) : otherRelays.length > 0 ? (
+                        <>
+                          <span className="font-medium text-[#c2bfb7]">
+                            Other relays searched ({otherRelays.length}):
+                          </span>
+                          {otherRelays.map((u) => (
+                            <span
+                              key={u}
+                              className="px-1.5 py-0.5 rounded bg-[#161820] border border-[#262936] font-mono text-[10px] text-[#b5b2aa]"
+                            >
+                              {u.replace(/^wss?:\/\//, '')}
+                            </span>
+                          ))}
+                        </>
+                      ) : null}
+                    </div>
+                  )
+                })()}
               </div>
             )}
             {archiveHorizonNotice && (
@@ -1895,18 +2126,6 @@ export function SearchPage() {
                   {archiveHorizonNotice.buttonLabel}
                 </button>
               </div>
-            )}
-
-            {archiveRelayChoice === 'custom' && (
-              <input
-                type="text"
-                value={archiveCustomRelay}
-                onChange={(e) => setArchiveCustomRelay(e.target.value)}
-                disabled={archiveScanning}
-                placeholder="wss://archive.example.com or ws://127.0.0.1:4869"
-                aria-label="Custom archival relay URL"
-                className="w-full px-3 py-2 rounded-xl bg-[#15161c] border border-[#2a2d3a] text-xs font-mono focus:outline-none focus:border-[#e8590c]"
-              />
             )}
 
             <div className="flex flex-wrap items-center gap-2">

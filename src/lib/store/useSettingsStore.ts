@@ -19,6 +19,7 @@ import {
 const STORAGE_KEY = 'firewisp_settings_v1'
 const NWC_STORAGE_KEY = 'firewisp_nwc_v1'
 const ACCOUNT_RELAYS_KEY = 'firewisp_account_relays_v1'
+const ACCOUNT_ARCHIVAL_RELAY_KEY = 'firewisp_account_archival_relays_v1'
 
 export type BuiltinSidebarFeedMode = 'trending' | 'zapped' | 'extended' | 'global' | 'firewisp'
 export type SidebarFeedMode =
@@ -157,6 +158,35 @@ function saveAccountRelays(pubkey: string | null, relays: RelayEntry[]): void {
   }
 }
 
+function loadAllAccountArchivalRelays(): Record<string, string> {
+  if (typeof localStorage === 'undefined') return {}
+  try {
+    const raw = localStorage.getItem(ACCOUNT_ARCHIVAL_RELAY_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw) as unknown
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+    return parsed as Record<string, string>
+  } catch {
+    return {}
+  }
+}
+
+function saveAccountArchivalRelay(pubkey: string | null, url: string): void {
+  const clean = pubkey?.trim().toLowerCase()
+  if (!clean || !isValidHex64(clean) || typeof localStorage === 'undefined') return
+  try {
+    const all = loadAllAccountArchivalRelays()
+    if (url) {
+      all[clean] = url
+    } else {
+      delete all[clean]
+    }
+    localStorage.setItem(ACCOUNT_ARCHIVAL_RELAY_KEY, JSON.stringify(all))
+  } catch {
+    // ignore quota errors
+  }
+}
+
 function sanitizeStoredRelayEntries(rawList: unknown): RelayEntry[] | null {
   if (!Array.isArray(rawList) || rawList.length === 0) return null
   const map = new Map<string, RelayEntry>()
@@ -176,6 +206,7 @@ function sanitizeStoredRelayEntries(rawList: unknown): RelayEntry[] | null {
 
 export interface SettingsState {
   relays: RelayEntry[]
+  archivalRelay: string
   blossomServers: string[]
   blossomCustomized: boolean
   notePowEnabled: boolean
@@ -246,6 +277,7 @@ export interface SettingsState {
   toggleRelayMode: (url: string, field: 'read' | 'write') => void
   importRelays: (entries: RelayEntry[]) => number
   resetRelays: () => void
+  setArchivalRelay: (rawUrl: string) => boolean
 
   addBlossomServer: (url: string) => boolean
   removeBlossomServer: (url: string) => void
@@ -325,6 +357,7 @@ export interface SettingsState {
 
 interface PersistedSettings {
   relays: RelayEntry[]
+  archivalRelay: string
   blossomServers: string[]
   blossomCustomized: boolean
   notePowEnabled: boolean
@@ -414,6 +447,7 @@ function loadInitial(): PersistedSettings & {
     privateMutedWords: string[]
   } = {
     relays: DEFAULT_RELAYS,
+    archivalRelay: '',
     blossomServers: DEFAULT_BLOSSOM_SERVERS,
     blossomCustomized: false,
     notePowEnabled: true,
@@ -590,6 +624,10 @@ function loadInitial(): PersistedSettings & {
       typeof parsed.nip85RelayUrl === 'string'
         ? sanitizeRelayUrl(parsed.nip85RelayUrl) ?? ''
         : ''
+    const archivalRelay =
+      typeof parsed.archivalRelay === 'string'
+        ? sanitizeRelayUrl(parsed.archivalRelay) ?? ''
+        : ''
     const nip85MinRank =
       typeof parsed.nip85MinRank === 'number' && Number.isFinite(parsed.nip85MinRank)
         ? Math.min(100, Math.max(1, Math.round(parsed.nip85MinRank)))
@@ -608,6 +646,7 @@ function loadInitial(): PersistedSettings & {
       ...defaults,
       ...parsed,
       relays: sanitizedRelays.length > 0 ? sanitizedRelays : DEFAULT_RELAYS,
+      archivalRelay,
       blossomServers,
       sidebarFeedMode,
       pinnedListTabs,
@@ -652,6 +691,7 @@ function persist(state: SettingsState) {
   if (typeof localStorage === 'undefined') return
   const snap: PersistedSettings = {
     relays: state.relays,
+    archivalRelay: state.archivalRelay,
     blossomServers: state.blossomServers,
     blossomCustomized: state.blossomCustomized,
     notePowEnabled: state.notePowEnabled,
@@ -724,6 +764,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     const prevPk = get().activeAccountPubkey
     if (prevPk) {
       saveAccountRelays(prevPk, get().relays)
+      saveAccountArchivalRelay(prevPk, get().archivalRelay)
     }
     const nextNwc = loadStoredNwc(targetPk)
     let nextRelays = get().relays
@@ -731,6 +772,8 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       const saved = sanitizeStoredRelayEntries(loadAllAccountRelays()[targetPk])
       if (saved) nextRelays = saved
     }
+    const savedArchival = targetPk ? loadAllAccountArchivalRelays()[targetPk] : ''
+    const nextArchivalRelay = savedArchival ? (sanitizeRelayUrl(savedArchival) ?? '') : ''
     set({
       activeAccountPubkey: targetPk,
       privateMutedPubkeys: [],
@@ -739,6 +782,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       nwcUri: nextNwc.nwcUri,
       nwcRememberDevice: nextNwc.remember,
       relays: nextRelays,
+      archivalRelay: nextArchivalRelay,
     })
   },
 
@@ -754,6 +798,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     try {
       if (typeof localStorage !== 'undefined') {
         localStorage.removeItem(ACCOUNT_RELAYS_KEY)
+        localStorage.removeItem(ACCOUNT_ARCHIVAL_RELAY_KEY)
         localStorage.removeItem(NWC_STORAGE_KEY)
         for (let i = localStorage.length - 1; i >= 0; i--) {
           const k = localStorage.key(i)
@@ -776,6 +821,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       privateMutedHashtags: [],
       privateMutedWords: [],
       nwcUri: '',
+      archivalRelay: '',
     })
   },
 
@@ -835,6 +881,22 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     set({ relays: DEFAULT_RELAYS })
     saveAccountRelays(get().activeAccountPubkey, DEFAULT_RELAYS)
     persist(get())
+  },
+
+  setArchivalRelay: (rawUrl) => {
+    const trimmed = rawUrl.trim()
+    if (!trimmed) {
+      set({ archivalRelay: '' })
+      saveAccountArchivalRelay(get().activeAccountPubkey, '')
+      persist(get())
+      return true
+    }
+    const clean = sanitizeRelayUrl(trimmed)
+    if (!clean) return false
+    set({ archivalRelay: clean })
+    saveAccountArchivalRelay(get().activeAccountPubkey, clean)
+    persist(get())
+    return true
   },
 
   addBlossomServer: (rawUrl) => {

@@ -125,6 +125,12 @@ export function SettingsPage() {
   const [backupSyncTarget, setBackupSyncTarget] = useState<string>('__all_write__')
   const [backupCustomRelay, setBackupCustomRelay] = useState('')
   const [importedBackup, setImportedBackup] = useState<ParsedBackupSummary | null>(null)
+  const [archivalRelayInput, setArchivalRelayInput] = useState(settings.archivalRelay)
+  const [archivalRelayMsg, setArchivalRelayMsg] = useState<{ ok: boolean; text: string } | null>(null)
+
+  useEffect(() => {
+    setArchivalRelayInput(settings.archivalRelay)
+  }, [settings.archivalRelay])
 
   useEffect(() => {
     return () => {
@@ -1346,6 +1352,84 @@ export function SettingsPage() {
                   disabled={backupBusy !== null}
                   className="w-full px-2.5 py-1.5 rounded-lg bg-[#15161c] border border-[#2a2d3a] text-white font-mono text-xs focus:outline-none focus:border-[#e8590c]"
                 />
+              )}
+            </div>
+
+            {/* Personal Archival Relay (used by Search -> Archival) */}
+            <div className="p-3 rounded-xl bg-[#0e0f14] border border-[#232530] space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-semibold text-white">Personal Archival Relay</div>
+                  <div className="text-[11px] text-[#8c8a82]">
+                    Dedicated personal/home archival relay (e.g. Citrine, Haven, or Umbrel) shown separately under{' '}
+                    <span className="text-[#c2bfb7]">Search → Archival</span>.
+                  </div>
+                </div>
+                {settings.archivalRelay ? (
+                  <span className="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 font-mono text-[10px] text-emerald-300">
+                    {settings.archivalRelay}
+                  </span>
+                ) : (
+                  <span className="px-2 py-0.5 rounded bg-[#181a24] border border-[#2a2d3a] text-[10px] text-[#9a9890]">
+                    None entered
+                  </span>
+                )}
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="text"
+                  value={archivalRelayInput}
+                  onChange={(e) => {
+                    setArchivalRelayInput(e.target.value)
+                    setArchivalRelayMsg(null)
+                  }}
+                  placeholder="wss://archive.yourdomain.com or ws://127.0.0.1:4869"
+                  aria-label="Personal archival relay URL"
+                  className="flex-1 px-2.5 py-1.5 rounded-lg bg-[#15161c] border border-[#2a2d3a] text-white font-mono text-xs focus:outline-none focus:border-[#e8590c]"
+                />
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const trimmed = archivalRelayInput.trim()
+                      if (!trimmed) {
+                        settings.setArchivalRelay('')
+                        setArchivalRelayMsg({ ok: true, text: 'Personal archival relay cleared.' })
+                        return
+                      }
+                      const ok = settings.setArchivalRelay(trimmed)
+                      if (!ok) {
+                        setArchivalRelayMsg({
+                          ok: false,
+                          text: 'Invalid relay URL. Use wss://… or local ws://127.0.0.1:…',
+                        })
+                        return
+                      }
+                      setArchivalRelayMsg({ ok: true, text: 'Personal archival relay saved.' })
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-[#e8590c] hover:bg-[#d9480f] text-white text-xs font-semibold cursor-pointer"
+                  >
+                    Save
+                  </button>
+                  {settings.archivalRelay && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        settings.setArchivalRelay('')
+                        setArchivalRelayInput('')
+                        setArchivalRelayMsg({ ok: true, text: 'Personal archival relay cleared.' })
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg bg-[#15161c] hover:bg-[#1e212c] border border-[#2a2d3a] text-[#c2bfb7] text-xs cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+              </div>
+              {archivalRelayMsg && (
+                <p className={`text-[11px] ${archivalRelayMsg.ok ? 'text-emerald-400' : 'text-red-400'}`}>
+                  {archivalRelayMsg.text}
+                </p>
               )}
             </div>
 
