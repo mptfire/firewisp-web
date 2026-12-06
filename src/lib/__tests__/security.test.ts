@@ -16,9 +16,14 @@ import {
   buildBlossomAuthHeader,
   buildCandidateServers,
   buildImetaTag,
+  classifyBlossomBlobKind,
+  filterAndSortBlossomBlobs,
+  formatBlossomBlobLabel,
   listBlossomBlobs,
+  listBlossomBlobsPage,
   parseListBlobsJson,
   uploadToBlossom,
+  type BlossomBlobItem,
 } from '../nostr/blossom'
 import { createGiftWrappedDm, unwrapGiftWrap, KIND_DM_RUMOR, KIND_GIFT_WRAP, KIND_SEAL } from '../nostr/nip17'
 import {
@@ -283,6 +288,74 @@ describe('Blossom BUD-02/05/11 auth, fallback, and fail-closed SHA-256 verificat
     } finally {
       signer.destroy()
     }
+  })
+
+  it('filters, sorts, labels, and paginates Blossom Cloud blobs with cursor/limit/until', async () => {
+    const shaImg = '96d0525e' + '0'.repeat(52) + '6a6f'
+    const shaVid = 'fc0c834b' + '1'.repeat(52) + '307d'
+    const shaAud = 'a80d6213' + '2'.repeat(52) + 'bd5d'
+    const shaOther = 'e47bbd17' + '3'.repeat(52) + 'b663'
+
+    const sample: BlossomBlobItem[] = [
+      { url: `https://blossom.example/${shaImg}.webp`, sha256: shaImg, mimeType: 'image/webp', size: 13_000, uploaded: 100, server: 'https://blossom.example' },
+      { url: `https://blossom.example/${shaVid}.mp4`, sha256: shaVid, mimeType: '', size: 6_000_000, uploaded: 300, server: 'https://blossom.example' },
+      { url: `https://blossom.example/${shaAud}.mp3`, sha256: shaAud, mimeType: 'audio/mpeg', size: 500_000, uploaded: 200, server: 'https://blossom.example' },
+      { url: `https://blossom.example/${shaOther}.pdf`, sha256: shaOther, mimeType: 'application/pdf', size: 42_000, uploaded: 50, server: 'https://blossom.example' },
+    ]
+
+    expect(classifyBlossomBlobKind(sample[0])).toBe('image')
+    expect(classifyBlossomBlobKind(sample[1])).toBe('video') // inferred from .mp4 when mimeType empty
+    expect(classifyBlossomBlobKind(sample[2])).toBe('audio')
+    expect(classifyBlossomBlobKind(sample[3])).toBe('other')
+    expect(formatBlossomBlobLabel(sample[0])).toBe('96d0525e…6a6f.webp')
+
+    expect(filterAndSortBlossomBlobs(sample, { sort: 'newest' }).map((b) => b.sha256)).toEqual([
+      shaVid,
+      shaAud,
+      shaImg,
+      shaOther,
+    ])
+    expect(filterAndSortBlossomBlobs(sample, { sort: 'oldest' }).map((b) => b.sha256)).toEqual([
+      shaOther,
+      shaImg,
+      shaAud,
+      shaVid,
+    ])
+    expect(filterAndSortBlossomBlobs(sample, { sort: 'largest' }).map((b) => b.sha256)).toEqual([
+      shaVid,
+      shaAud,
+      shaOther,
+      shaImg,
+    ])
+    expect(filterAndSortBlossomBlobs(sample, { filter: 'video' }).map((b) => b.sha256)).toEqual([shaVid])
+    expect(filterAndSortBlossomBlobs(sample, { query: 'a80d6213' }).map((b) => b.sha256)).toEqual([shaAud])
+
+    const seenUrls: string[] = []
+    const fakePagedFetch: typeof fetch = async (input) => {
+      seenUrls.push(String(input))
+      return new Response(
+        JSON.stringify([
+          { url: sample[1].url, sha256: shaVid, type: 'video/mp4', size: 6_000_000, uploaded: 300 },
+          { url: sample[0].url, sha256: shaImg, type: 'image/webp', size: 13_000, uploaded: 100 },
+        ]),
+        { status: 200 },
+      )
+    }
+
+    const page = await listBlossomBlobsPage('https://blossom.example', 'a'.repeat(64), {
+      authHeader: 'Nostr cached',
+      limit: 24,
+      cursor: shaOther,
+      until: 99,
+      fetchImpl: fakePagedFetch,
+    })
+    expect(seenUrls[0]).toBe(
+      `https://blossom.example/list/${'a'.repeat(64)}?limit=24&cursor=${shaOther}&until=99`,
+    )
+    expect(page.rawCount).toBe(2)
+    expect(page.nextCursor).toBe(shaImg)
+    expect(page.nextUntil).toBe(100)
+    expect(page.authHeaderUsed).toBe('Nostr cached')
   })
 })
 

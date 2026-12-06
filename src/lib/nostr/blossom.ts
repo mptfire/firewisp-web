@@ -363,14 +363,113 @@ export function parseListBlobsJson(rawJson: string, serverBaseUrl: string): Blos
   return items.sort((a, b) => b.uploaded - a.uploaded)
 }
 
-/** Lists uploaded blobs for `pubkeyHex` from a Blossom server via BUD-02 `GET /list/<pubkey>`. */
-export async function listBlossomBlobs(
+export type BlossomBlobMediaKind = 'image' | 'video' | 'audio' | 'other'
+export type BlossomBlobFilter = 'all' | BlossomBlobMediaKind
+export type BlossomBlobSort = 'newest' | 'oldest' | 'largest' | 'smallest'
+
+export interface ListBlossomBlobsOptions {
+  signer?: FireWispSigner | null
+  authHeader?: string
+  fetchImpl?: typeof fetch
+  signal?: AbortSignal
+  limit?: number
+  cursor?: string
+  until?: number
+}
+
+export interface ListBlossomBlobsPageResult {
+  items: BlossomBlobItem[]
+  rawCount: number
+  nextCursor: string | null
+  nextUntil: number | null
+  authHeaderUsed?: string
+}
+
+const IMAGE_EXT_RE = /\.(?:jpe?g|png|gif|webp|avif|svg|bmp|ico)$/i
+const VIDEO_EXT_RE = /\.(?:mp4|webm|mov|m4v|ogv|mkv|avi|m3u8)$/i
+const AUDIO_EXT_RE = /\.(?:mp3|wav|ogg|oga|opus|flac|m4a|aac)$/i
+
+function extractBlobPathFilename(urlStr: string): string {
+  try {
+    const u = new URL(urlStr)
+    const seg = u.pathname.split('/').filter(Boolean).pop() || ''
+    return decodeURIComponent(seg)
+  } catch {
+    return ''
+  }
+}
+
+/** Formats a blob filename or SHA-256 hash cleanly for Blossom Cloud tiles (e.g. `96d0525e…6a6f.webp`). */
+export function formatBlossomBlobLabel(blob: Pick<BlossomBlobItem, 'url' | 'sha256'>): string {
+  const filename = extractBlobPathFilename(blob.url)
+  const raw = filename || blob.sha256 || 'blob'
+  const hashExtMatch = raw.match(/^([0-9a-f]{24,64})(\.[a-z0-9]{1,8})?$/i)
+  if (hashExtMatch) {
+    const [, hex, ext = ''] = hashExtMatch
+    return `${hex.slice(0, 8)}…${hex.slice(-4)}${ext}`
+  }
+  return raw.length > 28 ? `${raw.slice(0, 14)}…${raw.slice(-10)}` : raw
+}
+
+/** Classifies a Blossom blob into `image`, `video`, `audio`, or `other` using MIME type or extension. */
+export function classifyBlossomBlobKind(
+  blob: Pick<BlossomBlobItem, 'url' | 'mimeType'>,
+): BlossomBlobMediaKind {
+  const mime = (blob.mimeType || '').toLowerCase()
+  if (mime.startsWith('image/')) return 'image'
+  if (mime.startsWith('video/')) return 'video'
+  if (mime.startsWith('audio/')) return 'audio'
+
+  const filename = extractBlobPathFilename(blob.url)
+  if (IMAGE_EXT_RE.test(filename)) return 'image'
+  if (VIDEO_EXT_RE.test(filename)) return 'video'
+  if (AUDIO_EXT_RE.test(filename)) return 'audio'
+  return 'other'
+}
+
+/** Applies search (`name` / `sha256` / `mimeType`), media kind filter, and sort order to Blossom blobs. */
+export function filterAndSortBlossomBlobs(
+  blobs: readonly BlossomBlobItem[],
+  {
+    query = '',
+    filter = 'all',
+    sort = 'newest',
+  }: {
+    query?: string
+    filter?: BlossomBlobFilter
+    sort?: BlossomBlobSort
+  } = {},
+): BlossomBlobItem[] {
+  const q = query.trim().toLowerCase()
+  const filtered = blobs.filter((blob) => {
+    if (filter !== 'all' && classifyBlossomBlobKind(blob) !== filter) {
+      return false
+    }
+    if (!q) return true
+    const filename = extractBlobPathFilename(blob.url).toLowerCase()
+    return (
+      filename.includes(q) ||
+      blob.sha256.toLowerCase().includes(q) ||
+      blob.mimeType.toLowerCase().includes(q) ||
+      blob.url.toLowerCase().includes(q)
+    )
+  })
+
+  return [...filtered].sort((a, b) => {
+    if (sort === 'oldest') return a.uploaded - b.uploaded
+    if (sort === 'largest') return b.size - a.size || b.uploaded - a.uploaded
+    if (sort === 'smallest') return a.size - b.size || b.uploaded - a.uploaded
+    return b.uploaded - a.uploaded
+  })
+}
+
+/** Fetches a single page of uploaded blobs for `pubkeyHex` via BUD-02/12 `GET /list/<pubkey>`. */
+export async function listBlossomBlobsPage(
   serverUrl: string,
   pubkeyHex: string,
-  signer?: FireWispSigner | null,
-  fetchImpl: typeof fetch = fetch,
-  signal?: AbortSignal,
-): Promise<BlossomBlobItem[]> {
+  options: ListBlossomBlobsOptions = {},
+): Promise<ListBlossomBlobsPageResult> {
+  const { signer, authHeader, fetchImpl = fetch, signal, limit, cursor, until } = options
   const cleanPubkey = (pubkeyHex || '').trim().toLowerCase()
   if (!isValidHex64(cleanPubkey)) {
     throw new Error('Sign in to browse your Blossom Cloud')
@@ -380,21 +479,32 @@ export async function listBlossomBlobs(
     throw new Error('Invalid or insecure Blossom server URL')
   }
 
-  const headers: Record<string, string> = {}
-  if (signer?.canSign) {
+  let effectiveAuth = authHeader
+  if (!effectiveAuth && signer?.canSign) {
     try {
-      headers.Authorization = await buildBlossomAuthHeader(signer, 'list')
+      effectiveAuth = await buildBlossomAuthHeader(signer, 'list')
     } catch {
       // Allow public /list/<pubkey> read if user skips or signer declines auth signing.
     }
   }
 
-  const resp = await fetchImpl(`${cleanServer}/list/${cleanPubkey}`, {
+  const endpoint = new URL(`${cleanServer}/list/${cleanPubkey}`)
+  if (typeof limit === 'number' && limit > 0) {
+    endpoint.searchParams.set('limit', String(Math.floor(limit)))
+  }
+  if (cursor) {
+    endpoint.searchParams.set('cursor', cursor)
+  }
+  if (typeof until === 'number' && until > 0) {
+    endpoint.searchParams.set('until', String(Math.floor(until)))
+  }
+
+  const resp = await fetchImpl(endpoint.toString(), {
     method: 'GET',
     credentials: 'omit',
     referrerPolicy: 'no-referrer',
     signal,
-    ...(Object.keys(headers).length > 0 ? { headers } : {}),
+    ...(effectiveAuth ? { headers: { Authorization: effectiveAuth } } : {}),
   })
   if (!resp.ok) {
     const reason = resp.headers.get('X-Reason') || resp.statusText || `HTTP ${resp.status}`
@@ -405,7 +515,29 @@ export async function listBlossomBlobs(
   if (rawText.length > MAX_LIST_BLOBS_JSON_CHARS) {
     throw new Error(`${formatBlossomHost(cleanServer)} list response exceeded size limit`)
   }
-  return parseListBlobsJson(rawText, cleanServer)
+  const items = parseListBlobsJson(rawText, cleanServer)
+  const oldest = items.reduce((min, b) => (b.uploaded > 0 && b.uploaded < min ? b.uploaded : min), Infinity)
+  const lastWithSha = [...items].reverse().find((b) => Boolean(b.sha256))
+
+  return {
+    items,
+    rawCount: items.length,
+    nextCursor: lastWithSha?.sha256 ?? null,
+    nextUntil: Number.isFinite(oldest) ? oldest : null,
+    ...(effectiveAuth ? { authHeaderUsed: effectiveAuth } : {}),
+  }
+}
+
+/** Lists uploaded blobs for `pubkeyHex` from a Blossom server via BUD-02 `GET /list/<pubkey>`. */
+export async function listBlossomBlobs(
+  serverUrl: string,
+  pubkeyHex: string,
+  signer?: FireWispSigner | null,
+  fetchImpl: typeof fetch = fetch,
+  signal?: AbortSignal,
+): Promise<BlossomBlobItem[]> {
+  const page = await listBlossomBlobsPage(serverUrl, pubkeyHex, { signer, fetchImpl, signal })
+  return page.items
 }
 
 /** Converts a Blossom Cloud blob descriptor into a `BlossomUploadResult` for attachments & `imeta`. */
