@@ -42,8 +42,6 @@ import { Avatar } from './Avatar'
 import { BlockClock } from './BlockClock'
 import { LiveZapsCard } from './LiveZapsCard'
 import { ProfileHoverCard } from './ProfileHoverCard'
-import { RoamingFireWisp } from './RoamingFireWisp'
-import { SidebarAudioDeck } from './SidebarAudioDeck'
 import { StreamTopZappersCard } from './StreamTopZappersCard'
 import { TrendingSidebar } from './TrendingSidebar'
 
@@ -53,6 +51,9 @@ const FloatingStreamPlayer = lazy(() =>
 )
 const ProfileSidebar = lazy(() =>
   import('./ProfileSidebar').then((m) => ({ default: m.ProfileSidebar })),
+)
+const SidebarAudioDeck = lazy(() =>
+  import('./SidebarAudioDeck').then((m) => ({ default: m.SidebarAudioDeck })),
 )
 
 export function Layout({ children }: { children: ReactNode }) {
@@ -77,7 +78,6 @@ export function Layout({ children }: { children: ReactNode }) {
   const inlineMediaPlayback = useSettingsStore((s) => s.inlineMediaPlayback)
   const setInlineMediaPlayback = useSettingsStore((s) => s.setInlineMediaPlayback)
   const showLiveZaps = useSettingsStore((s) => s.showLiveZaps)
-  const showWisps = useSettingsStore((s) => s.showWisps)
   const showBlockClock = useSettingsStore((s) => s.showBlockClock)
   const showGlobalAudio = useSettingsStore((s) => s.showGlobalAudio)
   const showBookmarksNav = useSettingsStore((s) => s.showBookmarksNav)
@@ -226,9 +226,6 @@ export function Layout({ children }: { children: ReactNode }) {
     spamFilterEnabled,
     followSet,
   ])
-
-  const feedSweepActive = pendingFeedCount > 0
-  const notifSweepActive = unreadNotificationCount > 0
 
   // Clicking Feed flushes any queued new posts
   const scrollTopIfCurrent = (e: MouseEvent, to: string) => {
@@ -380,7 +377,6 @@ export function Layout({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-dvh bg-[#0e0e11] text-[#f4f1ea] flex justify-center">
-      {showWisps && <RoamingFireWisp />}
       <div
         data-fw-shell=""
         className={`w-full ${isTheaterMode ? 'max-w-[1680px]' : 'max-w-[1440px]'} flex min-h-dvh`}
@@ -416,64 +412,39 @@ export function Layout({ children }: { children: ReactNode }) {
             </div>
 
             <nav className="space-y-1">
-              {navItems.map(({ to, label, icon: Icon, end, badge, badgeTone }) => {
-                const isFeedSweep = to === '/' && feedSweepActive
-                const isNotifSweep = to === '/notifications' && notifSweepActive
-                return (
-                  <NavLink
-                    key={to}
-                    to={to}
-                    end={end}
-                    onClick={(e) => scrollTopIfCurrent(e, to)}
-                    className={({ isActive }) =>
-                      `flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-sm font-medium border transition-[background-color,border-color,color] duration-500 ease-out ${
-                        isNotifSweep
-                          ? isActive
-                            ? 'bg-transparent text-emerald-400 border-emerald-500/45 font-semibold'
-                            : 'bg-transparent border-transparent text-emerald-400 font-semibold hover:bg-white/5'
-                          : isFeedSweep
-                            ? isActive
-                              ? 'bg-transparent text-[#ea580c] border-[#e8590c]/45 font-semibold'
-                              : 'bg-transparent border-transparent text-[#ea580c] font-semibold hover:bg-white/5'
-                            : isActive
-                              ? 'bg-transparent text-[#ff922b] border-[#e8590c]/35'
-                              : 'bg-transparent border-transparent text-[#c2bfb7] hover:bg-white/5 hover:text-white'
-                      }`
-                    }
-                  >
-                    <span className="flex items-center gap-3 min-w-0">
-                      <Icon
-                        className="w-4 h-4 shrink-0"
-                        highlighted={isFeedSweep || isNotifSweep}
-                      />
-                      <span
-                        className={`truncate ${
-                          isFeedSweep
-                            ? 'nav-kitt-sweep nav-kitt-sweep-feed font-semibold'
-                            : isNotifSweep
-                              ? 'nav-kitt-sweep nav-kitt-sweep-notif font-semibold'
-                              : ''
-                        }`}
-                      >
-                        {label}
-                      </span>
+              {navItems.map(({ to, label, icon: Icon, end, badge, badgeTone }) => (
+                <NavLink
+                  key={to}
+                  to={to}
+                  end={end}
+                  onClick={(e) => scrollTopIfCurrent(e, to)}
+                  className={({ isActive }) =>
+                    `flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-sm font-medium border transition-[background-color,border-color,color] duration-500 ease-out ${
+                      isActive
+                        ? 'bg-transparent text-[#ff922b] border-[#e8590c]/35'
+                        : 'bg-transparent border-transparent text-[#c2bfb7] hover:bg-white/5 hover:text-white'
+                    }`
+                  }
+                >
+                  <span className="flex items-center gap-3 min-w-0">
+                    <Icon className="w-4 h-4 shrink-0" />
+                    <span className="truncate">{label}</span>
+                  </span>
+                  {badge !== undefined && (
+                    <span
+                      className={`px-1.5 py-0.5 rounded-md border text-[10px] font-bold tabular-nums leading-none ${
+                        badgeTone === 'green'
+                          ? 'bg-emerald-500/20 border-emerald-500/45 text-emerald-300'
+                          : badgeTone === 'orange'
+                            ? 'bg-[#e8590c]/20 border-[#e8590c]/50 text-[#ff922b]'
+                            : 'bg-red-600/20 border-red-500/40 text-red-400'
+                      }`}
+                    >
+                      {badge}
                     </span>
-                    {badge !== undefined && (
-                      <span
-                        className={`px-1.5 py-0.5 rounded-md border text-[10px] font-bold tabular-nums leading-none ${
-                          badgeTone === 'green'
-                            ? 'bg-emerald-500/20 border-emerald-500/45 text-emerald-300'
-                            : badgeTone === 'orange'
-                              ? 'bg-[#e8590c]/20 border-[#e8590c]/50 text-[#ff922b]'
-                              : 'bg-red-600/20 border-red-500/40 text-red-400'
-                        }`}
-                      >
-                        {badge}
-                      </span>
-                    )}
-                  </NavLink>
-                )
-              })}
+                  )}
+                </NavLink>
+              ))}
             </nav>
 
             <div className="mt-4 p-3 rounded-2xl bg-[#15161c] border border-[#232530]">
@@ -673,7 +644,9 @@ export function Layout({ children }: { children: ReactNode }) {
 
             {isDesktopMd && showGlobalAudio && (
               <div className="mt-3">
-                <SidebarAudioDeck />
+                <Suspense fallback={null}>
+                  <SidebarAudioDeck />
+                </Suspense>
               </div>
             )}
 
@@ -808,57 +781,37 @@ export function Layout({ children }: { children: ReactNode }) {
           ...(pubkey ? [{ to: '/messages', icon: NavMessagesIcon, label: 'DMs' }] : []),
           ...(showBookmarksNav ? [{ to: '/bookmarks', icon: NavBookmarksIcon, label: 'Bookmarks' }] : []),
           { to: '/settings', icon: NavSettingsIcon, label: 'Settings' },
-        ].map(({ to, icon: Icon, label, end, badge, tone }) => {
-          const isFeedSweep = to === '/' && feedSweepActive
-          const isNotifSweep = to === '/notifications' && notifSweepActive
-          return (
-            <NavLink
-              key={to}
-              to={to}
-              end={end}
-              onClick={(e) => scrollTopIfCurrent(e, to)}
-              className={({ isActive }) =>
-                `flex flex-col items-center gap-0.5 text-[10px] px-1.5 py-0.5 min-w-0 ${
-                  isFeedSweep
-                    ? 'text-[#ea580c] font-semibold'
-                    : isNotifSweep
-                      ? 'text-emerald-400 font-semibold'
-                      : isActive
-                        ? 'text-[#ff8a3d]'
-                        : 'text-[#8c8a82]'
-                }`
-              }
-            >
-              <span className="relative inline-flex">
-                <Icon className="w-5 h-5" highlighted={isFeedSweep || isNotifSweep} />
-                {badge !== undefined && (
-                  <span
-                    className={`absolute -top-1.5 -right-2.5 px-1 min-w-[16px] h-4 rounded-full text-[9px] font-bold flex items-center justify-center tabular-nums leading-none ${
-                      tone === 'green'
-                        ? 'bg-emerald-500 text-black'
-                        : tone === 'orange'
-                          ? 'bg-[#e8590c] text-white'
-                          : 'bg-red-600 text-white'
-                    }`}
-                  >
-                    {badge}
-                  </span>
-                )}
-              </span>
-              <span
-                className={`truncate max-w-[68px] ${
-                  isFeedSweep
-                    ? 'nav-kitt-sweep nav-kitt-sweep-feed font-semibold'
-                    : isNotifSweep
-                      ? 'nav-kitt-sweep nav-kitt-sweep-notif font-semibold'
-                      : ''
-                }`}
-              >
-                {label}
-              </span>
-            </NavLink>
-          )
-        })}
+        ].map(({ to, icon: Icon, label, end, badge, tone }) => (
+          <NavLink
+            key={to}
+            to={to}
+            end={end}
+            onClick={(e) => scrollTopIfCurrent(e, to)}
+            className={({ isActive }) =>
+              `flex flex-col items-center gap-0.5 text-[10px] px-1.5 py-0.5 min-w-0 ${
+                isActive ? 'text-[#ff8a3d]' : 'text-[#8c8a82]'
+              }`
+            }
+          >
+            <span className="relative inline-flex">
+              <Icon className="w-5 h-5" />
+              {badge !== undefined && (
+                <span
+                  className={`absolute -top-1.5 -right-2.5 px-1 min-w-[16px] h-4 rounded-full text-[9px] font-bold flex items-center justify-center tabular-nums leading-none ${
+                    tone === 'green'
+                      ? 'bg-emerald-500 text-black'
+                      : tone === 'orange'
+                        ? 'bg-[#e8590c] text-white'
+                        : 'bg-red-600 text-white'
+                  }`}
+                >
+                  {badge}
+                </span>
+              )}
+            </span>
+            <span className="truncate max-w-[68px]">{label}</span>
+          </NavLink>
+        ))}
       </nav>
 
       {/* PoW Mining Status Pill */}

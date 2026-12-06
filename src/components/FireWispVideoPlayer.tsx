@@ -13,9 +13,12 @@ import {
 } from '../lib/mediaAudio'
 import { useLiveStore } from '../lib/store/useLiveStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
+import {
+  getNextPlaybackSpeed,
+  isDocumentFullscreen,
+  toggleElementFullscreen,
+} from '../lib/videoPlayerHelpers'
 import { VideoControlBar } from './VideoControlBar'
-
-const SPEED_STEPS = [1, 1.25, 1.5, 2, 0.75]
 
 interface FireWispVideoPlayerProps {
   src: string
@@ -117,7 +120,7 @@ export function FireWispVideoPlayer({
   // Track fullscreen changes
   useEffect(() => {
     const onFs = () => {
-      setIsFullscreen(document.fullscreenElement === containerRef.current)
+      setIsFullscreen(isDocumentFullscreen(containerRef.current))
     }
     document.addEventListener('fullscreenchange', onFs)
     return () => document.removeEventListener('fullscreenchange', onFs)
@@ -147,26 +150,7 @@ export function FireWispVideoPlayer({
   }
 
   const toggleFullscreen = () => {
-    const el = containerRef.current as
-      | (HTMLDivElement & { webkitRequestFullscreen?: () => Promise<void> | void })
-      | null
-    const video = videoRef.current as
-      | (HTMLVideoElement & { webkitEnterFullscreen?: () => void })
-      | null
-    if (!el) return
-    if (document.fullscreenElement === el) {
-      void document.exitFullscreen().catch(() => {})
-    } else if (typeof el.requestFullscreen === 'function') {
-      void el.requestFullscreen().catch(() => {
-        if (video && typeof video.webkitEnterFullscreen === 'function') {
-          video.webkitEnterFullscreen()
-        }
-      })
-    } else if (typeof el.webkitRequestFullscreen === 'function') {
-      void el.webkitRequestFullscreen()
-    } else if (video && typeof video.webkitEnterFullscreen === 'function') {
-      video.webkitEnterFullscreen()
-    }
+    toggleElementFullscreen(containerRef.current, videoRef.current)
   }
 
   const handleVolumeChange = (nextVol: number) => {
@@ -186,8 +170,7 @@ export function FireWispVideoPlayer({
   }
 
   const handleCycleSpeed = () => {
-    const idx = SPEED_STEPS.indexOf(playbackRate)
-    const next = SPEED_STEPS[(idx + 1) % SPEED_STEPS.length]
+    const next = getNextPlaybackSpeed(playbackRate)
     setPlaybackRate(next)
     if (videoRef.current) videoRef.current.playbackRate = next
     bumpControlsVisibility()

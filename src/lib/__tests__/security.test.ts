@@ -1586,13 +1586,10 @@ describe('Full code-audit regression & security hardening', () => {
     }
   })
 
-  it('defaults showLiveZaps to false and showWisps to true for fresh users, and renders Blossom, image, and YouTube links in zap announcements', async () => {
+  it('defaults showLiveZaps to false for fresh users, and renders Blossom, image, and YouTube links in zap announcements', async () => {
     vi.resetModules()
     const { useSettingsStore } = await import('../store/useSettingsStore')
     expect(useSettingsStore.getState().showLiveZaps).toBe(false)
-    expect(useSettingsStore.getState().showWisps).toBe(true)
-    useSettingsStore.getState().setShowWisps(false)
-    expect(useSettingsStore.getState().showWisps).toBe(false)
 
     const { parseZapReceiptInfo } = await import('../store/useNostrStore')
     const hash = 'a'.repeat(64)
@@ -2338,19 +2335,13 @@ describe('Full code-audit regression & security hardening', () => {
     const { nostrPool } = await import('../nostr/pool')
 
     expect(normalizeReactionEmoji(':GG:')).toBe(':gg:')
-    expect(normalizeReactionEmoji(' :Dogtoshi_Powerzap: ')).toBe(':dogtoshi_powerzap:')
     expect(normalizeReactionEmoji(' :Wisp_Orange: ')).toBe(':wisp_orange:')
     expect(normalizeReactionEmoji(':lightning_bolt_zap_emote:')).toBe(':lightning_bolt_zap_emote:')
 
     expect(getBuiltinEmoteByKey(':gg:')?.localSrc).toBe('/emotes/gg.png')
-    expect(CUSTOM_REACTION_EMOTES.map((e) => e.shortcode)).toEqual([
-      'gg',
-      'dogtoshi_cool',
-      'dogtoshi_powerzap',
-      'dogtoshi_wag',
-      'dogtoshi_dream',
-    ])
+    expect(CUSTOM_REACTION_EMOTES.map((e) => e.shortcode)).toEqual(['gg'])
     expect(CUSTOM_REACTION_EMOTES.some((e) => e.shortcode.startsWith('wisp_'))).toBe(false)
+    expect(CUSTOM_REACTION_EMOTES.some((e) => e.shortcode.startsWith('dogtoshi_'))).toBe(false)
 
     // Valid remote HTTPS NIP-30 URL is preserved; insecure/LAN URLs are rejected
     expect(
@@ -2371,10 +2362,8 @@ describe('Full code-audit regression & security hardening', () => {
 
     // Built-in & legacy emotes always resolve locally even if a remote tag tries to override their URL
     expect(
-      resolveReactionEmoteSrc(':dogtoshi_powerzap:', [
-        ['emoji', 'dogtoshi_powerzap', 'https://evil.example/spoof.gif'],
-      ]),
-    ).toBe('/emotes/dogtoshi_powerzap.gif')
+      resolveReactionEmoteSrc(':gg:', [['emoji', 'gg', 'https://evil.example/spoof.png']]),
+    ).toBe('/emotes/gg.png')
     expect(
       resolveReactionEmoteSrc(':wisp_orange:', [
         ['emoji', 'wisp_orange', 'https://evil.example/spoof.png'],
@@ -2413,16 +2402,16 @@ describe('Full code-audit regression & security hardening', () => {
         return relays.map((relay) => ({ relay, ok: true }))
       }) as typeof nostrPool.publish
 
-      await useNostrStore.getState().toggleLike(targetEv, ':dogtoshi_powerzap:')
-      expect(published[0].content).toBe(':dogtoshi_powerzap:')
+      await useNostrStore.getState().toggleLike(targetEv, ':wisp_orange:')
+      expect(published[0].content).toBe(':wisp_orange:')
       expect(published[0].tags).toContainEqual([
         'emoji',
-        'dogtoshi_powerzap',
-        'https://firewisp.de/emotes/dogtoshi_powerzap.gif',
+        'wisp_orange',
+        'https://firewisp.de/emotes/wisp_orange.png',
       ])
-      expect(useNostrStore.getState().reactionEmojiCounts[targetId][':dogtoshi_powerzap:']).toBe(1)
-      expect(useNostrStore.getState().reactionEmojiUrls[targetId][':dogtoshi_powerzap:']).toBe(
-        '/emotes/dogtoshi_powerzap.gif',
+      expect(useNostrStore.getState().reactionEmojiCounts[targetId][':wisp_orange:']).toBe(1)
+      expect(useNostrStore.getState().reactionEmojiUrls[targetId][':wisp_orange:']).toBe(
+        '/emotes/wisp_orange.png',
       )
 
       // Ingest a remote third-party NIP-30 reaction (without valid sig check needed? ingestEvent verifies sig!)

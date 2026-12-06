@@ -5,7 +5,6 @@ export interface RelayEntry {
 }
 
 export const FIREWISP_RELAY = 'wss://relay.firewisp.de'
-export const LEGACY_FIREWISP_RELAY = 'wss://firewisp.relay.rtard.de'
 export const TRENDING_RELAY = 'wss://trending.relays.land'
 export const CURATED_EXPLORE_RELAYS = [
   FIREWISP_RELAY,

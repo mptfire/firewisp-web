@@ -1,6 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react'
 import { formatBlockTiles, useBlockClock } from '../lib/blockClock'
-import { TimechainHoverWheel } from './TimechainHoverWheel'
+
+const TimechainHoverWheel = lazy(() =>
+  import('./TimechainHoverWheel').then((m) => ({ default: m.TimechainHoverWheel })),
+)
 
 const TURN_OUT_MS = 200
 const TURN_IN_MS = 260
@@ -244,18 +247,20 @@ export function BlockClock({ enabled }: { enabled: boolean }) {
       </button>
 
       {wheelOpen && anchorRect && (
-        <TimechainHoverWheel
-          ref={popoverRef}
-          height={height}
-          anchorRect={anchorRect}
-          onPointerEnter={() => {
-            if (closeTimerRef.current) {
-              clearTimeout(closeTimerRef.current)
-              closeTimerRef.current = null
-            }
-          }}
-          onPointerLeave={(e) => scheduleHoverClose(e.pointerType)}
-        />
+        <Suspense fallback={null}>
+          <TimechainHoverWheel
+            ref={popoverRef}
+            height={height}
+            anchorRect={anchorRect}
+            onPointerEnter={() => {
+              if (closeTimerRef.current) {
+                clearTimeout(closeTimerRef.current)
+                closeTimerRef.current = null
+              }
+            }}
+            onPointerLeave={(e) => scheduleHoverClose(e.pointerType)}
+          />
+        </Suspense>
       )}
     </>
   )

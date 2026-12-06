@@ -5,8 +5,6 @@ import {
   DEFAULT_NOTE_POW_BITS,
   DEFAULT_REACTION_POW_BITS,
   DEFAULT_RELAYS,
-  FIREWISP_RELAY,
-  LEGACY_FIREWISP_RELAY,
   type RelayEntry,
 } from '../constants'
 import { isValidHex64, sanitizeBlossomUrl, sanitizeRelayUrl } from '../sanitize'
@@ -152,7 +150,6 @@ export interface SettingsState {
   showLiveNowBar: boolean
   liveBarExpanded: boolean
   showLiveZaps: boolean
-  showWisps: boolean
   showBlockClock: boolean
   showGlobalAudio: boolean
   showBookmarksNav: boolean
@@ -229,7 +226,6 @@ export interface SettingsState {
   setShowLiveNowBar: (enabled: boolean) => void
   setLiveBarExpanded: (expanded: boolean) => void
   setShowLiveZaps: (enabled: boolean) => void
-  setShowWisps: (enabled: boolean) => void
   setShowBlockClock: (show: boolean) => void
   setShowGlobalAudio: (enabled: boolean) => void
   setShowBookmarksNav: (enabled: boolean) => void
@@ -294,7 +290,6 @@ interface PersistedSettings {
   showLiveNowBar: boolean
   liveBarExpanded: boolean
   showLiveZaps: boolean
-  showWisps: boolean
   showBlockClock: boolean
   showGlobalAudio: boolean
   showBookmarksNav: boolean
@@ -387,7 +382,6 @@ function loadInitial(): PersistedSettings & {
     showLiveNowBar: true,
     liveBarExpanded: true,
     showLiveZaps: false,
-    showWisps: true,
     showBlockClock: true,
     showGlobalAudio: true,
     showBookmarksNav: false,
@@ -448,10 +442,8 @@ function loadInitial(): PersistedSettings & {
       if (!Array.isArray(parsed.relays) || parsed.relays.length === 0) return DEFAULT_RELAYS
       const map = new Map<string, RelayEntry>()
       for (const r of parsed.relays) {
-        const rawUrl = sanitizeRelayUrl(r?.url)
-        if (!rawUrl) continue
-        // Migrate legacy firewisp.relay.rtard.de to canonical wss://relay.firewisp.de without duplicating
-        const url = rawUrl === LEGACY_FIREWISP_RELAY ? FIREWISP_RELAY : rawUrl
+        const url = sanitizeRelayUrl(r?.url)
+        if (!url) continue
         const existing = map.get(url)
         if (existing) {
           existing.read = existing.read || Boolean(r.read)
@@ -625,7 +617,6 @@ function persist(state: SettingsState) {
     showLiveNowBar: state.showLiveNowBar,
     liveBarExpanded: state.liveBarExpanded,
     showLiveZaps: state.showLiveZaps,
-    showWisps: state.showWisps,
     showBlockClock: state.showBlockClock,
     showGlobalAudio: state.showGlobalAudio,
     showBookmarksNav: state.showBookmarksNav,
@@ -1074,10 +1065,6 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   },
   setShowLiveZaps: (showLiveZaps) => {
     set({ showLiveZaps })
-    persist(get())
-  },
-  setShowWisps: (showWisps) => {
-    set({ showWisps })
     persist(get())
   },
   setShowBlockClock: (showBlockClock) => {

@@ -17,9 +17,13 @@ import {
 import { createSafeHlsConfig } from '../lib/nostr/hlsSafe'
 import { sanitizePublicHttpsUrl } from '../lib/sanitize'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
+import {
+  exitVideoPiPIfActive,
+  getNextPlaybackSpeed,
+  isDocumentFullscreen,
+  toggleElementFullscreen,
+} from '../lib/videoPlayerHelpers'
 import { VideoControlBar, type HlsQualityOption } from './VideoControlBar'
-
-const SPEED_STEPS = [1, 1.25, 1.5, 2, 0.75]
 
 interface HlsVideoPlayerProps {
   streamUrl: string
@@ -135,7 +139,7 @@ export function HlsVideoPlayer({
 
   useEffect(() => {
     const onFs = () => {
-      setIsFullscreen(document.fullscreenElement === containerRef.current)
+      setIsFullscreen(isDocumentFullscreen(containerRef.current))
     }
     const onVis = () => {
       setTabHidden(document.hidden)
@@ -377,13 +381,7 @@ export function HlsVideoPlayer({
       destroyHls()
       if (nativeCanPlay) video.removeEventListener('canplay', nativeCanPlay)
       if (nativeErr) video.removeEventListener('error', nativeErr)
-      if (
-        typeof document !== 'undefined' &&
-        document.pictureInPictureElement &&
-        document.pictureInPictureElement === video
-      ) {
-        void document.exitPictureInPicture().catch(() => {})
-      }
+      exitVideoPiPIfActive(video)
       video.pause()
       video.removeAttribute('src')
       video.load()
@@ -535,34 +533,14 @@ export function HlsVideoPlayer({
   }
 
   const handleCycleSpeed = () => {
-    const idx = SPEED_STEPS.indexOf(playbackRate)
-    const next = SPEED_STEPS[(idx + 1) % SPEED_STEPS.length]
+    const next = getNextPlaybackSpeed(playbackRate)
     setPlaybackRate(next)
     if (videoRef.current) videoRef.current.playbackRate = next
     bumpControlsVisibility()
   }
 
   const handleToggleFullscreen = () => {
-    const el = containerRef.current as
-      | (HTMLDivElement & { webkitRequestFullscreen?: () => Promise<void> | void })
-      | null
-    const video = videoRef.current as
-      | (HTMLVideoElement & { webkitEnterFullscreen?: () => void })
-      | null
-    if (!el) return
-    if (document.fullscreenElement === el) {
-      void document.exitFullscreen().catch(() => {})
-    } else if (typeof el.requestFullscreen === 'function') {
-      void el.requestFullscreen().catch(() => {
-        if (video && typeof video.webkitEnterFullscreen === 'function') {
-          video.webkitEnterFullscreen()
-        }
-      })
-    } else if (typeof el.webkitRequestFullscreen === 'function') {
-      void el.webkitRequestFullscreen()
-    } else if (video && typeof video.webkitEnterFullscreen === 'function') {
-      video.webkitEnterFullscreen()
-    }
+    toggleElementFullscreen(containerRef.current, videoRef.current)
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {

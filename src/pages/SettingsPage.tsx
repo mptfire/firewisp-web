@@ -1,14 +1,12 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import * as nip19 from 'nostr-tools/nip19'
 import type { Event } from 'nostr-tools/pure'
 import {
   Radio,
-  UploadCloud,
   Upload,
   Cpu,
   VolumeX,
-  Wallet,
   Shield,
   ShieldCheck,
   LayoutGrid,
@@ -18,26 +16,20 @@ import {
   RotateCcw,
   Copy,
   Check,
-  ArrowUp,
   Download,
   Loader2,
   Send,
-  Smartphone,
-  ExternalLink,
   List,
   Database,
   X,
   Zap,
 } from 'lucide-react'
-import {
-  ANDROID_APP_URL,
-  DEVELOPER_LUD16,
-  DEVELOPER_NAME,
-  DEVELOPER_NPUB,
-  DEVELOPER_PUBKEY,
-  ZAPSTORE_URL,
-} from '../lib/constants'
-import { Avatar } from '../components/Avatar'
+import { AboutSection } from '../components/settings/AboutSection'
+import { AndroidSection } from '../components/settings/AndroidSection'
+import { BlossomSection } from '../components/settings/BlossomSection'
+import { PowSection } from '../components/settings/PowSection'
+import { SettingsSection } from '../components/settings/SettingsSection'
+import { WalletSection } from '../components/settings/WalletSection'
 import { formatRelativeTime } from '../lib/format'
 import {
   broadcastBackupEvents,
@@ -56,65 +48,12 @@ import { useAuthStore } from '../lib/store/useAuthStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { useWotStore } from '../lib/store/useWotStore'
-import { parseNwcUri } from '../lib/nostr/nip57'
 import { sanitizePublicRelayUrl, sanitizeRelayUrl } from '../lib/sanitize'
-
-const ZapModal = lazy(() =>
-  import('../components/ZapModal').then((m) => ({ default: m.ZapModal })),
-)
 
 function relayHealthRow(st: string | undefined): string {
   if (st === 'connected') return 'bg-emerald-500/10 border-emerald-500/35'
   if (st === 'connecting') return 'bg-amber-500/10 border-amber-500/35'
   return 'bg-red-500/10 border-red-500/30'
-}
-
-function SettingsSection({
-  id,
-  title,
-  icon: Icon,
-  badge,
-  isOpen,
-  onToggle,
-  children,
-}: {
-  id: string
-  title: string
-  icon: ComponentType<{ className?: string }>
-  badge?: ReactNode
-  isOpen: boolean
-  onToggle: (id: string) => void
-  children: ReactNode
-}) {
-  return (
-    <section className="px-4">
-      <button
-        type="button"
-        aria-expanded={isOpen}
-        aria-controls={`settings-panel-${id}`}
-        onClick={() => onToggle(id)}
-        className="w-full py-3.5 flex items-center justify-between gap-3 text-left group cursor-pointer"
-      >
-        <span className="font-semibold text-sm flex items-center gap-2 text-white group-hover:text-[#ffd43b] transition min-w-0">
-          <Icon className="w-4 h-4 text-[#f59f00] shrink-0" />
-          <span className="truncate">{title}</span>
-        </span>
-        <span className="flex items-center gap-2 shrink-0">
-          {badge}
-          <ChevronDown
-            className={`w-4 h-4 text-[#8c8a82] transition-transform duration-200 ${
-              isOpen ? 'rotate-180 text-[#f59f00]' : 'group-hover:text-white'
-            }`}
-          />
-        </span>
-      </button>
-      {isOpen && (
-        <div id={`settings-panel-${id}`} className="pb-4 space-y-3">
-          {children}
-        </div>
-      )}
-    </section>
-  )
 }
 
 export function SettingsPage() {
@@ -126,7 +65,6 @@ export function SettingsPage() {
   const profiles = useNostrStore((s) => s.profiles)
   const fetchProfiles = useNostrStore((s) => s.fetchProfiles)
   const publishRelayList = useNostrStore((s) => s.publishRelayList)
-  const publishBlossomList = useNostrStore((s) => s.publishBlossomList)
   const syncMuteList = useNostrStore((s) => s.syncMuteList)
   const unblockPubkey = useNostrStore((s) => s.unblockPubkey)
   const muteHashtagGlobal = useNostrStore((s) => s.muteHashtagGlobal)
@@ -146,7 +84,6 @@ export function SettingsPage() {
   const clearEncryptedVault = useAuthStore((s) => s.clearEncryptedVault)
 
   const [newRelay, setNewRelay] = useState('')
-  const [newBlossom, setNewBlossom] = useState('')
   const [newMuteTag, setNewMuteTag] = useState('')
   const [newMuteWord, setNewMuteWord] = useState('')
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({})
@@ -156,13 +93,9 @@ export function SettingsPage() {
   const [privateMutedUsersOpen, setPrivateMutedUsersOpen] = useState(false)
   const [mutedTagsOpen, setMutedTagsOpen] = useState(false)
   const [muteSyncMsg, setMuteSyncMsg] = useState<string | null>(null)
-  const [nwcInput, setNwcInput] = useState(settings.nwcUri)
-  const [nwcStatus, setNwcStatus] = useState<string | null>(null)
   const [publishingRelays, setPublishingRelays] = useState(false)
   const [relayPublishStatus, setRelayPublishStatus] = useState<{ ok: boolean; text: string } | null>(null)
   const [confirmRelayDrop, setConfirmRelayDrop] = useState(false)
-  const [publishingBlossom, setPublishingBlossom] = useState(false)
-  const [blossomPublishStatus, setBlossomPublishStatus] = useState<{ ok: boolean; text: string } | null>(null)
   const wotEntries = useWotStore((s) => s.entries)
   const wotUpdatedAt = useWotStore((s) => s.updatedAt)
   const wotFollowsCrawled = useWotStore((s) => s.followsCrawled)
@@ -531,7 +464,6 @@ export function SettingsPage() {
     settings.showBookmarksNav,
     settings.showLiveZaps,
     settings.showGlobalAudio,
-    settings.showWisps,
     settings.showBlockClock,
     settings.mobileDataSaving,
     settings.hoverProfilePreview,
@@ -552,10 +484,6 @@ export function SettingsPage() {
   const totalMutedTags = settings.mutedHashtags.length + settings.privateMutedHashtags.length
   const totalMutedUsers = settings.mutedPubkeys.length + settings.privateMutedPubkeys.length
   const totalMutedAll = totalMutedWords + totalMutedTags + totalMutedUsers
-
-  useEffect(() => {
-    setNwcInput(settings.nwcUri)
-  }, [settings.nwcUri])
 
   const [exportPass, setExportPass] = useState('')
   const [exported, setExported] = useState<string | null>(null)
@@ -580,16 +508,6 @@ export function SettingsPage() {
       void fetchProfiles(settings.privateMutedPubkeys.slice(0, 80))
     }
   }, [privateMutedUsersOpen, settings.privateMutedPubkeys, fetchProfiles])
-
-  const [devZapOpen, setDevZapOpen] = useState(false)
-  const devProfile = profiles[DEVELOPER_PUBKEY]
-  const devLud16 = devProfile?.lud16 || DEVELOPER_LUD16
-
-  useEffect(() => {
-    if (openSections['zap-dev'] && !profiles[DEVELOPER_PUBKEY]) {
-      void fetchProfiles([DEVELOPER_PUBKEY])
-    }
-  }, [openSections, profiles, fetchProfiles])
 
   return (
     <div className="divide-y divide-[#20222c]">
@@ -684,21 +602,6 @@ export function SettingsPage() {
             type="checkbox"
             checked={settings.showGlobalAudio}
             onChange={(e) => settings.setShowGlobalAudio(e.target.checked)}
-            className="accent-[#e8590c]"
-          />
-        </label>
-
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-[#15161c] border border-[#232530] cursor-pointer">
-          <div>
-            <div className="font-medium text-white">Show animated Fire Wisps</div>
-            <div className="text-[#8c8a82]">
-              Displays the roaming orange Fire Wisp sprite and unread notification/feed flame wisps.
-            </div>
-          </div>
-          <input
-            type="checkbox"
-            checked={settings.showWisps}
-            onChange={(e) => settings.setShowWisps(e.target.checked)}
             className="accent-[#e8590c]"
           />
         </label>
@@ -1853,286 +1756,11 @@ export function SettingsPage() {
       </SettingsSection>
 
       {/* Blossom media servers */}
-      <SettingsSection
-        id="blossom"
-        title="Blossom Media Servers"
-        icon={UploadCloud}
-        badge={
-          <span className="text-[11px] text-[#8c8a82]">
-            {settings.blossomServers.length} servers
-          </span>
-        }
-        isOpen={Boolean(openSections['blossom'])}
-        onToggle={toggleSection}
-      >
-        <div className="flex items-center justify-between">
-          <span className="text-[11px] text-[#8c8a82]">BUD-03 (kind 10063)</span>
-        </div>
-        <div className="space-y-1.5">
-          {settings.blossomServers.map((url, idx) => (
-            <div
-              key={url}
-              className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#15161c] border border-[#232530] text-xs"
-            >
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="font-mono truncate">{url}</span>
-                {idx === 0 && (
-                  <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold uppercase bg-emerald-500/15 text-emerald-300 shrink-0">
-                    Primary
-                  </span>
-                )}
-              </div>
-              <div className="flex items-center gap-1 shrink-0">
-                {idx > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => settings.setPrimaryBlossomServer(url)}
-                    title="Move to top as primary Blossom server"
-                    className="px-2 py-1 rounded-lg bg-[#1d1f29] hover:bg-[#262936] text-[10px] font-medium text-[#d4d2cb] hover:text-white flex items-center gap-1 cursor-pointer"
-                  >
-                    <ArrowUp className="w-3 h-3 text-[#f59f00]" />
-                    Primary
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => settings.removeBlossomServer(url)}
-                  title="Remove Blossom server"
-                  aria-label={`Remove Blossom server ${url}`}
-                  className="p-1 text-[#7c7a72] hover:text-red-400 cursor-pointer"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (settings.addBlossomServer(newBlossom)) setNewBlossom('')
-          }}
-          className="flex gap-2"
-        >
-          <input
-            type="text"
-            value={newBlossom}
-            onChange={(e) => setNewBlossom(e.target.value)}
-            placeholder="https://blossom.example.com"
-            className="flex-1 px-3 py-2 rounded-xl bg-[#15161c] border border-[#2a2d3a] text-xs font-mono focus:outline-none focus:border-[#e8590c]"
-          />
-          <button
-            type="submit"
-            className="px-3.5 py-2 rounded-xl bg-[#1d1f29] hover:bg-[#262936] text-xs font-semibold flex items-center gap-1 cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" /> Add
-          </button>
-        </form>
+      <BlossomSection isOpen={Boolean(openSections['blossom'])} onToggle={toggleSection} />
 
-        {/* Publish BUD-03 Blossom Server List (kind 10063) */}
-        <div className="pt-1 space-y-1.5">
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <span className="text-[11px] text-[#8c8a82]">
-              Save this server order to Nostr so Fire Wisp Web, Android, and other clients use it automatically.
-            </span>
-            <button
-              type="button"
-              disabled={publishingBlossom || settings.blossomServers.length === 0}
-              onClick={async () => {
-                if (!signer?.canSign) {
-                  openAuthModal()
-                  return
-                }
-                setBlossomPublishStatus(null)
-                setPublishingBlossom(true)
-                try {
-                  const res = await publishBlossomList(settings.blossomServers)
-                  setBlossomPublishStatus({
-                    ok: true,
-                    text: `Published ${res.publishedCount} Blossom ${res.publishedCount === 1 ? 'server' : 'servers'} (kind 10063) to ${res.okCount}/${res.totalRelays} relays.`,
-                  })
-                } catch (err) {
-                  setBlossomPublishStatus({
-                    ok: false,
-                    text: err instanceof Error ? err.message : 'Failed to publish Blossom list',
-                  })
-                } finally {
-                  setPublishingBlossom(false)
-                }
-              }}
-              className="px-3.5 py-2 rounded-xl bg-[#e8590c] hover:bg-[#d9480f] disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1.5 shrink-0 transition cursor-pointer"
-            >
-              {publishingBlossom ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Send className="w-3.5 h-3.5" />
-              )}
-              {publishingBlossom ? 'Publishing…' : 'Publish to Nostr (kind 10063)'}
-            </button>
-          </div>
-          {blossomPublishStatus && (
-            <p
-              className={`text-xs ${
-                blossomPublishStatus.ok ? 'text-emerald-400' : 'text-red-400'
-              }`}
-            >
-              {blossomPublishStatus.text}
-            </p>
-          )}
-        </div>
-      </SettingsSection>
+      <PowSection isOpen={Boolean(openSections['pow'])} onToggle={toggleSection} />
 
-      {/* NIP-13 Anti-Spam PoW */}
-      <SettingsSection
-        id="pow"
-        title="NIP-13 Anti-Spam Proof-of-Work"
-        icon={Cpu}
-        badge={
-          <span className="text-[11px] text-[#8c8a82]">
-            {settings.notePowEnabled ? `${settings.notePowBits}b` : 'Off'} /{' '}
-            {settings.reactionPowEnabled ? `${settings.reactionPowBits}b` : 'Off'}
-          </span>
-        }
-        isOpen={Boolean(openSections['pow'])}
-        onToggle={toggleSection}
-      >
-        <p className="text-xs text-[#8c8a82]">
-          Fire Wisp Relay requires at least 12 bits of PoW on public posts and reactions. Mining
-          runs in a background Web Worker.
-        </p>
-
-        <div className="space-y-3 p-3 rounded-xl bg-[#15161c] border border-[#232530]">
-          <label className="flex items-center justify-between text-xs">
-            <span>Note PoW ({settings.notePowBits} bits)</span>
-            <input
-              type="checkbox"
-              checked={settings.notePowEnabled}
-              onChange={(e) => settings.setNotePowEnabled(e.target.checked)}
-              className="accent-[#e8590c]"
-            />
-          </label>
-          {settings.notePowEnabled && (
-            <input
-              type="range"
-              min={12}
-              max={22}
-              value={settings.notePowBits}
-              onChange={(e) => settings.setNotePowBits(Number(e.target.value))}
-              className="w-full accent-[#e8590c]"
-            />
-          )}
-
-          <label className="flex items-center justify-between text-xs pt-2 border-t border-[#232530]">
-            <span>Reaction PoW ({settings.reactionPowBits} bits)</span>
-            <input
-              type="checkbox"
-              checked={settings.reactionPowEnabled}
-              onChange={(e) => settings.setReactionPowEnabled(e.target.checked)}
-              className="accent-[#e8590c]"
-            />
-          </label>
-          {settings.reactionPowEnabled && (
-            <input
-              type="range"
-              min={8}
-              max={20}
-              value={settings.reactionPowBits}
-              onChange={(e) => settings.setReactionPowBits(Number(e.target.value))}
-              className="w-full accent-[#e8590c]"
-            />
-          )}
-        </div>
-      </SettingsSection>
-
-      {/* Lightning NWC */}
-      <SettingsSection
-        id="wallet"
-        title="Lightning Wallet (NWC — NIP-47)"
-        icon={Wallet}
-        badge={
-          settings.nwcUri ? (
-            <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-semibold text-emerald-300">
-              Connected
-            </span>
-          ) : (
-            <span className="text-[11px] text-[#8c8a82]">Not connected</span>
-          )
-        }
-        isOpen={Boolean(openSections['wallet'])}
-        onToggle={toggleSection}
-      >
-        <p className="text-xs text-[#8c8a82]">
-          Connect Alby, Primal, CoinOS, or Zeus for one-click zaps (or use WebLN / QR invoices
-          without connecting a wallet). Best practice: use a spending-capped zap budget URI.
-        </p>
-        <div className="flex gap-2">
-          <input
-            type="password"
-            value={nwcInput}
-            onChange={(e) => {
-              setNwcInput(e.target.value)
-              setNwcStatus(null)
-            }}
-            autoComplete="off"
-            spellCheck={false}
-            placeholder="nostr+walletconnect://…"
-            className="flex-1 px-3 py-2 rounded-xl bg-[#15161c] border border-[#2a2d3a] text-xs font-mono focus:outline-none focus:border-[#e8590c]"
-          />
-          <button
-            type="button"
-            onClick={() => {
-              if (!nwcInput.trim()) {
-                settings.setNwcUri('')
-                setNwcStatus('Cleared NWC connection')
-                return
-              }
-              if (!parseNwcUri(nwcInput)) {
-                setNwcStatus('Invalid nostr+walletconnect:// URI')
-                return
-              }
-              settings.setNwcUri(nwcInput, settings.nwcRememberDevice)
-              setNwcStatus(
-                settings.nwcRememberDevice
-                  ? 'NWC wallet saved on this device until you remove it'
-                  : 'NWC wallet saved for this browser tab session',
-              )
-            }}
-            className="px-3.5 py-2 rounded-xl bg-[#e8590c] hover:bg-[#d9480f] text-xs font-semibold cursor-pointer"
-          >
-            Save
-          </button>
-          {settings.nwcUri && (
-            <button
-              type="button"
-              onClick={() => {
-                settings.setNwcUri('')
-                setNwcInput('')
-                setNwcStatus('Removed NWC wallet')
-              }}
-              className="px-3 py-2 rounded-xl bg-[#1a1c24] hover:bg-red-500/20 border border-[#2a2d3a] hover:border-red-500/40 text-xs text-red-300 cursor-pointer"
-            >
-              Remove
-            </button>
-          )}
-        </div>
-        <label className="flex items-center justify-between text-xs p-2.5 rounded-xl bg-[#15161c] border border-[#232530] cursor-pointer">
-          <div>
-            <div className="font-medium text-white">Remember NWC wallet on this device</div>
-            <div className="text-[#8c8a82]">
-              {settings.nwcRememberDevice
-                ? 'Stays saved across refreshes, restarts, and sign-outs until you click Remove.'
-                : 'Tab session only — survives page refreshes and sign-outs, clears when you close the tab or click Remove.'}
-            </div>
-          </div>
-          <input
-            type="checkbox"
-            checked={settings.nwcRememberDevice}
-            onChange={(e) => settings.setNwcRememberDevice(e.target.checked)}
-            className="accent-[#e8590c]"
-          />
-        </label>
-        {nwcStatus && <p className="text-xs text-[#f59f00]">{nwcStatus}</p>}
-      </SettingsSection>
+      <WalletSection isOpen={Boolean(openSections['wallet'])} onToggle={toggleSection} />
 
       {/* Muted Words, Hashtags & Users */}
       <SettingsSection
@@ -2641,101 +2269,9 @@ export function SettingsPage() {
       </SettingsSection>
 
       {/* Fire Wisp for Android */}
-      <SettingsSection
-        id="android"
-        title="Fire Wisp for Android"
-        icon={Smartphone}
-        badge={<span className="text-[11px] text-[#8c8a82]">APK · Zapstore</span>}
-        isOpen={Boolean(openSections['android'])}
-        onToggle={toggleSection}
-      >
-        <div className="p-3.5 rounded-2xl bg-[#15161c] border border-[#232530] space-y-3">
-          <p className="text-xs text-[#9a9890] leading-relaxed">
-            Built-in fail-closed Tor, Amber signer, NIP-49 backups, and a self-custodial Lightning
-            wallet.
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <a
-              href={ANDROID_APP_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex-1 min-w-[160px] px-3.5 py-2 rounded-xl bg-[#e8590c] hover:bg-[#d9480f] text-xs font-semibold text-center text-white flex items-center justify-center gap-1.5 transition"
-            >
-              <Smartphone className="w-3.5 h-3.5" />
-              Download APK
-            </a>
-            <a
-              href={ZAPSTORE_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex-1 min-w-[160px] px-3.5 py-2 rounded-xl bg-[#1d1f29] hover:bg-[#262936] text-xs font-medium text-center text-[#d4d2cb] flex items-center justify-center gap-1.5 transition"
-            >
-              <ExternalLink className="w-3.5 h-3.5" />
-              Also on Zapstore
-            </a>
-          </div>
-        </div>
-      </SettingsSection>
+      <AndroidSection isOpen={Boolean(openSections['android'])} onToggle={toggleSection} />
 
-      {/* Zap the Developer */}
-      <SettingsSection
-        id="zap-dev"
-        title="Zap the Developer"
-        icon={Zap}
-        badge={<span className="text-[11px] text-[#f59f00]">{DEVELOPER_NAME} ⚡</span>}
-        isOpen={Boolean(openSections['zap-dev'])}
-        onToggle={toggleSection}
-      >
-        <div className="p-3.5 rounded-2xl bg-[#15161c] border border-[#232530] space-y-3">
-          <div className="flex items-center gap-3">
-            <Avatar
-              src={devProfile?.picture}
-              pubkey={DEVELOPER_PUBKEY}
-              name={DEVELOPER_NAME}
-              size="md"
-            />
-            <div className="min-w-0 flex-1">
-              <div className="text-sm font-semibold text-white">{DEVELOPER_NAME}</div>
-              <div className="text-[11px] text-[#f59f00] truncate">{devLud16}</div>
-              <div className="text-[10px] font-mono text-[#7c7a72] truncate">
-                {DEVELOPER_NPUB}
-              </div>
-            </div>
-          </div>
-
-          <p className="text-xs text-[#9a9890] leading-relaxed">
-            Enjoying Fire Wisp? Send a Lightning zap to support ongoing web &amp; Android development, relays, and new features.
-          </p>
-
-          <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => setDevZapOpen(true)}
-              className="flex-1 min-w-[160px] px-3.5 py-2 rounded-xl bg-[#f59f00] hover:bg-[#eab308] text-xs font-bold text-[#14151e] flex items-center justify-center gap-1.5 transition cursor-pointer"
-            >
-              <Zap className="w-3.5 h-3.5" />
-              Zap {DEVELOPER_NAME}
-            </button>
-            <Link
-              to={`/p/${DEVELOPER_PUBKEY}`}
-              className="flex-1 min-w-[160px] px-3.5 py-2 rounded-xl bg-[#1d1f29] hover:bg-[#262936] text-xs font-medium text-center text-[#d4d2cb] flex items-center justify-center gap-1.5 transition"
-            >
-              View Profile
-            </Link>
-          </div>
-        </div>
-
-        {devZapOpen && (
-          <Suspense fallback={null}>
-            <ZapModal
-              recipientPubkey={DEVELOPER_PUBKEY}
-              recipientName={DEVELOPER_NAME}
-              lud16={devLud16}
-              onClose={() => setDevZapOpen(false)}
-            />
-          </Suspense>
-        )}
-      </SettingsSection>
+      <AboutSection isOpen={Boolean(openSections['about'])} onToggle={toggleSection} />
     </div>
   )
 }
