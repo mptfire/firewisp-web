@@ -4,25 +4,49 @@ import * as nip19 from 'nostr-tools/nip19'
 import type { Event } from 'nostr-tools/pure'
 import {
   Ban,
+  BadgeCheck,
+  Clock,
+  Hash,
   List,
   Loader2,
   Lock,
+  Radio,
   Search,
   ShieldCheck,
+  SlidersHorizontal,
+  Trash2,
   UserMinus,
   UserPlus,
   Users,
+  X,
 } from 'lucide-react'
 import { evaluateWotStatus } from '../lib/nostr/wot'
 import { nostrPool } from '../lib/nostr/pool'
+import { parseNip05Handle } from '../lib/nostr/nip05'
+import { encodeLiveNaddr, parseLiveActivity, type LiveActivity } from '../lib/nostr/nip53'
 import {
   filterEventsForSearch,
   matchProfilesLocally,
+  resolveNip05Pubkey,
   searchProfiles,
   type ProfileSearchHit,
 } from '../lib/nostr/profileSearch'
+import {
+  addSearchHistoryItem,
+  clearSearchHistory,
+  extractMatchingHashtags,
+  filterAndSortSearchNotes,
+  getSearchRelays,
+  loadSearchHistory,
+  removeSearchHistoryItem,
+  searchLiveStreams,
+  type SearchDateRange,
+  type SearchMediaFilter,
+  type SearchSortMode,
+} from '../lib/nostr/searchHelpers'
 import { useAuthStore } from '../lib/store/useAuthStore'
 import { useListsStore } from '../lib/store/useListsStore'
+import { useLiveStore } from '../lib/store/useLiveStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { useWotStore } from '../lib/store/useWotStore'
@@ -31,7 +55,7 @@ import { Avatar } from '../components/Avatar'
 import { NoteCard } from '../components/NoteCard'
 import { WotBadge } from '../components/WotBadge'
 
-type SearchScope = 'all' | 'notes' | 'people'
+type SearchScope = 'all' | 'notes' | 'people' | 'hashtags' | 'live'
 
 function resolveDirectJump(raw: string): string | null {
   const q = raw.trim()
@@ -78,6 +102,15 @@ export function SearchPage() {
   const isEventDeleted = useNostrStore((s) => s.isEventDeleted)
   const deletedByAuthor = useNostrStore((s) => s.deletedByAuthor)
   const userReadRelays = useNostrStore((s) => s.userReadRelays)
+  const storeEvents = useNostrStore((s) => s.events)
+  const profiles = useNostrStore((s) => s.profiles)
+  const followedHashtags = useNostrStore((s) => s.followedHashtags)
+  const zapTotalsSats = useNostrStore((s) => s.zapTotalsSats)
+  const reactionCounts = useNostrStore((s) => s.reactionCounts)
+  const repostCounts = useNostrStore((s) => s.repostCounts)
+  const replyCounts = useNostrStore((s) => s.replyCounts)
+  const quoteCounts = useNostrStore((s) => s.quoteCounts)
+  const liveStreams = useLiveStore((s) => s.liveStreams)
   const mutedPubkeys = useSettingsStore((s) => s.mutedPubkeys)
   const mutedHashtags = useSettingsStore((s) => s.mutedHashtags)
   const mutedWords = useSettingsStore((s) => s.mutedWords)
@@ -85,6 +118,7 @@ export function SearchPage() {
   const privateMutedHashtags = useSettingsStore((s) => s.privateMutedHashtags)
   const privateMutedWords = useSettingsStore((s) => s.privateMutedWords)
   const relays = useSettingsStore((s) => s.relays)
+  const strictRelayOnly = useSettingsStore((s) => s.strictRelayOnly)
   const wotFilterSearch = useSettingsStore((s) => s.wotFilterSearch)
   const setWotFilterSearch = useSettingsStore((s) => s.setWotFilterSearch)
   const wotMinVouches = useSettingsStore((s) => s.wotMinVouches)
@@ -105,6 +139,10 @@ export function SearchPage() {
       ),
     [relays, userReadRelays],
   )
+  const searchRelays = useMemo(
+    () => getSearchRelays(readRelays, strictRelayOnly),
+    [readRelays, strictRelayOnly],
+  )
 
   const initialQ = params.get('q') || ''
   const selectedListDTag = params.get('list') || ''
@@ -115,6 +153,14 @@ export function SearchPage() {
   const [searchScope, setSearchScope] = useState<SearchScope>('all')
   const [results, setResults] = useState<Event[]>([])
   const [peopleResults, setPeopleResults] = useState<ProfileSearchHit[]>([])
+  const [remoteLiveResults, setRemoteLiveResults] = useState<LiveActivity[]>([])
+  const [nip05DirectMatch, setNip05DirectMatch] = useState<{ handle: string; pubkey: string } | null>(null)
+  const [authorFilter, setAuthorFilter] = useState('')
+  const [dateRange, setDateRange] = useState<SearchDateRange>('any')
+  const [mediaFilter, setMediaFilter] = useState<SearchMediaFilter>('all')
+  const [sortMode, setSortMode] = useState<SearchSortMode>('recent')
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const [history, setHistory] = useState<string[]>(() => loadSearchHistory())
   const [followBusy, setFollowBusy] = useState<Record<string, boolean>>({})
   const [searching, setSearching] = useState(false)
   const searchGenRef = useRef(0)
@@ -125,11 +171,14 @@ export function SearchPage() {
       if (!q) {
         setResults([])
         setPeopleResults([])
+        setRemoteLiveResults([])
+        setNip05DirectMatch(null)
         return
       }
 
       const directTarget = resolveDirectJump(q)
       if (directTarget) {
+        setHistory(addSearchHistoryItem(q))
         navigate(directTarget, { replace: replaceJump })
         return
       }
@@ -138,14 +187,19 @@ export function SearchPage() {
       if (listDTag && activeList && activeList.members.length === 0) {
         setResults([])
         setPeopleResults([])
+        setRemoteLiveResults([])
+        setNip05DirectMatch(null)
         setSearching(false)
         return
       }
 
+      setHistory(addSearchHistoryItem(q))
       const gen = ++searchGenRef.current
       setSearching(true)
+      setNip05DirectMatch(null)
       try {
         const cleanTag = q.startsWith('#') ? q.slice(1).toLowerCase() : null
+        const parsedNip05 = !cleanTag && q.includes('@') && !q.includes(' ') ? parseNip05Handle(q) : null
         const allowedMembers = activeList
           ? [...new Set(activeList.members.map((p) => p.toLowerCase()))]
           : null
@@ -200,10 +254,21 @@ export function SearchPage() {
           }
 
           const filter = cleanTag
-            ? { kinds: [1, 20], '#t': [cleanTag], limit: 50 }
-            : { kinds: [1], search: q, limit: 40 }
-          const evs = await nostrPool.query(readRelays, filter, 5000)
+            ? { kinds: [1, 20], '#t': [cleanTag], limit: 60 }
+            : { kinds: [1], search: q, limit: 60 }
+          const evs = await nostrPool.query(searchRelays, filter, 5000)
           return [...evs].sort((a, b) => b.created_at - a.created_at)
+        }
+
+        const queryNip05Direct = async (): Promise<{ handle: string; pubkey: string } | null> => {
+          if (!parsedNip05) return null
+          const pk = await resolveNip05Pubkey(parsedNip05.handle)
+          if (!pk) return null
+          if (allowedSet && !allowedSet.has(pk)) return null
+          if (!useNostrStore.getState().profiles[pk]) {
+            await fetchProfiles([pk])
+          }
+          return { handle: parsedNip05.displayHandle, pubkey: pk }
         }
 
         const queryPeople = async (): Promise<ProfileSearchHit[]> => {
@@ -214,7 +279,7 @@ export function SearchPage() {
               useNostrStore.getState().profiles,
               allowedSet,
             )
-            const remoteHits = await searchProfiles(q, readRelays)
+            const remoteHits = await searchProfiles(q, searchRelays)
             const merged = new Map<string, ProfileSearchHit>()
             for (const h of localHits) merged.set(h.pubkey.toLowerCase(), h)
             for (const h of remoteHits) {
@@ -223,20 +288,73 @@ export function SearchPage() {
             }
             return [...merged.values()].slice(0, 25)
           }
-          return searchProfiles(q, readRelays)
+          return searchProfiles(q, searchRelays)
         }
 
-        const [evs, people] = await Promise.all([queryNotes(), queryPeople()])
+        const queryLiveStreams = async (): Promise<LiveActivity[]> => {
+          if (searchRelays.length === 0) return []
+          const filter = cleanTag
+            ? { kinds: [30311], '#t': [cleanTag], limit: 25 }
+            : { kinds: [30311], search: q, limit: 25 }
+          try {
+            const evs = await nostrPool.query(searchRelays, filter, 4000)
+            const parsed: LiveActivity[] = []
+            for (const ev of evs) {
+              const act = parseLiveActivity(ev)
+              if (act) parsed.push(act)
+            }
+            return parsed
+          } catch {
+            return []
+          }
+        }
+
+        const [evs, people, directNip05, remoteLives] = await Promise.all([
+          queryNotes(),
+          queryPeople(),
+          queryNip05Direct(),
+          queryLiveStreams(),
+        ])
         if (searchGenRef.current !== gen) return
+
         for (const e of evs) ingestEvent(e)
-        if (evs.length > 0) void fetchProfiles(evs.map((e) => e.pubkey))
+        const pubkeysToFetch = new Set<string>(evs.map((e) => e.pubkey))
+        for (const live of remoteLives) {
+          pubkeysToFetch.add(live.hostPubkey)
+          if (live.streamerPubkey) pubkeysToFetch.add(live.streamerPubkey)
+        }
+        if (directNip05) pubkeysToFetch.add(directNip05.pubkey)
+        if (pubkeysToFetch.size > 0) void fetchProfiles([...pubkeysToFetch])
+
+        const mergedPeople: ProfileSearchHit[] = []
+        const seenPeople = new Set<string>()
+        if (directNip05) {
+          const prof = useNostrStore.getState().profiles[directNip05.pubkey]
+          mergedPeople.push({
+            pubkey: directNip05.pubkey,
+            name: prof?.name,
+            display_name: prof?.display_name,
+            picture: prof?.picture,
+            nip05: prof?.nip05 || directNip05.handle,
+          })
+          seenPeople.add(directNip05.pubkey)
+        }
+        for (const p of people) {
+          const pk = p.pubkey.toLowerCase()
+          if (seenPeople.has(pk)) continue
+          seenPeople.add(pk)
+          mergedPeople.push(p)
+        }
+
         setResults(evs)
-        setPeopleResults(people)
+        setPeopleResults(mergedPeople)
+        setRemoteLiveResults(remoteLives)
+        setNip05DirectMatch(directNip05)
       } finally {
         if (searchGenRef.current === gen) setSearching(false)
       }
     },
-    [navigate, readRelays, ingestEvent, fetchProfiles],
+    [navigate, readRelays, searchRelays, ingestEvent, fetchProfiles],
   )
 
   useEffect(() => {
@@ -249,6 +367,8 @@ export function SearchPage() {
     } else {
       setResults([])
       setPeopleResults([])
+      setRemoteLiveResults([])
+      setNip05DirectMatch(null)
     }
     return () => {
       searchGenRef.current++
@@ -367,6 +487,76 @@ export function SearchPage() {
     ],
   )
 
+  const filteredAndSortedNotes = useMemo(
+    () =>
+      filterAndSortSearchNotes({
+        events: visibleResults,
+        authorFilter,
+        dateRange,
+        mediaFilter,
+        sortMode,
+        profiles,
+        engagement: {
+          zapTotalsSats,
+          reactionCounts,
+          repostCounts,
+          replyCounts,
+          quoteCounts,
+        },
+      }),
+    [
+      visibleResults,
+      authorFilter,
+      dateRange,
+      mediaFilter,
+      sortMode,
+      profiles,
+      zapTotalsSats,
+      reactionCounts,
+      repostCounts,
+      replyCounts,
+      quoteCounts,
+    ],
+  )
+
+  const visibleHashtags = useMemo(
+    () =>
+      extractMatchingHashtags(
+        initialQ,
+        [...visibleResults, ...Object.values(storeEvents)],
+        followedHashtags,
+      ),
+    [initialQ, visibleResults, storeEvents, followedHashtags],
+  )
+
+  const visibleLiveStreams = useMemo(() => {
+    const combined = [
+      ...Object.values(liveStreams).map((e) => e.activity),
+      ...remoteLiveResults,
+    ]
+    const matched = searchLiveStreams(initialQ, combined, profiles)
+    return matched.filter((act) => {
+      const hostPk = act.hostPubkey.toLowerCase()
+      const streamerPk = act.streamerPubkey?.toLowerCase()
+      if (mutedPubkeySet.has(hostPk) || (streamerPk && mutedPubkeySet.has(streamerPk))) {
+        return false
+      }
+      if (
+        selectedListAllowedSet &&
+        !selectedListAllowedSet.has(hostPk) &&
+        (!streamerPk || !selectedListAllowedSet.has(streamerPk))
+      ) {
+        return false
+      }
+      return true
+    })
+  }, [initialQ, liveStreams, remoteLiveResults, profiles, mutedPubkeySet, selectedListAllowedSet])
+
+  const activeFilterCount =
+    (authorFilter.trim() ? 1 : 0) +
+    (dateRange !== 'any' ? 1 : 0) +
+    (mediaFilter !== 'all' ? 1 : 0)
+
   const updateSearchParams = (nextQ: string, nextListDTag: string) => {
     const next = new URLSearchParams()
     if (nextQ.trim()) next.set('q', nextQ.trim())
@@ -374,8 +564,24 @@ export function SearchPage() {
     setParams(next)
   }
 
-  const showPeopleSection = searchScope !== 'notes' && visiblePeople.length > 0
-  const showNotesSection = searchScope !== 'people' && visibleResults.length > 0
+  const showPeopleSection =
+    (searchScope === 'all' || searchScope === 'people') && visiblePeople.length > 0
+  const showNotesSection =
+    (searchScope === 'all' || searchScope === 'notes') && filteredAndSortedNotes.length > 0
+  const showHashtagsSection =
+    searchScope === 'hashtags'
+      ? visibleHashtags.length > 0
+      : searchScope === 'all' && Boolean(initialQ.trim()) && visibleHashtags.length > 0
+  const showLiveSection =
+    searchScope === 'live'
+      ? visibleLiveStreams.length > 0
+      : searchScope === 'all' && visibleLiveStreams.length > 0 && Boolean(initialQ.trim())
+  const hasAnyVisibleSection =
+    showPeopleSection ||
+    showNotesSection ||
+    showHashtagsSection ||
+    showLiveSection ||
+    Boolean(nip05DirectMatch)
 
   return (
     <div>
@@ -425,8 +631,10 @@ export function SearchPage() {
             {(
               [
                 ['all', 'All'],
-                ['notes', `Notes${visibleResults.length > 0 ? ` (${visibleResults.length})` : ''}`],
+                ['notes', `Notes${filteredAndSortedNotes.length > 0 ? ` (${filteredAndSortedNotes.length})` : ''}`],
                 ['people', `People${visiblePeople.length > 0 ? ` (${visiblePeople.length})` : ''}`],
+                ['hashtags', `Hashtags${visibleHashtags.length > 0 ? ` (${visibleHashtags.length})` : ''}`],
+                ['live', `Live Streams${visibleLiveStreams.length > 0 ? ` (${visibleLiveStreams.length})` : ''}`],
               ] as Array<[SearchScope, string]>
             ).map(([id, label]) => (
               <button
@@ -445,22 +653,65 @@ export function SearchPage() {
             ))}
           </div>
 
-          {myPubkey && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div
+              role="group"
+              aria-label="Sort notes"
+              className="inline-flex items-center rounded-lg bg-[#0b0c10] border border-[#242736] p-0.5 gap-0.5 text-[11px] font-medium"
+            >
+              {(
+                [
+                  ['recent', 'Recent'],
+                  ['popular', 'Popular'],
+                ] as Array<[SearchSortMode, string]>
+              ).map(([mode, label]) => (
+                <button
+                  key={mode}
+                  type="button"
+                  aria-pressed={sortMode === mode}
+                  onClick={() => setSortMode(mode)}
+                  className={`px-2 py-0.5 rounded-md transition cursor-pointer ${
+                    sortMode === mode
+                      ? 'bg-[#e8590c]/20 text-[#ff922b] border border-[#e8590c]/40'
+                      : 'text-[#8c8a82] hover:text-white border border-transparent'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
             <button
               type="button"
-              aria-pressed={wotFilterSearch}
-              onClick={() => setWotFilterSearch(!wotFilterSearch)}
-              title="Restrict search results to your Web of Trust"
+              aria-expanded={filtersOpen}
+              onClick={() => setFiltersOpen((v) => !v)}
               className={`px-2.5 py-1 rounded-lg border text-[11px] font-medium inline-flex items-center gap-1 transition cursor-pointer ${
-                wotFilterSearch
-                  ? 'bg-emerald-500/20 border-emerald-500/45 text-emerald-300'
+                filtersOpen || activeFilterCount > 0
+                  ? 'bg-[#e8590c]/15 border-[#e8590c]/40 text-[#ff922b]'
                   : 'bg-[#15161c] hover:bg-[#1e212c] border-[#2a2d3a] text-[#9a9890] hover:text-white'
               }`}
             >
-              <ShieldCheck className="w-3.5 h-3.5" />
-              WoT only
+              <SlidersHorizontal className="w-3 h-3" />
+              <span>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
             </button>
-          )}
+
+            {myPubkey && (
+              <button
+                type="button"
+                aria-pressed={wotFilterSearch}
+                onClick={() => setWotFilterSearch(!wotFilterSearch)}
+                title="Restrict search results to your Web of Trust"
+                className={`px-2.5 py-1 rounded-lg border text-[11px] font-medium inline-flex items-center gap-1 transition cursor-pointer ${
+                  wotFilterSearch
+                    ? 'bg-emerald-500/20 border-emerald-500/45 text-emerald-300'
+                    : 'bg-[#15161c] hover:bg-[#1e212c] border-[#2a2d3a] text-[#9a9890] hover:text-white'
+                }`}
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                WoT only
+              </button>
+            )}
+          </div>
 
           {myPubkey && (sortedLists.length > 0 || Boolean(selectedListDTag)) && (
             <label className="inline-flex items-center gap-1.5 text-[11px] text-[#9a9890] max-w-full">
@@ -493,10 +744,108 @@ export function SearchPage() {
           )}
         </div>
 
+        {filtersOpen && (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+            <input
+              type="text"
+              value={authorFilter}
+              onChange={(e) => setAuthorFilter(e.target.value)}
+              placeholder="Filter author (name, npub1…, hex)…"
+              aria-label="Filter by author"
+              className="px-2.5 py-1.5 rounded-lg bg-[#15161c] border border-[#2a2d3a] text-xs focus:outline-none focus:border-[#e8590c]"
+            />
+            <select
+              aria-label="Filter by date range"
+              value={dateRange}
+              onChange={(e) => setDateRange(e.target.value as SearchDateRange)}
+              className="px-2.5 py-1.5 rounded-lg bg-[#15161c] border border-[#2a2d3a] text-xs text-[#e4e1d8] focus:outline-none focus:border-[#e8590c] cursor-pointer"
+            >
+              <option value="any">Any time</option>
+              <option value="24h">Last 24 hours</option>
+              <option value="7d">Last 7 days</option>
+              <option value="30d">Last 30 days</option>
+            </select>
+            <div className="flex gap-1.5">
+              <select
+                aria-label="Filter by media type"
+                value={mediaFilter}
+                onChange={(e) => setMediaFilter(e.target.value as SearchMediaFilter)}
+                className="flex-1 px-2.5 py-1.5 rounded-lg bg-[#15161c] border border-[#2a2d3a] text-xs text-[#e4e1d8] focus:outline-none focus:border-[#e8590c] cursor-pointer"
+              >
+                <option value="all">All media</option>
+                <option value="media">Has any media</option>
+                <option value="images">Images only</option>
+                <option value="videos">Videos / YouTube</option>
+              </select>
+              {activeFilterCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthorFilter('')
+                    setDateRange('any')
+                    setMediaFilter('all')
+                  }}
+                  className="px-2 py-1.5 rounded-lg bg-[#1d1f29] hover:bg-[#262936] text-[11px] text-[#c2bfb7] cursor-pointer"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
         <p className="text-[11px] text-[#7c7a72]">
-          Search notes, #hashtags, or people (name, user@domain, npub1…) on your configured relays.
+          {strictRelayOnly
+            ? 'Search notes, #hashtags, streams, or NIP-05 (user@domain) on your configured relays only.'
+            : 'Search notes, #hashtags, streams, or NIP-05 (user@domain) across your relays + NIP-50 search relays.'}
         </p>
       </div>
+
+      {!initialQ.trim() && history.length > 0 && (
+        <div className="px-4 py-3 border-b border-[#20222c] bg-[#101117] space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8c8a82] flex items-center gap-1.5">
+              <Clock className="w-3 h-3 text-[#f59f00]" />
+              Recent Searches
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                clearSearchHistory()
+                setHistory([])
+              }}
+              className="text-[11px] text-[#8c8a82] hover:text-red-400 inline-flex items-center gap-1 cursor-pointer transition"
+            >
+              <Trash2 className="w-3 h-3" />
+              Clear history
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {history.map((item) => (
+              <div
+                key={item}
+                className="inline-flex items-center rounded-lg bg-[#171821] border border-[#262936] text-xs text-[#d4d2cb]"
+              >
+                <button
+                  type="button"
+                  onClick={() => updateSearchParams(item, selectedListDTag)}
+                  className="px-2.5 py-1 hover:text-[#ff922b] cursor-pointer"
+                >
+                  {item}
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Remove ${item} from search history`}
+                  onClick={() => setHistory(removeSearchHistoryItem(item))}
+                  className="pr-2 py-1 text-[#6f6d66] hover:text-red-400 cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {searching ? (
         <div className="py-16 flex justify-center">
@@ -516,12 +865,12 @@ export function SearchPage() {
             Add people
           </Link>
         </div>
-      ) : !showPeopleSection && !showNotesSection ? (
+      ) : !hasAnyVisibleSection ? (
         <div className="p-10 text-center text-sm text-[#8c8a82]">
           {initialQ.trim() ? (
             <>
-              No {searchScope === 'people' ? 'people' : searchScope === 'notes' ? 'notes' : 'results'}{' '}
-              found for <span className="text-white font-medium">&ldquo;{initialQ.trim()}&rdquo;</span>
+              No {searchScope === 'all' ? 'results' : searchScope} found for{' '}
+              <span className="text-white font-medium">&ldquo;{initialQ.trim()}&rdquo;</span>
               {selectedList ? (
                 <>
                   {' '}
@@ -538,7 +887,8 @@ export function SearchPage() {
             </>
           ) : (
             <>
-              Try searching a person name, <span className="text-[#f59f00]">#nostr</span> or{' '}
+              Try searching a person name, <span className="text-[#f59f00]">user@domain</span>,{' '}
+              <span className="text-[#f59f00]">#nostr</span> or{' '}
               <span className="text-[#f59f00]">#bitcoin</span>, or paste any <code>npub1</code> /{' '}
               <code>note1</code>.
             </>
@@ -546,6 +896,41 @@ export function SearchPage() {
         </div>
       ) : (
         <div>
+          {nip05DirectMatch && (searchScope === 'all' || searchScope === 'people') && (
+            <div className="px-4 py-3 bg-[#e8590c]/10 border-b border-[#e8590c]/30 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <Avatar
+                  src={profiles[nip05DirectMatch.pubkey]?.picture}
+                  pubkey={nip05DirectMatch.pubkey}
+                  name={
+                    profiles[nip05DirectMatch.pubkey]?.display_name ||
+                    profiles[nip05DirectMatch.pubkey]?.name ||
+                    nip05DirectMatch.handle
+                  }
+                  size="md"
+                />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-300">
+                    <BadgeCheck className="w-3.5 h-3.5 shrink-0" />
+                    <span>Direct NIP-05 Lookup Match</span>
+                  </div>
+                  <div className="text-sm font-bold text-white truncate">
+                    {profiles[nip05DirectMatch.pubkey]?.display_name ||
+                      profiles[nip05DirectMatch.pubkey]?.name ||
+                      nip05DirectMatch.handle}
+                  </div>
+                  <div className="text-xs text-[#b5b3ab] truncate">{nip05DirectMatch.handle}</div>
+                </div>
+              </div>
+              <Link
+                to={`/p/${nip05DirectMatch.pubkey}`}
+                className="px-3 py-1.5 rounded-xl bg-[#e8590c] hover:bg-[#d9480f] text-xs font-semibold text-white shrink-0 transition"
+              >
+                View Profile
+              </Link>
+            </div>
+          )}
+
           {showPeopleSection && (
             <div className="border-b border-[#20222c]">
               <div className="px-4 py-2 bg-[#121319] border-b border-[#20222c] flex items-center gap-1.5 text-xs font-semibold text-[#c2bfb7]">
@@ -644,14 +1029,110 @@ export function SearchPage() {
             </div>
           )}
 
+          {showHashtagsSection && (
+            <div className="border-b border-[#20222c]">
+              <div className="px-4 py-2 bg-[#121319] border-b border-[#20222c] flex items-center gap-1.5 text-xs font-semibold text-[#c2bfb7]">
+                <Hash className="w-3.5 h-3.5 text-[#f59f00]" />
+                <span>Hashtags ({visibleHashtags.length})</span>
+              </div>
+              <div className="px-4 py-3 flex flex-wrap gap-2">
+                {visibleHashtags.map((hit) => (
+                  <button
+                    key={hit.tag}
+                    type="button"
+                    onClick={() => {
+                      setSearchScope('notes')
+                      updateSearchParams(`#${hit.tag}`, selectedListDTag)
+                    }}
+                    className={`px-3 py-1.5 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition ${
+                      hit.isFollowed
+                        ? 'bg-[#e8590c]/15 border-[#e8590c]/40 text-[#ff922b]'
+                        : 'bg-[#15161c] hover:bg-[#1d1f29] border-[#262936] text-[#e4e1d8]'
+                    }`}
+                  >
+                    <span>#{hit.tag}</span>
+                    {hit.count > 0 && (
+                      <span className="text-[10px] text-[#8c8a82] tabular-nums">{hit.count}</span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {showLiveSection && (
+            <div className="border-b border-[#20222c]">
+              <div className="px-4 py-2 bg-[#121319] border-b border-[#20222c] flex items-center gap-1.5 text-xs font-semibold text-[#c2bfb7]">
+                <Radio className="w-3.5 h-3.5 text-red-400" />
+                <span>Live Streams ({visibleLiveStreams.length})</span>
+              </div>
+              <div className="divide-y divide-[#20222c]">
+                {visibleLiveStreams.map((act) => {
+                  const hostPk = (act.streamerPubkey || act.hostPubkey).toLowerCase()
+                  const hostProf = profiles[hostPk] || profiles[act.hostPubkey.toLowerCase()]
+                  const hostName =
+                    hostProf?.display_name || hostProf?.name || `${act.hostPubkey.slice(0, 10)}…`
+                  const naddr = encodeLiveNaddr(act.hostPubkey, act.dTag, act.relayHints)
+                  const isLive = act.status === 'live'
+                  return (
+                    <Link
+                      key={`${act.hostPubkey}:${act.dTag}`}
+                      to={`/live/${naddr}`}
+                      className="px-4 py-3 flex items-center gap-3 hover:bg-white/[0.02] transition"
+                    >
+                      {act.image ? (
+                        <img
+                          src={act.image}
+                          alt={act.title || act.dTag}
+                          className="w-20 h-12 rounded-lg object-cover bg-[#0b0b0e] border border-[#242734] shrink-0"
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                        />
+                      ) : (
+                        <div className="w-20 h-12 rounded-lg bg-[#161820] border border-[#242734] flex items-center justify-center shrink-0">
+                          <Radio className="w-4 h-4 text-[#f59f00]" />
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${
+                              isLive
+                                ? 'bg-red-500/20 text-red-300 border border-red-500/40'
+                                : 'bg-[#1c1e28] text-[#8c8a82] border border-[#2a2d3a]'
+                            }`}
+                          >
+                            {isLive ? 'LIVE' : act.status || 'STREAM'}
+                          </span>
+                          {typeof act.currentParticipants === 'number' && act.currentParticipants > 0 && (
+                            <span className="text-[11px] text-[#8c8a82] tabular-nums">
+                              {act.currentParticipants.toLocaleString()} watching
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-sm font-semibold text-white truncate mt-0.5">
+                          {act.title || act.dTag}
+                        </div>
+                        <div className="flex items-center gap-1.5 text-xs text-[#8c8a82] mt-0.5">
+                          <Avatar src={hostProf?.picture} pubkey={hostPk} name={hostName} size="sm" />
+                          <span className="truncate">{hostName}</span>
+                        </div>
+                      </div>
+                    </Link>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+
           {showNotesSection && (
             <div>
-              {searchScope === 'all' && showPeopleSection && (
+              {searchScope === 'all' && (showPeopleSection || showHashtagsSection || showLiveSection) && (
                 <div className="px-4 py-2 bg-[#121319] border-b border-[#20222c] text-xs font-semibold text-[#c2bfb7]">
-                  Notes ({visibleResults.length})
+                  Notes ({filteredAndSortedNotes.length})
                 </div>
               )}
-              {visibleResults.map((ev) => (
+              {filteredAndSortedNotes.map((ev) => (
                 <NoteCard key={ev.id} event={ev} />
               ))}
             </div>

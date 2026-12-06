@@ -249,6 +249,9 @@ export interface NostrState {
   notificationIds: string[]
   notificationsLastSeenAt: number
   readNotificationIds: Record<string, true>
+  loadingOlderNotifications: boolean
+  noMoreOlderNotifications: boolean
+  oldestNotificationCursor: number | null
   muteListSyncStatus: 'idle' | 'syncing' | 'synced' | 'locked' | 'empty'
   muteListHasRemoteEncrypted: boolean
   muteListPublishing: boolean
@@ -296,6 +299,7 @@ export interface NostrState {
     pubkey: string,
     opts?: { preserveState?: boolean; since?: number },
   ) => () => void
+  loadOlderNotifications: (pubkey: string) => Promise<number>
   markNotificationRead: (pubkey: string, eventId: string) => void
   markNotificationsRead: (pubkey: string, latestSec?: number) => void
   subscribeDms: () => () => void
@@ -939,6 +943,9 @@ export const useNostrStore = create<NostrState>((set, get) => ({
   notificationIds: [],
   notificationsLastSeenAt: 0,
   readNotificationIds: {},
+  loadingOlderNotifications: false,
+  noMoreOlderNotifications: false,
+  oldestNotificationCursor: null,
   muteListSyncStatus: 'idle',
   muteListHasRemoteEncrypted: false,
   muteListPublishing: false,
@@ -1122,6 +1129,9 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       notificationIds: [],
       notificationsLastSeenAt: 0,
       readNotificationIds: {},
+      loadingOlderNotifications: false,
+      noMoreOlderNotifications: false,
+      oldestNotificationCursor: null,
       muteListSyncStatus: 'idle',
       muteListHasRemoteEncrypted: false,
       muteListPublishing: false,
@@ -1190,6 +1200,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         localStorage.removeItem(PROFILES_CACHE_KEY)
         localStorage.removeItem(BOOKMARKS_KEY)
         localStorage.removeItem(NOTIF_SEEN_STORAGE_KEY)
+        localStorage.removeItem('firewisp_search_history_v1')
       } catch {
         // ignore
       }
@@ -1251,6 +1262,9 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       notificationIds: [],
       notificationsLastSeenAt: 0,
       readNotificationIds: {},
+      loadingOlderNotifications: false,
+      noMoreOlderNotifications: false,
+      oldestNotificationCursor: null,
       muteListSyncStatus: 'idle',
       muteListHasRemoteEncrypted: false,
       muteListPublishing: false,
@@ -4209,6 +4223,8 @@ export const useNostrStore = create<NostrState>((set, get) => ({
             ? s.notificationsLastSeenAt
             : stored.lastSeenAt,
         readNotificationIds: { ...stored.readIds, ...s.readNotificationIds },
+        noMoreOlderNotifications: false,
+        oldestNotificationCursor: null,
       }))
     }
     const inboxQuery = buildNotificationsInboxQuery({
@@ -4271,6 +4287,92 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     }
     activeNotifCleanup = cleanupNotif
     return cleanupNotif
+  },
+
+  loadOlderNotifications: async (pubkey) => {
+    const cleanPk = pubkey.trim().toLowerCase()
+    if (!cleanPk || get().loadingOlderNotifications) return 0
+
+    const stateNow = get()
+    let oldest = stateNow.oldestNotificationCursor ?? Infinity
+    for (const id of stateNow.notificationIds) {
+      const ev = stateNow.events[id]
+      if (ev && ev.created_at < oldest) {
+        oldest = ev.created_at
+      }
+    }
+    const until = Number.isFinite(oldest) ? oldest - 1 : Math.floor(Date.now() / 1000)
+    if (until <= 0) {
+      set({ noMoreOlderNotifications: true })
+      return 0
+    }
+
+    const inboxQuery = buildNotificationsInboxQuery({
+      ownPubkey: cleanPk,
+      userReadRelays: [...useSettingsStore.getState().getReadRelays(), ...stateNow.userReadRelays],
+      limit: 80,
+    })
+
+    set({ loadingOlderNotifications: true })
+    try {
+      const fetched = await nostrPool.query(inboxQuery.relays, { ...inboxQuery.filter, until }, 5000)
+      const activeAuthPk = useAuthStore.getState().pubkey?.toLowerCase() ?? null
+      if (activeAuthPk && activeAuthPk !== cleanPk) {
+        return 0
+      }
+
+      if (fetched.length === 0) {
+        set({ noMoreOlderNotifications: true })
+        return 0
+      }
+
+      let minFetchedSec = Infinity
+      const kept: Event[] = []
+      const actorPubkeys = new Set<string>()
+      for (const rawEv of fetched) {
+        if (rawEv.created_at < minFetchedSec) minFetchedSec = rawEv.created_at
+        const actorPubkey =
+          rawEv.kind === 9735 ? parseZapReceiptInfo(rawEv).senderPubkey.toLowerCase() : rawEv.pubkey.toLowerCase()
+        if (actorPubkey === cleanPk) continue
+        if (get().isEventMuted(rawEv) || get().isEventDeleted(rawEv)) continue
+        kept.push(rawEv)
+        if (actorPubkey) actorPubkeys.add(actorPubkey)
+      }
+
+      if (kept.length > 0) {
+        get().ingestEventsBatch(kept)
+      }
+      if (actorPubkeys.size > 0) {
+        void get().fetchProfiles([...actorPubkeys])
+      }
+
+      let addedCount = 0
+      set((s) => {
+        const eventsMap = { ...s.events }
+        const seen = new Set(s.notificationIds)
+        let nextIds = s.notificationIds
+        for (const ev of kept) {
+          eventsMap[ev.id] = ev
+          if (!seen.has(ev.id)) {
+            seen.add(ev.id)
+            nextIds = insertSortedUnique(nextIds, ev, eventsMap)
+            addedCount++
+          }
+        }
+        const nextCursor = Math.min(s.oldestNotificationCursor ?? Infinity, minFetchedSec)
+        return {
+          events: eventsMap,
+          notificationIds: nextIds,
+          oldestNotificationCursor: Number.isFinite(nextCursor) ? nextCursor : s.oldestNotificationCursor,
+          noMoreOlderNotifications:
+            addedCount === 0 && minFetchedSec >= until ? true : s.noMoreOlderNotifications,
+        }
+      })
+
+      return addedCount
+    } finally {
+      set({ loadingOlderNotifications: false })
+    }
   },
 
   subscribeDms: () => {

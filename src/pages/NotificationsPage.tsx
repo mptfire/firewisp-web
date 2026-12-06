@@ -26,6 +26,9 @@ export function NotificationsPage() {
   const readNotificationIds = useNostrStore((s) => s.readNotificationIds)
   const markNotificationRead = useNostrStore((s) => s.markNotificationRead)
   const markNotificationsRead = useNostrStore((s) => s.markNotificationsRead)
+  const loadingOlderNotifications = useNostrStore((s) => s.loadingOlderNotifications)
+  const noMoreOlderNotifications = useNostrStore((s) => s.noMoreOlderNotifications)
+  const loadOlderNotifications = useNostrStore((s) => s.loadOlderNotifications)
   const events = useNostrStore((s) => s.events)
   const profiles = useNostrStore((s) => s.profiles)
   const blockPubkey = useNostrStore((s) => s.blockPubkey)
@@ -201,9 +204,23 @@ export function NotificationsPage() {
           <Loader2 className="w-6 h-6 animate-spin text-[#e8590c]" />
         </div>
       ) : visibleNotificationIds.length === 0 ? (
-        <div className="p-12 text-center text-sm text-[#8c8a82]">No notifications yet.</div>
+        <div className="p-12 text-center space-y-3">
+          <div className="text-sm text-[#8c8a82]">No notifications yet.</div>
+          {notificationIds.length > 0 && !noMoreOlderNotifications && (
+            <button
+              type="button"
+              disabled={loadingOlderNotifications}
+              onClick={() => void loadOlderNotifications(pubkey)}
+              className="px-4 py-2 rounded-xl bg-[#161820] hover:bg-[#1e212c] border border-[#2a2d3a] text-xs font-medium text-[#d4d2cb] disabled:opacity-50 inline-flex items-center gap-2 cursor-pointer transition"
+            >
+              {loadingOlderNotifications && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#e8590c]" />}
+              {loadingOlderNotifications ? 'Loading older…' : 'Load more notifications'}
+            </button>
+          )}
+        </div>
       ) : (
-        visibleNotificationIds.map((id) => {
+        <>
+          {visibleNotificationIds.map((id) => {
           const ev = events[id]
           if (!ev) return null
           const zapInfo = ev.kind === 9735 ? parseZapReceiptInfo(ev) : null
@@ -437,7 +454,25 @@ export function NotificationsPage() {
               )}
             </div>
           )
-        })
+        })}
+          {noMoreOlderNotifications ? (
+            <div className="py-5 text-center text-xs text-[#6f6d66]">
+              No older notifications found on your relays.
+            </div>
+          ) : (
+            <div className="py-5 flex justify-center border-b border-[#20222c]/60">
+              <button
+                type="button"
+                disabled={loadingOlderNotifications}
+                onClick={() => void loadOlderNotifications(pubkey)}
+                className="px-4 py-2 rounded-xl bg-[#161820] hover:bg-[#1e212c] border border-[#2a2d3a] text-xs font-medium text-[#d4d2cb] hover:text-white disabled:opacity-50 inline-flex items-center gap-2 cursor-pointer transition"
+              >
+                {loadingOlderNotifications && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#e8590c]" />}
+                {loadingOlderNotifications ? 'Loading older…' : 'Load more notifications'}
+              </button>
+            </div>
+          )}
+        </>
       )}
     </div>
   )
