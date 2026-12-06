@@ -8,6 +8,7 @@ import {
   BadgeCheck,
   Check,
   Clock,
+  Download,
   Hash,
   Heart,
   List,
@@ -34,7 +35,10 @@ import { nostrPool } from '../lib/nostr/pool'
 import { parseNip05Handle } from '../lib/nostr/nip05'
 import { encodeLiveNaddr, parseLiveActivity, type LiveActivity } from '../lib/nostr/nip53'
 import {
+  buildArchiveExportFilename,
   clearArchiveCache,
+  exportArchiveAsJsonl,
+  exportArchiveAsText,
   extractArchiveYears,
   fetchArchiveEngagement,
   filterAndSortArchiveItems,
@@ -440,6 +444,80 @@ export function SearchPage() {
     resolveArchiveRelays,
     readRelays,
     resolveArchiveAuthor,
+  ])
+
+  const handleLoadOlderArchiveFromRelay = useCallback(async () => {
+    if (archiveScanning || archiveReachedEnd || archiveEvents.length === 0) return
+    setArchiveError(null)
+
+    const authorPk = await resolveArchiveAuthor()
+    if (!authorPk) return
+
+    const { relays: targetRelays, relayKey } = resolveArchiveRelays()
+    if (targetRelays.length === 0) {
+      setArchiveError('Select a configured relay or enter a valid wss:// or ws:// relay URL.')
+      return
+    }
+
+    let minCreatedAt = archiveProgress?.oldestCreatedAt ?? Infinity
+    if (!Number.isFinite(minCreatedAt)) {
+      for (const ev of archiveEvents) {
+        if (ev.created_at < minCreatedAt) minCreatedAt = ev.created_at
+      }
+    }
+    if (!Number.isFinite(minCreatedAt) || minCreatedAt <= 1) {
+      setArchiveReachedEnd(true)
+      return
+    }
+
+    archiveAbortRef.current?.abort()
+    archiveStatsAbortRef.current?.abort()
+    const ctrl = new AbortController()
+    archiveAbortRef.current = ctrl
+
+    setArchiveScanning(true)
+    setArchiveEngagement(null)
+    setArchiveStatsProgress(null)
+    try {
+      const result = await scanAuthorArchive({
+        authorPubkey: authorPk,
+        relays: targetRelays,
+        initialEvents: archiveEvents,
+        startUntil: minCreatedAt - 1,
+        signal: ctrl.signal,
+        onBatch: (evs, prog) => {
+          setArchiveEvents(evs)
+          setArchiveProgress(prog)
+        },
+        onProgress: (prog) => setArchiveProgress(prog),
+      })
+      setArchiveEvents(result.events)
+      setArchiveReachedEnd(result.reachedEnd)
+      if (!result.cancelled) {
+        setCachedArchive({
+          authorPubkey: authorPk,
+          relayKey,
+          events: result.events,
+          oldestCreatedAt: result.oldestCreatedAt,
+          reachedEnd: result.reachedEnd,
+          scannedAt: Date.now(),
+        })
+      }
+    } catch (err) {
+      setArchiveError(err instanceof Error ? err.message : 'Archive continuation failed')
+    } finally {
+      if (archiveAbortRef.current === ctrl) {
+        archiveAbortRef.current = null
+      }
+      setArchiveScanning(false)
+    }
+  }, [
+    archiveScanning,
+    archiveReachedEnd,
+    archiveEvents,
+    archiveProgress?.oldestCreatedAt,
+    resolveArchiveAuthor,
+    resolveArchiveRelays,
   ])
 
   useEffect(() => {
@@ -917,6 +995,32 @@ export function SearchPage() {
     (archiveMonth ? 1 : 0) +
     (archiveBlockInput.trim() ? 1 : 0)
 
+  const handleExportArchive = useCallback(
+    (format: 'jsonl' | 'txt') => {
+      if (filteredArchiveItems.length === 0 || typeof document === 'undefined') return
+      const payload =
+        format === 'jsonl'
+          ? exportArchiveAsJsonl(filteredArchiveItems)
+          : exportArchiveAsText(filteredArchiveItems)
+      const mime = format === 'jsonl' ? 'application/x-ndjson;charset=utf-8' : 'text/plain;charset=utf-8'
+      const blob = new Blob([payload], { type: mime })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = buildArchiveExportFilename(format, {
+        query,
+        year: archiveYear,
+        month: archiveMonth,
+        blockHeight: archiveBlockInput,
+      })
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    },
+    [filteredArchiveItems, query, archiveYear, archiveMonth, archiveBlockInput],
+  )
+
   const activeFilterCount =
     (authorFilter.trim() ? 1 : 0) +
     (dateRange !== 'any' ? 1 : 0) +
@@ -1340,6 +1444,15 @@ export function SearchPage() {
                     <Archive className="w-3.5 h-3.5" />
                     {archiveEvents.length > 0 ? 'Load / Scan Archive' : 'Scan Archive'}
                   </button>
+                  {archiveEvents.length > 0 && !archiveReachedEnd && (
+                    <button
+                      type="button"
+                      onClick={() => void handleLoadOlderArchiveFromRelay()}
+                      className="px-3 py-2 rounded-xl bg-[#181a24] hover:bg-[#222534] border border-[#e8590c]/40 text-xs font-medium text-[#ff922b] inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      Load older from relay
+                    </button>
+                  )}
                   {archiveEvents.length > 0 && (
                     <button
                       type="button"
@@ -1459,10 +1572,13 @@ export function SearchPage() {
                       className="w-full px-2.5 py-1.5 rounded-lg bg-[#15161c] border border-[#2a2d3a] text-xs text-[#e4e1d8] focus:outline-none focus:border-[#e8590c] cursor-pointer"
                     >
                       <option value="any">Any time</option>
-                      <option value="24h">Last 24 hours</option>
-                      <option value="7d">Last 7 days</option>
-                      <option value="30d">Last 30 days</option>
-                      <option value="1y">Last year</option>
+                      <option value="24h">Past 24 hours</option>
+                      <option value="7d">Past 7 days</option>
+                      <option value="30d">Past 30 days</option>
+                      <option value="1y">Past 12 months</option>
+                      <option value="prev_year">
+                        Previous year ({new Date().getFullYear() - 1})
+                      </option>
                     </select>
                   </label>
                 </div>
@@ -1599,25 +1715,49 @@ export function SearchPage() {
                     )}
                   </div>
 
-                  {archiveActiveFilterCount > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setArchiveSortMode('newest')
-                        setArchiveMediaFilter('all')
-                        setArchiveRepostFilter('all')
-                        setArchiveDateRange('any')
-                        setArchiveYear('')
-                        setArchiveMonth('')
-                        setArchiveBlockInput('')
-                        setArchiveEstimateBlocks(false)
-                        setArchiveVisibleLimit(50)
-                      }}
-                      className="text-[#ff922b] hover:underline cursor-pointer"
-                    >
-                      Reset archive filters
-                    </button>
-                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {filteredArchiveItems.length > 0 && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleExportArchive('jsonl')}
+                          title="Export matching archive notes as signed Nostr .jsonl events"
+                          className="px-2 py-1 rounded-lg bg-[#171923] hover:bg-[#202331] border border-[#2a2d3a] text-[#d4d2cb] inline-flex items-center gap-1 cursor-pointer transition"
+                        >
+                          <Download className="w-3 h-3 text-[#f59f00]" />
+                          Export .jsonl
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleExportArchive('txt')}
+                          title="Export matching archive notes as readable text"
+                          className="px-2 py-1 rounded-lg bg-[#171923] hover:bg-[#202331] border border-[#2a2d3a] text-[#d4d2cb] inline-flex items-center gap-1 cursor-pointer transition"
+                        >
+                          <Download className="w-3 h-3 text-[#9a9890]" />
+                          Export .txt
+                        </button>
+                      </>
+                    )}
+                    {archiveActiveFilterCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setArchiveSortMode('newest')
+                          setArchiveMediaFilter('all')
+                          setArchiveRepostFilter('all')
+                          setArchiveDateRange('any')
+                          setArchiveYear('')
+                          setArchiveMonth('')
+                          setArchiveBlockInput('')
+                          setArchiveEstimateBlocks(false)
+                          setArchiveVisibleLimit(50)
+                        }}
+                        className="text-[#ff922b] hover:underline cursor-pointer"
+                      >
+                        Reset archive filters
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             )}
@@ -1701,17 +1841,47 @@ export function SearchPage() {
                   </Link>
                 )
               })}
-              {filteredArchiveItems.length > archiveVisibleLimit && (
-                <div className="py-5 flex justify-center">
-                  <button
-                    type="button"
-                    onClick={() => setArchiveVisibleLimit((n) => n + 50)}
-                    className="px-4 py-2 rounded-xl bg-[#161820] hover:bg-[#1e212c] border border-[#2a2d3a] text-xs font-medium text-[#d4d2cb] hover:text-white cursor-pointer transition"
-                  >
-                    Show more ({(filteredArchiveItems.length - archiveVisibleLimit).toLocaleString()} remaining)
-                  </button>
+              <div className="py-5 px-4 flex flex-col items-center gap-2.5 border-b border-[#20222c]/60">
+                <div className="text-[11px] text-[#7c7a72] tabular-nums">
+                  Showing{' '}
+                  {Math.min(archiveVisibleLimit, filteredArchiveItems.length).toLocaleString()} of{' '}
+                  {filteredArchiveItems.length.toLocaleString()} matching archive{' '}
+                  {filteredArchiveItems.length === 1 ? 'entry' : 'entries'}
                 </div>
-              )}
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  {filteredArchiveItems.length > archiveVisibleLimit && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setArchiveVisibleLimit((n) => n + 50)}
+                        className="px-4 py-2 rounded-xl bg-[#161820] hover:bg-[#1e212c] border border-[#2a2d3a] text-xs font-medium text-[#d4d2cb] hover:text-white cursor-pointer transition"
+                      >
+                        Load more (+
+                        {Math.min(50, filteredArchiveItems.length - archiveVisibleLimit)}) ·{' '}
+                        {(filteredArchiveItems.length - archiveVisibleLimit).toLocaleString()} remaining
+                      </button>
+                      {filteredArchiveItems.length <= 1000 && (
+                        <button
+                          type="button"
+                          onClick={() => setArchiveVisibleLimit(filteredArchiveItems.length)}
+                          className="px-3 py-2 rounded-xl bg-[#161820] hover:bg-[#1e212c] border border-[#2a2d3a] text-xs font-medium text-[#9a9890] hover:text-white cursor-pointer transition"
+                        >
+                          Show all
+                        </button>
+                      )}
+                    </>
+                  )}
+                  {!archiveReachedEnd && !archiveScanning && (
+                    <button
+                      type="button"
+                      onClick={() => void handleLoadOlderArchiveFromRelay()}
+                      className="px-4 py-2 rounded-xl bg-[#1a1c26] hover:bg-[#232634] border border-[#e8590c]/40 text-xs font-medium text-[#ff922b] cursor-pointer transition"
+                    >
+                      Load older from relay
+                    </button>
+                  )}
+                </div>
+              </div>
             </div>
           )}
         </div>

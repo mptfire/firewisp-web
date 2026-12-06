@@ -1,8 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { finalizeEvent, generateSecretKey, getPublicKey, type Event } from 'nostr-tools/pure'
 import {
+  buildArchiveExportFilename,
   clearArchiveCache,
   estimateBlockHeightFromTimestamp,
+  exportArchiveAsJsonl,
+  exportArchiveAsText,
   extractArchiveYears,
   fetchArchiveEngagement,
   filterAndSortArchiveItems,
@@ -357,5 +360,70 @@ describe('Step 5b: Deep Archive Search', () => {
       estimateUntaggedBlocks: true,
     })
     expect(estimatedBlock.map((i) => i.rawEvent.id)).toEqual([untagged2024May.id, tagged2024.id])
+  })
+
+  it('filters prev_year strictly by calendar year, resumes older scans with startUntil, and exports JSONL/TXT', async () => {
+    const tsDec2026 = Math.floor(Date.UTC(2026, 11, 6, 12, 0, 0) / 1000)
+    const tsMay2025 = Math.floor(Date.UTC(2025, 4, 10, 12, 0, 0) / 1000)
+
+    const todayEv = makeEvent({
+      id: 'e1'.repeat(32),
+      created_at: tsDec2026,
+      tags: [['blockheight', '920000']],
+      content: 'Note from today',
+    })
+    const prevYearEv = makeEvent({
+      id: 'e2'.repeat(32),
+      created_at: tsMay2025,
+      content: 'Note from May 2025',
+    })
+
+    const prevYearOnly = filterAndSortArchiveItems({
+      events: [todayEv, prevYearEv],
+      query: '',
+      sortMode: 'newest',
+      mediaFilter: 'all',
+      repostFilter: 'all',
+      dateRange: 'prev_year',
+      nowSec: tsDec2026,
+    })
+    expect(prevYearOnly.map((i) => i.rawEvent.id)).toEqual([prevYearEv.id])
+
+    const queryMock = vi.fn().mockResolvedValueOnce([prevYearEv]).mockResolvedValueOnce([])
+    const resumed = await scanAuthorArchive({
+      authorPubkey: PK_ALICE,
+      relays: ['wss://relay.firewisp.de'],
+      initialEvents: [todayEv],
+      startUntil: todayEv.created_at - 1,
+      queryFn: queryMock,
+    })
+    expect(resumed.events.map((e) => e.id)).toEqual([todayEv.id, prevYearEv.id])
+    expect(queryMock).toHaveBeenNthCalledWith(
+      1,
+      ['wss://relay.firewisp.de'],
+      expect.objectContaining({ until: todayEv.created_at - 1 }),
+      expect.any(Number),
+    )
+
+    const exportedItems = filterAndSortArchiveItems({
+      events: [todayEv, prevYearEv],
+      query: '',
+      sortMode: 'newest',
+      mediaFilter: 'all',
+      repostFilter: 'all',
+      dateRange: 'any',
+    })
+    const jsonl = exportArchiveAsJsonl(exportedItems)
+    expect(jsonl.split('\n')).toHaveLength(2)
+    expect(JSON.parse(jsonl.split('\n')[0]).id).toBe(todayEv.id)
+
+    const txt = exportArchiveAsText(exportedItems)
+    expect(txt).toContain('Block #920000')
+    expect(txt).toContain('Note from today')
+    expect(txt).toContain('Note from May 2025')
+
+    expect(
+      buildArchiveExportFilename('jsonl', { year: '2025', month: '5', query: 'Bitcoin #nostr' }),
+    ).toBe('firewisp-archive-2025-05-bitcoin-nostr.jsonl')
   })
 })

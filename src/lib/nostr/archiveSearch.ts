@@ -20,7 +20,7 @@ export type ArchiveRepostFilter =
   | 'reposts'
   | 'reposted_by_others'
   | 'not_reposted'
-export type ArchiveDateRange = 'any' | '24h' | '7d' | '30d' | '1y'
+export type ArchiveDateRange = 'any' | '24h' | '7d' | '30d' | '1y' | 'prev_year'
 
 export interface ArchiveEngagementStats {
   zapSatsById: Record<string, number>
@@ -82,7 +82,10 @@ export function createEmptyArchiveEngagement(): ArchiveEngagementStats {
   }
 }
 
-const ARCHIVE_DATE_SECONDS: Record<Exclude<ArchiveDateRange, 'any'>, number> = {
+const ARCHIVE_DATE_SECONDS: Record<
+  Exclude<ArchiveDateRange, 'any' | 'prev_year'>,
+  number
+> = {
   '24h': 86_400,
   '7d': 7 * 86_400,
   '30d': 30 * 86_400,
@@ -295,6 +298,8 @@ export async function scanAuthorArchive(options: {
   pageLimit?: number
   maxPages?: number
   pageTimeoutMs?: number
+  initialEvents?: readonly Event[]
+  startUntil?: number
   signal?: AbortSignal
   queryFn?: (relays: string[], filter: Filter, timeoutMs?: number) => Promise<Event[]>
   onProgress?: (progress: ArchiveScanProgress) => void
@@ -324,8 +329,20 @@ export async function scanAuthorArchive(options: {
     options.queryFn ?? ((relays, filter, timeoutMs) => nostrPool.query(relays, filter, timeoutMs))
 
   const byId = new Map<string, Event>()
-  let until: number | undefined
+  let until: number | undefined = options.startUntil
   let oldestCreatedAt: number | null = null
+  if (options.initialEvents && options.initialEvents.length > 0) {
+    for (const ev of options.initialEvents) {
+      if (!ev || ev.pubkey.toLowerCase() !== cleanPk) continue
+      byId.set(ev.id, ev)
+      if (oldestCreatedAt === null || ev.created_at < oldestCreatedAt) {
+        oldestCreatedAt = ev.created_at
+      }
+    }
+    if (until === undefined && oldestCreatedAt !== null) {
+      until = Math.max(0, oldestCreatedAt - 1)
+    }
+  }
   let pages = 0
   let reachedEnd = false
   let cancelled = false
@@ -528,8 +545,10 @@ export function filterAndSortArchiveItems(options: {
     nowSec = Math.floor(Date.now() / 1000),
   } = options
 
-  const minCreatedAt =
-    dateRange !== 'any' ? nowSec - ARCHIVE_DATE_SECONDS[dateRange] : 0
+  const rollingDateRange = dateRange !== 'any' && dateRange !== 'prev_year' ? dateRange : null
+  const minCreatedAt = rollingDateRange ? nowSec - ARCHIVE_DATE_SECONDS[rollingDateRange] : 0
+  const prevCalendarYear =
+    dateRange === 'prev_year' ? new Date(nowSec * 1000).getFullYear() - 1 : null
   const parsedBlockRange = blockHeightFilter.trim()
     ? parseBlockHeightFilter(blockHeightFilter)
     : null
@@ -539,6 +558,9 @@ export function filterAndSortArchiveItems(options: {
   for (const rawEv of events) {
     const resolved = resolveArchiveDisplayEvent(rawEv, storeEvents)
     if (minCreatedAt > 0 && resolved.sortCreatedAt < minCreatedAt) continue
+    if (prevCalendarYear !== null) {
+      if (new Date(resolved.sortCreatedAt * 1000).getFullYear() !== prevCalendarYear) continue
+    }
     if (year !== null || month !== null) {
       const dt = new Date(resolved.sortCreatedAt * 1000)
       if (year !== null && dt.getFullYear() !== year) continue
@@ -743,4 +765,54 @@ export async function fetchArchiveEngagement(options: {
   }
 
   return stats
+}
+
+/** Exports filtered archive items as raw signed Nostr events in JSON Lines format (`.jsonl`). */
+export function exportArchiveAsJsonl(items: readonly FilteredArchiveItem[]): string {
+  return items.map((item) => JSON.stringify(item.rawEvent)).join('\n')
+}
+
+/** Exports filtered archive items as human-readable UTF-8 text (`.txt`). */
+export function exportArchiveAsText(items: readonly FilteredArchiveItem[]): string {
+  return items
+    .map((item) => {
+      const target = item.displayEvent ?? item.rawEvent
+      const iso = new Date(item.sortCreatedAt * 1000).toISOString()
+      const blockHeight =
+        extractEventBlockHeight(item.rawEvent) ?? extractEventBlockHeight(target)
+      const headerParts = [iso]
+      if (blockHeight !== null) headerParts.push(`Block #${blockHeight}`)
+      if (item.isRepost) headerParts.push('[Repost]')
+      const statsParts: string[] = []
+      if (item.zapSats > 0) statsParts.push(`${item.zapSats.toLocaleString()} sats`)
+      if (item.reactions > 0) statsParts.push(`${item.reactions} reactions`)
+      if (item.reposts > 0) statsParts.push(`${item.reposts} reposts`)
+      if (statsParts.length > 0) headerParts.push(`(${statsParts.join(', ')})`)
+      return `${headerParts.join(' · ')}\n${(target.content || '').trim()}\n---`
+    })
+    .join('\n')
+}
+
+/** Builds a clean download filename incorporating active archive filters. */
+export function buildArchiveExportFilename(
+  ext: 'jsonl' | 'txt',
+  opts?: { query?: string; year?: string; month?: string; blockHeight?: string },
+): string {
+  const parts = ['firewisp-archive']
+  if (opts?.year) {
+    parts.push(opts.year)
+    if (opts.month) parts.push(opts.month.padStart(2, '0'))
+  } else if (opts?.month) {
+    parts.push(`m${opts.month.padStart(2, '0')}`)
+  }
+  const blockSlug = opts?.blockHeight?.trim().replace(/[^0-9a-z+-]+/gi, '_')
+  if (blockSlug) parts.push(`blk-${blockSlug}`)
+  const querySlug = opts?.query
+    ?.trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/gi, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 24)
+  if (querySlug) parts.push(querySlug)
+  return `${parts.join('-')}.${ext}`
 }
