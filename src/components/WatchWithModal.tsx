@@ -160,20 +160,20 @@ export function WatchWithModal({
       aria-label="Watch With — select second live stream"
     >
       <div
-        className="w-full max-w-xl rounded-2xl bg-[#12131a] border border-[#2a2d3d] shadow-2xl shadow-black/70 overflow-hidden flex flex-col max-h-[88vh]"
+        className="w-full max-w-xl rounded-2xl bg-fw-surface-1 border border-fw-outline-variant shadow-2xl shadow-black/70 overflow-hidden flex flex-col max-h-[88vh]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-4 py-3 border-b border-[#20222c] bg-[#15161f] flex items-center justify-between gap-3">
+        <div className="px-4 py-3 border-b border-fw-outline-variant bg-fw-surface-1 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="w-7 h-7 rounded-lg ember-gradient flex items-center justify-center text-white shrink-0">
+            <span className="w-7 h-7 rounded-lg ember-gradient flex items-center justify-center text-fw-on-primary shrink-0">
               <Columns2 className="w-4 h-4" />
             </span>
             <div className="min-w-0">
-              <h2 className="text-sm font-bold text-white leading-tight truncate">
+              <h2 className="text-sm font-bold text-fw-text leading-tight truncate">
                 Watch With — Split Stream
               </h2>
-              <p className="text-[11px] text-[#8c8a82] truncate">
+              <p className="text-[11px] text-fw-muted truncate">
                 Watch 2 streams side-by-side · 1 active audio at a time, switch chats freely
               </p>
             </div>
@@ -182,17 +182,17 @@ export function WatchWithModal({
             type="button"
             onClick={onClose}
             aria-label="Close Watch With picker"
-            className="p-1.5 rounded-lg text-[#9a9890] hover:text-white hover:bg-white/5 cursor-pointer"
+            className="p-1.5 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-3 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Search / Paste naddr bar */}
-        <div className="p-3 border-b border-[#20222c] space-y-2">
+        <div className="p-3 border-b border-fw-outline-variant space-y-2">
           <div className="flex items-center gap-2">
             <div className="relative flex-1 min-w-0">
-              <Search className="w-3.5 h-3.5 text-[#7c7a72] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-3.5 h-3.5 text-fw-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={query}
@@ -207,7 +207,7 @@ export function WatchWithModal({
                   }
                 }}
                 placeholder="Search live streams or paste a stream URL / naddr1…"
-                className="w-full pl-8 pr-3 py-2 rounded-xl bg-[#0e0e11] border border-[#262938] focus:border-[#e8590c] text-xs text-white placeholder-[#6c6a63] focus:outline-none"
+                className="w-full pl-8 pr-3 py-2 rounded-xl bg-fw-surface-0 border border-fw-outline-variant focus:border-fw-primary text-xs text-fw-text placeholder-fw-muted focus:outline-none"
                 autoFocus
               />
             </div>
@@ -216,7 +216,7 @@ export function WatchWithModal({
                 type="button"
                 disabled={resolving}
                 onClick={() => void handleOpenPastedNaddr()}
-                className="px-3 py-2 rounded-xl bg-[#e8590c] hover:bg-[#d9480f] disabled:opacity-50 text-xs font-semibold text-white flex items-center gap-1.5 shrink-0 cursor-pointer"
+                className="px-3 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-50 text-xs font-semibold text-fw-on-primary flex items-center gap-1.5 shrink-0 cursor-pointer"
               >
                 {resolving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Columns2 className="w-3.5 h-3.5" />}
                 Add Stream
@@ -230,12 +230,12 @@ export function WatchWithModal({
         <div className="p-3 overflow-y-auto flex-1">
           {candidates.length === 0 ? (
             <div className="py-10 text-center space-y-1.5">
-              <p className="text-xs font-medium text-[#b8b5ad]">
+              <p className="text-xs font-medium text-fw-text-secondary">
                 {query.trim()
                   ? 'No matching live streams found.'
                   : 'No other live streams detected right now.'}
               </p>
-              <p className="text-[11px] text-[#7c7a72]">
+              <p className="text-[11px] text-fw-muted">
                 You can also paste any Fire Wisp, zap.stream, or nostr:naddr1… stream link above.
               </p>
             </div>
@@ -254,15 +254,15 @@ export function WatchWithModal({
                     key={entry.aTagValue}
                     type="button"
                     onClick={() => handleSelectEntry(entry)}
-                    className={`text-left rounded-xl overflow-hidden border transition cursor-pointer group flex flex-col bg-[#161820] hover:bg-[#1c1f2b] ${
+                    className={`text-left rounded-xl overflow-hidden border transition cursor-pointer group flex flex-col bg-fw-surface-1 hover:bg-fw-surface-2 ${
                       isSelected
-                        ? 'border-[#e8590c] ring-1 ring-[#e8590c]/50'
+                        ? 'border-fw-primary ring-1 ring-fw-primary/50'
                         : isFollowed
                           ? 'border-emerald-500/40 hover:border-emerald-400'
-                          : 'border-[#262938] hover:border-[#e8590c]/60'
+                          : 'border-fw-outline-variant hover:border-fw-primary/60'
                     }`}
                   >
-                    <div className="relative aspect-video w-full bg-gradient-to-br from-[#2a150c] via-[#1a1826] to-[#11131a] overflow-hidden">
+                    <div className="relative aspect-video w-full bg-gradient-to-br from-neutral-900 via-fw-surface-2 to-fw-surface-0 overflow-hidden">
                       {entry.activity.image ? (
                         <img
                           src={entry.activity.image}
@@ -283,14 +283,14 @@ export function WatchWithModal({
                           LIVE
                         </span>
                         {isSelected && (
-                          <span className="px-1.5 py-0.5 rounded bg-[#e8590c] text-white text-[9px] font-bold uppercase">
+                          <span className="px-1.5 py-0.5 rounded bg-fw-primary text-fw-on-primary text-[9px] font-bold uppercase">
                             Active
                           </span>
                         )}
                       </div>
                       {entry.activity.currentParticipants !== undefined &&
                         entry.activity.currentParticipants > 0 && (
-                          <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/75 text-[10px] text-[#ece9e1]">
+                          <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/75 text-[10px] text-white">
                             {entry.activity.currentParticipants.toLocaleString()} watching
                           </span>
                         )}
@@ -298,10 +298,10 @@ export function WatchWithModal({
                     <div className="p-2 flex items-center gap-2 min-w-0">
                       <Avatar src={prof?.picture} pubkey={pk} name={hostName} size="sm" />
                       <div className="min-w-0 flex-1">
-                        <div className="text-xs font-semibold text-white group-hover:text-[#ff922b] truncate leading-tight transition">
+                        <div className="text-xs font-semibold text-fw-text group-hover:text-fw-accent-text truncate leading-tight transition">
                           {title}
                         </div>
-                        <div className="text-[11px] text-[#8c8a82] truncate leading-tight mt-0.5">
+                        <div className="text-[11px] text-fw-muted truncate leading-tight mt-0.5">
                           {hostName}
                         </div>
                       </div>
@@ -314,8 +314,8 @@ export function WatchWithModal({
         </div>
 
         {/* Footer */}
-        <div className="px-4 py-2.5 border-t border-[#20222c] bg-[#15161f] flex items-center justify-between gap-2">
-          <span className="text-[11px] text-[#8c8a82]">
+        <div className="px-4 py-2.5 border-t border-fw-outline-variant bg-fw-surface-1 flex items-center justify-between gap-2">
+          <span className="text-[11px] text-fw-muted">
             {candidates.length} {candidates.length === 1 ? 'stream' : 'streams'} available
           </span>
           <div className="flex items-center gap-2">
@@ -334,7 +334,7 @@ export function WatchWithModal({
             <button
               type="button"
               onClick={onClose}
-              className="px-3 py-1.5 rounded-lg bg-[#1d1f29] hover:bg-[#262936] text-xs font-medium text-[#d4d2cb] cursor-pointer"
+              className="px-3 py-1.5 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 text-xs font-medium text-fw-text-secondary cursor-pointer"
             >
               Close
             </button>

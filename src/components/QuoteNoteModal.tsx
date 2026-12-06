@@ -218,7 +218,7 @@ export function QuoteNoteModal({ target, onClose, onPublished }: QuoteNoteModalP
   })
 
   const quotedCardPreview = (
-    <div className="p-3.5 rounded-xl bg-[#161820] border border-[#272a36] text-sm space-y-2.5">
+    <div className="p-3.5 rounded-xl bg-fw-surface-1 border border-fw-outline-variant text-sm space-y-2.5">
       <div className="flex items-center gap-2">
         <Avatar
           src={targetProfile?.picture}
@@ -226,8 +226,8 @@ export function QuoteNoteModal({ target, onClose, onPublished }: QuoteNoteModalP
           name={targetProfile?.display_name || targetProfile?.name}
           size="sm"
         />
-        <span className="text-xs font-medium text-[#c9c6be] truncate">{targetName}</span>
-        <span className="text-[11px] text-[#6f6d66]">
+        <span className="text-xs font-medium text-fw-text-secondary truncate">{targetName}</span>
+        <span className="text-[11px] text-fw-muted">
           · {formatRelativeTime(target.created_at)}
         </span>
       </div>
@@ -235,7 +235,7 @@ export function QuoteNoteModal({ target, onClose, onPublished }: QuoteNoteModalP
       {targetSnippet && (
         <div className="space-y-1">
           <p
-            className={`text-[#dcd9d0] text-[13px] whitespace-pre-wrap break-words leading-relaxed ${
+            className={`text-fw-text text-[13px] whitespace-pre-wrap break-words leading-relaxed ${
               isLongQuote && !quoteExpanded ? 'line-clamp-6' : ''
             }`}
           >
@@ -245,7 +245,7 @@ export function QuoteNoteModal({ target, onClose, onPublished }: QuoteNoteModalP
             <button
               type="button"
               onClick={() => setQuoteExpanded((v) => !v)}
-              className="text-[11px] font-semibold text-[#ff8a3d] hover:underline cursor-pointer"
+              className="text-[11px] font-semibold text-fw-accent-text hover:underline cursor-pointer"
             >
               {quoteExpanded ? 'Show less' : 'Show more'}
             </button>
@@ -260,10 +260,10 @@ export function QuoteNoteModal({ target, onClose, onPublished }: QuoteNoteModalP
             alt={firstImage.alt || 'Quoted image'}
             loading="lazy"
             referrerPolicy="no-referrer"
-            className="rounded-lg max-h-56 max-w-full w-auto h-auto object-contain bg-[#0b0b0e] border border-[#242734]"
+            className="rounded-lg max-h-56 max-w-full w-auto h-auto object-contain bg-fw-surface-0 border border-fw-outline-variant"
           />
           {extraImageCount > 0 && (
-            <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/80 border border-white/15 text-[10px] font-semibold text-[#ece9e1]">
+            <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/80 border border-white/15 text-[10px] font-semibold text-white">
               +{extraImageCount} more
             </span>
           )}
@@ -273,25 +273,25 @@ export function QuoteNoteModal({ target, onClose, onPublished }: QuoteNoteModalP
       {(hasVideo || hasAudio || firstYoutube || firstSongLink) && (
         <div className="flex flex-wrap gap-1.5 pt-0.5">
           {hasVideo && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#1d202b] border border-[#2c3040] text-[11px] text-[#c9c6be]">
-              <Film className="w-3 h-3 text-[#ff8a3d]" />
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-fw-surface-2 border border-fw-outline-variant text-[11px] text-fw-text-secondary">
+              <Film className="w-3 h-3 text-fw-accent-text" />
               Video attachment
             </span>
           )}
           {hasAudio && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#1d202b] border border-[#2c3040] text-[11px] text-[#c9c6be]">
-              <Music className="w-3 h-3 text-[#ff8a3d]" />
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-fw-surface-2 border border-fw-outline-variant text-[11px] text-fw-text-secondary">
+              <Music className="w-3 h-3 text-fw-accent-text" />
               Audio attachment
             </span>
           )}
           {firstYoutube && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#1d202b] border border-[#2c3040] text-[11px] text-[#c9c6be]">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-fw-surface-2 border border-fw-outline-variant text-[11px] text-fw-text-secondary">
               <Youtube className="w-3 h-3 text-red-400" />
               YouTube video
             </span>
           )}
           {firstSongLink && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#1d202b] border border-[#2c3040] text-[11px] text-[#c9c6be]">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-fw-surface-2 border border-fw-outline-variant text-[11px] text-fw-text-secondary">
               <Music className="w-3 h-3 text-emerald-400" />
               Song link
             </span>
@@ -303,8 +303,8 @@ export function QuoteNoteModal({ target, onClose, onPublished }: QuoteNoteModalP
 
   const commentarySection = signer?.canSign ? (
     previewMode ? (
-      <div className="rounded-xl bg-[#0e0e11] border border-[#262938] p-3.5 space-y-2.5">
-        <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#1f2230]">
+      <div className="rounded-xl bg-fw-surface-0 border border-fw-outline-variant p-3.5 space-y-2.5">
+        <div className="flex items-center justify-between gap-2 pb-2 border-b border-fw-outline-variant">
           <div className="flex items-center gap-2 min-w-0">
             <Avatar
               src={myProfile?.picture}
@@ -312,24 +312,24 @@ export function QuoteNoteModal({ target, onClose, onPublished }: QuoteNoteModalP
               name={myProfile?.display_name || myProfile?.name}
               size="sm"
             />
-            <span className="text-xs font-semibold text-white truncate">
+            <span className="text-xs font-semibold text-fw-text truncate">
               {myProfile?.display_name ||
                 myProfile?.name ||
                 (myPubkey ? `${myPubkey.slice(0, 10)}…` : 'You')}
             </span>
-            <span className="text-[11px] text-[#6f6d66]">· now</span>
+            <span className="text-[11px] text-fw-muted">· now</span>
           </div>
-          <span className="px-2 py-0.5 rounded-full bg-[#e8590c]/15 border border-[#e8590c]/30 text-[10px] font-semibold text-[#ff922b] shrink-0">
+          <span className="px-2 py-0.5 rounded-full bg-fw-primary/15 border border-fw-primary/30 text-[10px] font-semibold text-fw-accent-text shrink-0">
             Preview
           </span>
         </div>
 
         {comment.trim() ? (
-          <p className="text-sm leading-relaxed text-[#ece9e1] whitespace-pre-wrap break-words">
+          <p className="text-sm leading-relaxed text-fw-text whitespace-pre-wrap break-words">
             {comment.trim()}
           </p>
         ) : (
-          <p className="text-xs italic text-[#7a7870]">No commentary added (quoting note directly)</p>
+          <p className="text-xs italic text-fw-muted">No commentary added (quoting note directly)</p>
         )}
 
         {attachments.length > 0 && (
@@ -338,7 +338,7 @@ export function QuoteNoteModal({ target, onClose, onPublished }: QuoteNoteModalP
               att.upload.type.startsWith('image/') ? (
                 <div
                   key={att.upload.url}
-                  className="relative rounded-xl overflow-hidden border border-[#242734] bg-[#0b0b0e] flex items-center justify-center"
+                  className="relative rounded-xl overflow-hidden border border-fw-outline-variant bg-fw-surface-0 flex items-center justify-center"
                 >
                   <img
                     src={att.upload.url}
@@ -355,7 +355,7 @@ export function QuoteNoteModal({ target, onClose, onPublished }: QuoteNoteModalP
               ) : (
                 <div
                   key={att.upload.url}
-                  className="px-3 py-2 rounded-lg border border-[#242734] bg-[#0b0b0e] text-xs text-[#9a9890] truncate"
+                  className="px-3 py-2 rounded-lg border border-fw-outline-variant bg-fw-surface-0 text-xs text-fw-muted truncate"
                 >
                   {att.upload.url}
                 </div>
@@ -374,12 +374,12 @@ export function QuoteNoteModal({ target, onClose, onPublished }: QuoteNoteModalP
         />
         <div className="flex-1 min-w-0 space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-[#ece9e1] truncate">
+            <span className="text-xs font-semibold text-fw-text truncate">
               {myProfile?.display_name ||
                 myProfile?.name ||
                 (myPubkey ? `${myPubkey.slice(0, 10)}…` : 'You')}
             </span>
-            <span className="text-[11px] font-mono tabular-nums text-[#6f6d66]">
+            <span className="text-[11px] font-mono tabular-nums text-fw-muted">
               {comment.length} chars
             </span>
           </div>
@@ -418,7 +418,7 @@ export function QuoteNoteModal({ target, onClose, onPublished }: QuoteNoteModalP
               }}
               rows={5}
               placeholder="Add a comment… (optional · Ctrl+Enter to post)"
-              className="w-full min-h-[120px] max-h-[280px] rounded-xl bg-[#0e0e11] border border-[#262938] focus:border-[#e8590c] px-3.5 py-2.5 text-sm leading-relaxed text-[#f4f1ea] placeholder-[#6c6a63] resize-y focus:outline-none"
+              className="w-full min-h-[120px] max-h-[280px] rounded-xl bg-fw-surface-0 border border-fw-outline-variant focus:border-fw-primary px-3.5 py-2.5 text-sm leading-relaxed text-fw-text placeholder-fw-muted resize-y focus:outline-none"
             />
           </div>
 
@@ -428,7 +428,7 @@ export function QuoteNoteModal({ target, onClose, onPublished }: QuoteNoteModalP
                 <div
                   key={att.upload.url}
                   title={`Hosted on ${formatBlossomHost(att.upload.server)}`}
-                  className="relative group rounded-xl overflow-hidden border border-[#2a2d3d] bg-[#0b0b0e] w-24 h-24 flex items-center justify-center"
+                  className="relative group rounded-xl overflow-hidden border border-fw-outline-variant bg-fw-surface-0 w-24 h-24 flex items-center justify-center"
                 >
                   {att.upload.type.startsWith('image/') ? (
                     <img
@@ -438,7 +438,7 @@ export function QuoteNoteModal({ target, onClose, onPublished }: QuoteNoteModalP
                       className="w-full h-full object-cover"
                     />
                   ) : (
-                    <span className="text-[10px] text-[#9a9890] px-1.5 text-center truncate">
+                    <span className="text-[10px] text-fw-muted px-1.5 text-center truncate">
                       {att.upload.type.split('/')[0] || 'media'}
                     </span>
                   )}
@@ -459,7 +459,7 @@ export function QuoteNoteModal({ target, onClose, onPublished }: QuoteNoteModalP
                     className={`absolute bottom-1 left-1 px-1.5 py-0.5 rounded text-[10px] font-semibold flex items-center gap-0.5 cursor-pointer ${
                       att.alt
                         ? 'bg-emerald-600/90 text-white'
-                        : 'bg-black/75 text-[#d4d2cb] hover:bg-[#e8590c]'
+                        : 'bg-black/75 text-white hover:bg-fw-primary'
                     }`}
                   >
                     <FileText className="w-2.5 h-2.5" />
@@ -471,7 +471,7 @@ export function QuoteNoteModal({ target, onClose, onPublished }: QuoteNoteModalP
           )}
 
           {editingAttachment && (
-            <div className="p-2.5 rounded-xl bg-[#0e0e11] border border-[#2a2d3a] flex items-center gap-2">
+            <div className="p-2.5 rounded-xl bg-fw-surface-0 border border-fw-outline-variant flex items-center gap-2">
               <input
                 type="text"
                 value={editingAttachment.alt}
@@ -484,13 +484,13 @@ export function QuoteNoteModal({ target, onClose, onPublished }: QuoteNoteModalP
                   )
                 }}
                 placeholder="Describe this image for accessibility (NIP-92 alt text)…"
-                className="flex-1 bg-transparent text-xs text-white focus:outline-none"
+                className="flex-1 bg-transparent text-xs text-fw-text focus:outline-none"
                 autoFocus
               />
               <button
                 type="button"
                 onClick={() => setEditingAltUrl(null)}
-                className="px-2.5 py-1 rounded-lg bg-[#e8590c] text-xs font-medium text-white cursor-pointer"
+                className="px-2.5 py-1 rounded-lg bg-fw-primary text-xs font-medium text-fw-on-primary cursor-pointer"
               >
                 Save
               </button>
@@ -500,14 +500,14 @@ export function QuoteNoteModal({ target, onClose, onPublished }: QuoteNoteModalP
       </div>
     )
   ) : (
-    <div className="rounded-xl bg-[#161822] border border-[#262938] p-3 flex items-center justify-between gap-3">
-      <p className="text-xs text-[#b8b5ad]">
+    <div className="rounded-xl bg-fw-surface-1 border border-fw-outline-variant p-3 flex items-center justify-between gap-3">
+      <p className="text-xs text-fw-text-secondary">
         Sign in with NIP-07, Bunker, or your key to publish a quote post.
       </p>
       <button
         type="button"
         onClick={openAuthModal}
-        className="px-3.5 py-1.5 rounded-xl bg-[#e8590c] hover:bg-[#d9480f] text-xs font-semibold text-white shrink-0 cursor-pointer"
+        className="px-3.5 py-1.5 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-xs font-semibold text-fw-on-primary shrink-0 cursor-pointer"
       >
         Sign In
       </button>
@@ -526,18 +526,18 @@ export function QuoteNoteModal({ target, onClose, onPublished }: QuoteNoteModalP
       aria-label="Quote Post"
     >
       <div
-        className="w-full max-w-2xl rounded-2xl bg-[#12131a] border border-[#2a2d3d] shadow-2xl shadow-black/70 overflow-hidden flex flex-col max-h-[92vh]"
+        className="w-full max-w-2xl rounded-2xl bg-fw-surface-1 border border-fw-outline-variant shadow-2xl shadow-black/70 overflow-hidden flex flex-col max-h-[92vh]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-4 py-3 border-b border-[#20222c] bg-[#15161f] flex items-center justify-between gap-3">
+        <div className="px-4 py-3 border-b border-fw-outline-variant bg-fw-surface-1 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="w-7 h-7 rounded-lg ember-gradient flex items-center justify-center text-white shrink-0">
+            <span className="w-7 h-7 rounded-lg ember-gradient flex items-center justify-center text-fw-on-primary shrink-0">
               <Quote className="w-3.5 h-3.5" />
             </span>
             <div className="min-w-0">
-              <h2 className="text-sm font-bold text-white leading-tight truncate">Quote Post</h2>
-              <p className="text-[11px] text-[#8c8a82] truncate">
+              <h2 className="text-sm font-bold text-fw-text leading-tight truncate">Quote Post</h2>
+              <p className="text-[11px] text-fw-muted truncate">
                 Add your commentary and quote this note via NIP-18
               </p>
             </div>
@@ -546,7 +546,7 @@ export function QuoteNoteModal({ target, onClose, onPublished }: QuoteNoteModalP
             type="button"
             onClick={onClose}
             aria-label="Close quote dialog"
-            className="p-1.5 rounded-lg text-[#9a9890] hover:text-white hover:bg-white/5 cursor-pointer"
+            className="p-1.5 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-3 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -583,7 +583,7 @@ export function QuoteNoteModal({ target, onClose, onPublished }: QuoteNoteModalP
         </div>
 
         {/* Footer Toolbar */}
-        <div className="px-4 py-3 border-t border-[#20222c] bg-[#15161f] flex items-center justify-between gap-2 flex-wrap">
+        <div className="px-4 py-3 border-t border-fw-outline-variant bg-fw-surface-1 flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
             <input
               ref={fileRef}
@@ -599,11 +599,11 @@ export function QuoteNoteModal({ target, onClose, onPublished }: QuoteNoteModalP
                   type="button"
                   disabled={uploading || publishing}
                   onClick={() => fileRef.current?.click()}
-                  className="p-2 rounded-lg text-[#9a9890] hover:text-[#ff922b] hover:bg-white/5 transition flex items-center gap-1.5 text-xs cursor-pointer shrink-0"
+                  className="p-2 rounded-lg text-fw-muted hover:text-fw-accent-text hover:bg-fw-surface-3 transition flex items-center gap-1.5 text-xs cursor-pointer shrink-0"
                   title="Upload media via Blossom (EXIF stripped client-side)"
                 >
                   {uploading ? (
-                    <Loader2 className="w-4 h-4 animate-spin text-[#e8590c]" />
+                    <Loader2 className="w-4 h-4 animate-spin text-fw-accent-text" />
                   ) : (
                     <ImagePlus className="w-4 h-4" />
                   )}
@@ -625,8 +625,8 @@ export function QuoteNoteModal({ target, onClose, onPublished }: QuoteNoteModalP
                   title="Insert emoji (or type :shortcode)"
                   className={`p-2 rounded-lg transition flex items-center gap-1 text-xs cursor-pointer shrink-0 disabled:opacity-35 ${
                     emotes.pickerOpen
-                      ? 'bg-[#e8590c]/15 text-[#ff922b]'
-                      : 'text-[#9a9890] hover:text-[#ff922b] hover:bg-white/5'
+                      ? 'bg-fw-primary/15 text-fw-accent-text'
+                      : 'text-fw-muted hover:text-fw-accent-text hover:bg-fw-surface-3'
                   }`}
                 >
                   <Smile className="w-4 h-4" />
@@ -637,8 +637,8 @@ export function QuoteNoteModal({ target, onClose, onPublished }: QuoteNoteModalP
                   onClick={() => setPlacement((p) => (p === 'below' ? 'above' : 'below'))}
                   className={`px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition cursor-pointer shrink-0 border ${
                     placement === 'above'
-                      ? 'bg-[#e8590c]/15 border-[#e8590c]/40 text-[#ff922b]'
-                      : 'bg-[#1a1c26] border-[#292c3b] text-[#c9c6be] hover:text-white'
+                      ? 'bg-fw-primary/15 border-fw-primary/40 text-fw-accent-text'
+                      : 'bg-fw-surface-2 border-fw-outline-variant text-fw-text-secondary hover:text-fw-text'
                   }`}
                   title="Toggle whether quoted note sits below or above your commentary"
                 >
@@ -651,8 +651,8 @@ export function QuoteNoteModal({ target, onClose, onPublished }: QuoteNoteModalP
                   onClick={() => setPreviewMode((v) => !v)}
                   className={`px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition cursor-pointer shrink-0 border ${
                     previewMode
-                      ? 'bg-[#e8590c]/15 border-[#e8590c]/40 text-[#ff922b]'
-                      : 'bg-transparent border-transparent text-[#9a9890] hover:text-white hover:bg-white/5'
+                      ? 'bg-fw-primary/15 border-fw-primary/40 text-fw-accent-text'
+                      : 'bg-transparent border-transparent text-fw-muted hover:text-fw-text hover:bg-fw-surface-3'
                   }`}
                   title={previewMode ? 'Return to editing quote' : 'Preview how your quote post will look'}
                 >
@@ -668,7 +668,7 @@ export function QuoteNoteModal({ target, onClose, onPublished }: QuoteNoteModalP
 
             {notePowEnabled && (
               <span
-                className="inline-flex items-center gap-1 text-[10px] text-[#f59f00]/90 bg-[#f59f00]/10 border border-[#f59f00]/20 px-2 py-0.5 rounded-full shrink-0"
+                className="inline-flex items-center gap-1 text-[10px] text-fw-zap-text/90 bg-fw-zap/10 border border-fw-zap/20 px-2 py-0.5 rounded-full shrink-0"
                 title="NIP-13 anti-spam proof-of-work mined automatically in a background Web Worker"
               >
                 <Cpu className="w-3 h-3" />
@@ -681,7 +681,7 @@ export function QuoteNoteModal({ target, onClose, onPublished }: QuoteNoteModalP
             <button
               type="button"
               onClick={onClose}
-              className="px-3 py-1.5 rounded-xl bg-[#1d1f29] hover:bg-[#262936] text-xs font-medium text-[#d4d2cb] cursor-pointer"
+              className="px-3 py-1.5 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 text-xs font-medium text-fw-text-secondary cursor-pointer"
             >
               Cancel
             </button>
@@ -689,7 +689,7 @@ export function QuoteNoteModal({ target, onClose, onPublished }: QuoteNoteModalP
               type="button"
               disabled={!signer?.canSign || publishing || uploading}
               onClick={() => void handlePublish()}
-              className="px-4 py-1.5 rounded-xl bg-[#e8590c] hover:bg-[#d9480f] disabled:opacity-40 text-xs font-semibold text-white flex items-center gap-1.5 transition cursor-pointer"
+              className="px-4 py-1.5 rounded-xl bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-40 text-xs font-semibold text-fw-on-primary flex items-center gap-1.5 transition cursor-pointer"
             >
               {publishing ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />

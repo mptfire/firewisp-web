@@ -99,7 +99,7 @@ export function ListDetailPage() {
 
   if (!pubkey) {
     return (
-      <div className="p-8 text-center text-sm text-[#9a9890]">
+      <div className="p-8 text-center text-sm text-fw-muted">
         Sign in to view and manage your lists.
       </div>
     )
@@ -110,12 +110,12 @@ export function ListDetailPage() {
       <div className="p-6 space-y-4">
         <Link
           to="/lists"
-          className="inline-flex items-center gap-1.5 text-xs text-[#9a9890] hover:text-white"
+          className="inline-flex items-center gap-1.5 text-xs text-fw-muted hover:text-fw-text"
         >
           <ArrowLeft className="w-4 h-4" />
           Back to Lists
         </Link>
-        <div className="p-8 rounded-2xl bg-[#15161c] border border-[#232530] text-center text-sm text-[#8c8a82]">
+        <div className="p-8 rounded-2xl bg-fw-surface-1 border border-fw-outline-variant text-center text-sm text-fw-muted">
           List not found or still syncing from relays.
         </div>
       </div>
@@ -123,12 +123,12 @@ export function ListDetailPage() {
   }
 
   return (
-    <div className="divide-y divide-[#20222c]">
-      <div className="sticky top-[calc(52px+env(safe-area-inset-top,0px))] md:top-0 z-20 bg-[#0e0e11]/90 backdrop-blur-md px-4 py-3 flex items-center justify-between gap-2">
+    <div className="divide-y divide-fw-outline-variant">
+      <div className="sticky top-[calc(52px+env(safe-area-inset-top,0px))] md:top-0 z-20 bg-fw-surface-0/90 backdrop-blur-md px-4 py-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
           <Link
             to="/lists"
-            className="p-1.5 rounded-lg hover:bg-white/5 text-[#c2bfb7]"
+            className="p-1.5 rounded-lg hover:bg-fw-surface-3 text-fw-text-secondary"
             aria-label="Back to Lists"
           >
             <ArrowLeft className="w-4 h-4" />
@@ -141,7 +141,7 @@ export function ListDetailPage() {
                 onChange={(e) => setTitleInput(e.target.value)}
                 maxLength={60}
                 autoFocus
-                className="px-2.5 py-1 rounded-lg bg-[#15161c] border border-purple-400 text-sm font-semibold focus:outline-none"
+                className="px-2.5 py-1 rounded-lg bg-fw-surface-1 border border-purple-400 text-sm font-semibold focus:outline-none"
               />
               <button
                 type="submit"
@@ -156,7 +156,7 @@ export function ListDetailPage() {
                   setEditingTitle(false)
                   setTitleInput(list.name)
                 }}
-                className="px-2 py-1 rounded-lg bg-[#20222c] text-xs text-[#c2bfb7] cursor-pointer"
+                className="px-2 py-1 rounded-lg bg-fw-surface-2 text-xs text-fw-text-secondary cursor-pointer"
               >
                 Cancel
               </button>
@@ -175,7 +175,7 @@ export function ListDetailPage() {
                   type="button"
                   onClick={() => setEditingTitle(true)}
                   title="Rename list"
-                  className="p-1 rounded-md text-[#8c8a82] hover:text-white hover:bg-white/5 cursor-pointer"
+                  className="p-1 rounded-md text-fw-muted hover:text-fw-text hover:bg-fw-surface-3 cursor-pointer"
                 >
                   <Pencil className="w-3.5 h-3.5" />
                 </button>
@@ -197,7 +197,7 @@ export function ListDetailPage() {
               <button
                 type="button"
                 onClick={() => setConfirmDel(false)}
-                className="px-2 py-1 rounded-lg bg-[#20222c] text-xs text-[#c2bfb7] cursor-pointer"
+                className="px-2 py-1 rounded-lg bg-fw-surface-2 text-xs text-fw-text-secondary cursor-pointer"
               >
                 Cancel
               </button>
@@ -238,7 +238,7 @@ export function ListDetailPage() {
                     className={`px-2 py-1 rounded-lg border text-xs font-semibold flex items-center gap-1 transition cursor-pointer ${
                       shownInDropdown
                         ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
-                        : 'bg-[#15161c] border-[#2a2d3a] text-[#7c7a72] hover:text-white'
+                        : 'bg-fw-surface-1 border-fw-outline-variant text-fw-muted hover:text-fw-text'
                     }`}
                   >
                     {shownInDropdown ? (
@@ -261,7 +261,7 @@ export function ListDetailPage() {
                 className={`px-2 py-1 rounded-lg border text-xs font-semibold flex items-center gap-1 transition cursor-pointer ${
                   pinnedListTabs.includes(list.dTag)
                     ? 'bg-purple-500/20 border-purple-400/50 text-purple-200'
-                    : 'bg-[#15161c] border-[#2a2d3a] text-[#9a9890] hover:text-white'
+                    : 'bg-fw-surface-1 border-fw-outline-variant text-fw-muted hover:text-fw-text'
                 }`}
               >
                 <Pin className="w-3.5 h-3.5" />
@@ -272,7 +272,7 @@ export function ListDetailPage() {
               <button
                 type="button"
                 onClick={() => setConfirmDel(true)}
-                className="p-1.5 rounded-lg text-[#8c8a82] hover:text-red-400 hover:bg-red-500/10 cursor-pointer"
+                className="p-1.5 rounded-lg text-fw-muted hover:text-red-400 hover:bg-red-500/10 cursor-pointer"
                 title="Delete list"
               >
                 <Trash2 className="w-4 h-4" />
@@ -286,13 +286,13 @@ export function ListDetailPage() {
       <div className="p-4 space-y-3">
         <form onSubmit={handleSearch} className="flex gap-2">
           <div className="relative flex-1">
-            <Search className="w-3.5 h-3.5 text-[#8c8a82] absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-3.5 h-3.5 text-fw-muted absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Add person by name, user@domain, or npub1…"
-              className="w-full pl-9 pr-3 py-2 rounded-xl bg-[#15161c] border border-[#2a2d3a] text-xs focus:outline-none focus:border-purple-400"
+              className="w-full pl-9 pr-3 py-2 rounded-xl bg-fw-surface-1 border border-fw-outline-variant text-xs focus:outline-none focus:border-purple-400"
             />
           </div>
           <button
@@ -306,7 +306,7 @@ export function ListDetailPage() {
         </form>
 
         {searchHits.length > 0 && (
-          <div className="rounded-xl bg-[#15161c] border border-[#232530] divide-y divide-[#20222c] max-h-60 overflow-y-auto">
+          <div className="rounded-xl bg-fw-surface-1 border border-fw-outline-variant divide-y divide-fw-outline-variant max-h-60 overflow-y-auto">
             {searchHits.map((hit) => {
               const label = hit.display_name || hit.name || `${hit.pubkey.slice(0, 12)}…`
               const already = list.members.includes(hit.pubkey)
@@ -315,9 +315,9 @@ export function ListDetailPage() {
                   <Link to={`/p/${hit.pubkey}`} className="flex items-center gap-2 min-w-0">
                     <Avatar src={hit.picture} pubkey={hit.pubkey} name={label} size="sm" />
                     <div className="min-w-0">
-                      <div className="text-xs font-semibold text-white truncate">{label}</div>
+                      <div className="text-xs font-semibold text-fw-text truncate">{label}</div>
                       {hit.nip05 && (
-                        <div className="text-[11px] text-[#f59f00] truncate">
+                        <div className="text-[11px] text-fw-zap-text truncate">
                           {hit.nip05.replace(/^_@/, '')}
                         </div>
                       )}
@@ -345,11 +345,11 @@ export function ListDetailPage() {
 
       {/* Member list */}
       <div>
-        <div className="px-4 py-2 text-xs font-semibold uppercase tracking-wider text-[#8c8a82] border-b border-[#20222c]">
+        <div className="px-4 py-2 text-xs font-semibold uppercase tracking-wider text-fw-muted border-b border-fw-outline-variant">
           Members ({list.members.length})
         </div>
         {list.members.length === 0 ? (
-          <div className="p-10 text-center text-xs text-[#8c8a82]">
+          <div className="p-10 text-center text-xs text-fw-muted">
             No people in this list yet. Use the search box above or click the purple <strong className="text-purple-400">+</strong> on any note or notification.
           </div>
         ) : (
@@ -365,13 +365,13 @@ export function ListDetailPage() {
             return (
               <div
                 key={pk}
-                className="px-4 py-2.5 border-b border-[#20222c] flex items-center justify-between gap-2 hover:bg-white/[0.02]"
+                className="px-4 py-2.5 border-b border-fw-outline-variant flex items-center justify-between gap-2 hover:bg-white/[0.02]"
               >
                 <Link to={`/p/${pk}`} className="flex items-center gap-2.5 min-w-0">
                   <Avatar src={prof?.picture} pubkey={pk} name={label} size="sm" />
                   <div className="min-w-0">
-                    <div className="text-sm font-medium text-white truncate">{label}</div>
-                    <div className="text-[11px] text-[#8c8a82] truncate">
+                    <div className="text-sm font-medium text-fw-text truncate">{label}</div>
+                    <div className="text-[11px] text-fw-muted truncate">
                       {prof?.nip05 ? prof.nip05.replace(/^_@/, '') : `${npub.slice(0, 22)}…`}
                     </div>
                   </div>
@@ -379,7 +379,7 @@ export function ListDetailPage() {
                 <button
                   type="button"
                   onClick={() => void removeMember(list.dTag, pk, label)}
-                  className="px-2.5 py-1 rounded-lg bg-[#1a1c26] hover:bg-red-500/20 border border-[#2d3042] hover:border-red-500/45 text-[11px] text-[#c7c4bc] hover:text-red-300 flex items-center gap-1 shrink-0 transition cursor-pointer"
+                  className="px-2.5 py-1 rounded-lg bg-fw-surface-2 hover:bg-red-500/20 border border-fw-outline-variant hover:border-red-500/45 text-[11px] text-fw-text-secondary hover:text-red-300 flex items-center gap-1 shrink-0 transition cursor-pointer"
                 >
                   <UserMinus className="w-3 h-3" />
                   Remove

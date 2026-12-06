@@ -61,14 +61,14 @@ export function BookmarksPage() {
 
   return (
     <div>
-      <div className="sticky top-[calc(52px+env(safe-area-inset-top,0px))] md:top-0 z-20 bg-[#0e0e11]/90 backdrop-blur-md border-b border-[#20222c] px-4 py-3.5 flex items-center justify-between gap-2">
+      <div className="sticky top-[calc(52px+env(safe-area-inset-top,0px))] md:top-0 z-20 bg-fw-surface-0/90 backdrop-blur-md border-b border-fw-outline-variant px-4 py-3.5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Bookmark className="w-4 h-4 text-[#f59f00]" />
+          <Bookmark className="w-4 h-4 text-fw-zap-text" />
           <h1 className="font-bold text-base">Bookmarks ({bookmarks.length})</h1>
         </div>
         <Link
           to="/lists?tab=bookmarks"
-          className="px-2.5 py-1 rounded-lg bg-[#161820] hover:bg-[#1e212c] border border-[#2a2d3a] text-[11px] font-medium text-purple-300 hover:text-purple-200 flex items-center gap-1.5 transition"
+          className="px-2.5 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-[11px] font-medium text-purple-300 hover:text-purple-200 flex items-center gap-1.5 transition"
         >
           <List className="w-3 h-3" />
           Bookmark Lists →
@@ -76,7 +76,7 @@ export function BookmarksPage() {
       </div>
 
       {bookmarks.length === 0 ? (
-        <div className="p-12 text-center text-sm text-[#8c8a82]">
+        <div className="p-12 text-center text-sm text-fw-muted">
           Tap the bookmark icon on any note to save it here.
         </div>
       ) : (

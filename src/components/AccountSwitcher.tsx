@@ -144,7 +144,7 @@ export function AccountSwitcher() {
         title="Switch or add Nostr accounts"
         aria-label="Switch account"
         aria-expanded={open}
-        className="p-1.5 rounded-lg text-[#9a9890] hover:text-[#ff922b] hover:bg-white/5 transition cursor-pointer flex items-center gap-0.5"
+        className="p-1.5 rounded-lg text-fw-muted hover:text-fw-accent-text hover:bg-fw-surface-3 transition cursor-pointer flex items-center gap-0.5"
       >
         <Users className="w-3.5 h-3.5" />
         <ChevronDown className={`w-3 h-3 transition-transform ${open ? 'rotate-180' : ''}`} />
@@ -157,9 +157,9 @@ export function AccountSwitcher() {
           <div
             ref={popoverRef}
             style={popoverStyle}
-            className="fixed z-[120] rounded-2xl bg-[#15161c] border border-[#2a2d3a] shadow-2xl shadow-black/80 p-2 space-y-1.5 text-[#f4f1ea]"
+            className="fixed z-[120] rounded-2xl bg-fw-surface-1 border border-fw-outline-variant shadow-2xl shadow-black/80 p-2 space-y-1.5 text-fw-text"
           >
-            <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-[#8c8a82]">
+            <div className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wider text-fw-muted">
               Saved Accounts ({accounts.length})
             </div>
 
@@ -175,8 +175,8 @@ export function AccountSwitcher() {
                     <div
                       className={`flex items-center justify-between gap-2 px-2 py-1.5 rounded-xl border text-xs ${
                         isActive
-                          ? 'bg-[#e8590c]/15 border-[#e8590c]/45 text-white'
-                          : 'bg-[#0e0e11]/70 border-transparent hover:border-[#2a2d3a] text-[#d4d2cb]'
+                          ? 'bg-fw-primary/15 border-fw-primary/45 text-fw-on-primary'
+                          : 'bg-fw-surface-0/70 border-transparent hover:border-fw-outline-variant text-fw-text-secondary'
                       }`}
                     >
                       <button
@@ -194,14 +194,14 @@ export function AccountSwitcher() {
                         />
                         <div className="min-w-0 flex-1">
                           <div className="font-medium truncate">{label}</div>
-                          <div className="text-[10px] text-[#8c8a82] uppercase">
+                          <div className="text-[10px] text-fw-muted uppercase">
                             {METHOD_BADGE[acc.method]}
                           </div>
                         </div>
                         {isBusy ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin text-[#e8590c] shrink-0" />
+                          <Loader2 className="w-3.5 h-3.5 animate-spin text-fw-accent-text shrink-0" />
                         ) : (
-                          isActive && <Check className="w-3.5 h-3.5 text-[#ff922b] shrink-0" />
+                          isActive && <Check className="w-3.5 h-3.5 text-fw-accent-text shrink-0" />
                         )}
                       </button>
                       {!isActive && (
@@ -210,7 +210,7 @@ export function AccountSwitcher() {
                           onClick={() => removeSavedAccount(acc.pubkey)}
                           title="Remove saved account from this device"
                           aria-label={`Remove ${label}`}
-                          className="p-1 text-[#7c7a72] hover:text-red-400 cursor-pointer shrink-0"
+                          className="p-1 text-fw-muted hover:text-red-400 cursor-pointer shrink-0"
                         >
                           <Trash2 className="w-3 h-3" />
                         </button>
@@ -232,12 +232,12 @@ export function AccountSwitcher() {
                           placeholder="Vault passphrase…"
                           autoFocus
                           autoComplete="off"
-                          className="flex-1 min-w-0 px-2.5 py-1 rounded-lg bg-[#0e0e11] border border-[#2a2d3a] text-[11px] focus:outline-none focus:border-[#e8590c]"
+                          className="flex-1 min-w-0 px-2.5 py-1 rounded-lg bg-fw-surface-0 border border-fw-outline-variant text-[11px] focus:outline-none focus:border-fw-primary"
                         />
                         <button
                           type="submit"
                           disabled={isBusy || !vaultPass}
-                          className="px-2.5 py-1 rounded-lg bg-[#e8590c] hover:bg-[#d9480f] disabled:opacity-45 text-[11px] font-semibold text-white cursor-pointer"
+                          className="px-2.5 py-1 rounded-lg bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-45 text-[11px] font-semibold text-fw-on-primary cursor-pointer"
                         >
                           Unlock
                         </button>
@@ -256,9 +256,9 @@ export function AccountSwitcher() {
                 setOpen(false)
                 openAuthModal()
               }}
-              className="w-full px-2.5 py-2 rounded-xl bg-[#1d1f29] hover:bg-[#262936] text-xs font-semibold text-[#f4f1ea] flex items-center justify-center gap-1.5 cursor-pointer transition"
+              className="w-full px-2.5 py-2 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 text-xs font-semibold text-fw-text flex items-center justify-center gap-1.5 cursor-pointer transition"
             >
-              <Plus className="w-3.5 h-3.5 text-[#ff922b]" />
+              <Plus className="w-3.5 h-3.5 text-fw-accent-text" />
               Add Account
             </button>
           </div>,

@@ -302,14 +302,14 @@ export function ProfileSidebar({ pubkey: rawPubkey }: ProfileSidebarProps) {
   return (
     <div className="space-y-3.5">
       {/* 1. Search User's Posts */}
-      <section className="rounded-2xl bg-[#15161c] border border-[#232530] p-3.5 space-y-2.5">
+      <section className="rounded-2xl bg-fw-surface-1 border border-fw-outline-variant p-3.5 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-[#9a9890] flex items-center gap-1.5">
-            <Search className="w-3.5 h-3.5 text-[#ff922b]" />
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-fw-muted flex items-center gap-1.5">
+            <Search className="w-3.5 h-3.5 text-fw-accent-text" />
             <span>Search Posts</span>
           </span>
           {searchQuery.trim() && (
-            <span className="text-[11px] text-[#8c8a82] tabular-nums">
+            <span className="text-[11px] text-fw-muted tabular-nums">
               {localSearchMatches.length} loaded
             </span>
           )}
@@ -322,20 +322,20 @@ export function ProfileSidebar({ pubkey: rawPubkey }: ProfileSidebarProps) {
           }}
           className="relative"
         >
-          <Search className="w-3.5 h-3.5 text-[#7c7a72] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-3.5 h-3.5 text-fw-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder={`Search ${displayName}'s posts…`}
-            className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-[#0e0f14] border border-[#262938] text-xs text-white placeholder:text-[#6f6d66] focus:outline-none focus:border-[#e8590c]"
+            className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-fw-surface-0 border border-fw-outline-variant text-xs text-fw-text placeholder:text-fw-muted focus:outline-none focus:border-fw-primary"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => setSearchQuery('')}
               aria-label="Clear post search"
-              className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 text-[#7c7a72] hover:text-white cursor-pointer"
+              className="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 text-fw-muted hover:text-fw-text cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -348,12 +348,12 @@ export function ProfileSidebar({ pubkey: rawPubkey }: ProfileSidebarProps) {
               type="button"
               disabled={relaySearchBusy}
               onClick={() => void handleRelaySearch()}
-              className="w-full py-1.5 px-2.5 rounded-lg bg-[#1a1c26] hover:bg-[#222534] border border-[#2a2d3a] text-[11px] font-medium text-[#d4d2cb] flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+              className="w-full py-1.5 px-2.5 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-2 border border-fw-outline-variant text-[11px] font-medium text-fw-text-secondary flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-50"
             >
               {relaySearchBusy ? (
-                <Loader2 className="w-3 h-3 animate-spin text-[#e8590c]" />
+                <Loader2 className="w-3 h-3 animate-spin text-fw-accent-text" />
               ) : (
-                <Sparkles className="w-3 h-3 text-[#f59f00]" />
+                <Sparkles className="w-3 h-3 text-fw-zap-text" />
               )}
               <span>{relaySearchBusy ? 'Searching relays…' : 'Search relays for older posts'}</span>
             </button>
@@ -366,10 +366,10 @@ export function ProfileSidebar({ pubkey: rawPubkey }: ProfileSidebarProps) {
                     <Link
                       key={ev.id}
                       to={`/e/${ev.id}`}
-                      className="block p-2 rounded-xl bg-[#1a1c24]/75 hover:bg-[#202330] border border-[#252836] hover:border-[#e8590c]/40 transition"
+                      className="block p-2 rounded-xl bg-fw-surface-2/75 hover:bg-fw-surface-2 border border-fw-outline-variant hover:border-fw-primary/40 transition"
                     >
-                      <p className="text-xs text-[#e8e5dd] line-clamp-2 break-words">{snippet}</p>
-                      <span className="text-[10px] text-[#7c7a72] mt-1 block">
+                      <p className="text-xs text-fw-text line-clamp-2 break-words">{snippet}</p>
+                      <span className="text-[10px] text-fw-muted mt-1 block">
                         {formatRelativeTime(ev.created_at)}
                       </span>
                     </Link>
@@ -377,26 +377,26 @@ export function ProfileSidebar({ pubkey: rawPubkey }: ProfileSidebarProps) {
                 })}
               </div>
             ) : relaySearchTerm === searchQuery.trim() && !relaySearchBusy ? (
-              <p className="text-[11px] text-[#7c7a72] text-center py-1">No matching posts found.</p>
+              <p className="text-[11px] text-fw-muted text-center py-1">No matching posts found.</p>
             ) : null}
           </div>
         )}
       </section>
 
       {/* 2. Recently Popular Posts */}
-      <section className="rounded-2xl bg-[#15161c] border border-[#232530] p-3.5 space-y-2.5">
+      <section className="rounded-2xl bg-fw-surface-1 border border-fw-outline-variant p-3.5 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-[#9a9890] flex items-center gap-1.5">
-            <Flame className="w-3.5 h-3.5 text-[#e8590c]" />
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-fw-muted flex items-center gap-1.5">
+            <Flame className="w-3.5 h-3.5 text-fw-accent-text" />
             <span>Popular Posts</span>
           </span>
           {profile?.name && (
-            <span className="text-[10px] text-[#7c7a72] truncate max-w-[120px]">@{profile.name}</span>
+            <span className="text-[10px] text-fw-muted truncate max-w-[120px]">@{profile.name}</span>
           )}
         </div>
 
         {popularPosts.length === 0 ? (
-          <p className="text-xs text-[#7c7a72] py-2">
+          <p className="text-xs text-fw-muted py-2">
             No engaged posts in the loaded window yet.
           </p>
         ) : (
@@ -407,15 +407,15 @@ export function ProfileSidebar({ pubkey: rawPubkey }: ProfileSidebarProps) {
                 <Link
                   key={event.id}
                   to={`/e/${event.id}`}
-                  className="block p-2.5 rounded-xl bg-[#1a1c24]/75 hover:bg-[#202330] border border-[#252836] hover:border-[#e8590c]/40 transition group"
+                  className="block p-2.5 rounded-xl bg-fw-surface-2/75 hover:bg-fw-surface-2 border border-fw-outline-variant hover:border-fw-primary/40 transition group"
                 >
-                  <p className="text-xs text-[#e8e5dd] group-hover:text-white line-clamp-3 break-words leading-relaxed">
+                  <p className="text-xs text-fw-text group-hover:text-fw-text line-clamp-3 break-words leading-relaxed">
                     {snippet}
                   </p>
-                  <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px] text-[#8c8a82]">
+                  <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px] text-fw-muted">
                     <div className="flex items-center gap-2.5">
                       {zapSats > 0 && (
-                        <span className="inline-flex items-center gap-0.5 text-[#f59f00] font-semibold tabular-nums">
+                        <span className="inline-flex items-center gap-0.5 text-fw-zap-text font-semibold tabular-nums">
                           <Zap className="w-2.5 h-2.5" />
                           {formatCompactCount(zapSats)}
                         </span>
@@ -449,13 +449,13 @@ export function ProfileSidebar({ pubkey: rawPubkey }: ProfileSidebarProps) {
       </section>
 
       {/* 3. Recent Zaps Sent / Received */}
-      <section className="rounded-2xl bg-[#15161c] border border-[#232530] p-3.5 space-y-2.5">
+      <section className="rounded-2xl bg-fw-surface-1 border border-fw-outline-variant p-3.5 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-[#9a9890] flex items-center gap-1.5">
-            <Zap className="w-3.5 h-3.5 text-[#f59f00]" />
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-fw-muted flex items-center gap-1.5">
+            <Zap className="w-3.5 h-3.5 text-fw-zap-text" />
             <span>Recent Zaps</span>
           </span>
-          <div className="inline-flex items-center rounded-lg bg-[#0e0f14] border border-[#262938] p-0.5 text-[10px] font-semibold">
+          <div className="inline-flex items-center rounded-lg bg-fw-surface-0 border border-fw-outline-variant p-0.5 text-[10px] font-semibold">
             {(['all', 'received', 'sent'] as const).map((mode) => (
               <button
                 key={mode}
@@ -463,8 +463,8 @@ export function ProfileSidebar({ pubkey: rawPubkey }: ProfileSidebarProps) {
                 onClick={() => setZapFilter(mode)}
                 className={`px-1.5 py-0.5 rounded-md transition cursor-pointer ${
                   zapFilter === mode
-                    ? 'bg-[#e8590c]/20 text-[#ff922b]'
-                    : 'text-[#7c7a72] hover:text-white'
+                    ? 'bg-fw-primary/20 text-fw-accent-text'
+                    : 'text-fw-muted hover:text-fw-text'
                 }`}
               >
                 {mode === 'all' ? 'All' : mode === 'received' ? 'Recd' : 'Sent'}
@@ -474,12 +474,12 @@ export function ProfileSidebar({ pubkey: rawPubkey }: ProfileSidebarProps) {
         </div>
 
         {(zapActivity.receivedSats > 0 || zapActivity.sentSats > 0) && (
-          <div className="flex items-center justify-between text-[11px] px-2 py-1 rounded-lg bg-[#0e0f14] border border-[#20222c]">
+          <div className="flex items-center justify-between text-[11px] px-2 py-1 rounded-lg bg-fw-surface-0 border border-fw-outline-variant">
             <span className="inline-flex items-center gap-1 text-emerald-300 tabular-nums">
               <ArrowDownLeft className="w-3 h-3" />
               {formatCompactCount(zapActivity.receivedSats)} recd
             </span>
-            <span className="inline-flex items-center gap-1 text-[#ff922b] tabular-nums">
+            <span className="inline-flex items-center gap-1 text-fw-accent-text tabular-nums">
               <ArrowUpRight className="w-3 h-3" />
               {formatCompactCount(zapActivity.sentSats)} sent
             </span>
@@ -488,10 +488,10 @@ export function ProfileSidebar({ pubkey: rawPubkey }: ProfileSidebarProps) {
 
         {activityLoading && zapActivity.entries.length === 0 ? (
           <div className="py-4 flex justify-center">
-            <Loader2 className="w-4 h-4 animate-spin text-[#e8590c]" />
+            <Loader2 className="w-4 h-4 animate-spin text-fw-accent-text" />
           </div>
         ) : filteredZapRows.length === 0 ? (
-          <p className="text-xs text-[#7c7a72] py-1">
+          <p className="text-xs text-fw-muted py-1">
             No {zapFilter === 'all' ? '' : `${zapFilter} `}zaps found.
           </p>
         ) : (
@@ -504,7 +504,7 @@ export function ProfileSidebar({ pubkey: rawPubkey }: ProfileSidebarProps) {
                 <Link
                   key={`${z.direction}-${z.id}`}
                   to={href}
-                  className="flex items-start gap-2 p-2 rounded-xl bg-[#1a1c24]/70 hover:bg-[#202330] border border-[#252836] hover:border-[#f59f00]/40 transition"
+                  className="flex items-start gap-2 p-2 rounded-xl bg-fw-surface-2/70 hover:bg-fw-surface-2 border border-fw-outline-variant hover:border-fw-zap/40 transition"
                 >
                   <Avatar
                     src={cpProfile?.picture}
@@ -515,10 +515,10 @@ export function ProfileSidebar({ pubkey: rawPubkey }: ProfileSidebarProps) {
                   />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-1.5">
-                      <span className="text-[11px] font-semibold text-white truncate">{cpName}</span>
+                      <span className="text-[11px] font-semibold text-fw-text truncate">{cpName}</span>
                       <span
                         className={`text-[10px] font-bold tabular-nums inline-flex items-center gap-0.5 shrink-0 ${
-                          z.direction === 'received' ? 'text-emerald-300' : 'text-[#ff922b]'
+                          z.direction === 'received' ? 'text-emerald-300' : 'text-fw-accent-text'
                         }`}
                       >
                         {z.direction === 'received' ? (
@@ -530,14 +530,14 @@ export function ProfileSidebar({ pubkey: rawPubkey }: ProfileSidebarProps) {
                       </span>
                     </div>
                     {z.comment ? (
-                      <p className="text-[11px] text-[#b5b2aa] truncate">
+                      <p className="text-[11px] text-fw-text-secondary truncate">
                         <EmoteText
                           text={z.comment}
                           emojiMap={buildEmojiMapFromRecord(cpProfile?.emojis)}
                         />
                       </p>
                     ) : (
-                      <p className="text-[10px] text-[#7c7a72]">{formatRelativeTime(z.createdAt)}</p>
+                      <p className="text-[10px] text-fw-muted">{formatRelativeTime(z.createdAt)}</p>
                     )}
                   </div>
                 </Link>
@@ -548,23 +548,23 @@ export function ProfileSidebar({ pubkey: rawPubkey }: ProfileSidebarProps) {
       </section>
 
       {/* 4. Recent Reactions */}
-      <section className="rounded-2xl bg-[#15161c] border border-[#232530] p-3.5 space-y-2.5">
+      <section className="rounded-2xl bg-fw-surface-1 border border-fw-outline-variant p-3.5 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-[#9a9890] flex items-center gap-1.5">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-fw-muted flex items-center gap-1.5">
             <Heart className="w-3.5 h-3.5 text-rose-400" />
             <span>Recent Reactions</span>
           </span>
           {reactionRows.length > 0 && (
-            <span className="text-[10px] text-[#7c7a72]">{reactionRows.length} recent</span>
+            <span className="text-[10px] text-fw-muted">{reactionRows.length} recent</span>
           )}
         </div>
 
         {activityLoading && reactionRows.length === 0 ? (
           <div className="py-4 flex justify-center">
-            <Loader2 className="w-4 h-4 animate-spin text-[#e8590c]" />
+            <Loader2 className="w-4 h-4 animate-spin text-fw-accent-text" />
           </div>
         ) : reactionRows.length === 0 ? (
-          <p className="text-xs text-[#7c7a72] py-1">No recent reactions loaded.</p>
+          <p className="text-xs text-fw-muted py-1">No recent reactions loaded.</p>
         ) : (
           <div className="space-y-1.5">
             {reactionRows.map((r) => {
@@ -578,34 +578,34 @@ export function ProfileSidebar({ pubkey: rawPubkey }: ProfileSidebarProps) {
                 <Link
                   key={r.id}
                   to={`/e/${r.targetEventId}`}
-                  className="flex items-start gap-2 p-2 rounded-xl bg-[#1a1c24]/70 hover:bg-[#202330] border border-[#252836] hover:border-rose-400/35 transition"
+                  className="flex items-start gap-2 p-2 rounded-xl bg-fw-surface-2/70 hover:bg-fw-surface-2 border border-fw-outline-variant hover:border-rose-400/35 transition"
                 >
-                  <span className="w-6 h-6 rounded-lg bg-[#0e0f14] border border-[#262938] flex items-center justify-center text-xs shrink-0">
+                  <span className="w-6 h-6 rounded-lg bg-fw-surface-0 border border-fw-outline-variant flex items-center justify-center text-xs shrink-0">
                     {r.emoji}
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-1.5">
-                      <span className="text-[11px] font-semibold text-[#e8e5dd] truncate">
+                      <span className="text-[11px] font-semibold text-fw-text truncate">
                         {authorLabel}
                       </span>
                       <span className="inline-flex items-center gap-1 shrink-0">
                         {r.blockHeight != null && (
                           <>
                             <span
-                              className="text-[10px] font-mono tabular-nums text-[#7c7a72]"
+                              className="text-[10px] font-mono tabular-nums text-fw-muted"
                               title={`Reacted at Bitcoin block ${r.blockHeight.toLocaleString()}`}
                             >
                               {r.blockHeight.toLocaleString()}
                             </span>
-                            <span className="text-[10px] text-[#55544e]" aria-hidden="true">·</span>
+                            <span className="text-[10px] text-fw-muted" aria-hidden="true">·</span>
                           </>
                         )}
-                        <span className="text-[10px] text-[#7c7a72]">
+                        <span className="text-[10px] text-fw-muted">
                           {formatRelativeTime(r.createdAt)}
                         </span>
                       </span>
                     </div>
-                    <p className="text-[11px] text-[#9a9890] truncate">{snippet}</p>
+                    <p className="text-[11px] text-fw-muted truncate">{snippet}</p>
                   </div>
                 </Link>
               )

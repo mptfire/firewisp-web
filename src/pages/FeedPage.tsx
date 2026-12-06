@@ -51,17 +51,17 @@ const EMPTY_IDS: string[] = []
 
 function FeedSkeleton() {
   return (
-    <div className="divide-y divide-[#20222c]">
+    <div className="divide-y divide-fw-outline-variant">
       {[0, 1, 2, 3, 4].map((i) => (
         <div key={i} className="px-4 py-4 flex gap-3 animate-pulse">
-          <div className="w-10 h-10 rounded-full bg-[#1c1e26] shrink-0" />
+          <div className="w-10 h-10 rounded-full bg-fw-surface-2 shrink-0" />
           <div className="flex-1 space-y-2.5 pt-1">
             <div className="flex gap-2">
-              <div className="h-3.5 w-28 rounded bg-[#1c1e26]" />
-              <div className="h-3.5 w-12 rounded bg-[#181920]" />
+              <div className="h-3.5 w-28 rounded bg-fw-surface-2" />
+              <div className="h-3.5 w-12 rounded bg-fw-surface-2" />
             </div>
-            <div className="h-3.5 w-full rounded bg-[#181920]" />
-            <div className="h-3.5 w-4/5 rounded bg-[#181920]" />
+            <div className="h-3.5 w-full rounded bg-fw-surface-2" />
+            <div className="h-3.5 w-4/5 rounded bg-fw-surface-2" />
           </div>
         </div>
       ))}
@@ -516,7 +516,7 @@ export function FeedPage() {
   return (
     <div>
       {/* Sticky Feed Tabs */}
-      <div className="sticky top-[calc(52px+env(safe-area-inset-top,0px))] md:top-0 z-20 bg-[#0e0e11]/90 backdrop-blur-md border-b border-[#20222c] flex overflow-x-auto text-xs sm:text-sm font-medium">
+      <div className="sticky top-[calc(52px+env(safe-area-inset-top,0px))] md:top-0 z-20 bg-fw-surface-0/90 backdrop-blur-md border-b border-fw-outline-variant flex overflow-x-auto text-xs sm:text-sm font-medium">
         {visibleTabs.map(([id, label, Icon]) => {
           const isCustomTab = isAnyCustomFeedKey(id)
           const inactiveAccent = isInterestFeedKey(id)
@@ -539,13 +539,13 @@ export function FeedPage() {
               }}
               className={`flex-1 min-w-[74px] py-3.5 px-2.5 flex items-center justify-center gap-1.5 border-b-2 transition whitespace-nowrap cursor-pointer ${
                 tab === id
-                  ? 'border-[#e8590c] text-white'
-                  : 'border-transparent text-[#8c8a82] hover:text-white'
+                  ? 'border-fw-primary text-fw-text'
+                  : 'border-transparent text-fw-muted hover:text-fw-text'
               }`}
             >
               <Icon
                 className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${
-                  tab === id ? 'text-[#f59f00]' : inactiveAccent
+                  tab === id ? 'text-fw-zap-text' : inactiveAccent
                 }`}
               />
               <span className="max-w-[140px] truncate">{label}</span>
@@ -555,12 +555,12 @@ export function FeedPage() {
       </div>
 
       {/* Status + Controls Strip */}
-      <div className="px-4 py-2 border-b border-[#20222c] bg-[#121319]/80 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div className="flex flex-wrap items-center gap-1.5 text-[#9a9890] min-w-0">
+      <div className="px-4 py-2 border-b border-fw-outline-variant bg-fw-surface-1/80 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-1.5 text-fw-muted min-w-0">
           {tab === 'foryou' ? (
             <>
-              <Sparkles className="w-3.5 h-3.5 text-[#f59f00] shrink-0" />
-              <span className="font-medium text-[#d4d2cb] shrink-0">
+              <Sparkles className="w-3.5 h-3.5 text-fw-zap-text shrink-0" />
+              <span className="font-medium text-fw-text-secondary shrink-0">
                 {pubkey
                   ? 'For You'
                   : 'For You · Curated Trending & Fire Wisp highlights (sign in to personalize)'}
@@ -578,12 +578,12 @@ export function FeedPage() {
                     className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold border transition cursor-pointer ${
                       forYouIncludeFollows
                         ? 'bg-sky-500/15 border-sky-400/50 text-sky-300'
-                        : 'bg-[#0e0e11] border-[#262938] text-[#7c7a72] hover:text-[#d4d2cb]'
+                        : 'bg-fw-surface-0 border-fw-outline-variant text-fw-muted hover:text-fw-text-secondary'
                     }`}
                   >
                     <span
                       className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                        forYouIncludeFollows ? 'bg-sky-400' : 'bg-[#4f4d47]'
+                        forYouIncludeFollows ? 'bg-sky-400' : 'bg-fw-surface-3'
                       }`}
                     />
                     <span>{follows.length.toLocaleString()} Follows</span>
@@ -599,12 +599,12 @@ export function FeedPage() {
                     className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold border transition cursor-pointer ${
                       forYouIncludeExtended
                         ? 'bg-violet-500/15 border-violet-400/50 text-violet-300'
-                        : 'bg-[#0e0e11] border-[#262938] text-[#7c7a72] hover:text-[#d4d2cb]'
+                        : 'bg-fw-surface-0 border-fw-outline-variant text-fw-muted hover:text-fw-text-secondary'
                     }`}
                   >
                     <span
                       className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                        forYouIncludeExtended ? 'bg-violet-400' : 'bg-[#4f4d47]'
+                        forYouIncludeExtended ? 'bg-violet-400' : 'bg-fw-surface-3'
                       }`}
                     />
                     <span>
@@ -626,13 +626,13 @@ export function FeedPage() {
                     title="Include posts zapped by or sent to your 1-hop & 2-hop Web of Trust"
                     className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold border transition cursor-pointer ${
                       forYouIncludeWotZapped
-                        ? 'bg-[#f59f00]/15 border-[#f59f00]/50 text-[#ffd43b]'
-                        : 'bg-[#0e0e11] border-[#262938] text-[#7c7a72] hover:text-[#d4d2cb]'
+                        ? 'bg-fw-zap/15 border-fw-zap/50 text-fw-zap-text'
+                        : 'bg-fw-surface-0 border-fw-outline-variant text-fw-muted hover:text-fw-text-secondary'
                     }`}
                   >
                     <span
                       className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                        forYouIncludeWotZapped ? 'bg-[#ffd43b]' : 'bg-[#4f4d47]'
+                        forYouIncludeWotZapped ? 'bg-fw-zap' : 'bg-fw-surface-3'
                       }`}
                     />
                     <span>+ WoT Zaps</span>
@@ -647,13 +647,13 @@ export function FeedPage() {
                     title="Include spam-filtered global trending highlights"
                     className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold border transition cursor-pointer ${
                       forYouIncludeTrending
-                        ? 'bg-[#e8590c]/15 border-[#e8590c]/50 text-[#ff922b]'
-                        : 'bg-[#0e0e11] border-[#262938] text-[#7c7a72] hover:text-[#d4d2cb]'
+                        ? 'bg-fw-primary/15 border-fw-primary/50 text-fw-accent-text'
+                        : 'bg-fw-surface-0 border-fw-outline-variant text-fw-muted hover:text-fw-text-secondary'
                     }`}
                   >
                     <span
                       className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                        forYouIncludeTrending ? 'bg-[#ff922b]' : 'bg-[#4f4d47]'
+                        forYouIncludeTrending ? 'bg-fw-primary' : 'bg-fw-surface-3'
                       }`}
                     />
                     <span>+ Trending</span>
@@ -669,12 +669,12 @@ export function FeedPage() {
                     className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold border transition cursor-pointer ${
                       forYouIncludeTopics
                         ? 'bg-emerald-600/20 border-emerald-500/50 text-emerald-300'
-                        : 'bg-[#0e0e11] border-[#262938] text-[#7c7a72] hover:text-[#d4d2cb]'
+                        : 'bg-fw-surface-0 border-fw-outline-variant text-fw-muted hover:text-fw-text-secondary'
                     }`}
                   >
                     <span
                       className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                        forYouIncludeTopics ? 'bg-emerald-400' : 'bg-[#4f4d47]'
+                        forYouIncludeTopics ? 'bg-emerald-400' : 'bg-fw-surface-3'
                       }`}
                     />
                     <span>
@@ -686,7 +686,7 @@ export function FeedPage() {
             </>
           ) : tab === 'extended' ? (
             <>
-              <Network className="w-3.5 h-3.5 text-[#f59f00] shrink-0" />
+              <Network className="w-3.5 h-3.5 text-fw-zap-text shrink-0" />
               <span className="truncate">
                 {loadingExtendedGraph
                   ? 'Building your 2-hop Web of Trust graph…'
@@ -697,7 +697,7 @@ export function FeedPage() {
             </>
           ) : tab === 'following' ? (
             <>
-              <Users className="w-3.5 h-3.5 text-[#f59f00] shrink-0" />
+              <Users className="w-3.5 h-3.5 text-fw-zap-text shrink-0" />
               <span className="truncate">
                 {pubkey
                   ? `Following ${follows.length.toLocaleString()} accounts`
@@ -748,7 +748,7 @@ export function FeedPage() {
             </>
           ) : tab === 'zapped' ? (
             <>
-              <Zap className="w-3.5 h-3.5 text-[#f59f00] shrink-0" />
+              <Zap className="w-3.5 h-3.5 text-fw-zap-text shrink-0" />
               <span className="truncate">Zapped · Posts receiving verified Lightning zaps</span>
               {pubkey && (
                 <button
@@ -759,7 +759,7 @@ export function FeedPage() {
                   className={`ml-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border inline-flex items-center gap-1 transition cursor-pointer shrink-0 ${
                     wotFilterZapped
                       ? 'bg-emerald-500/20 border-emerald-500/45 text-emerald-300'
-                      : 'bg-[#0e0e11] border-[#262938] text-[#7c7a72] hover:text-[#d4d2cb]'
+                      : 'bg-fw-surface-0 border-fw-outline-variant text-fw-muted hover:text-fw-text-secondary'
                   }`}
                 >
                   <ShieldCheck className="w-3 h-3" />
@@ -769,13 +769,13 @@ export function FeedPage() {
             </>
           ) : tab === 'firewisp' ? (
             <>
-              <Flame className="w-3.5 h-3.5 text-[#f59f00] shrink-0" />
+              <Flame className="w-3.5 h-3.5 text-fw-zap-text shrink-0" />
               <span className="truncate">Fire Wisp anti-spam relay (wss://relay.firewisp.de)</span>
             </>
           ) : (
             <>
               <ShieldCheck
-                className={`w-3.5 h-3.5 shrink-0 ${spamFilterEnabled ? 'text-emerald-400' : 'text-[#6f6d66]'}`}
+                className={`w-3.5 h-3.5 shrink-0 ${spamFilterEnabled ? 'text-emerald-400' : 'text-fw-muted'}`}
               />
               <span className="truncate">
                 {tab === 'trending'
@@ -795,7 +795,7 @@ export function FeedPage() {
                   className={`ml-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border inline-flex items-center gap-1 transition cursor-pointer shrink-0 ${
                     wotFilterExplore
                       ? 'bg-emerald-500/20 border-emerald-500/45 text-emerald-300'
-                      : 'bg-[#0e0e11] border-[#262938] text-[#7c7a72] hover:text-[#d4d2cb]'
+                      : 'bg-fw-surface-0 border-fw-outline-variant text-fw-muted hover:text-fw-text-secondary'
                   }`}
                 >
                   <ShieldCheck className="w-3 h-3" />
@@ -816,7 +816,7 @@ export function FeedPage() {
                 className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold border transition inline-flex items-center gap-1 cursor-pointer ${
                   isPinnedActiveList
                     ? 'bg-purple-500/20 border-purple-400/50 text-purple-200'
-                    : 'bg-[#0e0e11] border-[#262938] text-[#9a9890] hover:text-white'
+                    : 'bg-fw-surface-0 border-fw-outline-variant text-fw-muted hover:text-fw-text'
                 }`}
               >
                 <Pin className="w-2.5 h-2.5" />
@@ -847,7 +847,7 @@ export function FeedPage() {
               className={`md:hidden px-2 py-0.5 rounded-md text-[10px] font-semibold border transition cursor-pointer ${
                 showRepliesInFollows
                   ? 'bg-emerald-600/25 border-emerald-500/50 text-emerald-300'
-                  : 'bg-[#0e0e11] border-[#262938] text-[#7c7a72] hover:text-[#d4d2cb]'
+                  : 'bg-fw-surface-0 border-fw-outline-variant text-fw-muted hover:text-fw-text-secondary'
               }`}
             >
               Feed Replies
@@ -856,17 +856,17 @@ export function FeedPage() {
           {tab === 'global' && (
             <button
               onClick={() => setSpamFilterEnabled(!spamFilterEnabled)}
-              className="text-[11px] text-[#ff8a3d] hover:underline cursor-pointer"
+              className="text-[11px] text-fw-accent-text hover:underline cursor-pointer"
             >
               {spamFilterEnabled ? 'Pause' : 'Enable'}
             </button>
           )}
           <button
             onClick={handleRefresh}
-            className="text-[11px] text-[#c2bfb7] hover:text-white flex items-center gap-1 cursor-pointer"
+            className="text-[11px] text-fw-text-secondary hover:text-fw-text flex items-center gap-1 cursor-pointer"
             title="Refresh feed from relays"
           >
-            <RefreshCw className={`w-3 h-3 ${loadingFeed ? 'animate-spin text-[#e8590c]' : ''}`} />
+            <RefreshCw className={`w-3 h-3 ${loadingFeed ? 'animate-spin text-fw-accent-text' : ''}`} />
             Refresh
           </button>
         </div>
@@ -876,24 +876,24 @@ export function FeedPage() {
 
       {/* Mobile collapsible Live Zaps feed (desktop shows Live Zaps in the left sidebar column) */}
       {showLiveZaps && (
-        <div className="md:hidden border-b border-[#20222c] bg-[#111218]/90 px-3 py-2 space-y-2">
+        <div className="md:hidden border-b border-fw-outline-variant bg-fw-surface-0/90 px-3 py-2 space-y-2">
           <button
             type="button"
             onClick={() => setMobileLiveZapsOpen((v) => !v)}
             aria-expanded={mobileLiveZapsOpen}
-            className="w-full flex items-center justify-between gap-2 text-xs font-semibold text-[#ece9e1] cursor-pointer"
+            className="w-full flex items-center justify-between gap-2 text-xs font-semibold text-fw-text cursor-pointer"
           >
             <span className="flex items-center gap-1.5">
-              <Zap className="w-3.5 h-3.5 text-[#f59f00] fill-[#f59f00]/40" />
+              <Zap className="w-3.5 h-3.5 text-fw-zap-text fill-fw-zap/40" />
               <span>Live Zaps</span>
               <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[9px] font-bold uppercase">
                 LIVE
               </span>
             </span>
             {mobileLiveZapsOpen ? (
-              <ChevronUp className="w-4 h-4 text-[#8c8a82]" />
+              <ChevronUp className="w-4 h-4 text-fw-muted" />
             ) : (
-              <ChevronDown className="w-4 h-4 text-[#8c8a82]" />
+              <ChevronDown className="w-4 h-4 text-fw-muted" />
             )}
           </button>
           {mobileLiveZapsOpen && <LiveZapsCard compact />}
@@ -907,7 +907,7 @@ export function FeedPage() {
         <div className="sticky top-[calc(102px+env(safe-area-inset-top,0px))] md:top-[52px] z-20 flex justify-center py-2 pointer-events-none">
           <button
             onClick={handleShowNew}
-            className="pointer-events-auto px-4 py-1.5 rounded-full bg-[#e8590c] hover:bg-[#d9480f] text-white text-xs font-semibold shadow-lg shadow-black/40 flex items-center gap-1.5 transition cursor-pointer"
+            className="pointer-events-auto px-4 py-1.5 rounded-full bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-xs font-semibold shadow-lg shadow-black/40 flex items-center gap-1.5 transition cursor-pointer"
           >
             <ArrowUp className="w-3.5 h-3.5" />
             Show {pendingCount} new {pendingCount === 1 ? 'note' : 'notes'}
@@ -919,7 +919,7 @@ export function FeedPage() {
 
       {!loadingFeed && items.length === 0 && (
         <div className="py-16 px-6 text-center space-y-3">
-          <p className="text-sm text-[#c2bfb7] font-medium">
+          <p className="text-sm text-fw-text-secondary font-medium">
             {activeListDTag
               ? !activeList
                 ? 'List not found or still syncing from relays.'
@@ -978,7 +978,7 @@ export function FeedPage() {
             </Link>
           )}
           {tab === 'firewisp' && (
-            <p className="text-xs text-[#8c8a82]">
+            <p className="text-xs text-fw-muted">
               Fire Wisp Relay requires 12-bit NIP-13 PoW on public posts (mined automatically by Fire Wisp).
             </p>
           )}
@@ -1001,14 +1001,14 @@ export function FeedPage() {
       {(items.length > 0 || ids.length > 0) && (visibleCount < items.length || tab !== 'trending') && (
         <div className="py-6 flex justify-center">
           {noMoreOlder && visibleCount >= items.length ? (
-            <span className="text-xs text-[#6f6d66]">No older notes found on these relays</span>
+            <span className="text-xs text-fw-muted">No older notes found on these relays</span>
           ) : (
             <button
               disabled={loadingMore}
               onClick={() => void handleLoadOlder(items.length)}
-              className="px-5 py-2 rounded-xl bg-[#161820] hover:bg-[#1e212c] border border-[#2a2d3a] text-xs font-medium text-[#d4d2cb] disabled:opacity-50 flex items-center gap-2 transition cursor-pointer"
+              className="px-5 py-2 rounded-xl bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-xs font-medium text-fw-text-secondary disabled:opacity-50 flex items-center gap-2 transition cursor-pointer"
             >
-              {loadingMore && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#e8590c]" />}
+              {loadingMore && <Loader2 className="w-3.5 h-3.5 animate-spin text-fw-accent-text" />}
               {loadingMore
                 ? 'Loading older notes…'
                 : visibleCount < items.length

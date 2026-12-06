@@ -32,7 +32,7 @@ function ZapCommentThumb({ url }: { url: string }) {
         href={url}
         target="_blank"
         rel="noopener noreferrer"
-        className="text-[#ff8a3d] hover:underline break-all"
+        className="text-fw-accent-text hover:underline break-all"
       >
         {url.replace(/^https?:\/\//, '').slice(0, 48)}
       </a>
@@ -51,7 +51,7 @@ function ZapCommentThumb({ url }: { url: string }) {
         loading="lazy"
         referrerPolicy="no-referrer"
         onError={() => setFailed(true)}
-        className="rounded-md max-h-20 max-w-full object-contain border border-[#222532] bg-[#0b0b0e]"
+        className="rounded-md max-h-20 max-w-full object-contain border border-fw-outline-variant bg-fw-surface-0"
       />
     </a>
   )
@@ -63,7 +63,7 @@ function ZapCommentBody({ comment }: { comment: string }) {
   const firstImg = parsed.media.find((m) => m.kind === 'image')?.url
 
   return (
-    <div className="text-[10px] text-[#b8b5ad] leading-snug break-words pl-1 space-y-1">
+    <div className="text-[10px] text-fw-text-secondary leading-snug break-words pl-1 space-y-1">
       <div className="line-clamp-2">
         {parsed.segments.map((seg, idx) => {
           if (seg.type === 'text') return <span key={idx}>{seg.text}</span>
@@ -79,13 +79,13 @@ function ZapCommentBody({ comment }: { comment: string }) {
                 href={seg.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-[#ff8a3d] hover:underline break-all"
+                className="text-fw-accent-text hover:underline break-all"
               >
                 {seg.display}
               </a>
             )
           }
-          if (seg.type === 'hashtag') return <span key={idx} className="text-[#f59f00]">#{seg.tag}</span>
+          if (seg.type === 'hashtag') return <span key={idx} className="text-fw-zap-text">#{seg.tag}</span>
           return null
         })}
       </div>
@@ -246,12 +246,12 @@ export function LiveZapsCard({ compact = false }: { compact?: boolean }) {
       <div className="fw-zap-circuit-inner p-3 space-y-2">
         {/* Header */}
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-white flex items-center gap-1.5">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-fw-text flex items-center gap-1.5">
             <Zap
               className={`w-3.5 h-3.5 shrink-0 transition ${
                 circuitActive
-                  ? 'text-[#ffe066] fill-[#ffe066] scale-110'
-                  : 'text-[#f59f00] fill-[#f59f00]/40'
+                  ? 'text-fw-zap-text fill-fw-zap scale-110'
+                  : 'text-fw-zap-text fill-fw-zap/40'
               }`}
             />
             Live Zaps
@@ -260,13 +260,13 @@ export function LiveZapsCard({ compact = false }: { compact?: boolean }) {
             <span
               className={`px-1.5 py-0.5 rounded border text-[9px] font-bold tracking-wider uppercase flex items-center gap-0.5 transition-all duration-200 ${
                 circuitActive
-                  ? 'bg-[#ffd43b]/25 border-[#ffe066]/80 text-[#ffe066] shadow-[0_0_10px_rgba(255,212,59,0.55)]'
-                  : 'bg-[#1b1d26] border-[#2b2e3d] text-[#6f6d66]'
+                  ? 'bg-fw-zap/25 border-fw-zap/80 text-fw-zap-text shadow-[0_0_10px_rgba(255,212,59,0.55)]'
+                  : 'bg-fw-surface-2 border-fw-outline-variant text-fw-muted'
               }`}
             >
               <Zap
                 className={`w-2.5 h-2.5 transition ${
-                  circuitActive ? 'text-[#ffe066] fill-[#ffe066]' : 'text-[#6f6d66]'
+                  circuitActive ? 'text-fw-zap-text fill-fw-zap' : 'text-fw-muted'
                 }`}
               />
               ZAP
@@ -289,7 +289,7 @@ export function LiveZapsCard({ compact = false }: { compact?: boolean }) {
             className={`flex-1 py-0.5 rounded-md border text-[10px] font-semibold tabular-nums transition cursor-pointer ${
               periodHours === h
                 ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300'
-                : 'bg-transparent border-[#262938] text-[#7c7a72] hover:text-[#d4d2cb] hover:border-[#3b4057]'
+                : 'bg-transparent border-fw-outline-variant text-fw-muted hover:text-fw-text-secondary hover:border-fw-outline'
             }`}
           >
             {h}hr
@@ -299,28 +299,28 @@ export function LiveZapsCard({ compact = false }: { compact?: boolean }) {
 
       {/* Compact Scoreboard Strip */}
       {stats.zapCount > 0 && (
-        <div className="grid grid-cols-3 gap-1 rounded-xl bg-[#0f1016] border border-[#222532] p-1.5 text-center">
+        <div className="grid grid-cols-3 gap-1 rounded-xl bg-fw-surface-0 border border-fw-outline-variant p-1.5 text-center">
           <div className="min-w-0">
-            <div className="text-[11px] font-bold text-[#ffd43b] truncate">
+            <div className="text-[11px] font-bold text-fw-zap-text truncate">
               {formatCompactCount(stats.totalSats, {
                 kThreshold: 10_000,
                 lowercaseK: true,
                 formatPlain: true,
               })}
             </div>
-            <div className="text-[9px] text-[#7c7a72] leading-tight">sats</div>
+            <div className="text-[9px] text-fw-muted leading-tight">sats</div>
           </div>
-          <div className="min-w-0 border-x border-[#20222c]">
-            <div className="text-[11px] font-bold text-[#ece9e1] truncate">
+          <div className="min-w-0 border-x border-fw-outline-variant">
+            <div className="text-[11px] font-bold text-fw-text truncate">
               {stats.zapCount}
             </div>
-            <div className="text-[9px] text-[#7c7a72] leading-tight">zaps</div>
+            <div className="text-[9px] text-fw-muted leading-tight">zaps</div>
           </div>
           <div className="min-w-0">
-            <div className="text-[11px] font-bold text-[#ff922b] truncate">
+            <div className="text-[11px] font-bold text-fw-accent-text truncate">
               {stats.zapsPerMinute}
             </div>
-            <div className="text-[9px] text-[#7c7a72] leading-tight">/min</div>
+            <div className="text-[9px] text-fw-muted leading-tight">/min</div>
           </div>
         </div>
       )}
@@ -329,11 +329,11 @@ export function LiveZapsCard({ compact = false }: { compact?: boolean }) {
       {loading && visibleZaps.length === 0 ? (
         <div className="space-y-1.5 py-1">
           {[0, 1, 2].map((i) => (
-            <div key={i} className="h-10 rounded-xl bg-[#1b1d26] animate-pulse" />
+            <div key={i} className="h-10 rounded-xl bg-fw-surface-2 animate-pulse" />
           ))}
         </div>
       ) : visibleZaps.length === 0 ? (
-        <p className="text-[11px] text-[#7e7c74] py-1">
+        <p className="text-[11px] text-fw-muted py-1">
           Listening for live NIP-57 zaps on relays…
         </p>
       ) : (
@@ -359,10 +359,10 @@ export function LiveZapsCard({ compact = false }: { compact?: boolean }) {
                 key={z.id}
                 className={`group/zap px-2 py-1.5 rounded-xl border transition space-y-1 ${
                   isFreshHit
-                    ? 'bg-[#ffe066]/15 border-[#ffe066]/65'
+                    ? 'bg-fw-zap/15 border-fw-zap/65'
                     : isBigZap
-                      ? 'bg-[#f59f00]/10 border-[#f59f00]/35'
-                      : 'bg-[#111219] border-[#222532] hover:border-[#2e3245]'
+                      ? 'bg-fw-zap/10 border-fw-zap/35'
+                      : 'bg-fw-surface-0 border-fw-outline-variant hover:border-fw-outline-variant'
                 }`}
               >
                 {/* Row 1: Sender + Sats + Time */}
@@ -378,7 +378,7 @@ export function LiveZapsCard({ compact = false }: { compact?: boolean }) {
                       name={senderName}
                       size="sm"
                     />
-                    <span className="text-[11px] font-semibold text-[#ece9e1] group-hover:text-[#ff922b] truncate transition">
+                    <span className="text-[11px] font-semibold text-fw-text group-hover:text-fw-accent-text truncate transition">
                       {senderName}
                     </span>
                   </Link>
@@ -386,8 +386,8 @@ export function LiveZapsCard({ compact = false }: { compact?: boolean }) {
                     <span
                       className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold flex items-center gap-0.5 ${
                         isBigZap
-                          ? 'bg-[#f59f00]/25 text-[#ffd43b]'
-                          : 'bg-[#f59f00]/15 text-[#f59f00]'
+                          ? 'bg-fw-zap/25 text-fw-zap-text'
+                          : 'bg-fw-zap/15 text-fw-zap-text'
                       }`}
                     >
                       <Zap className="w-2.5 h-2.5 fill-current" />
@@ -405,13 +405,13 @@ export function LiveZapsCard({ compact = false }: { compact?: boolean }) {
                     />
                     {z.blockHeight != null && (
                       <span
-                        className="text-[9px] font-mono tabular-nums text-[#7c7a72] hover:text-[#d4a359] transition-colors shrink-0"
+                        className="text-[9px] font-mono tabular-nums text-fw-muted hover:text-fw-zap-text transition-colors shrink-0"
                         title={`Bitcoin block ${z.blockHeight.toLocaleString()}`}
                       >
                         {z.blockHeight.toLocaleString()}
                       </span>
                     )}
-                    <span className="text-[9px] text-[#6f6d66]">
+                    <span className="text-[9px] text-fw-muted">
                       {formatRelativeTime(z.createdAt, {
                         nowSec,
                         underMinuteLabel: 'now',
@@ -425,10 +425,10 @@ export function LiveZapsCard({ compact = false }: { compact?: boolean }) {
                 <div className="flex items-center justify-between gap-1.5 pl-1">
                   <Link
                     to={`/p/${z.recipientPubkey}`}
-                    className="flex items-center gap-1 min-w-0 text-[10px] text-[#9a9890] hover:text-white transition"
+                    className="flex items-center gap-1 min-w-0 text-[10px] text-fw-muted hover:text-fw-text transition"
                     title={`Zapped ${recipientName}`}
                   >
-                    <ArrowRight className="w-2.5 h-2.5 text-[#f59f00]/70 shrink-0" />
+                    <ArrowRight className="w-2.5 h-2.5 text-fw-zap-text/70 shrink-0" />
                     <span className="truncate">{recipientName}</span>
                   </Link>
 
@@ -443,7 +443,7 @@ export function LiveZapsCard({ compact = false }: { compact?: boolean }) {
                   ) : z.targetEventId ? (
                     <Link
                       to={`/e/${z.targetEventId}`}
-                      className="px-1.5 py-0.5 rounded bg-[#1d1f2a] hover:bg-[#2a2d3d] text-[9px] font-medium text-[#b8b5ad] hover:text-white shrink-0"
+                      className="px-1.5 py-0.5 rounded bg-fw-surface-2 hover:bg-fw-surface-3 text-[9px] font-medium text-fw-text-secondary hover:text-fw-text shrink-0"
                     >
                       note
                     </Link>
@@ -458,7 +458,7 @@ export function LiveZapsCard({ compact = false }: { compact?: boolean }) {
         </div>
       )}
 
-        <div className="text-[9px] text-[#6f6d66] flex items-center justify-between px-0.5">
+        <div className="text-[9px] text-fw-muted flex items-center justify-between px-0.5">
           <span>Past {periodHours === 1 ? 'hour' : `${periodHours} hours`} · NIP-57 receipts</span>
           <span>Relay direct</span>
         </div>

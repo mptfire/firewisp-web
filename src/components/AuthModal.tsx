@@ -133,32 +133,32 @@ export function AuthModal() {
     const words = pendingMnemonic.split(' ')
     return (
       <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-        <div className="w-full max-w-lg rounded-2xl bg-[#15161c] border border-[#2a2d3a] p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+        <div className="w-full max-w-lg rounded-2xl bg-fw-surface-1 border border-fw-outline-variant p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
           <div className="flex items-center gap-2.5 mb-2">
-            <ShieldCheck className="w-6 h-6 text-[#f59f00]" />
+            <ShieldCheck className="w-6 h-6 text-fw-zap-text" />
             <h2 className="text-lg font-bold">Back up your Fire Wisp key</h2>
           </div>
-          <p className="text-sm text-[#a6a49c] mb-4">
+          <p className="text-sm text-fw-muted mb-4">
             There is no password reset on Nostr. Save your 12-word recovery phrase or export a
-            password-protected <code className="text-[#ff922b]">ncryptsec1</code> backup before
+            password-protected <code className="text-fw-accent-text">ncryptsec1</code> backup before
             continuing.
           </p>
 
-          <div className="grid grid-cols-3 gap-2 p-3 rounded-xl bg-[#0e0e11] border border-[#262834] mb-3">
+          <div className="grid grid-cols-3 gap-2 p-3 rounded-xl bg-fw-surface-0 border border-fw-outline-variant mb-3">
             {words.map((w, idx) => (
               <div
                 key={idx}
-                className="px-2.5 py-1.5 rounded-lg bg-[#171921] text-xs font-mono flex items-center gap-1.5"
+                className="px-2.5 py-1.5 rounded-lg bg-fw-surface-1 text-xs font-mono flex items-center gap-1.5"
               >
-                <span className="text-[#6f6d66] w-4">{idx + 1}.</span>
-                <span className="text-[#f4f1ea]">{w}</span>
+                <span className="text-fw-muted w-4">{idx + 1}.</span>
+                <span className="text-fw-text">{w}</span>
               </div>
             ))}
           </div>
 
           <button
             onClick={() => void copyToClipboard(pendingMnemonic, 'mnemonic')}
-            className="w-full py-2 rounded-xl bg-[#1d1f29] hover:bg-[#262936] text-xs font-medium flex items-center justify-center gap-1.5 mb-4 cursor-pointer"
+            className="w-full py-2 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 text-xs font-medium flex items-center justify-center gap-1.5 mb-4 cursor-pointer"
           >
             {copiedText === 'mnemonic' ? (
               <>
@@ -171,8 +171,8 @@ export function AuthModal() {
             )}
           </button>
 
-          <div className="p-3.5 rounded-xl bg-[#0e0e11] border border-[#262834] mb-4">
-            <p className="text-xs font-semibold text-[#f4f1ea] mb-2">
+          <div className="p-3.5 rounded-xl bg-fw-surface-0 border border-fw-outline-variant mb-4">
+            <p className="text-xs font-semibold text-fw-text mb-2">
               Optional: Export encrypted NIP-49 backup (ncryptsec1)
             </p>
             <div className="flex gap-2">
@@ -183,7 +183,7 @@ export function AuthModal() {
                 autoComplete="new-password"
                 spellCheck={false}
                 placeholder="Choose a strong passphrase (min 8 chars)…"
-                className="flex-1 px-3 py-2 rounded-lg bg-[#15161c] border border-[#2a2d3a] text-xs focus:outline-none focus:border-[#e8590c]"
+                className="flex-1 px-3 py-2 rounded-lg bg-fw-surface-1 border border-fw-outline-variant text-xs focus:outline-none focus:border-fw-primary"
               />
               <button
                 disabled={busy}
@@ -200,28 +200,28 @@ export function AuthModal() {
                     setBusy(false)
                   }
                 }}
-                className="px-3 py-2 rounded-lg bg-[#e8590c] hover:bg-[#d9480f] disabled:opacity-50 text-xs font-semibold cursor-pointer"
+                className="px-3 py-2 rounded-lg bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-50 text-xs font-semibold cursor-pointer"
               >
                 {busy ? 'Encrypting…' : 'Encrypt'}
               </button>
             </div>
-            <label className="mt-2 flex items-center gap-2 text-[11px] text-[#a6a49c] cursor-pointer">
+            <label className="mt-2 flex items-center gap-2 text-[11px] text-fw-muted cursor-pointer">
               <input
                 type="checkbox"
                 checked={saveToVault}
                 onChange={(e) => setSaveToVault(e.target.checked)}
-                className="accent-[#e8590c]"
+                className="accent-fw-primary"
               />
               Also save encrypted vault in this browser
             </label>
             {exportedNcryptsec && (
               <div className="mt-2.5 flex items-center gap-2">
-                <code className="flex-1 text-[11px] text-emerald-300 truncate bg-[#15161c] px-2 py-1 rounded">
+                <code className="flex-1 text-[11px] text-emerald-300 truncate bg-fw-surface-1 px-2 py-1 rounded">
                   {exportedNcryptsec}
                 </code>
                 <button
                   onClick={() => void copyToClipboard(exportedNcryptsec, 'ncryptsec')}
-                  className="px-2.5 py-1 rounded bg-[#1d1f29] text-xs cursor-pointer"
+                  className="px-2.5 py-1 rounded bg-fw-surface-2 text-xs cursor-pointer"
                 >
                   {copiedText === 'ncryptsec' ? 'Copied' : 'Copy'}
                 </button>
@@ -231,12 +231,12 @@ export function AuthModal() {
 
           {error && <p className="text-xs text-red-400 mb-3">{error}</p>}
 
-          <label className="flex items-start gap-2.5 text-xs text-[#d4d2cb] mb-4 cursor-pointer">
+          <label className="flex items-start gap-2.5 text-xs text-fw-text-secondary mb-4 cursor-pointer">
             <input
               type="checkbox"
               checked={backupChecked}
               onChange={(e) => setBackupChecked(e.target.checked)}
-              className="mt-0.5 accent-[#e8590c]"
+              className="mt-0.5 accent-fw-primary"
             />
             <span>
               I have safely stored my recovery phrase or encrypted backup and understand Fire Wisp
@@ -247,7 +247,7 @@ export function AuthModal() {
           <button
             disabled={!backupChecked}
             onClick={() => confirmAccountBackup()}
-            className="w-full py-2.5 rounded-xl bg-[#e8590c] hover:bg-[#d9480f] disabled:opacity-40 font-semibold text-sm cursor-pointer"
+            className="w-full py-2.5 rounded-xl bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-40 font-semibold text-sm cursor-pointer"
           >
             Continue to Fire Wisp
           </button>
@@ -265,7 +265,7 @@ export function AuthModal() {
         role="dialog"
         aria-modal="true"
         aria-label="Sign in to Fire Wisp"
-        className="w-full max-w-md rounded-2xl bg-[#15161c] border border-[#2a2d3a] p-5 shadow-2xl max-h-[90vh] overflow-y-auto"
+        className="w-full max-w-md rounded-2xl bg-fw-surface-1 border border-fw-outline-variant p-5 shadow-2xl max-h-[90vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-4">
@@ -277,7 +277,7 @@ export function AuthModal() {
             type="button"
             onClick={close}
             aria-label="Close"
-            className="p-1.5 rounded-lg text-[#9a9890] hover:text-white hover:bg-white/5 cursor-pointer"
+            className="p-1.5 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-3 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -285,8 +285,8 @@ export function AuthModal() {
 
         {/* Saved encrypted browser vault quick unlock */}
         {hasVault && (
-          <div className="mb-4 p-3 rounded-xl bg-[#e8590c]/10 border border-[#e8590c]/30">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-[#ff922b] mb-2">
+          <div className="mb-4 p-3 rounded-xl bg-fw-primary/10 border border-fw-primary/30">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-fw-accent-text mb-2">
               <Lock className="w-3.5 h-3.5" />
               Unlock saved encrypted key
             </div>
@@ -305,7 +305,7 @@ export function AuthModal() {
                   }
                 }}
                 placeholder="Vault passphrase"
-                className="flex-1 px-3 py-1.5 rounded-lg bg-[#0e0e11] border border-[#2a2d3a] text-xs focus:outline-none focus:border-[#e8590c]"
+                className="flex-1 px-3 py-1.5 rounded-lg bg-fw-surface-0 border border-fw-outline-variant text-xs focus:outline-none focus:border-fw-primary"
               />
               <button
                 disabled={busy || !vaultPass}
@@ -320,7 +320,7 @@ export function AuthModal() {
                     setBusy(false)
                   }
                 }}
-                className="px-3 py-1.5 rounded-lg bg-[#e8590c] hover:bg-[#d9480f] text-xs font-semibold cursor-pointer"
+                className="px-3 py-1.5 rounded-lg bg-fw-primary hover:bg-fw-primary-hover text-xs font-semibold cursor-pointer"
               >
                 Unlock
               </button>
@@ -329,7 +329,7 @@ export function AuthModal() {
         )}
 
         {/* Tabs */}
-        <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[#0e0e11] border border-[#232530] mb-4 text-xs">
+        <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-fw-surface-0 border border-fw-outline-variant mb-4 text-xs">
           {(
             [
               ['extension', 'Extension'],
@@ -346,8 +346,8 @@ export function AuthModal() {
               }}
               className={`py-2 rounded-lg font-medium transition cursor-pointer ${
                 tab === id
-                  ? 'bg-[#e8590c] text-white'
-                  : 'text-[#9a9890] hover:text-white'
+                  ? 'bg-fw-primary text-fw-on-primary'
+                  : 'text-fw-muted hover:text-fw-text'
               }`}
             >
               {label}
@@ -364,7 +364,7 @@ export function AuthModal() {
 
         {tab === 'extension' && (
           <div className="space-y-3">
-            <p className="text-xs text-[#a6a49c] leading-relaxed">
+            <p className="text-xs text-fw-muted leading-relaxed">
               Recommended for web: sign in using a NIP-07 Nostr browser extension (Sidecar, Alby,
               nos2x, Flamingo). Your private key never touches this page.
             </p>
@@ -381,7 +381,7 @@ export function AuthModal() {
                   setBusy(false)
                 }
               }}
-              className="w-full py-2.5 rounded-xl bg-[#e8590c] hover:bg-[#d9480f] font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full py-2.5 rounded-xl bg-fw-primary hover:bg-fw-primary-hover font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
             >
               {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
               Connect Browser Extension (NIP-07)
@@ -391,7 +391,7 @@ export function AuthModal() {
 
         {tab === 'bunker' && (
           <div className="space-y-3">
-            <p className="text-xs text-[#a6a49c] leading-relaxed">
+            <p className="text-xs text-fw-muted leading-relaxed">
               Keep your private key safely on your phone (Amber) or nsec.app using NIP-46 Nostr
               Connect.
             </p>
@@ -401,7 +401,7 @@ export function AuthModal() {
                 value={bunkerUri}
                 onChange={(e) => setBunkerUri(e.target.value)}
                 placeholder="bunker://… or user@nsec.app"
-                className="flex-1 px-3 py-2 rounded-xl bg-[#0e0e11] border border-[#2a2d3a] text-xs focus:outline-none focus:border-[#e8590c]"
+                className="flex-1 px-3 py-2 rounded-xl bg-fw-surface-0 border border-fw-outline-variant text-xs focus:outline-none focus:border-fw-primary"
               />
               <button
                 disabled={busy || !bunkerUri.trim()}
@@ -416,32 +416,32 @@ export function AuthModal() {
                     setBusy(false)
                   }
                 }}
-                className="px-3.5 py-2 rounded-xl bg-[#e8590c] hover:bg-[#d9480f] disabled:opacity-40 text-xs font-semibold cursor-pointer"
+                className="px-3.5 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-40 text-xs font-semibold cursor-pointer"
               >
                 {busy ? '…' : 'Connect'}
               </button>
             </div>
 
-            <div className="pt-2 border-t border-[#22242e]">
+            <div className="pt-2 border-t border-fw-outline-variant">
               {!qrImg ? (
                 <button
                   onClick={() => void startBunkerQr()}
-                  className="w-full py-2.5 rounded-xl bg-[#1d1f29] hover:bg-[#262936] text-xs font-medium flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full py-2.5 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 text-xs font-medium flex items-center justify-center gap-2 cursor-pointer"
                 >
-                  <Smartphone className="w-4 h-4 text-[#f59f00]" />
+                  <Smartphone className="w-4 h-4 text-fw-zap-text" />
                   Scan QR with Amber / Mobile Signer
                 </button>
               ) : (
-                <div className="flex flex-col items-center gap-2 p-3 rounded-xl bg-[#0e0e11] border border-[#262834]">
+                <div className="flex flex-col items-center gap-2 p-3 rounded-xl bg-fw-surface-0 border border-fw-outline-variant">
                   <img src={qrImg} alt="NIP-46 Nostr Connect QR" className="rounded-lg bg-white p-1" />
-                  <p className="text-[11px] text-[#9a9890] flex items-center gap-1.5">
-                    <Loader2 className="w-3 h-3 animate-spin text-[#e8590c]" />
+                  <p className="text-[11px] text-fw-muted flex items-center gap-1.5">
+                    <Loader2 className="w-3 h-3 animate-spin text-fw-accent-text" />
                     Waiting for approval in Amber…
                   </p>
                   {qrUri && (
                     <button
                       onClick={() => void copyToClipboard(qrUri, 'qr')}
-                      className="text-[11px] text-[#ff8a3d] hover:underline cursor-pointer"
+                      className="text-[11px] text-fw-accent-text hover:underline cursor-pointer"
                     >
                       {copiedText === 'qr' ? 'Copied nostrconnect URI' : 'Copy nostrconnect:// URI'}
                     </button>
@@ -454,10 +454,10 @@ export function AuthModal() {
 
         {tab === 'key' && (
           <div className="space-y-3">
-            <p className="text-xs text-[#a6a49c] leading-relaxed">
-              Enter an encrypted <code className="text-[#ff922b]">ncryptsec1…</code>, a 12/24-word
-              recovery phrase (NIP-06), an <code className="text-[#ff922b]">nsec1…</code>, or an{' '}
-              <code className="text-[#ff922b]">npub1…</code> for watch-only mode. Keys stay in
+            <p className="text-xs text-fw-muted leading-relaxed">
+              Enter an encrypted <code className="text-fw-accent-text">ncryptsec1…</code>, a 12/24-word
+              recovery phrase (NIP-06), an <code className="text-fw-accent-text">nsec1…</code>, or an{' '}
+              <code className="text-fw-accent-text">npub1…</code> for watch-only mode. Keys stay in
               memory only and are never saved in plaintext.
             </p>
             <textarea
@@ -469,7 +469,7 @@ export function AuthModal() {
               autoCapitalize="off"
               spellCheck={false}
               placeholder="ncryptsec1… / 12-word phrase / nsec1… / npub1…"
-              className="w-full px-3 py-2 rounded-xl bg-[#0e0e11] border border-[#2a2d3a] text-xs font-mono focus:outline-none focus:border-[#e8590c]"
+              className="w-full px-3 py-2 rounded-xl bg-fw-surface-0 border border-fw-outline-variant text-xs font-mono focus:outline-none focus:border-fw-primary"
             />
 
             {(needsPassphrase || showOptionalPassphrase) && (
@@ -484,16 +484,16 @@ export function AuthModal() {
                     ? 'Enter ncryptsec passphrase (required)'
                     : 'Optional BIP-39 passphrase'
                 }
-                className="w-full px-3 py-2 rounded-xl bg-[#0e0e11] border border-[#2a2d3a] text-xs focus:outline-none focus:border-[#e8590c]"
+                className="w-full px-3 py-2 rounded-xl bg-fw-surface-0 border border-fw-outline-variant text-xs focus:outline-none focus:border-fw-primary"
               />
             )}
 
-            <label className="flex items-center gap-2 text-xs text-[#a6a49c] cursor-pointer">
+            <label className="flex items-center gap-2 text-xs text-fw-muted cursor-pointer">
               <input
                 type="checkbox"
                 checked={saveToVault}
                 onChange={(e) => setSaveToVault(e.target.checked)}
-                className="accent-[#e8590c]"
+                className="accent-fw-primary"
               />
               Remember as encrypted NIP-49 vault in this browser (requires passphrase)
             </label>
@@ -505,7 +505,7 @@ export function AuthModal() {
                 autoComplete="new-password"
                 spellCheck={false}
                 placeholder="Choose a vault passphrase (min 8 chars)"
-                className="w-full px-3 py-2 rounded-xl bg-[#0e0e11] border border-[#2a2d3a] text-xs focus:outline-none focus:border-[#e8590c]"
+                className="w-full px-3 py-2 rounded-xl bg-fw-surface-0 border border-fw-outline-variant text-xs focus:outline-none focus:border-fw-primary"
               />
             )}
 
@@ -537,7 +537,7 @@ export function AuthModal() {
                   setBusy(false)
                 }
               }}
-              className="w-full py-2.5 rounded-xl bg-[#e8590c] hover:bg-[#d9480f] disabled:opacity-40 font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full py-2.5 rounded-xl bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-40 font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
             >
               {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <KeyRound className="w-4 h-4" />}
               Sign In
@@ -547,7 +547,7 @@ export function AuthModal() {
 
         {tab === 'create' && (
           <div className="space-y-3">
-            <p className="text-xs text-[#a6a49c] leading-relaxed">
+            <p className="text-xs text-fw-muted leading-relaxed">
               Generate a brand-new sovereign Nostr identity using a 12-word BIP-39 recovery phrase
               (compatible with Fire Wisp Android and Amber). No email, phone number, or Google
               account required.
@@ -559,7 +559,7 @@ export function AuthModal() {
                 setExportedNcryptsec(null)
                 createNewAccount()
               }}
-              className="w-full py-2.5 rounded-xl ember-gradient hover:opacity-95 text-white font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full py-2.5 rounded-xl ember-gradient hover:opacity-95 text-fw-on-primary font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
             >
               <Sparkles className="w-4 h-4" />
               Generate New Identity

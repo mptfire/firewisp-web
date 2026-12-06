@@ -147,7 +147,7 @@ export function BlockClock({ enabled }: { enabled: boolean }) {
   }, [height, previousHeight])
 
   if (!enabled || height === null) {
-    return <div className="text-[11px] text-[#9a9890]">Sovereign Nostr</div>
+    return <div className="text-[11px] text-fw-muted">Sovereign Nostr</div>
   }
 
   const shown = displayed ?? height
@@ -184,7 +184,7 @@ export function BlockClock({ enabled }: { enabled: boolean }) {
 
   return (
     <>
-      <div className="text-[11px] text-[#9a9890]">Sovereign Nostr</div>
+      <div className="text-[11px] text-fw-muted">Sovereign Nostr</div>
       <button
         ref={triggerRef}
         type="button"
@@ -211,10 +211,10 @@ export function BlockClock({ enabled }: { enabled: boolean }) {
             setWheelOpen(true)
           }
         }}
-        className={`inline-flex items-center gap-[2px] py-[1px] px-[2px] mt-[2px] rounded-[5px] bg-[#0b0b0e] border shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] [perspective:140px] transition-colors cursor-pointer ${
+        className={`inline-flex items-center gap-[2px] py-[1px] px-[2px] mt-[2px] rounded-[5px] bg-fw-surface-0 border shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] [perspective:140px] transition-colors cursor-pointer ${
           wheelOpen
-            ? 'border-[#9b612e]'
-            : 'border-[#232530] hover:border-[#9b612e]'
+            ? 'border-fw-primary'
+            : 'border-fw-outline-variant hover:border-fw-primary'
         }`}
       >
         {tiles.map((ch, i) => {
@@ -225,7 +225,7 @@ export function BlockClock({ enabled }: { enabled: boolean }) {
             'w-[17px] h-[18px] rounded-[2.5px] flex items-center justify-center font-mono font-bold text-[11px] leading-none tabular-nums select-none relative overflow-hidden',
             'shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]',
             '[backface-visibility:hidden] [transform-origin:50%_50%]',
-            'bg-[#16171f] border border-[#2a2c38]/85 text-[#f4f1ea] group-hover:text-[#ffd43b] transition-colors',
+            'bg-fw-surface-1 border border-fw-outline-variant/85 text-fw-text group-hover:text-fw-zap-text transition-colors',
             i === 4 ? 'ml-[1.5px]' : '',
             isTurning ? 'fw-tile-turning' : '',
             isTurning && turn.phase === 'out' ? 'fw-tile-turn-out' : '',

@@ -95,26 +95,26 @@ export function SaveToBookmarkSetMenu({ noteId, onClose }: SaveToBookmarkSetMenu
         aria-modal="true"
         aria-label="Save note to bookmark list"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm rounded-2xl bg-[#15161e] border border-[#2a2d3d] shadow-2xl overflow-hidden"
+        className="w-full max-w-sm rounded-2xl bg-fw-surface-1 border border-fw-outline-variant shadow-2xl overflow-hidden"
       >
-        <div className="px-4 py-3 border-b border-[#232533] flex items-center justify-between gap-2">
+        <div className="px-4 py-3 border-b border-fw-outline-variant flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <Bookmark className="w-4 h-4 text-[#f59f00] shrink-0" />
-            <h2 className="text-sm font-semibold text-white truncate">Save to bookmark list</h2>
+            <Bookmark className="w-4 h-4 text-fw-zap-text shrink-0" />
+            <h2 className="text-sm font-semibold text-fw-text truncate">Save to bookmark list</h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1 rounded-lg text-[#8c8a82] hover:text-white hover:bg-white/5 cursor-pointer"
+            className="p-1 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-3 cursor-pointer"
             aria-label="Close"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="max-h-60 overflow-y-auto divide-y divide-[#20222e]">
+        <div className="max-h-60 overflow-y-auto divide-y divide-fw-outline-variant">
           {sortedSets.length === 0 ? (
-            <div className="px-4 py-5 text-center text-xs text-[#8c8a82]">
+            <div className="px-4 py-5 text-center text-xs text-fw-muted">
               No bookmark lists yet. Create one below!
             </div>
           ) : (
@@ -131,24 +131,24 @@ export function SaveToBookmarkSetMenu({ noteId, onClose }: SaveToBookmarkSetMenu
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-medium text-white truncate">{setObj.name}</span>
+                      <span className="text-xs font-medium text-fw-text truncate">{setObj.name}</span>
                       {setObj.isPrivate && (
                         <Lock className="w-3 h-3 text-emerald-400 shrink-0" />
                       )}
                     </div>
-                    <div className="text-[11px] text-[#7c7a72]">
+                    <div className="text-[11px] text-fw-muted">
                       {setObj.items.length} {setObj.items.length === 1 ? 'note' : 'notes'}
                     </div>
                   </div>
                   <span
                     className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition ${
                       checked
-                        ? 'bg-[#e8590c] border-[#e8590c] text-white'
-                        : 'border-[#323548] bg-[#0e0f15] text-transparent'
+                        ? 'bg-fw-primary border-fw-primary text-fw-on-primary'
+                        : 'border-fw-outline bg-fw-surface-0 text-transparent'
                     }`}
                   >
                     {busy ? (
-                      <Loader2 className="w-3 h-3 animate-spin text-white" />
+                      <Loader2 className="w-3 h-3 animate-spin text-fw-text" />
                     ) : (
                       <Check className="w-3 h-3" />
                     )}
@@ -161,7 +161,7 @@ export function SaveToBookmarkSetMenu({ noteId, onClose }: SaveToBookmarkSetMenu
 
         <form
           onSubmit={handleCreateAndSave}
-          className="p-3 border-t border-[#232533] bg-[#111218] space-y-2"
+          className="p-3 border-t border-fw-outline-variant bg-fw-surface-0 space-y-2"
         >
           <div className="flex gap-1.5">
             <input
@@ -170,19 +170,19 @@ export function SaveToBookmarkSetMenu({ noteId, onClose }: SaveToBookmarkSetMenu
               onChange={(e) => setNewName(e.target.value)}
               placeholder="New bookmark list…"
               maxLength={60}
-              className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[#0e0e11] border border-[#2a2d3a] text-xs text-white focus:outline-none focus:border-[#f59f00]"
+              className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-fw-surface-0 border border-fw-outline-variant text-xs text-fw-text focus:outline-none focus:border-fw-zap"
             />
             <button
               type="submit"
               disabled={!newName.trim() || creating}
-              className="px-3 py-1.5 rounded-lg bg-[#e8590c] hover:bg-[#d9480f] disabled:opacity-45 text-white text-xs font-semibold flex items-center gap-1 cursor-pointer shrink-0"
+              className="px-3 py-1.5 rounded-lg bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-45 text-fw-on-primary text-xs font-semibold flex items-center gap-1 cursor-pointer shrink-0"
             >
               {creating ? <Loader2 className="w-3 h-3 animate-spin" /> : <Plus className="w-3 h-3" />}
               Create
             </button>
           </div>
           <div className="flex items-center justify-between gap-2 text-[11px]">
-            <label className="inline-flex items-center gap-1.5 text-[#9a9890] cursor-pointer">
+            <label className="inline-flex items-center gap-1.5 text-fw-muted cursor-pointer">
               <input
                 type="checkbox"
                 checked={isPrivate}
@@ -198,7 +198,7 @@ export function SaveToBookmarkSetMenu({ noteId, onClose }: SaveToBookmarkSetMenu
                 useNostrStore.getState().setToast(null)
                 onClose()
               }}
-              className="text-[#ff8a3d] hover:underline"
+              className="text-fw-accent-text hover:underline"
             >
               Manage lists →
             </Link>

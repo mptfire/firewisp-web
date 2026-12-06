@@ -67,7 +67,7 @@ export function Avatar({ src, pubkey, name, size = 'md', disableHoverPreview = f
         onError={() => setFailed(true)}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
-        className={`${SIZES[size]} rounded-full object-cover bg-[#1d1e26] ring-1 ring-white/10 shrink-0`}
+        className={`${SIZES[size]} rounded-full object-cover bg-fw-surface-2 ring-1 ring-white/10 shrink-0`}
       />
     )
   }

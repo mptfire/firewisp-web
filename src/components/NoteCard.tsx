@@ -38,6 +38,11 @@ import {
   getBuiltinEmoteByKey,
   resolveReactionEmoteSrc,
 } from '../lib/nostr/customEmotes'
+import {
+  NOTE_REACTION_QUICK_EMOJIS,
+  searchEmotes,
+  type UnicodeEmoteDef,
+} from '../lib/emotes/catalog'
 import { buildEmojiMapFromRecord, extractNip30EmojiMap } from '../lib/emotes/nip30'
 import { EmoteText } from './emotes/EmoteText'
 import { buildLiveATag, encodeLiveNaddr, isLiveStreamFresh } from '../lib/nostr/nip53'
@@ -153,14 +158,6 @@ const LONG_NOTE_LINE_LIMIT = 12
 const EMPTY_EMOJI_COUNTS: Record<string, number> = {}
 const EMPTY_EMOJI_URLS: Record<string, string> = {}
 const EMPTY_USER_REACTIONS: Record<string, true> = {}
-const QUICK_BAR_EMOJIS = ['🔥', '😂', '💯', '🖖'] as const
-const PICKER_EMOJIS: Array<{ emoji: string; label: string }> = [
-  { emoji: '🚀', label: 'Rocket' },
-  { emoji: '🤗', label: 'Hug' },
-  { emoji: '👀', label: 'Eyes' },
-  { emoji: '🤔', label: 'Thinking' },
-  { emoji: '😱', label: 'Shocked' },
-]
 
 interface NoteCardProps {
   event: Event
@@ -183,7 +180,7 @@ const MentionChip = memo(function MentionChip({
   return (
     <Link
       to={`/p/${pubkey}`}
-      className="text-[#ff8a3d] hover:underline font-medium"
+      className="text-fw-accent-text hover:underline font-medium"
     >
       @{label}
     </Link>
@@ -290,7 +287,7 @@ const LiveStreamEmbedCard = memo(function LiveStreamEmbedCard({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="group mt-2.5 rounded-xl overflow-hidden border border-[#e8590c]/40 hover:border-[#e8590c] bg-[#14151e] transition"
+      className="group mt-2.5 rounded-xl overflow-hidden border border-fw-primary/40 hover:border-fw-primary bg-fw-surface-1 transition"
     >
       {playingInline && inlineMediaPlayback && effectivePlayUrl ? (
         <HlsVideoPlayer
@@ -321,7 +318,7 @@ const LiveStreamEmbedCard = memo(function LiveStreamEmbedCard({
         <div
           onMouseEnter={startHoverPreview}
           onMouseLeave={stopHoverPreview}
-          className="relative z-[6] aspect-video max-h-72 w-full bg-[#0e0e11] overflow-hidden"
+          className="relative z-[6] aspect-video max-h-72 w-full bg-fw-surface-0 overflow-hidden"
         >
           <button
             type="button"
@@ -339,7 +336,7 @@ const LiveStreamEmbedCard = memo(function LiveStreamEmbedCard({
                 className="w-full h-full object-cover group-hover:scale-[1.02] transition duration-300"
               />
             ) : (
-              <div className="w-full h-full bg-gradient-to-br from-[#2a150c] via-[#1a1826] to-[#11131a] flex items-center justify-center">
+              <div className="w-full h-full bg-gradient-to-br from-neutral-900 via-fw-surface-2 to-fw-surface-0 flex items-center justify-center">
                 <Avatar src={profile?.picture} pubkey={displayPk} name={hostName} size="lg" />
               </div>
             )}
@@ -418,14 +415,15 @@ const LiveStreamEmbedCard = memo(function LiveStreamEmbedCard({
                 isLive,
               })
             }}
-            title="Pop out mini-player and keep browsing"
-            aria-label={`Pop out ${title} in mini-player`}
-            className="absolute top-2 right-2 z-20 p-1 rounded-md bg-black/75 hover:bg-[#e8590c] border border-white/15 text-white opacity-90 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition shadow cursor-pointer"
+            title="Open in Mini-player"
+            aria-label={`Open ${title} in mini-player`}
+            className="absolute top-2 right-2 z-20 inline-flex items-center gap-1 px-1.5 py-1 rounded-md bg-black/80 hover:bg-fw-primary border border-white/20 text-white hover:text-fw-on-primary text-[10px] font-semibold opacity-95 transition shadow cursor-pointer"
           >
-            <PictureInPicture2 className="w-3.5 h-3.5" />
+            <PictureInPicture2 className="w-3 h-3" />
+            <span>Mini</span>
           </button>
           {viewers !== undefined && viewers > 0 && (
-            <span className="absolute bottom-2 right-2 z-10 px-2 py-0.5 rounded bg-black/80 text-[11px] font-medium text-[#ece9e1] pointer-events-none">
+            <span className="absolute bottom-2 right-2 z-10 px-2 py-0.5 rounded bg-black/80 text-[11px] font-medium text-white pointer-events-none">
               {viewers.toLocaleString()} watching
             </span>
           )}
@@ -446,11 +444,11 @@ const LiveStreamEmbedCard = memo(function LiveStreamEmbedCard({
                   LIVE
                 </span>
               )}
-              <span className="text-xs sm:text-sm font-semibold text-white group-hover:text-[#ff922b] truncate transition">
+              <span className="text-xs sm:text-sm font-semibold text-fw-text group-hover:text-fw-accent-text truncate transition">
                 {title}
               </span>
             </div>
-            <div className="text-[11px] text-[#8c8a82] truncate">
+            <div className="text-[11px] text-fw-muted truncate">
               {hostName}
               {liveStreamUrl && !playingInline
                 ? inlineMediaPlayback
@@ -460,7 +458,7 @@ const LiveStreamEmbedCard = memo(function LiveStreamEmbedCard({
             </div>
           </div>
         </div>
-        <span className="text-xs font-semibold text-[#ff8a3d] shrink-0">Full chat →</span>
+        <span className="text-xs font-semibold text-fw-accent-text shrink-0">Full chat →</span>
       </Link>
     </div>
   )
@@ -513,7 +511,7 @@ const QuotedNoteCard = memo(function QuotedNoteCard({
 
   if (hiddenQuoted) {
     return (
-      <div className="my-2 px-3 py-2 rounded-xl bg-[#14161e] border border-[#242734] text-xs text-[#6f6d66] italic">
+      <div className="my-2 px-3 py-2 rounded-xl bg-fw-surface-1 border border-fw-outline-variant text-xs text-fw-muted italic">
         Quoted note hidden (muted or deleted)
       </div>
     )
@@ -535,7 +533,7 @@ const QuotedNoteCard = memo(function QuotedNoteCard({
             : undefined
         navigate(`/e/${eventId}`, navState ? { state: navState } : undefined)
       }}
-      className="block my-2 p-3 rounded-xl bg-[#161820] border border-[#272a36] hover:border-[#3b3f52] transition text-sm cursor-pointer"
+      className="block my-2 p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant hover:border-fw-outline transition text-sm cursor-pointer"
     >
       {quoted ? (
         <>
@@ -546,7 +544,7 @@ const QuotedNoteCard = memo(function QuotedNoteCard({
               name={authorProfile?.display_name || authorProfile?.name}
               size="sm"
             />
-            <span className="text-xs font-medium text-[#c9c6be] truncate">
+            <span className="text-xs font-medium text-fw-text-secondary truncate">
               <EmoteText
                 text={
                   authorProfile?.display_name ||
@@ -556,14 +554,14 @@ const QuotedNoteCard = memo(function QuotedNoteCard({
                 emojiMap={buildEmojiMapFromRecord(authorProfile?.emojis)}
               />
             </span>
-            <span className="text-[11px] text-[#6f6d66] shrink-0">
+            <span className="text-[11px] text-fw-muted shrink-0">
               · {formatRelativeTime(quoted.created_at)}
             </span>
             {quotedBlockHeight !== null && (
               <>
-                <span className="text-[11px] text-[#6f6d66] shrink-0" aria-hidden="true">·</span>
+                <span className="text-[11px] text-fw-muted shrink-0" aria-hidden="true">·</span>
                 <span
-                  className="text-[11px] font-mono tabular-nums text-[#7c7a72] hover:text-[#d4a359] transition-colors shrink-0"
+                  className="text-[11px] font-mono tabular-nums text-fw-muted hover:text-fw-zap-text transition-colors shrink-0"
                   title={`Published at Bitcoin block ${quotedBlockHeight.toLocaleString()}`}
                 >
                   {quotedBlockHeight.toLocaleString()}
@@ -572,7 +570,7 @@ const QuotedNoteCard = memo(function QuotedNoteCard({
             )}
           </div>
           {quoted.content && (
-            <p className="text-[#dcd9d0] text-[13px] line-clamp-3 whitespace-pre-wrap break-words">
+            <p className="text-fw-text text-[13px] line-clamp-3 whitespace-pre-wrap break-words">
               <EmoteText
                 text={
                   quoted.content
@@ -589,11 +587,11 @@ const QuotedNoteCard = memo(function QuotedNoteCard({
               alt={firstImage.alt || 'Quoted image'}
               loading="lazy"
               referrerPolicy="no-referrer"
-              className="relative z-[6] mt-2 rounded-lg max-h-72 max-w-full w-auto h-auto object-contain bg-[#0b0b0e] border border-[#242734]"
+              className="relative z-[6] mt-2 rounded-lg max-h-72 max-w-full w-auto h-auto object-contain bg-fw-surface-0 border border-fw-outline-variant"
             />
           )}
           {!firstImage && firstVideo && (
-            <div className="relative z-[6] mt-2 rounded-lg overflow-hidden border border-[#242734]">
+            <div className="relative z-[6] mt-2 rounded-lg overflow-hidden border border-fw-outline-variant">
               <FireWispVideoPlayer
                 src={firstVideo.url}
                 poster={firstVideo.poster}
@@ -619,7 +617,7 @@ const QuotedNoteCard = memo(function QuotedNoteCard({
           )}
         </>
       ) : (
-        <span className="text-xs text-[#ff8a3d]">
+        <span className="text-xs text-fw-accent-text">
           Quoted note ({bech32.slice(0, 18)}…)
         </span>
       )}
@@ -717,14 +715,14 @@ const ReplyContextLine = memo(function ReplyContextLine({
 
   if (hideParentPreview || !parentEvent || hiddenParent) {
     return (
-      <div className="flex items-center gap-1 text-xs text-[#8a8880] mb-1">
+      <div className="flex items-center gap-1 text-xs text-fw-muted mb-1">
         <CornerDownRight className="w-3 h-3 shrink-0" />
         <span>Replying to</span>
         <Link
           to={`/e/${replyTargetId}`}
           state={replyHintState}
           onClick={(e) => e.stopPropagation()}
-          className="text-[#ff8a3d]/90 hover:underline truncate max-w-[220px]"
+          className="text-fw-accent-text/90 hover:underline truncate max-w-[220px]"
         >
           @{label}
         </Link>
@@ -750,26 +748,26 @@ const ReplyContextLine = memo(function ReplyContextLine({
         if (target?.closest('a, button, img, video, audio, iframe, input')) return
         navigate(`/e/${replyTargetId}`, replyHintState ? { state: replyHintState } : undefined)
       }}
-      className="block mt-1.5 mb-2 p-2.5 rounded-xl bg-[#14161e] border border-[#252836] border-l-2 border-l-[#ff8a3d]/70 hover:border-[#3b4057] hover:border-l-[#ff8a3d] transition group cursor-pointer"
+      className="block mt-1.5 mb-2 p-2.5 rounded-xl bg-fw-surface-1 border border-fw-outline-variant border-l-2 border-l-fw-primary/70 hover:border-fw-outline hover:border-l-fw-primary transition group cursor-pointer"
     >
-      <div className="flex items-center gap-1.5 text-[11px] text-[#8a8880] mb-1">
-        <CornerDownRight className="w-3 h-3 text-[#ff8a3d] shrink-0" />
+      <div className="flex items-center gap-1.5 text-[11px] text-fw-muted mb-1">
+        <CornerDownRight className="w-3 h-3 text-fw-accent-text shrink-0" />
         <Avatar
           src={parentProfile?.picture}
           pubkey={parentEvent.pubkey}
           name={label}
           size="sm"
         />
-        <span className="font-semibold text-[#d4d2cb] group-hover:text-white truncate">
+        <span className="font-semibold text-fw-text-secondary group-hover:text-fw-text truncate">
           {label}
         </span>
-        <span className="text-[#6f6d66] shrink-0">
+        <span className="text-fw-muted shrink-0">
           · {formatRelativeTime(parentEvent.created_at)}
         </span>
       </div>
 
       {(parentSnippet || !hasParentMedia) && (
-        <p className="text-xs text-[#c7c4bc] line-clamp-3 leading-relaxed break-words">
+        <p className="text-xs text-fw-text-secondary line-clamp-3 leading-relaxed break-words">
           {parentSnippet || 'View original note'}
         </p>
       )}
@@ -788,12 +786,12 @@ const ReplyContextLine = memo(function ReplyContextLine({
               navigate(`/e/${replyTargetId}`, replyHintState ? { state: replyHintState } : undefined)
             }
           }}
-          className="relative z-[6] mt-2 rounded-lg max-h-72 max-w-full w-auto h-auto object-contain bg-[#0b0b0e] border border-[#242734] hover:border-[#e8590c]/60 transition cursor-zoom-in"
+          className="relative z-[6] mt-2 rounded-lg max-h-72 max-w-full w-auto h-auto object-contain bg-fw-surface-0 border border-fw-outline-variant hover:border-fw-primary/60 transition cursor-zoom-in"
         />
       )}
 
       {!parentImage && parentVideo && (
-        <div className="relative z-[6] mt-2 rounded-lg overflow-hidden border border-[#242734]">
+        <div className="relative z-[6] mt-2 rounded-lg overflow-hidden border border-fw-outline-variant">
           <FireWispVideoPlayer
             src={parentVideo.url}
             poster={parentVideo.poster}
@@ -877,11 +875,20 @@ export const NoteCard = memo(function NoteCard({
   const [saveSetOpen, setSaveSetOpen] = useState(false)
   const [quoteOpen, setQuoteOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
+  const [repostMenuOpen, setRepostMenuOpen] = useState(false)
   const [reactPickerOpen, setReactPickerOpen] = useState(false)
+  const [reactSearchQuery, setReactSearchQuery] = useState('')
   const [expanded, setExpanded] = useState(false)
   const [followBusy, setFollowBusy] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
+  const repostMenuRef = useRef<HTMLDivElement>(null)
   const reactPickerRef = useRef<HTMLDivElement>(null)
+
+  const matchingUnicodeReactions = useMemo<UnicodeEmoteDef[]>(() => {
+    const q = reactSearchQuery.trim()
+    if (!q) return []
+    return searchEmotes(q, 16).filter((e): e is UnicodeEmoteDef => e.kind === 'unicode')
+  }, [reactSearchQuery])
 
   const npub = useMemo(() => encodeNpubCached(event.pubkey), [event.pubkey])
   const displayName =
@@ -975,7 +982,28 @@ export const NoteCard = memo(function NoteCard({
   }, [menuOpen])
 
   useEffect(() => {
-    if (!reactPickerOpen) return
+    if (!repostMenuOpen) return
+    const onPointerDown = (e: MouseEvent) => {
+      if (repostMenuRef.current && !repostMenuRef.current.contains(e.target as Node)) {
+        setRepostMenuOpen(false)
+      }
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setRepostMenuOpen(false)
+    }
+    document.addEventListener('mousedown', onPointerDown)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [repostMenuOpen])
+
+  useEffect(() => {
+    if (!reactPickerOpen) {
+      setReactSearchQuery('')
+      return
+    }
     const onPointerDown = (e: MouseEvent) => {
       if (reactPickerRef.current && !reactPickerRef.current.contains(e.target as Node)) {
         setReactPickerOpen(false)
@@ -1036,16 +1064,16 @@ export const NoteCard = memo(function NoteCard({
   return (
     <article
       onClick={handleCardClick}
-      className="border-b border-[#20222c] px-4 py-3.5 hover:bg-white/[0.02] transition cursor-pointer"
+      className="border-b border-fw-outline-variant px-4 py-3.5 hover:bg-white/[0.02] transition cursor-pointer"
     >
       {repostedByPubkey && (
-        <div className="flex items-center gap-1.5 text-xs text-[#9a9890] mb-2 pl-12">
+        <div className="flex items-center gap-1.5 text-xs text-fw-muted mb-2 pl-12">
           <Repeat2 className="w-3.5 h-3.5 text-emerald-400" />
           <span>
             Reposted by{' '}
             <Link
               to={`/p/${repostedByPubkey}`}
-              className="hover:underline text-[#c9c6be]"
+              className="hover:underline text-fw-text-secondary"
             >
               {reposterProfile?.display_name ||
                 reposterProfile?.name ||
@@ -1054,9 +1082,9 @@ export const NoteCard = memo(function NoteCard({
           </span>
           {repostBlockHeight != null && (
             <>
-              <span className="text-[#6f6d66]" aria-hidden="true">·</span>
+              <span className="text-fw-muted" aria-hidden="true">·</span>
               <span
-                className="text-[11px] font-mono tabular-nums text-[#7c7a72] hover:text-[#d4a359] transition-colors"
+                className="text-[11px] font-mono tabular-nums text-fw-muted hover:text-fw-zap-text transition-colors"
                 title={`Reposted at Bitcoin block ${repostBlockHeight.toLocaleString()}`}
               >
                 {repostBlockHeight.toLocaleString()}
@@ -1082,29 +1110,29 @@ export const NoteCard = memo(function NoteCard({
               <Link
                 to={`/p/${event.pubkey}`}
                 onPointerDown={() => prefetchProfileOnIntent(event.pubkey)}
-                className="font-semibold text-[15px] text-[#f4f1ea] hover:underline truncate"
+                className="font-semibold text-[15px] text-fw-text hover:underline truncate"
               >
                 <EmoteText text={displayName} emojiMap={authorEmojiMap} />
               </Link>
               {profile?.nip05 && (
-                <span className="text-xs text-[#9a9890] truncate max-w-[160px]">
+                <span className="text-xs text-fw-muted truncate max-w-[160px]">
                   {profile.nip05.replace(/^_@/, '')}
                 </span>
               )}
-              <span className="text-xs text-[#6f6d66]">·</span>
+              <span className="text-xs text-fw-muted">·</span>
               <Link
                 to={`/e/${event.id}`}
                 onPointerDown={() => prefetchThreadOnIntent(event.id)}
-                className="text-xs text-[#8a8880] hover:underline"
+                className="text-xs text-fw-muted hover:underline"
                 title={new Date(event.created_at * 1000).toLocaleString()}
               >
                 {formatRelativeTime(event.created_at)}
               </Link>
               {blockHeight !== null && (
                 <>
-                  <span className="text-xs text-[#6f6d66]" aria-hidden="true">·</span>
+                  <span className="text-xs text-fw-muted" aria-hidden="true">·</span>
                   <span
-                    className="text-[11px] font-mono tabular-nums text-[#7c7a72] hover:text-[#d4a359] transition-colors"
+                    className="text-[11px] font-mono tabular-nums text-fw-muted hover:text-fw-zap-text transition-colors"
                     title={`Published at Bitcoin block ${blockHeight.toLocaleString()}`}
                   >
                     {blockHeight.toLocaleString()}
@@ -1113,7 +1141,7 @@ export const NoteCard = memo(function NoteCard({
               )}
               {powBits >= 12 && (
                 <span
-                  className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded bg-[#f59f00]/10 text-[#f59f00] border border-[#f59f00]/20"
+                  className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded bg-fw-zap/10 text-fw-zap-text border border-fw-zap/20"
                   title={`Verified NIP-13 Proof-of-Work (${powBits} leading zero bits)`}
                 >
                   <Cpu className="w-2.5 h-2.5" />
@@ -1142,19 +1170,19 @@ export const NoteCard = memo(function NoteCard({
                   aria-label={isFollowingAuthor ? `Unfollow ${displayName}` : `Follow ${displayName}`}
                   className={`px-2 py-1 rounded-lg border text-[11px] font-medium flex items-center gap-1 transition cursor-pointer disabled:opacity-50 ${
                     isFollowingAuthor
-                      ? 'bg-[#1a1c26] hover:bg-amber-500/15 border-[#2d3042] hover:border-amber-500/45 text-[#c7c4bc] hover:text-amber-300'
-                      : 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/35 hover:border-emerald-400 text-emerald-300'
+                      ? 'bg-fw-surface-2 hover:bg-fw-surface-3 border-fw-outline-variant text-fw-text-secondary hover:text-fw-text'
+                      : 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/40 text-fw-following-text'
                   }`}
                 >
                   {isFollowingAuthor ? (
                     <>
                       <UserMinus className="w-3 h-3" />
-                      <span>{followBusy ? '…' : 'Unf'}</span>
+                      <span>{followBusy ? '…' : 'Following'}</span>
                     </>
                   ) : (
                     <>
                       <UserPlus className="w-3 h-3" />
-                      <span>{followBusy ? '…' : 'Fol'}</span>
+                      <span>{followBusy ? '…' : 'Follow'}</span>
                     </>
                   )}
                 </button>
@@ -1164,34 +1192,12 @@ export const NoteCard = memo(function NoteCard({
                 <AddToListButton pubkey={event.pubkey} displayName={displayName} variant="compact" />
               )}
 
-              {!isMyNote && (
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    if (isAuthorMuted) {
-                      void unblockPubkey(event.pubkey, displayName)
-                    } else {
-                      void blockPubkey(event.pubkey, displayName)
-                    }
-                  }}
-                  title={isAuthorMuted ? `Unblock ${displayName}` : `Block & mute ${displayName}`}
-                  aria-label={isAuthorMuted ? `Unblock ${displayName}` : `Block ${displayName}`}
-                  className={`p-1.5 rounded-lg border transition cursor-pointer ${
-                    isAuthorMuted
-                      ? 'bg-red-600/30 hover:bg-red-600/45 border-red-500/60 text-red-200'
-                      : 'bg-red-500/10 hover:bg-red-500/25 border-red-500/25 hover:border-red-500/50 text-red-400 hover:text-red-300'
-                  }`}
-                >
-                  <Ban className="w-3.5 h-3.5" />
-                </button>
-              )}
-
               <div className="relative" ref={menuRef}>
                 <button
                   onClick={() => setMenuOpen((o) => !o)}
-                  className="p-1 rounded-lg text-[#7c7a72] hover:text-white hover:bg-white/5 cursor-pointer"
-                  aria-label="Note actions"
+                  className="p-1 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-3 cursor-pointer"
+                  aria-label="More options"
+                  aria-expanded={menuOpen}
                 >
                   <MoreHorizontal className="w-4 h-4" />
                 </button>
@@ -1199,7 +1205,7 @@ export const NoteCard = memo(function NoteCard({
                   <div
                     role="menu"
                     onClick={(e) => e.stopPropagation()}
-                    className="absolute right-0 mt-1 w-48 rounded-xl bg-[#1a1c24] border border-[#2c2f3e] shadow-xl py-1 z-20 text-xs"
+                    className="absolute right-0 mt-1 w-52 rounded-xl bg-fw-surface-2 border border-fw-outline-variant shadow-xl py-1 z-20 text-xs"
                   >
                     {!isMyNote && (
                       <button
@@ -1215,47 +1221,19 @@ export const NoteCard = memo(function NoteCard({
                             setFollowBusy(false)
                           }
                         }}
-                        className="w-full px-3 py-2 text-left text-[#d4d2cb] hover:bg-white/5 hover:text-amber-300 font-medium flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                        className="w-full px-3 py-2 text-left text-fw-text-secondary hover:bg-fw-surface-3 hover:text-fw-accent-text font-medium flex items-center gap-2 cursor-pointer disabled:opacity-50"
                       >
                         {isFollowingAuthor ? (
                           <>
-                            <UserMinus className="w-3.5 h-3.5 text-amber-400" />
-                            Unfollow user
+                            <UserMinus className="w-3.5 h-3.5 text-fw-zap-text" />
+                            <span className="truncate">Unfollow {displayName}</span>
                           </>
                         ) : (
                           <>
-                            <UserPlus className="w-3.5 h-3.5 text-[#ff8a3d]" />
-                            Follow user
+                            <UserPlus className="w-3.5 h-3.5 text-fw-accent-text" />
+                            <span className="truncate">Follow {displayName}</span>
                           </>
                         )}
-                      </button>
-                    )}
-                    {!isMyNote && (
-                      <button
-                        onClick={() => {
-                          if (isAuthorMuted) {
-                            void unblockPubkey(event.pubkey, displayName)
-                          } else {
-                            void blockPubkey(event.pubkey, displayName)
-                          }
-                          setMenuOpen(false)
-                        }}
-                        className="w-full px-3 py-2 text-left text-red-400 hover:bg-red-500/10 hover:text-red-300 font-medium flex items-center gap-2 cursor-pointer"
-                      >
-                        <Ban className="w-3.5 h-3.5" />
-                        {isAuthorMuted ? 'Unblock user' : 'Block / Mute user'}
-                      </button>
-                    )}
-                    {!isMyNote && (
-                      <button
-                        onClick={() => {
-                          setMuteWordOpen(true)
-                          setMenuOpen(false)
-                        }}
-                        className="w-full px-3 py-2 text-left text-[#ff8a3d] hover:bg-[#e8590c]/15 hover:text-[#ffa94d] font-medium flex items-center gap-2 cursor-pointer"
-                      >
-                        <VolumeX className="w-3.5 h-3.5" />
-                        Mute word / domain…
                       </button>
                     )}
                     <button
@@ -1263,7 +1241,7 @@ export const NoteCard = memo(function NoteCard({
                         setSaveSetOpen(true)
                         setMenuOpen(false)
                       }}
-                      className="w-full px-3 py-2 text-left text-[#f59f00] hover:bg-[#f59f00]/10 font-medium flex items-center gap-2 cursor-pointer"
+                      className="w-full px-3 py-2 text-left text-fw-zap-text hover:bg-fw-surface-3 font-medium flex items-center gap-2 cursor-pointer"
                     >
                       <Bookmark className="w-3.5 h-3.5" />
                       Save to bookmark list…
@@ -1278,11 +1256,42 @@ export const NoteCard = memo(function NoteCard({
                         }
                         setMenuOpen(false)
                       }}
-                      className="w-full px-3 py-2 text-left text-[#d4d2cb] hover:bg-white/5 flex items-center gap-2 cursor-pointer"
+                      className="w-full px-3 py-2 text-left text-fw-text-secondary hover:bg-fw-surface-3 flex items-center gap-2 cursor-pointer"
                     >
                       <ExternalLink className="w-3.5 h-3.5" />
                       Copy note ID
                     </button>
+                    {!isMyNote && (
+                      <>
+                        <div className="my-1 border-t border-fw-outline-variant" />
+                        <button
+                          onClick={() => {
+                            setMuteWordOpen(true)
+                            setMenuOpen(false)
+                          }}
+                          className="w-full px-3 py-2 text-left text-fw-accent-text hover:bg-fw-surface-3 font-medium flex items-center gap-2 cursor-pointer"
+                        >
+                          <VolumeX className="w-3.5 h-3.5 shrink-0" />
+                          Mute word / domain…
+                        </button>
+                        <button
+                          onClick={() => {
+                            if (isAuthorMuted) {
+                              void unblockPubkey(event.pubkey, displayName)
+                            } else {
+                              void blockPubkey(event.pubkey, displayName)
+                            }
+                            setMenuOpen(false)
+                          }}
+                          className="w-full px-3 py-2 text-left text-fw-error-text hover:bg-fw-error-container/50 font-medium flex items-center gap-2 cursor-pointer"
+                        >
+                          <Ban className="w-3.5 h-3.5 shrink-0" />
+                          <span className="truncate">
+                            {isAuthorMuted ? `Unblock ${displayName}` : `Block / Mute ${displayName}`}
+                          </span>
+                        </button>
+                      </>
+                    )}
                   </div>
                 )}
               </div>
@@ -1299,7 +1308,7 @@ export const NoteCard = memo(function NoteCard({
           {hasVisibleBody && (
             <div className="relative">
               <div
-                className={`mt-1.5 text-[15px] leading-relaxed text-[#ece9e1] whitespace-pre-wrap break-words ${
+                className={`mt-1.5 text-[15px] leading-relaxed text-fw-text whitespace-pre-wrap break-words ${
                   isLongNote && !expanded ? 'max-h-72 overflow-hidden' : ''
                 }`}
               >
@@ -1326,7 +1335,7 @@ export const NoteCard = memo(function NoteCard({
                         href={seg.url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-[#ff8a3d] hover:underline break-all"
+                        className="text-fw-accent-text hover:underline break-all"
                       >
                         {seg.display}
                       </a>
@@ -1337,7 +1346,7 @@ export const NoteCard = memo(function NoteCard({
                       <span key={i} className="inline-flex items-center group">
                         <Link
                           to={`/search?q=${encodeURIComponent('#' + seg.tag)}`}
-                          className="text-[#f59f00] hover:underline"
+                          className="text-fw-zap-text hover:underline"
                         >
                           #{seg.tag}
                         </Link>
@@ -1346,7 +1355,7 @@ export const NoteCard = memo(function NoteCard({
                           onClick={() => void muteHashtagGlobal(seg.tag)}
                           title={`Mute #${seg.tag}`}
                           aria-label={`Mute hashtag ${seg.tag}`}
-                          className="ml-0.5 opacity-0 group-hover:opacity-100 text-[#8a8880] hover:text-red-400 transition cursor-pointer"
+                          className="ml-0.5 opacity-0 group-hover:opacity-100 text-fw-muted hover:text-red-400 transition cursor-pointer"
                         >
                           <VolumeX className="w-3 h-3" />
                         </button>
@@ -1385,11 +1394,11 @@ export const NoteCard = memo(function NoteCard({
                 })}
               </div>
               {isLongNote && !expanded && (
-                <div className="pt-4 -mt-10 relative bg-gradient-to-t from-[#0e0e11] via-[#0e0e11]/90 to-transparent">
+                <div className="pt-4 -mt-10 relative bg-gradient-to-t from-fw-surface-0 via-fw-surface-0/90 to-transparent">
                   <button
                     type="button"
                     onClick={() => setExpanded(true)}
-                    className="text-xs font-semibold text-[#ff8a3d] hover:underline cursor-pointer"
+                    className="text-xs font-semibold text-fw-accent-text hover:underline cursor-pointer"
                   >
                     Show more
                   </button>
@@ -1417,7 +1426,7 @@ export const NoteCard = memo(function NoteCard({
               {parsed.media.map((m) => (
                 <div
                   key={m.url}
-                  className="relative rounded-xl overflow-hidden border border-[#262834] bg-[#0b0b0e] flex items-center justify-center"
+                  className="relative rounded-xl overflow-hidden border border-fw-outline-variant bg-black flex items-center justify-center"
                 >
                   {m.kind === 'image' && (
                     <img
@@ -1461,7 +1470,7 @@ export const NoteCard = memo(function NoteCard({
                         e.stopPropagation()
                         setAltPreview(altPreview === m.alt ? null : m.alt || null)
                       }}
-                      className="absolute bottom-2 left-2 px-1.5 py-0.5 rounded bg-black/80 text-[10px] font-bold tracking-wide text-[#f59f00] border border-white/15 hover:bg-black cursor-pointer"
+                      className="absolute bottom-2 left-2 px-1.5 py-0.5 rounded bg-black/80 text-[10px] font-bold tracking-wide text-fw-zap-text border border-white/15 hover:bg-black cursor-pointer"
                       title="Show image alt text"
                       aria-label="Show image alt text"
                     >
@@ -1502,9 +1511,9 @@ export const NoteCard = memo(function NoteCard({
           {altPreview && (
             <div
               onClick={(e) => e.stopPropagation()}
-              className="mt-2 p-2.5 rounded-xl bg-[#181a22] border border-[#2c3040] text-xs text-[#d4d2cb]"
+              className="mt-2 p-2.5 rounded-xl bg-fw-surface-2 border border-fw-outline-variant text-xs text-fw-text-secondary"
             >
-              <span className="font-semibold text-[#f59f00] mr-1.5">ALT:</span>
+              <span className="font-semibold text-fw-zap-text mr-1.5">ALT:</span>
               {altPreview}
             </div>
           )}
@@ -1519,12 +1528,9 @@ export const NoteCard = memo(function NoteCard({
 
           {(() => {
             const extraChips = Object.entries(emojiCounts)
-              .filter(
-                ([k, n]) =>
-                  k !== '+' && !(QUICK_BAR_EMOJIS as readonly string[]).includes(k) && n > 0,
-              )
+              .filter(([k, n]) => k !== '+' && n > 0)
               .sort((a, b) => b[1] - a[1])
-              .slice(0, 6)
+              .slice(0, 8)
             if (extraChips.length === 0) return null
             return (
               <div className="mt-2.5 flex flex-wrap gap-1.5">
@@ -1541,8 +1547,8 @@ export const NoteCard = memo(function NoteCard({
                       title={`React with ${chipLabel}`}
                       className={`px-2 py-0.5 rounded-full border text-[11px] flex items-center gap-1 transition cursor-pointer ${
                         mine
-                          ? 'bg-[#e8590c]/20 border-[#e8590c]/50 text-white'
-                          : 'bg-[#171822] hover:bg-[#1e2030] border-[#262938] text-[#c7c4bc]'
+                          ? 'bg-fw-primary-container border-fw-primary/60 text-fw-text'
+                          : 'bg-fw-surface-1 hover:bg-fw-surface-2 border-fw-outline-variant text-fw-text-secondary'
                       }`}
                     >
                       {emoteSrc ? (
@@ -1563,51 +1569,90 @@ export const NoteCard = memo(function NoteCard({
             )
           })()}
 
-          {/* Action bar */}
-          <div className="mt-3 flex items-center justify-between max-w-lg text-[#8c8a82]">
+          {/* 5-action full-width bar (fits cleanly at 360px+) */}
+          <div className="mt-3 flex items-center justify-between w-full text-fw-muted">
             <Link
               to={`/e/${event.id}`}
               onPointerDown={() => prefetchThreadOnIntent(event.id)}
-              className="flex items-center gap-1.5 text-xs hover:text-[#ff8a3d] transition p-1 -ml-1 rounded-lg"
+              className="flex items-center gap-1.5 text-xs hover:text-fw-accent-text transition p-1.5 -ml-1.5 rounded-lg"
               title="Reply / Open thread"
+              aria-label={`Reply${replyCount > 0 ? ` (${replyCount})` : ''}`}
             >
               <MessageCircle className="w-4 h-4" />
-              {replyCount > 0 && <span>{replyCount}</span>}
+              {replyCount > 0 && <span className="tabular-nums">{replyCount}</span>}
             </Link>
 
-            <button
-              type="button"
-              onClick={() => void toggleRepost(event)}
-              className={`flex items-center gap-1.5 text-xs transition p-1 rounded-lg cursor-pointer ${
-                userReposted
-                  ? 'text-emerald-400 hover:text-emerald-300'
-                  : 'hover:text-emerald-400'
-              }`}
-              title={userReposted ? 'Undo repost (NIP-09)' : 'Repost'}
-              aria-label={userReposted ? 'Undo repost' : 'Repost'}
-            >
-              <Repeat2 className="w-4 h-4" />
-              {repostCount > 0 && <span>{repostCount}</span>}
-            </button>
+            {/* Repost / Quote submenu */}
+            <div className="relative" ref={repostMenuRef}>
+              <button
+                type="button"
+                onClick={() => setRepostMenuOpen((o) => !o)}
+                aria-expanded={repostMenuOpen}
+                aria-haspopup="menu"
+                aria-label="Repost or quote"
+                title="Repost or quote post"
+                className={`flex items-center gap-1.5 text-xs transition p-1.5 rounded-lg cursor-pointer ${
+                  userReposted
+                    ? 'text-fw-reposted-text'
+                    : 'hover:text-fw-reposted-text'
+                }`}
+              >
+                <Repeat2 className="w-4 h-4" />
+                {repostCount + quoteCount > 0 && (
+                  <span className="tabular-nums">{repostCount + quoteCount}</span>
+                )}
+              </button>
+              {repostMenuOpen && (
+                <div
+                  role="menu"
+                  aria-label="Repost or quote options"
+                  onClick={(e) => e.stopPropagation()}
+                  className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 w-44 rounded-xl bg-fw-surface-2 border border-fw-outline-variant shadow-xl py-1 z-30 text-xs"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setRepostMenuOpen(false)
+                      void toggleRepost(event)
+                    }}
+                    className="w-full px-3 py-2 text-left text-fw-text hover:bg-fw-surface-3 flex items-center justify-between gap-2 cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Repeat2 className="w-3.5 h-3.5 text-fw-reposted-text" />
+                      {userReposted ? 'Undo repost' : 'Repost'}
+                    </span>
+                    {repostCount > 0 && (
+                      <span className="text-[11px] text-fw-muted tabular-nums">{repostCount}</span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setRepostMenuOpen(false)
+                      if (!signer?.canSign) {
+                        openAuthModal()
+                        return
+                      }
+                      setQuoteOpen(true)
+                    }}
+                    className="w-full px-3 py-2 text-left text-fw-text hover:bg-fw-surface-3 flex items-center justify-between gap-2 cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Quote className="w-3.5 h-3.5 text-fw-accent-text" />
+                      Quote post
+                    </span>
+                    {quoteCount > 0 && (
+                      <span className="text-[11px] text-fw-muted tabular-nums">{quoteCount}</span>
+                    )}
+                  </button>
+                </div>
+              )}
+            </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                if (!signer?.canSign) {
-                  openAuthModal()
-                  return
-                }
-                setQuoteOpen(true)
-              }}
-              className="flex items-center gap-1.5 text-xs transition p-1 rounded-lg cursor-pointer hover:text-[#ff8a3d]"
-              title="Quote post"
-              aria-label="Quote post"
-            >
-              <Quote className="w-4 h-4" />
-              {quoteCount > 0 && <span>{quoteCount}</span>}
-            </button>
-
-            <div className="relative flex items-center gap-1" ref={reactPickerRef}>
+            {/* Like + More reactions popover */}
+            <div className="relative flex items-center gap-0.5" ref={reactPickerRef}>
               {(() => {
                 const heartCount =
                   emojiCounts['+'] ?? (Object.keys(emojiCounts).length === 0 ? reactionCount : 0)
@@ -1616,39 +1661,17 @@ export const NoteCard = memo(function NoteCard({
                   <button
                     type="button"
                     onClick={() => void toggleLike(event, '+')}
-                    className={`flex items-center gap-1 text-xs transition p-1 rounded-lg cursor-pointer ${
-                      heartActive ? 'text-rose-500' : 'hover:text-rose-400'
+                    className={`flex items-center gap-1 text-xs transition p-1.5 rounded-lg cursor-pointer ${
+                      heartActive ? 'text-fw-liked-text' : 'hover:text-fw-liked-text'
                     }`}
                     title="Like (mines NIP-13 PoW if enabled)"
                     aria-label={heartActive ? 'Liked' : 'Like note'}
                   >
                     <Heart className={`w-4 h-4 ${heartActive ? 'fill-current' : ''}`} />
-                    {heartCount > 0 && <span>{heartCount}</span>}
+                    {heartCount > 0 && <span className="tabular-nums">{heartCount}</span>}
                   </button>
                 )
               })()}
-
-              {QUICK_BAR_EMOJIS.map((em) => {
-                const cnt = emojiCounts[em] || 0
-                const mine = Boolean(myReactions[em])
-                return (
-                  <button
-                    key={em}
-                    type="button"
-                    onClick={() => void toggleLike(event, em)}
-                    title={`React with ${em}`}
-                    aria-label={`React with ${em}`}
-                    className={`flex items-center gap-1 text-xs px-1.5 py-0.5 rounded-lg border transition cursor-pointer ${
-                      mine
-                        ? 'bg-[#f59f00]/15 border-[#f59f00]/45 text-white'
-                        : 'border-transparent opacity-70 hover:opacity-100 hover:bg-white/5 text-[#c7c4bc]'
-                    }`}
-                  >
-                    <span className="text-[13px] leading-none">{em}</span>
-                    {cnt > 0 && <span className="text-[11px]">{cnt}</span>}
-                  </button>
-                )
-              })}
 
               <button
                 type="button"
@@ -1656,10 +1679,10 @@ export const NoteCard = memo(function NoteCard({
                 title="More reactions"
                 aria-label="More reactions"
                 aria-expanded={reactPickerOpen}
-                className={`p-1 rounded-lg transition cursor-pointer ${
+                className={`p-1.5 rounded-lg transition cursor-pointer ${
                   reactPickerOpen
-                    ? 'text-[#f59f00] bg-white/5'
-                    : 'text-[#6f6d66] hover:text-[#d4d2cb] hover:bg-white/5'
+                    ? 'text-fw-zap-text bg-fw-surface-2'
+                    : 'text-fw-muted hover:text-fw-text hover:bg-fw-surface-3'
                 }`}
               >
                 <SmilePlus className="w-4 h-4" />
@@ -1668,16 +1691,30 @@ export const NoteCard = memo(function NoteCard({
               {reactPickerOpen && (
                 <div
                   role="menu"
-                  aria-label="Quick emoji reactions"
-                  className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 px-1.5 py-1.5 rounded-xl bg-[#1a1c26] border border-[#2c2f40] shadow-xl flex flex-col gap-1 z-30 w-max"
+                  aria-label="Emoji reactions"
+                  onClick={(e) => e.stopPropagation()}
+                  className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 p-2 rounded-xl bg-fw-surface-2 border border-fw-outline-variant shadow-xl flex flex-col gap-1.5 z-30 w-64"
                 >
-                  <div className="flex items-center gap-1">
-                    {PICKER_EMOJIS.map(({ emoji, label }) => {
-                      const cnt = emojiCounts[emoji] || 0
+                  <input
+                    type="text"
+                    value={reactSearchQuery}
+                    onChange={(e) => setReactSearchQuery(e.target.value)}
+                    placeholder="Search emoji…"
+                    aria-label="Search reaction emoji"
+                    className="w-full px-2 py-1 rounded-lg bg-fw-surface-0 border border-fw-outline-variant text-xs text-fw-text placeholder:text-fw-muted focus:outline-none focus:border-fw-primary"
+                  />
+                  <div className="grid grid-cols-8 gap-1">
+                    {(reactSearchQuery.trim()
+                      ? matchingUnicodeReactions.map((e) => ({
+                          emoji: e.unicode,
+                          label: e.label,
+                        }))
+                      : NOTE_REACTION_QUICK_EMOJIS
+                    ).map(({ emoji, label }) => {
                       const mine = Boolean(myReactions[emoji])
                       return (
                         <button
-                          key={emoji}
+                          key={`${label}-${emoji}`}
                           type="button"
                           onClick={() => {
                             setReactPickerOpen(false)
@@ -1685,19 +1722,23 @@ export const NoteCard = memo(function NoteCard({
                           }}
                           title={label}
                           aria-label={`React with ${label}`}
-                          className={`px-1.5 py-1 rounded-lg text-sm flex items-center gap-0.5 transition cursor-pointer ${
+                          className={`h-7 rounded-lg text-sm flex items-center justify-center transition cursor-pointer ${
                             mine
-                              ? 'bg-[#e8590c]/25 ring-1 ring-[#e8590c]/60 text-white'
-                              : 'hover:bg-white/10 text-[#ece9e1]'
+                              ? 'bg-fw-primary-container ring-1 ring-fw-primary text-fw-text'
+                              : 'hover:bg-fw-surface-3 text-fw-text'
                           }`}
                         >
                           <span className="leading-none">{emoji}</span>
-                          {cnt > 0 && <span className="text-[10px] text-[#9a9890]">{cnt}</span>}
                         </button>
                       )
                     })}
+                    {reactSearchQuery.trim() && matchingUnicodeReactions.length === 0 && (
+                      <span className="col-span-8 text-[11px] text-fw-muted py-1 text-center">
+                        No matching emoji
+                      </span>
+                    )}
                   </div>
-                  <div className="border-t border-[#262938] pt-1 flex items-center justify-around gap-1">
+                  <div className="border-t border-fw-outline-variant pt-1.5 flex items-center justify-around gap-1">
                     {CUSTOM_REACTION_EMOTES.map((em) => {
                       const cnt = emojiCounts[em.key] || 0
                       const mine = Boolean(myReactions[em.key])
@@ -1713,8 +1754,8 @@ export const NoteCard = memo(function NoteCard({
                           aria-label={`React with ${em.label}`}
                           className={`px-1.5 py-1 rounded-lg flex items-center gap-1 transition cursor-pointer ${
                             mine
-                              ? 'bg-[#e8590c]/25 ring-1 ring-[#e8590c]/60 text-white'
-                              : 'hover:bg-white/10 text-[#ece9e1]'
+                              ? 'bg-fw-primary-container ring-1 ring-fw-primary text-fw-text'
+                              : 'hover:bg-fw-surface-3 text-fw-text'
                           }`}
                         >
                           <img
@@ -1722,7 +1763,9 @@ export const NoteCard = memo(function NoteCard({
                             alt={em.label}
                             className="w-6 h-6 object-contain shrink-0"
                           />
-                          {cnt > 0 && <span className="text-[10px] text-[#9a9890]">{cnt}</span>}
+                          {cnt > 0 && (
+                            <span className="text-[10px] text-fw-muted tabular-nums">{cnt}</span>
+                          )}
                         </button>
                       )
                     })}
@@ -1735,23 +1778,25 @@ export const NoteCard = memo(function NoteCard({
               type="button"
               disabled={!profile?.lud16}
               onClick={() => setZapOpen(true)}
-              className={`flex items-center gap-1.5 text-xs transition p-1 rounded-lg ${
+              className={`flex items-center gap-1.5 text-xs transition p-1.5 rounded-lg ${
                 profile?.lud16
-                  ? 'hover:text-[#f59f00] cursor-pointer'
+                  ? 'hover:text-fw-zap-text cursor-pointer'
                   : 'opacity-30 cursor-not-allowed'
               }`}
               title={profile?.lud16 ? `Zap ${profile.lud16}` : 'Author has no Lightning Address'}
               aria-label={profile?.lud16 ? `Zap ${displayName}` : 'Zap unavailable'}
             >
-              <Zap className={`w-4 h-4 ${zapSats > 0 ? 'text-[#f59f00]' : ''}`} />
-              {zapSats > 0 && <span className="text-[#f59f00]">{zapSats.toLocaleString()}</span>}
+              <Zap className={`w-4 h-4 ${zapSats > 0 ? 'text-fw-zap-text' : ''}`} />
+              {zapSats > 0 && (
+                <span className="text-fw-zap-text tabular-nums">{zapSats.toLocaleString()}</span>
+              )}
             </button>
 
             <button
               type="button"
               onClick={() => void toggleBookmark(event.id)}
-              className={`flex items-center gap-1 text-xs transition p-1 rounded-lg cursor-pointer ${
-                bookmarked ? 'text-[#ff8a3d]' : 'hover:text-[#ff8a3d]'
+              className={`flex items-center gap-1 text-xs transition p-1.5 rounded-lg cursor-pointer ${
+                bookmarked ? 'text-fw-accent-text' : 'hover:text-fw-accent-text'
               }`}
               title={bookmarked ? 'Remove bookmark' : 'Bookmark'}
               aria-label={bookmarked ? 'Remove bookmark' : 'Bookmark note'}

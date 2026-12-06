@@ -24,7 +24,7 @@ export function PowSection({ isOpen, onToggle }: PowSectionProps) {
       title="NIP-13 Anti-Spam Proof-of-Work"
       icon={Cpu}
       badge={
-        <span className="text-[11px] text-[#8c8a82]">
+        <span className="text-[11px] text-fw-muted">
           {notePowEnabled ? `${notePowBits}b` : 'Off'} /{' '}
           {reactionPowEnabled ? `${reactionPowBits}b` : 'Off'}
         </span>
@@ -32,19 +32,19 @@ export function PowSection({ isOpen, onToggle }: PowSectionProps) {
       isOpen={isOpen}
       onToggle={onToggle}
     >
-      <p className="text-xs text-[#8c8a82]">
+      <p className="text-xs text-fw-muted">
         Fire Wisp Relay requires at least 12 bits of PoW on public posts and reactions. Mining runs
         in a background Web Worker.
       </p>
 
-      <div className="space-y-3 p-3 rounded-xl bg-[#15161c] border border-[#232530]">
+      <div className="space-y-3 p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant">
         <label className="flex items-center justify-between text-xs">
           <span>Note PoW ({notePowBits} bits)</span>
           <input
             type="checkbox"
             checked={notePowEnabled}
             onChange={(e) => setNotePowEnabled(e.target.checked)}
-            className="accent-[#e8590c]"
+            className="accent-fw-primary"
           />
         </label>
         {notePowEnabled && (
@@ -54,17 +54,17 @@ export function PowSection({ isOpen, onToggle }: PowSectionProps) {
             max={22}
             value={notePowBits}
             onChange={(e) => setNotePowBits(Number(e.target.value))}
-            className="w-full accent-[#e8590c]"
+            className="w-full accent-fw-primary"
           />
         )}
 
-        <label className="flex items-center justify-between text-xs pt-2 border-t border-[#232530]">
+        <label className="flex items-center justify-between text-xs pt-2 border-t border-fw-outline-variant">
           <span>Reaction PoW ({reactionPowBits} bits)</span>
           <input
             type="checkbox"
             checked={reactionPowEnabled}
             onChange={(e) => setReactionPowEnabled(e.target.checked)}
-            className="accent-[#e8590c]"
+            className="accent-fw-primary"
           />
         </label>
         {reactionPowEnabled && (
@@ -74,7 +74,7 @@ export function PowSection({ isOpen, onToggle }: PowSectionProps) {
             max={20}
             value={reactionPowBits}
             onChange={(e) => setReactionPowBits(Number(e.target.value))}
-            className="w-full accent-[#e8590c]"
+            className="w-full accent-fw-primary"
           />
         )}
       </div>

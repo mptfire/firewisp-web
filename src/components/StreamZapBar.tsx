@@ -230,8 +230,8 @@ export function StreamZapBar({
               }}
               className={`px-2 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer disabled:opacity-50 ${
                 validAmount === sats
-                  ? 'bg-[#f59f00]/20 border-[#f59f00] text-[#ffd43b] shadow-sm shadow-[#f59f00]/15'
-                  : 'bg-[#1b1d27] border-[#292c3b] text-[#d4d2cb] hover:border-[#f59f00]/50 hover:text-white'
+                  ? 'bg-fw-zap/20 border-fw-zap text-fw-zap-text shadow-sm shadow-fw-zap/15'
+                  : 'bg-fw-surface-2 border-fw-outline-variant text-fw-text-secondary hover:border-fw-zap/50 hover:text-fw-text'
               }`}
             >
               ⚡{sats}
@@ -255,9 +255,9 @@ export function StreamZapBar({
             placeholder="Sats"
             aria-label="Custom zap amount in sats"
             title={`Zap ${recipientName} (${lud16})`}
-            className="w-28 pl-2.5 pr-9 py-1.5 rounded-xl bg-[#0e0e11] border border-[#292c3b] focus:border-[#f59f00] text-base font-bold text-white placeholder-[#6c6a63] focus:outline-none"
+            className="w-28 pl-2.5 pr-9 py-1.5 rounded-xl bg-fw-surface-0 border border-fw-outline-variant focus:border-fw-zap text-base font-bold text-fw-text placeholder-fw-muted focus:outline-none"
           />
-          <span className="absolute right-2.5 text-[11px] font-medium text-[#7c7a72] pointer-events-none">
+          <span className="absolute right-2.5 text-[11px] font-medium text-fw-muted pointer-events-none">
             sats
           </span>
         </div>
@@ -272,7 +272,7 @@ export function StreamZapBar({
           }}
           maxLength={280}
           placeholder="Note…"
-          className="w-28 sm:w-32 px-2.5 py-2 rounded-xl bg-[#0e0e11] border border-[#292c3b] focus:border-[#f59f00] text-xs text-white placeholder-[#6c6a63] focus:outline-none"
+          className="w-28 sm:w-32 px-2.5 py-2 rounded-xl bg-fw-surface-0 border border-fw-outline-variant focus:border-fw-zap text-xs text-fw-text placeholder-fw-muted focus:outline-none"
         />
 
         {/* Direct Pay + QR buttons */}
@@ -283,7 +283,7 @@ export function StreamZapBar({
               disabled={Boolean(busyMode) || validAmount < 1}
               onClick={() => void handleZap('nwc')}
               title={`Pay ${validAmount.toLocaleString()} sats via NWC to ${lud16}`}
-              className="px-3 py-2 rounded-xl bg-[#e8590c] hover:bg-[#d9480f] disabled:opacity-45 text-white text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap"
+              className="px-3 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-45 text-fw-on-primary text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap"
             >
               {busyMode === 'nwc' ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -302,7 +302,7 @@ export function StreamZapBar({
               disabled={Boolean(busyMode) || validAmount < 1}
               onClick={() => void handleZap('webln')}
               title={`Pay ${validAmount.toLocaleString()} sats via WebLN`}
-              className="px-2.5 py-2 rounded-xl bg-[#f59f00] hover:bg-[#e09100] disabled:opacity-45 text-black text-xs font-semibold flex items-center gap-1 transition cursor-pointer whitespace-nowrap"
+              className="px-2.5 py-2 rounded-xl bg-fw-zap hover:bg-fw-zap disabled:opacity-45 text-black text-xs font-semibold flex items-center gap-1 transition cursor-pointer whitespace-nowrap"
             >
               {busyMode === 'webln' ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -321,13 +321,13 @@ export function StreamZapBar({
             type="button"
             disabled={Boolean(busyMode) || validAmount < 1}
             onClick={() => void handleZap('qr')}
-            className="px-2.5 py-2 rounded-xl bg-[#1c1e2a] hover:bg-[#252838] border border-[#2d3042] disabled:opacity-45 text-xs font-medium text-[#ece9e1] flex items-center gap-1 transition cursor-pointer whitespace-nowrap"
+            className="px-2.5 py-2 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant disabled:opacity-45 text-xs font-medium text-fw-text flex items-center gap-1 transition cursor-pointer whitespace-nowrap"
             title={invoice ? 'Refresh Lightning invoice QR' : `Show Lightning invoice QR (${lud16})`}
           >
             {busyMode === 'qr' ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#f59f00]" />
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-fw-zap-text" />
             ) : (
-              <QrCode className="w-3.5 h-3.5 text-[#f59f00]" />
+              <QrCode className="w-3.5 h-3.5 text-fw-zap-text" />
             )}
             <span>QR</span>
           </button>
@@ -347,7 +347,7 @@ export function StreamZapBar({
           <button
             type="button"
             onClick={() => setError(null)}
-            className="text-red-300 hover:text-white shrink-0 cursor-pointer"
+            className="text-red-300 hover:text-fw-text shrink-0 cursor-pointer"
             aria-label="Dismiss error"
           >
             <X className="w-3.5 h-3.5" />
@@ -357,7 +357,7 @@ export function StreamZapBar({
 
       {/* Inline Lightning Invoice QR panel (only shown when QR is clicked) */}
       {qrDataUrl && invoice && (
-        <div className="order-last basis-full p-3 rounded-xl bg-[#0e0e11] border border-[#2a2d3a] flex flex-col sm:flex-row items-center gap-3">
+        <div className="order-last basis-full p-3 rounded-xl bg-fw-surface-0 border border-fw-outline-variant flex flex-col sm:flex-row items-center gap-3">
           <img
             src={qrDataUrl}
             alt="Lightning invoice QR"
@@ -365,7 +365,7 @@ export function StreamZapBar({
           />
           <div className="flex-1 min-w-0 w-full space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-white">
+              <span className="text-xs font-semibold text-fw-text">
                 Lightning Invoice · {validAmount.toLocaleString()} sats · {lud16}
               </span>
               <button
@@ -374,20 +374,20 @@ export function StreamZapBar({
                   setInvoice(null)
                   setQrDataUrl(null)
                 }}
-                className="p-1 rounded-lg text-[#8c8a82] hover:text-white hover:bg-white/5 cursor-pointer"
+                className="p-1 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-3 cursor-pointer"
                 aria-label="Close invoice QR"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
-            <code className="block text-[11px] font-mono text-[#9a9890] truncate bg-[#15161c] px-2.5 py-1.5 rounded-lg border border-[#232530]">
+            <code className="block text-[11px] font-mono text-fw-muted truncate bg-fw-surface-1 px-2.5 py-1.5 rounded-lg border border-fw-outline-variant">
               {invoice}
             </code>
             <div className="flex items-center gap-2 flex-wrap">
               <button
                 type="button"
                 onClick={() => void copyInvoice()}
-                className="px-3 py-1.5 rounded-lg bg-[#1c1e26] hover:bg-[#262936] border border-[#2d3042] text-xs font-medium text-[#ece9e1] flex items-center gap-1.5 cursor-pointer"
+                className="px-3 py-1.5 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant text-xs font-medium text-fw-text flex items-center gap-1.5 cursor-pointer"
               >
                 {copied ? (
                   <>
@@ -403,7 +403,7 @@ export function StreamZapBar({
               </button>
               <a
                 href={`lightning:${invoice}`}
-                className="px-3 py-1.5 rounded-lg bg-[#f59f00]/15 hover:bg-[#f59f00]/25 border border-[#f59f00]/40 text-xs font-semibold text-[#f59f00] flex items-center gap-1.5"
+                className="px-3 py-1.5 rounded-lg bg-fw-zap/15 hover:bg-fw-zap/25 border border-fw-zap/40 text-xs font-semibold text-fw-zap-text flex items-center gap-1.5"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
                 Open Wallet

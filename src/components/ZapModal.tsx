@@ -211,12 +211,12 @@ export function ZapModal({
         role="dialog"
         aria-modal="true"
         aria-label={pollOption ? `Vote on poll: ${pollOption.label}` : `Zap ${recipientName}`}
-        className="w-full max-w-md rounded-2xl bg-[#15161c] border border-[#2a2d3a] p-5 shadow-2xl"
+        className="w-full max-w-md rounded-2xl bg-fw-surface-1 border border-fw-outline-variant p-5 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
-            <Zap className="w-5 h-5 text-[#f59f00]" />
+            <Zap className="w-5 h-5 text-fw-zap-text" />
             <h2 className="font-semibold text-base">
               {pollOption ? 'Vote on Poll' : `Zap ${recipientName}`}
             </h2>
@@ -225,21 +225,21 @@ export function ZapModal({
             type="button"
             onClick={handleModalClose}
             aria-label="Close"
-            className="p-1.5 rounded-lg text-[#9a9890] hover:text-white hover:bg-white/5 cursor-pointer"
+            className="p-1.5 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-3 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <p className="text-xs text-[#9a9890] mb-3 truncate">{lud16}</p>
+        <p className="text-xs text-fw-muted mb-3 truncate">{lud16}</p>
 
         {pollOption && (
-          <div className="mb-3 p-2.5 rounded-xl bg-[#e8590c]/10 border border-[#e8590c]/30 text-xs">
-            <div className="font-semibold text-[#ff922b] truncate">
+          <div className="mb-3 p-2.5 rounded-xl bg-fw-primary/10 border border-fw-primary/30 text-xs">
+            <div className="font-semibold text-fw-accent-text truncate">
               Option: {pollOption.label}
             </div>
             {(effectiveMin > 1 || effectiveMax !== null) && (
-              <div className="text-[11px] text-[#c9c6be] mt-0.5">
+              <div className="text-[11px] text-fw-text-secondary mt-0.5">
                 {effectiveMin > 1 ? `Min ${effectiveMin.toLocaleString()} sats` : ''}
                 {effectiveMin > 1 && effectiveMax !== null ? ' · ' : ''}
                 {effectiveMax !== null ? `Max ${effectiveMax.toLocaleString()} sats` : ''}
@@ -259,19 +259,19 @@ export function ZapModal({
             <div className="w-12 h-12 mx-auto mb-3 rounded-full bg-emerald-500/15 text-emerald-400 flex items-center justify-center">
               <Check className="w-6 h-6" />
             </div>
-            <p className="font-semibold text-white">
+            <p className="font-semibold text-fw-text">
               {pollOption
                 ? `Vote zap sent (${amount.toLocaleString()} sats)`
                 : `Zap sent (${amount.toLocaleString()} sats)`}
             </p>
-            <p className="text-xs text-[#9a9890] mt-1">
+            <p className="text-xs text-fw-muted mt-1">
               {pollOption
                 ? `Voted "${pollOption.label}" on ${recipientName}'s poll.`
                 : `Thank you for supporting ${recipientName} on Nostr.`}
             </p>
             <button
               onClick={handleModalClose}
-              className="mt-5 px-4 py-2 rounded-xl bg-[#e8590c] hover:bg-[#d9480f] text-sm font-medium cursor-pointer"
+              className="mt-5 px-4 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-sm font-medium cursor-pointer"
             >
               Done
             </button>
@@ -299,8 +299,8 @@ export function ZapModal({
                     }}
                     className={`py-2 rounded-xl text-xs font-semibold border transition cursor-pointer ${
                       amount === sats
-                        ? 'bg-[#e8590c]/20 border-[#e8590c] text-[#ff922b]'
-                        : 'bg-[#1c1e26] border-[#2a2d3a] text-[#d4d2cb] hover:border-[#3e4254]'
+                        ? 'bg-fw-primary/20 border-fw-primary text-fw-accent-text'
+                        : 'bg-fw-surface-2 border-fw-outline-variant text-fw-text-secondary hover:border-fw-outline'
                     }`}
                   >
                     {sats >= 1000 && sats % 1000 === 0 ? `${sats / 1000}k` : sats.toLocaleString()}
@@ -320,11 +320,11 @@ export function ZapModal({
                     setAmountInput(e.target.value.replace(/\D/g, '').slice(0, 9))
                     setInvoice(null)
                   }}
-                  className="w-32 pl-3 pr-10 py-2.5 rounded-xl bg-[#0e0e11] border border-[#2a2d3a] text-base font-bold text-white focus:outline-none focus:border-[#e8590c]"
+                  className="w-32 pl-3 pr-10 py-2.5 rounded-xl bg-fw-surface-0 border border-fw-outline-variant text-base font-bold text-fw-text focus:outline-none focus:border-fw-primary"
                   placeholder="Sats"
                   aria-label="Zap amount in sats"
                 />
-                <span className="absolute right-3 text-xs text-[#7c7a72] pointer-events-none">
+                <span className="absolute right-3 text-xs text-fw-muted pointer-events-none">
                   sats
                 </span>
               </div>
@@ -336,7 +336,7 @@ export function ZapModal({
                   setInvoice(null)
                 }}
                 maxLength={280}
-                className="flex-1 min-w-0 px-3 py-2.5 rounded-xl bg-[#0e0e11] border border-[#2a2d3a] text-sm focus:outline-none focus:border-[#e8590c]"
+                className="flex-1 min-w-0 px-3 py-2.5 rounded-xl bg-fw-surface-0 border border-fw-outline-variant text-sm focus:outline-none focus:border-fw-primary"
                 placeholder="Optional note…"
               />
             </div>
@@ -348,13 +348,13 @@ export function ZapModal({
             )}
 
             {qrDataUrl && invoice && (
-              <div className="mb-4 p-3 rounded-xl bg-[#0e0e11] border border-[#2a2d3a] flex flex-col items-center gap-2.5">
+              <div className="mb-4 p-3 rounded-xl bg-fw-surface-0 border border-fw-outline-variant flex flex-col items-center gap-2.5">
                 <img src={qrDataUrl} alt="Lightning invoice QR" className="rounded-lg bg-white p-1" />
                 <div className="flex items-center gap-2 w-full">
-                  <code className="flex-1 text-[11px] text-[#9a9890] truncate">{invoice}</code>
+                  <code className="flex-1 text-[11px] text-fw-muted truncate">{invoice}</code>
                   <button
                     onClick={copyInvoice}
-                    className="px-2.5 py-1 rounded-lg bg-[#1c1e26] hover:bg-[#262936] text-xs flex items-center gap-1 cursor-pointer"
+                    className="px-2.5 py-1 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 text-xs flex items-center gap-1 cursor-pointer"
                   >
                     {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
                     {copied ? 'Copied' : 'Copy'}
@@ -368,7 +368,7 @@ export function ZapModal({
                 <button
                   disabled={busy || amount < 1 || !canCastPollVote}
                   onClick={() => handleGenerateOrPay('nwc')}
-                  className="w-full py-2.5 rounded-xl bg-[#e8590c] hover:bg-[#d9480f] disabled:opacity-50 font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full py-2.5 rounded-xl bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-50 font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Wallet className="w-4 h-4" />
                   {busy ? 'Paying via NWC…' : `Pay ${amount.toLocaleString()} sats with NWC`}
@@ -378,7 +378,7 @@ export function ZapModal({
                 <button
                   disabled={busy || amount < 1 || !canCastPollVote}
                   onClick={() => handleGenerateOrPay('webln')}
-                  className="w-full py-2.5 rounded-xl bg-[#f59f00] hover:bg-[#e09100] text-black disabled:opacity-50 font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full py-2.5 rounded-xl bg-fw-zap hover:bg-fw-zap text-black disabled:opacity-50 font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Zap className="w-4 h-4" />
                   {busy ? 'Opening WebLN…' : `Pay ${amount.toLocaleString()} sats with WebLN`}
@@ -387,7 +387,7 @@ export function ZapModal({
               <button
                 disabled={busy || amount < 1 || !canCastPollVote}
                 onClick={() => handleGenerateOrPay('qr')}
-                className="w-full py-2.5 rounded-xl bg-[#1c1e26] hover:bg-[#252834] border border-[#2a2d3a] disabled:opacity-50 font-medium text-sm cursor-pointer"
+                className="w-full py-2.5 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant disabled:opacity-50 font-medium text-sm cursor-pointer"
               >
                 {busy ? 'Generating invoice…' : invoice ? 'Refresh Invoice QR' : 'Show Lightning Invoice QR'}
               </button>

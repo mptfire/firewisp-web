@@ -144,12 +144,12 @@ export function NotificationsPage() {
   if (!pubkey) {
     return (
       <div className="p-10 text-center space-y-3">
-        <Bell className="w-8 h-8 mx-auto text-[#f59f00]" />
+        <Bell className="w-8 h-8 mx-auto text-fw-zap-text" />
         <h1 className="text-lg font-bold">Notifications</h1>
-        <p className="text-sm text-[#9a9890]">Sign in to see replies, likes, reposts, and zaps.</p>
+        <p className="text-sm text-fw-muted">Sign in to see replies, likes, reposts, and zaps.</p>
         <button
           onClick={openAuthModal}
-          className="px-4 py-2 rounded-xl bg-[#e8590c] hover:bg-[#d9480f] text-sm font-semibold cursor-pointer"
+          className="px-4 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-sm font-semibold cursor-pointer"
         >
           Sign in
         </button>
@@ -159,7 +159,7 @@ export function NotificationsPage() {
 
   return (
     <div>
-      <div className="sticky top-[calc(52px+env(safe-area-inset-top,0px))] md:top-0 z-20 bg-[#0e0e11]/90 backdrop-blur-md border-b border-[#20222c] px-4 py-3.5 flex items-center justify-between gap-2">
+      <div className="sticky top-[calc(52px+env(safe-area-inset-top,0px))] md:top-0 z-20 bg-fw-surface-0/90 backdrop-blur-md border-b border-fw-outline-variant px-4 py-3.5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <h1 className="font-bold text-base">Notifications</h1>
           {unreadCount > 0 && (
@@ -177,7 +177,7 @@ export function NotificationsPage() {
             className={`px-2.5 py-1 rounded-lg border text-[11px] font-medium flex items-center gap-1 transition cursor-pointer ${
               wotFilterNotifications
                 ? 'bg-emerald-500/20 border-emerald-500/45 text-emerald-300'
-                : 'bg-[#161820] hover:bg-[#1e212c] border-[#2a2d3a] text-[#9a9890] hover:text-white'
+                : 'bg-fw-surface-1 hover:bg-fw-surface-2 border-fw-outline-variant text-fw-muted hover:text-fw-text'
             }`}
           >
             <ShieldCheck className="w-3.5 h-3.5" />
@@ -190,7 +190,7 @@ export function NotificationsPage() {
             <button
               type="button"
               onClick={() => markNotificationsRead(pubkey, latestNotifCreatedAt)}
-              className="px-2.5 py-1 rounded-lg bg-[#161820] hover:bg-[#1e212c] border border-[#2a2d3a] text-[11px] font-medium text-[#d4d2cb] hover:text-white flex items-center gap-1.5 transition cursor-pointer"
+              className="px-2.5 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-[11px] font-medium text-fw-text-secondary hover:text-fw-text flex items-center gap-1.5 transition cursor-pointer"
             >
               <CheckCheck className="w-3.5 h-3.5 text-emerald-400" />
               Mark all read
@@ -201,19 +201,19 @@ export function NotificationsPage() {
 
       {loading && visibleNotificationIds.length === 0 ? (
         <div className="py-16 flex justify-center">
-          <Loader2 className="w-6 h-6 animate-spin text-[#e8590c]" />
+          <Loader2 className="w-6 h-6 animate-spin text-fw-accent-text" />
         </div>
       ) : visibleNotificationIds.length === 0 ? (
         <div className="p-12 text-center space-y-3">
-          <div className="text-sm text-[#8c8a82]">No notifications yet.</div>
+          <div className="text-sm text-fw-muted">No notifications yet.</div>
           {notificationIds.length > 0 && !noMoreOlderNotifications && (
             <button
               type="button"
               disabled={loadingOlderNotifications}
               onClick={() => void loadOlderNotifications(pubkey)}
-              className="px-4 py-2 rounded-xl bg-[#161820] hover:bg-[#1e212c] border border-[#2a2d3a] text-xs font-medium text-[#d4d2cb] disabled:opacity-50 inline-flex items-center gap-2 cursor-pointer transition"
+              className="px-4 py-2 rounded-xl bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-xs font-medium text-fw-text-secondary disabled:opacity-50 inline-flex items-center gap-2 cursor-pointer transition"
             >
-              {loadingOlderNotifications && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#e8590c]" />}
+              {loadingOlderNotifications && <Loader2 className="w-3.5 h-3.5 animate-spin text-fw-accent-text" />}
               {loadingOlderNotifications ? 'Loading older…' : 'Load more notifications'}
             </button>
           )}
@@ -252,8 +252,8 @@ export function NotificationsPage() {
               : ev.kind === 6 || quoteInfo.isQuote
                 ? 'text-emerald-400'
                 : ev.kind === 9735
-                  ? 'text-[#f59f00]'
-                  : 'text-[#ff8a3d]'
+                  ? 'text-fw-zap-text'
+                  : 'text-fw-accent-text'
 
           const reactionKey =
             ev.kind === 7 ? normalizeReactionEmoji(ev.content || '') || '+' : null
@@ -304,7 +304,7 @@ export function NotificationsPage() {
           return (
             <div
               key={ev.id}
-              className={`flex items-start gap-2.5 px-4 py-3 border-b border-[#20222c] hover:bg-white/[0.03] transition ${
+              className={`flex items-start gap-2.5 px-4 py-3 border-b border-fw-outline-variant hover:bg-white/[0.03] transition ${
                 isUnread ? 'bg-emerald-500/[0.06] border-l-2 border-l-emerald-400' : ''
               }`}
             >
@@ -332,7 +332,7 @@ export function NotificationsPage() {
                       <Link
                         to={profileTarget}
                         onClick={(e) => e.stopPropagation()}
-                        className="font-semibold text-white hover:underline"
+                        className="font-semibold text-fw-text hover:underline"
                       >
                         <EmoteText text={name} emojiMap={buildEmojiMapFromRecord(p?.emojis)} />
                       </Link>{' '}
@@ -340,7 +340,7 @@ export function NotificationsPage() {
                         to={linkTarget}
                         onClick={openNotification}
                         onAuxClick={openNotification}
-                        className="text-[#9a9890]"
+                        className="text-fw-muted"
                       >
                         {ev.kind === 7 && reactionEmoteImg ? (
                           <>
@@ -361,19 +361,19 @@ export function NotificationsPage() {
                       {blockHeight !== null && (
                         <>
                           <span
-                            className="text-[11px] font-mono tabular-nums text-[#7c7a72] hover:text-[#d4a359] transition-colors"
+                            className="text-[11px] font-mono tabular-nums text-fw-muted hover:text-fw-zap-text transition-colors"
                             title={`Bitcoin block ${blockHeight.toLocaleString()}`}
                           >
                             {blockHeight.toLocaleString()}
                           </span>
-                          <span className="text-[11px] text-[#55544e]" aria-hidden="true">·</span>
+                          <span className="text-[11px] text-fw-muted" aria-hidden="true">·</span>
                         </>
                       )}
                       <Link
                         to={linkTarget}
                         onClick={openNotification}
                         onAuxClick={openNotification}
-                        className="text-[11px] text-[#6f6d66]"
+                        className="text-[11px] text-fw-muted"
                       >
                         {formatRelativeTime(ev.created_at, {
                           dateFormatOptions: { month: 'short', day: 'numeric' },
@@ -386,7 +386,7 @@ export function NotificationsPage() {
                       to={linkTarget}
                       onClick={openNotification}
                       onAuxClick={openNotification}
-                      className="block text-xs text-[#b5b3ab] truncate mt-0.5"
+                      className="block text-xs text-fw-text-secondary truncate mt-0.5"
                     >
                       <EmoteText
                         text={previewText}
@@ -419,7 +419,7 @@ export function NotificationsPage() {
                         aria-label={isFollowing ? `Unfollow ${name}` : `Follow ${name}`}
                         className={`px-2 py-1 rounded-lg border text-[11px] font-medium flex items-center gap-1 transition cursor-pointer disabled:opacity-50 ${
                           isFollowing
-                            ? 'bg-[#1a1c26] hover:bg-amber-500/15 border-[#2d3042] hover:border-amber-500/45 text-[#c7c4bc] hover:text-amber-300'
+                            ? 'bg-fw-surface-2 hover:bg-amber-500/15 border-fw-outline-variant hover:border-amber-500/45 text-fw-text-secondary hover:text-amber-300'
                             : 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/35 hover:border-emerald-400 text-emerald-300'
                         }`}
                       >
@@ -456,18 +456,18 @@ export function NotificationsPage() {
           )
         })}
           {noMoreOlderNotifications ? (
-            <div className="py-5 text-center text-xs text-[#6f6d66]">
+            <div className="py-5 text-center text-xs text-fw-muted">
               No older notifications found on your relays.
             </div>
           ) : (
-            <div className="py-5 flex justify-center border-b border-[#20222c]/60">
+            <div className="py-5 flex justify-center border-b border-fw-outline-variant/60">
               <button
                 type="button"
                 disabled={loadingOlderNotifications}
                 onClick={() => void loadOlderNotifications(pubkey)}
-                className="px-4 py-2 rounded-xl bg-[#161820] hover:bg-[#1e212c] border border-[#2a2d3a] text-xs font-medium text-[#d4d2cb] hover:text-white disabled:opacity-50 inline-flex items-center gap-2 cursor-pointer transition"
+                className="px-4 py-2 rounded-xl bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-xs font-medium text-fw-text-secondary hover:text-fw-text disabled:opacity-50 inline-flex items-center gap-2 cursor-pointer transition"
               >
-                {loadingOlderNotifications && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#e8590c]" />}
+                {loadingOlderNotifications && <Loader2 className="w-3.5 h-3.5 animate-spin text-fw-accent-text" />}
                 {loadingOlderNotifications ? 'Loading older…' : 'Load more notifications'}
               </button>
             </div>

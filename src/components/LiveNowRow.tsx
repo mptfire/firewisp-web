@@ -13,8 +13,8 @@ import {
 } from 'lucide-react'
 import {
   encodeLiveNaddr,
+  filterActiveLiveStreams,
   getStreamPrimaryPubkey,
-  isLiveStreamFresh,
   isStreamFollowed,
   sortLiveStreams,
 } from '../lib/nostr/nip53'
@@ -109,14 +109,14 @@ function LiveStreamPreviewCard({
     <div
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
-      className={`relative w-48 sm:w-52 rounded-xl bg-[#13151d] hover:bg-[#1a1d28] border overflow-hidden transition shrink-0 group flex flex-col shadow-md shadow-black/50 ${
+      className={`relative w-48 sm:w-52 rounded-xl bg-fw-surface-1 hover:bg-fw-surface-2 border overflow-hidden transition shrink-0 group flex flex-col shadow-md shadow-black/50 ${
         isFollowed
           ? 'border-emerald-500/45 hover:border-emerald-400'
-          : 'border-[#1d202d] hover:border-[#e8590c]/60'
+          : 'border-fw-outline-variant hover:border-fw-primary/60'
       }`}
     >
       {/* 16:9 Stream Thumbnail Preview */}
-      <div className="relative z-[6] aspect-video w-full bg-gradient-to-br from-[#2a150c] via-[#1a1826] to-[#11131a] overflow-hidden">
+      <div className="relative z-[6] aspect-video w-full bg-gradient-to-br from-neutral-900 via-fw-surface-2 to-fw-surface-0 overflow-hidden">
         <Link
           to={`/live/${naddr}`}
           aria-label={`Watch ${title}`}
@@ -175,32 +175,33 @@ function LiveStreamPreviewCard({
                 }}
                 title="Watch With — open side-by-side in split view"
                 aria-label={`Watch ${title} side-by-side`}
-                className="p-1 rounded-md bg-black/75 hover:bg-[#e8590c] border border-white/15 text-white opacity-95 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition shadow cursor-pointer"
+                className="p-1 rounded-md bg-black/75 hover:bg-fw-primary border border-white/15 text-white opacity-95 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition shadow cursor-pointer"
               >
                 <Columns2 className="w-3.5 h-3.5" />
               </button>
             )}
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation()
-                handleMouseLeave()
-                openMiniPlayer({
-                  aTag: stream.aTagValue,
-                  naddr,
-                  streamUrl: previewUrl,
-                  posterUrl: thumb,
-                  title,
-                  hostName,
-                  isLive: stream.activity.status === 'live',
-                })
-              }}
-              title="Pop out mini-player and keep browsing"
-              aria-label={`Pop out ${title} in mini-player`}
-              className="p-1 rounded-md bg-black/75 hover:bg-[#e8590c] border border-white/15 text-white opacity-90 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition shadow cursor-pointer"
-            >
-              <PictureInPicture2 className="w-3.5 h-3.5" />
-            </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  handleMouseLeave()
+                  openMiniPlayer({
+                    aTag: stream.aTagValue,
+                    naddr,
+                    streamUrl: previewUrl,
+                    posterUrl: thumb,
+                    title,
+                    hostName,
+                    isLive: stream.activity.status === 'live',
+                  })
+                }}
+                title="Open in Mini-player"
+                aria-label={`Open ${title} in mini-player`}
+                className="inline-flex items-center gap-1 px-1.5 py-1 rounded-md bg-black/80 hover:bg-fw-primary border border-white/20 text-white hover:text-fw-on-primary text-[10px] font-semibold opacity-95 transition shadow cursor-pointer"
+              >
+                <PictureInPicture2 className="w-3 h-3" />
+                <span>Mini</span>
+              </button>
           </div>
         )}
 
@@ -249,7 +250,7 @@ function LiveStreamPreviewCard({
 
         {/* Bottom-right viewer/chatter pill */}
         {statLabel && (
-          <span className="absolute bottom-1.5 right-1.5 z-10 px-1.5 py-0.5 rounded bg-black/75 backdrop-blur-sm text-[10px] font-medium text-[#ece9e1] pointer-events-none">
+          <span className="absolute bottom-1.5 right-1.5 z-10 px-1.5 py-0.5 rounded bg-black/75 backdrop-blur-sm text-[10px] font-medium text-white pointer-events-none">
             {statLabel}
           </span>
         )}
@@ -259,13 +260,13 @@ function LiveStreamPreviewCard({
       <Link to={`/live/${naddr}`} className="p-2 flex items-center gap-2 min-w-0">
         <Avatar src={profile?.picture} pubkey={displayPubkey} name={hostName} size="sm" />
         <div className="min-w-0 flex-1">
-          <div className="text-xs font-semibold text-[#f4f1ea] group-hover:text-[#ff922b] truncate leading-tight transition">
+          <div className="text-xs font-semibold text-fw-text group-hover:text-fw-accent-text truncate leading-tight transition">
             {title}
           </div>
-          <div className="text-[11px] text-[#8c8a82] truncate leading-tight mt-0.5 flex items-center gap-1">
+          <div className="text-[11px] text-fw-muted truncate leading-tight mt-0.5 flex items-center gap-1">
             <span className="truncate">{hostName}</span>
             {typeof followerCount === 'number' && followerCount > 0 && (
-              <span className="text-[10px] text-[#6f6d66] shrink-0">
+              <span className="text-[10px] text-fw-muted shrink-0">
                 · {formatCompactCount(followerCount)}
               </span>
             )}
@@ -311,18 +312,18 @@ function LiveNowCompactPill({
       className={`flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full border transition shrink-0 group ${
         isFollowed
           ? 'bg-emerald-500/12 hover:bg-emerald-500/22 border-emerald-500/40 hover:border-emerald-400'
-          : 'bg-[#e8590c]/12 hover:bg-[#e8590c]/22 border-[#e8590c]/30 hover:border-[#e8590c]/60'
+          : 'bg-fw-primary/12 hover:bg-fw-primary/22 border-fw-primary/30 hover:border-fw-primary/60'
       }`}
     >
       <div className="relative shrink-0">
         <Avatar src={profile?.picture} pubkey={displayPubkey} name={hostName} size="sm" />
-        <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-red-500 ring-2 ring-[#0e0e11]" />
+        <span className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-red-500 ring-2 ring-fw-outline-variant" />
       </div>
-      <span className="text-xs font-medium text-[#f4f1ea] group-hover:text-white max-w-[160px] truncate">
+      <span className="text-xs font-medium text-fw-text group-hover:text-fw-text max-w-[160px] truncate">
         {title}
       </span>
       {statLabel && (
-        <span className="text-[11px] text-[#9a9890] shrink-0">{statLabel}</span>
+        <span className="text-[11px] text-fw-muted shrink-0">{statLabel}</span>
       )}
     </Link>
   )
@@ -366,21 +367,21 @@ export function LiveNowRow({
     [follows],
   )
 
-  const activeStreams = useMemo(() => {
-    const mutedSet = new Set(
-      [...mutedPubkeys, ...privateMutedPubkeys].map((p) => p.toLowerCase()),
-    )
-    const filtered = Object.values(liveStreams).filter((s) => {
-      if (!isLiveStreamFresh(s, nowSec)) return false
-      if (excludeATag && s.aTagValue === excludeATag) return false
-      const hostPk = getStreamPrimaryPubkey(s.activity).toLowerCase()
-      if (mutedSet.has(hostPk) || mutedSet.has(s.activity.hostPubkey.toLowerCase())) {
-        return false
-      }
-      return true
-    })
-    return sortLiveStreams(filtered, followSet, followerCounts).slice(0, 15)
-  }, [liveStreams, mutedPubkeys, privateMutedPubkeys, followSet, followerCounts, nowSec, excludeATag])
+  const totalLiveStreams = useMemo(
+    () =>
+      filterActiveLiveStreams(
+        liveStreams,
+        [...mutedPubkeys, ...privateMutedPubkeys],
+        nowSec,
+        excludeATag,
+      ),
+    [liveStreams, mutedPubkeys, privateMutedPubkeys, nowSec, excludeATag],
+  )
+
+  const activeStreams = useMemo(
+    () => sortLiveStreams(totalLiveStreams, followSet, followerCounts).slice(0, 15),
+    [totalLiveStreams, followSet, followerCounts],
+  )
 
   const updateScrollArrows = () => {
     const el = scrollRef.current
@@ -421,7 +422,7 @@ export function LiveNowRow({
 
   if (!isExpanded) {
     return (
-      <div className="border-b border-[#20222c] bg-[#111218]/90 px-3 py-2 flex items-center gap-2">
+      <div className="border-b border-fw-outline-variant bg-fw-surface-0/90 px-3 py-2 flex items-center gap-2">
         <Link
           to="/live"
           title="Browse all live streams"
@@ -437,7 +438,7 @@ export function LiveNowRow({
             aria-label="Expand Live Now to full stream cards"
             title="Expand to full stream cards"
             onClick={() => setLiveBarExpanded(true)}
-            className="p-1 rounded-lg bg-[#1a1c26] hover:bg-[#e8590c] border border-[#2d3042] text-white transition cursor-pointer shrink-0"
+            className="p-1 rounded-lg bg-fw-surface-2 hover:bg-fw-primary border border-fw-outline-variant text-fw-on-primary transition cursor-pointer shrink-0"
           >
             <ChevronDown className="w-3.5 h-3.5" />
           </button>
@@ -462,7 +463,7 @@ export function LiveNowRow({
               disabled={!canScrollLeft}
               onClick={() => scrollByAmount(-220)}
               aria-label="Scroll live streams left"
-              className="p-1 rounded-lg bg-[#1a1c26] hover:bg-[#e8590c] disabled:opacity-30 border border-[#2d3042] text-white transition cursor-pointer disabled:cursor-default"
+              className="p-1 rounded-lg bg-fw-surface-2 hover:bg-fw-primary disabled:opacity-30 border border-fw-outline-variant text-fw-on-primary transition cursor-pointer disabled:cursor-default"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
             </button>
@@ -471,7 +472,7 @@ export function LiveNowRow({
               disabled={!canScrollRight}
               onClick={() => scrollByAmount(220)}
               aria-label="Scroll live streams right"
-              className="p-1 rounded-lg bg-[#1a1c26] hover:bg-[#e8590c] disabled:opacity-30 border border-[#2d3042] text-white transition cursor-pointer disabled:cursor-default"
+              className="p-1 rounded-lg bg-fw-surface-2 hover:bg-fw-primary disabled:opacity-30 border border-fw-outline-variant text-fw-on-primary transition cursor-pointer disabled:cursor-default"
             >
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
@@ -485,8 +486,8 @@ export function LiveNowRow({
     <div
       className={
         forceShow
-          ? 'bg-[#090a0e] px-3 pt-2.5 pb-2 space-y-2'
-          : 'mx-2.5 my-2.5 rounded-2xl bg-[#090a0e] border-2 border-[#040407] shadow-[0_0_0_1px_#232635,inset_0_2px_10px_rgba(0,0,0,0.75)] px-3 pt-2.5 pb-2 space-y-2'
+          ? 'bg-fw-surface-0 px-3 pt-2.5 pb-2 space-y-2'
+          : 'mx-2.5 my-2.5 rounded-2xl bg-fw-surface-0 border-2 border-fw-outline-variant shadow-[0_0_0_1px_#232635,inset_0_2px_10px_rgba(0,0,0,0.75)] px-3 pt-2.5 pb-2 space-y-2'
       }
     >
       {/* Header Row: LIVE NOW count + compact toggle + scroll arrows */}
@@ -496,8 +497,10 @@ export function LiveNowRow({
             <Radio className="w-3 h-3 animate-pulse" />
             LIVE NOW
           </span>
-          <span className="text-[11px] text-[#8c8a82]">
-            {activeStreams.length} {activeStreams.length === 1 ? 'stream' : 'streams'}
+          <span className="text-[11px] text-fw-muted">
+            {totalLiveStreams.length > activeStreams.length
+              ? `${activeStreams.length} of ${totalLiveStreams.length} live`
+              : `${totalLiveStreams.length} ${totalLiveStreams.length === 1 ? 'stream' : 'streams'}`}
           </span>
           {!forceShow && (
             <button
@@ -506,7 +509,7 @@ export function LiveNowRow({
               aria-label="Collapse Live Now to compact bar"
               title="Collapse to compact bar"
               onClick={() => setLiveBarExpanded(false)}
-              className="p-1 rounded-lg bg-[#1a1c26] hover:bg-[#e8590c] border border-[#2d3042] text-white transition cursor-pointer shrink-0"
+              className="p-1 rounded-lg bg-fw-surface-2 hover:bg-fw-primary border border-fw-outline-variant text-fw-on-primary transition cursor-pointer shrink-0"
             >
               <ChevronUp className="w-3.5 h-3.5" />
             </button>
@@ -514,7 +517,7 @@ export function LiveNowRow({
           {!forceShow && (
             <Link
               to="/live"
-              className="text-[11px] font-medium text-[#ff8a3d] hover:underline ml-1"
+              className="text-[11px] font-medium text-fw-accent-text hover:underline ml-1"
             >
               Browse all →
             </Link>
@@ -528,7 +531,7 @@ export function LiveNowRow({
               disabled={!canScrollLeft}
               onClick={() => scrollByAmount(-240)}
               aria-label="Scroll live streams left"
-              className="p-1 rounded-lg bg-[#1a1c26] hover:bg-[#e8590c] disabled:opacity-30 border border-[#2d3042] text-white transition cursor-pointer disabled:cursor-default"
+              className="p-1 rounded-lg bg-fw-surface-2 hover:bg-fw-primary disabled:opacity-30 border border-fw-outline-variant text-fw-on-primary transition cursor-pointer disabled:cursor-default"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -537,7 +540,7 @@ export function LiveNowRow({
               disabled={!canScrollRight}
               onClick={() => scrollByAmount(240)}
               aria-label="Scroll live streams right"
-              className="p-1 rounded-lg bg-[#1a1c26] hover:bg-[#e8590c] disabled:opacity-30 border border-[#2d3042] text-white transition cursor-pointer disabled:cursor-default"
+              className="p-1 rounded-lg bg-fw-surface-2 hover:bg-fw-primary disabled:opacity-30 border border-fw-outline-variant text-fw-on-primary transition cursor-pointer disabled:cursor-default"
             >
               <ChevronRight className="w-4 h-4" />
             </button>

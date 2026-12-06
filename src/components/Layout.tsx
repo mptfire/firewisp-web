@@ -8,6 +8,7 @@ import {
   Radio,
   ChevronDown,
   ChevronUp,
+  Menu,
   MessageSquare,
   Play,
   Share,
@@ -31,7 +32,7 @@ import {
   FIREWISP_RELAY,
 } from '../lib/constants'
 import { isIosDevice } from '../lib/mediaAudio'
-import { getStreamPrimaryPubkey, isLiveStreamFresh } from '../lib/nostr/nip53'
+import { filterActiveLiveStreams } from '../lib/nostr/nip53'
 import { resolveProfileHexPubkey } from '../lib/nostr/profileView'
 import { isTopLevelNote, evaluateNoteSpam } from '../lib/nostr/spamFilter'
 import { useAuthStore } from '../lib/store/useAuthStore'
@@ -165,22 +166,10 @@ export function Layout({ children }: { children: ReactNode }) {
   const setToast = useNostrStore((s) => s.setToast)
   const hasMiniPlayer = useLiveStore((s) => Boolean(s.miniPlayer))
   const liveStreams = useLiveStore((s) => s.liveStreams)
-  const liveCount = useMemo(() => {
-    const nowSec = Math.floor(Date.now() / 1000)
-    const mutedSet = new Set(
-      [...mutedPubkeys, ...privateMutedPubkeys].map((p) => p.toLowerCase()),
-    )
-    let count = 0
-    for (const entry of Object.values(liveStreams)) {
-      if (!isLiveStreamFresh(entry, nowSec)) continue
-      const primaryPk = getStreamPrimaryPubkey(entry.activity).toLowerCase()
-      if (mutedSet.has(primaryPk) || mutedSet.has(entry.activity.hostPubkey.toLowerCase())) {
-        continue
-      }
-      count++
-    }
-    return count
-  }, [liveStreams, mutedPubkeys, privateMutedPubkeys])
+  const liveCount = useMemo(
+    () => filterActiveLiveStreams(liveStreams, [...mutedPubkeys, ...privateMutedPubkeys]).length,
+    [liveStreams, mutedPubkeys, privateMutedPubkeys],
+  )
 
   const followSet = useMemo(() => new Set(follows.map((f) => f.toLowerCase())), [follows])
 
@@ -286,6 +275,25 @@ export function Layout({ children }: { children: ReactNode }) {
   }, [])
   const [relaysExpanded, setRelaysExpanded] = useState(false)
   const [iosInstallOpen, setIosInstallOpen] = useState(false)
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false)
+  const mobileMoreBtnRef = useRef<HTMLButtonElement | null>(null)
+  const closeMobileMore = (restoreFocus = false) => {
+    setMobileMoreOpen(false)
+    if (restoreFocus && typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => mobileMoreBtnRef.current?.focus())
+    }
+  }
+  useEffect(() => {
+    if (!mobileMoreOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMobileMoreOpen(false)
+        requestAnimationFrame(() => mobileMoreBtnRef.current?.focus())
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [mobileMoreOpen])
   const isIos = useMemo(() => isIosDevice(), [])
   const isStandalonePwa = useMemo(() => {
     if (typeof window === 'undefined') return false
@@ -402,13 +410,13 @@ export function Layout({ children }: { children: ReactNode }) {
   ]
 
   return (
-    <div className="min-h-dvh bg-[#0e0e11] text-[#f4f1ea] flex justify-center">
+    <div className="min-h-dvh bg-fw-surface-0 text-fw-text flex justify-center">
       <div
         data-fw-shell=""
         className={`w-full ${isTheaterMode ? 'max-w-[1680px]' : 'max-w-[1440px]'} flex min-h-dvh`}
       >
         {/* Left Sidebar (desktop) */}
-        <aside className="hidden md:flex flex-col w-60 shrink-0 border-r border-[#20222c] px-3 py-4 sticky top-0 h-dvh overflow-y-auto gap-3.5">
+        <aside className="hidden md:flex flex-col w-60 shrink-0 border-r border-fw-outline-variant px-3 py-4 sticky top-0 h-dvh overflow-y-auto gap-3.5">
           <div>
             <div className="fw-flame-box mb-4 group">
               <div className="fw-flame-box-inner flex items-center gap-2.5 px-3 py-2.5">
@@ -428,7 +436,7 @@ export function Layout({ children }: { children: ReactNode }) {
                   <Link
                     to="/"
                     onClick={(e) => scrollTopIfCurrent(e, '/')}
-                    className="block font-bold text-lg leading-tight tracking-tight text-white group-hover:text-[#ffd43b] transition"
+                    className="block font-bold text-lg leading-tight tracking-tight text-fw-text group-hover:text-fw-zap-text transition"
                   >
                     Fire Wisp
                   </Link>
@@ -447,8 +455,8 @@ export function Layout({ children }: { children: ReactNode }) {
                   className={({ isActive }) =>
                     `flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-sm font-medium border transition-[background-color,border-color,color] duration-500 ease-out ${
                       isActive
-                        ? 'bg-transparent text-[#ff922b] border-[#e8590c]/35'
-                        : 'bg-transparent border-transparent text-[#c2bfb7] hover:bg-white/5 hover:text-white'
+                        ? 'bg-transparent text-fw-accent-text border-fw-primary/35'
+                        : 'bg-transparent border-transparent text-fw-text-secondary hover:bg-fw-surface-3 hover:text-fw-text'
                     }`
                   }
                 >
@@ -460,10 +468,10 @@ export function Layout({ children }: { children: ReactNode }) {
                     <span
                       className={`px-1.5 py-0.5 rounded-md border text-[10px] font-bold tabular-nums leading-none ${
                         badgeTone === 'green'
-                          ? 'bg-emerald-500/20 border-emerald-500/45 text-emerald-300'
+                          ? 'bg-emerald-500/20 border-emerald-500/45 text-fw-success-text'
                           : badgeTone === 'orange'
-                            ? 'bg-[#e8590c]/20 border-[#e8590c]/50 text-[#ff922b]'
-                            : 'bg-red-600/20 border-red-500/40 text-red-400'
+                            ? 'bg-fw-primary-container border-fw-primary/50 text-fw-accent-text'
+                            : 'bg-red-600/15 border-red-500/40 text-fw-error-text'
                       }`}
                     >
                       {badge}
@@ -473,7 +481,7 @@ export function Layout({ children }: { children: ReactNode }) {
               ))}
             </nav>
 
-            <div className="mt-4 p-3 rounded-2xl bg-[#15161c] border border-[#232530]">
+            <div className="mt-4 p-3 rounded-2xl bg-fw-surface-1 border border-fw-outline-variant">
               <button
                 type="button"
                 aria-expanded={relaysExpanded}
@@ -481,11 +489,11 @@ export function Layout({ children }: { children: ReactNode }) {
                 className="w-full flex items-center justify-between mb-1.5 cursor-pointer group"
                 title="Click to inspect all connected relays"
               >
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-[#9a9890] group-hover:text-white flex items-center gap-1.5 transition">
-                  <Radio className="w-3.5 h-3.5 text-[#f59f00]" />
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-fw-muted group-hover:text-fw-text flex items-center gap-1.5 transition">
+                  <Radio className="w-3.5 h-3.5 text-fw-zap-text" />
                   Relay Network
                 </span>
-                <span className="text-[11px] text-emerald-400 font-medium flex items-center gap-0.5">
+                <span className="text-[11px] text-fw-success-text font-medium flex items-center gap-0.5">
                   {connectedCount}/{totalCount} live
                   {relaysExpanded ? (
                     <ChevronUp className="w-3 h-3" />
@@ -494,7 +502,7 @@ export function Layout({ children }: { children: ReactNode }) {
                   )}
                 </span>
               </button>
-              <div className="text-xs text-[#c2bfb7] space-y-1">
+              <div className="text-xs text-fw-text-secondary space-y-1">
                 {!relaysExpanded ? (
                   <div className="flex items-center justify-between gap-2">
                     <span className="truncate font-mono text-[10px]">
@@ -521,7 +529,7 @@ export function Layout({ children }: { children: ReactNode }) {
                               : 'bg-red-500/10'
                         }`}
                       >
-                        <span className="truncate font-mono text-[10px] text-[#d4d2cb]">
+                        <span className="truncate font-mono text-[10px] text-fw-text-secondary">
                           {url.replace(/^wss?:\/\//, '')}
                         </span>
                         <span
@@ -530,30 +538,30 @@ export function Layout({ children }: { children: ReactNode }) {
                               ? 'bg-emerald-400'
                               : st === 'connecting'
                                 ? 'bg-amber-400'
-                                : 'bg-[#4b4d5a]'
+                                : 'bg-fw-surface-3'
                           }`}
                         />
                       </div>
                     ))}
                   </div>
                 )}
-                <div className="pt-1.5 mt-1.5 border-t border-[#222532] space-y-2">
+                <div className="pt-1.5 mt-1.5 border-t border-fw-outline-variant space-y-2">
                   <div
-                    className="w-full flex items-center justify-between gap-1.5 pt-0.5 text-[10px] text-[#c2bfb7]"
-                    title="Privacy switch: Inline loads stream, YouTube & music previews inside notes; Out (Private) blocks Google/Apple requests until you open links"
+                    className="w-full flex items-center justify-between gap-1.5 pt-0.5 text-[10px] text-fw-text-secondary"
+                    title="Privacy switch: Inline loads stream, YouTube & music previews inside notes; Links only blocks passive Google/Apple requests until you open links"
                   >
                     <span className="flex items-center gap-1 min-w-0">
                       {!inlineMediaPlayback ? (
-                        <ShieldCheck className="w-3 h-3 text-emerald-400 shrink-0" />
+                        <ShieldCheck className="w-3 h-3 text-fw-success-text shrink-0" />
                       ) : (
-                        <Play className="w-3 h-3 text-[#f59f00] shrink-0" />
+                        <Play className="w-3 h-3 text-fw-zap-text shrink-0" />
                       )}
-                      <span className="truncate">Streams &amp; YT</span>
+                      <span className="truncate">Media previews</span>
                     </span>
                     <div
                       role="group"
-                      aria-label="Stream and YouTube privacy playback mode"
-                      className="inline-flex items-center rounded-lg bg-[#0e0e11] border border-[#262938] p-0.5 gap-0.5 shrink-0"
+                      aria-label="Media previews playback mode"
+                      className="inline-flex items-center rounded-lg bg-fw-surface-0 border border-fw-outline-variant p-0.5 gap-0.5 shrink-0"
                     >
                       <button
                         type="button"
@@ -562,8 +570,8 @@ export function Layout({ children }: { children: ReactNode }) {
                         title="Play streams, YouTube & music previews inline inside notes"
                         className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold border transition cursor-pointer ${
                           inlineMediaPlayback
-                            ? 'bg-[#e8590c]/25 border-[#e8590c]/50 text-[#ff922b]'
-                            : 'border-transparent text-[#7c7a72] hover:text-[#d4d2cb]'
+                            ? 'bg-fw-primary-container border-fw-primary/50 text-fw-accent-text'
+                            : 'border-transparent text-fw-muted hover:text-fw-text-secondary'
                         }`}
                       >
                         Inline
@@ -575,27 +583,27 @@ export function Layout({ children }: { children: ReactNode }) {
                         title="Privacy mode: blocks passive YouTube/Google & Apple iTunes requests until you open links"
                         className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold border transition cursor-pointer inline-flex items-center gap-0.5 ${
                           !inlineMediaPlayback
-                            ? 'bg-emerald-600/25 border-emerald-500/50 text-emerald-300'
-                            : 'border-transparent text-[#7c7a72] hover:text-[#d4d2cb]'
+                            ? 'bg-emerald-600/20 border-emerald-500/45 text-fw-success-text'
+                            : 'border-transparent text-fw-muted hover:text-fw-text-secondary'
                         }`}
                       >
                         <ShieldCheck className="w-2.5 h-2.5 shrink-0" />
-                        <span>Out</span>
+                        <span>Links only</span>
                       </button>
                     </div>
                   </div>
                   <div
-                    className="w-full flex items-center justify-between gap-1.5 text-[10px] text-[#c2bfb7]"
+                    className="w-full flex items-center justify-between gap-1.5 text-[10px] text-fw-text-secondary"
                     title="Show (On) or hide (Off) replies in your feed"
                   >
                     <span className="flex items-center gap-1 min-w-0">
-                      <MessageSquare className="w-3 h-3 text-[#f59f00] shrink-0" />
+                      <MessageSquare className="w-3 h-3 text-fw-zap-text shrink-0" />
                       <span className="truncate">Feed Replies</span>
                     </span>
                     <div
                       role="group"
                       aria-label="Feed replies display mode"
-                      className="inline-flex items-center rounded-lg bg-[#0e0e11] border border-[#262938] p-0.5 gap-0.5 shrink-0"
+                      className="inline-flex items-center rounded-lg bg-fw-surface-0 border border-fw-outline-variant p-0.5 gap-0.5 shrink-0"
                     >
                       <button
                         type="button"
@@ -604,8 +612,8 @@ export function Layout({ children }: { children: ReactNode }) {
                         title="Show replies in your feed"
                         className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold border transition cursor-pointer ${
                           showRepliesInFollows
-                            ? 'bg-emerald-600/25 border-emerald-500/50 text-emerald-300'
-                            : 'border-transparent text-[#7c7a72] hover:text-[#d4d2cb]'
+                            ? 'bg-emerald-600/20 border-emerald-500/45 text-fw-success-text'
+                            : 'border-transparent text-fw-muted hover:text-fw-text-secondary'
                         }`}
                       >
                         On
@@ -617,8 +625,8 @@ export function Layout({ children }: { children: ReactNode }) {
                         title="Hide replies in your feed"
                         className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold border transition cursor-pointer ${
                           !showRepliesInFollows
-                            ? 'bg-red-600/25 border-red-500/50 text-red-300'
-                            : 'border-transparent text-[#7c7a72] hover:text-[#d4d2cb]'
+                            ? 'bg-fw-surface-3 border-fw-outline text-fw-text'
+                            : 'border-transparent text-fw-muted hover:text-fw-text-secondary'
                         }`}
                       >
                         Off
@@ -629,9 +637,9 @@ export function Layout({ children }: { children: ReactNode }) {
               </div>
             </div>
 
-            <div className="mt-3 pt-3 border-t border-[#20222c]">
+            <div className="mt-3 pt-3 border-t border-fw-outline-variant">
               {pubkey ? (
-                <div className="flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-xl bg-[#15161c] border border-[#232530]">
+                <div className="flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-xl bg-fw-surface-1 border border-fw-outline-variant">
                   <Link to={`/p/${pubkey}`} className="flex items-center gap-2 min-w-0 flex-1">
                     <Avatar
                       src={profile?.picture}
@@ -644,7 +652,7 @@ export function Layout({ children }: { children: ReactNode }) {
                       <div className="text-xs font-semibold truncate">
                         {profile?.display_name || profile?.name || `${pubkey.slice(0, 10)}…`}
                       </div>
-                      <div className="text-[10px] text-[#9a9890] uppercase">{method}</div>
+                      <div className="text-[10px] text-fw-muted uppercase">{method}</div>
                     </div>
                   </Link>
                   <div className="flex items-center gap-0.5 shrink-0">
@@ -654,7 +662,7 @@ export function Layout({ children }: { children: ReactNode }) {
                       onClick={softLogout}
                       title="Lock / Sign out (keeps saved accounts & local cache)"
                       aria-label="Sign out"
-                      className="p-1.5 rounded-lg text-[#9a9890] hover:text-red-400 hover:bg-white/5 cursor-pointer"
+                      className="p-1.5 rounded-lg text-fw-muted hover:text-red-400 hover:bg-fw-surface-3 cursor-pointer"
                     >
                       <LogOut className="w-4 h-4" />
                     </button>
@@ -664,13 +672,13 @@ export function Layout({ children }: { children: ReactNode }) {
                 <div className="flex items-center gap-1.5">
                   <button
                     onClick={openAuthModal}
-                    className="flex-1 py-2.5 rounded-xl ember-gradient hover:opacity-95 text-white font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
+                    className="flex-1 py-2.5 rounded-xl ember-gradient hover:opacity-95 text-fw-on-primary font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <LogIn className="w-4 h-4" />
                     Sign In
                   </button>
                   {accounts.length > 0 && (
-                    <div className="rounded-xl bg-[#15161c] border border-[#232530] p-1">
+                    <div className="rounded-xl bg-fw-surface-1 border border-fw-outline-variant p-1">
                       <AccountSwitcher />
                     </div>
                   )}
@@ -699,9 +707,9 @@ export function Layout({ children }: { children: ReactNode }) {
         </aside>
 
         {/* Main Center Column */}
-        <main className="flex-1 min-w-0 border-r border-[#20222c] pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:pb-6">
+        <main className="flex-1 min-w-0 border-r border-fw-outline-variant pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:pb-6">
           {/* Mobile top bar */}
-          <header className="md:hidden sticky top-0 z-30 bg-[#0e0e11]/90 backdrop-blur-md border-b border-[#20222c] fw-safe-top">
+          <header className="md:hidden sticky top-0 z-30 bg-fw-surface-0/90 backdrop-blur-md border-b border-fw-outline-variant fw-safe-top">
             <div className="px-4 h-[52px] flex items-center justify-between">
               <Link
                 to="/"
@@ -717,7 +725,7 @@ export function Layout({ children }: { children: ReactNode }) {
                     <button
                       type="button"
                       onClick={() => setIosInstallOpen(true)}
-                      className="px-2.5 py-1 rounded-lg bg-[#161820] border border-[#2a2d3a] text-xs text-[#f59f00] flex items-center gap-1 cursor-pointer"
+                      className="px-2.5 py-1 rounded-lg bg-fw-surface-1 border border-fw-outline-variant text-xs text-fw-zap-text flex items-center gap-1 cursor-pointer"
                     >
                       <Share className="w-3.5 h-3.5" />
                       Install
@@ -728,7 +736,7 @@ export function Layout({ children }: { children: ReactNode }) {
                     href={ANDROID_APP_URL}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="px-2.5 py-1 rounded-lg bg-[#161820] border border-[#2a2d3a] text-xs text-[#f59f00] flex items-center gap-1"
+                    className="px-2.5 py-1 rounded-lg bg-fw-surface-1 border border-fw-outline-variant text-xs text-fw-zap-text flex items-center gap-1"
                   >
                     <Smartphone className="w-3.5 h-3.5" />
                     App
@@ -747,7 +755,7 @@ export function Layout({ children }: { children: ReactNode }) {
                 ) : (
                   <button
                     onClick={openAuthModal}
-                    className="px-3 py-1 rounded-lg bg-[#e8590c] text-xs font-semibold cursor-pointer"
+                    className="px-3 py-1 rounded-lg bg-fw-primary text-fw-on-primary text-xs font-semibold cursor-pointer"
                   >
                     Sign In
                   </button>
@@ -765,7 +773,7 @@ export function Layout({ children }: { children: ReactNode }) {
             {sidebarProfilePubkey ? (
               <Suspense
                 fallback={
-                  <div className="h-40 rounded-2xl bg-[#15161c] border border-[#232530] animate-pulse" />
+                  <div className="h-40 rounded-2xl bg-fw-surface-1 border border-fw-outline-variant animate-pulse" />
                 }
               >
                 <ProfileSidebar pubkey={sidebarProfilePubkey} />
@@ -774,7 +782,7 @@ export function Layout({ children }: { children: ReactNode }) {
               <TrendingSidebar />
             )}
 
-            <footer className="text-[11px] text-[#6f6d66] px-1 space-y-1">
+            <footer className="text-[11px] text-fw-muted px-1 space-y-1">
               <div>Zero analytics · Zero trackers · Zero Google Sign-In</div>
               <div>
                 Relay: <span className="font-mono">{FIREWISP_RELAY.replace('wss://', '')}</span>
@@ -784,8 +792,11 @@ export function Layout({ children }: { children: ReactNode }) {
         )}
       </div>
 
-      {/* Mobile Bottom Nav */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-[#0e0e11]/95 backdrop-blur-md border-t border-[#20222c] flex justify-around pt-2 fw-safe-bottom">
+      {/* 5-slot Mobile Bottom Nav + Accessible More Sheet */}
+      <nav
+        aria-label="Mobile primary navigation"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-fw-surface-0/95 backdrop-blur-md border-t border-fw-outline-variant flex justify-around pt-2 fw-safe-bottom"
+      >
         {[
           {
             to: '/',
@@ -798,34 +809,48 @@ export function Layout({ children }: { children: ReactNode }) {
                   ? '99+'
                   : pendingFeedCount
                 : (undefined as string | number | undefined),
+            badgeLabel:
+              pendingFeedCount > 0 ? `${pendingFeedCount} new feed posts` : undefined,
             tone: 'orange' as 'red' | 'green' | 'orange' | undefined,
           },
           { to: '/search', icon: NavSearchIcon, label: 'Search' },
-          { to: '/live', icon: NavLiveIcon, label: 'Live', badge: liveCount > 0 ? liveCount : undefined, tone: 'red' as const },
+          {
+            to: '/live',
+            icon: NavLiveIcon,
+            label: 'Live',
+            badge: liveCount > 0 ? liveCount : undefined,
+            badgeLabel: liveCount > 0 ? `${liveCount} live streams` : undefined,
+            tone: 'red' as const,
+          },
           {
             to: '/notifications',
             icon: NavNotificationsIcon,
-            label: 'Notifications',
+            label: 'Alerts',
             badge:
               unreadNotificationCount > 0
                 ? unreadNotificationCount > 99
                   ? '99+'
                   : unreadNotificationCount
                 : undefined,
+            badgeLabel:
+              unreadNotificationCount > 0
+                ? `${unreadNotificationCount} unread notifications`
+                : undefined,
             tone: 'green' as const,
           },
-          ...(pubkey ? [{ to: '/messages', icon: NavMessagesIcon, label: 'DMs' }] : []),
-          ...(showBookmarksNav ? [{ to: '/bookmarks', icon: NavBookmarksIcon, label: 'Bookmarks' }] : []),
-          { to: '/settings', icon: NavSettingsIcon, label: 'Settings' },
-        ].map(({ to, icon: Icon, label, end, badge, tone }) => (
+        ].map(({ to, icon: Icon, label, end, badge, badgeLabel, tone }) => (
           <NavLink
             key={to}
             to={to}
             end={end}
-            onClick={(e) => scrollTopIfCurrent(e, to)}
+            aria-label={badgeLabel ? `${label}, ${badgeLabel}` : label}
+            onClick={(e) => {
+              closeMobileMore(false)
+              scrollTopIfCurrent(e, to)
+            }}
             className={({ isActive }) =>
-              `flex flex-col items-center gap-0.5 text-[10px] px-1.5 py-0.5 min-w-0 ${
-                isActive ? 'text-[#ff8a3d]' : 'text-[#8c8a82]'
+              `flex flex-col items-center gap-0.5 text-[10px] px-2 py-0.5 min-w-0 ${
+                isActive ? 'text-fw-accent-text' : 'text-fw-muted'
               }`
             }
           >
@@ -833,11 +858,12 @@ export function Layout({ children }: { children: ReactNode }) {
               <Icon className="w-5 h-5" />
               {badge !== undefined && (
                 <span
+                  aria-hidden="true"
                   className={`absolute -top-1.5 -right-2.5 px-1 min-w-[16px] h-4 rounded-full text-[9px] font-bold flex items-center justify-center tabular-nums leading-none ${
                     tone === 'green'
                       ? 'bg-emerald-500 text-black'
                       : tone === 'orange'
-                        ? 'bg-[#e8590c] text-white'
+                        ? 'bg-fw-primary text-fw-on-primary'
                         : 'bg-red-600 text-white'
                   }`}
                 >
@@ -848,11 +874,263 @@ export function Layout({ children }: { children: ReactNode }) {
             <span className="truncate max-w-[68px]">{label}</span>
           </NavLink>
         ))}
+
+        <button
+          ref={mobileMoreBtnRef}
+          type="button"
+          aria-expanded={mobileMoreOpen}
+          aria-haspopup="dialog"
+          aria-label="More destinations and controls"
+          onClick={() => setMobileMoreOpen((o) => !o)}
+          className={`flex flex-col items-center gap-0.5 text-[10px] px-2 py-0.5 min-w-0 cursor-pointer ${
+            mobileMoreOpen ? 'text-fw-accent-text' : 'text-fw-muted'
+          }`}
+        >
+          <Menu className="w-5 h-5" />
+          <span>More</span>
+        </button>
       </nav>
+
+      {/* Mobile More Navigation & Controls Sheet */}
+      {mobileMoreOpen && (
+        <div
+          onClick={() => closeMobileMore(true)}
+          role="dialog"
+          aria-modal="true"
+          aria-label="More navigation and controls"
+          className="md:hidden fixed inset-0 z-40 bg-black/70 backdrop-blur-xs flex items-end justify-center"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg rounded-t-2xl bg-fw-surface-1 border-t border-x border-fw-outline-variant p-4 pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] space-y-3 shadow-2xl max-h-[85dvh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <img src="/firewisp-logo.png" alt="Fire Wisp" className="w-6 h-6 rounded-lg" />
+                <span className="font-bold text-sm text-fw-text">Fire Wisp Menu</span>
+                <span className="text-[11px] text-fw-success-text font-medium tabular-nums">
+                  · {connectedCount}/{totalCount} relays
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => closeMobileMore(true)}
+                aria-label="Close More menu"
+                className="p-1.5 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-3 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Account strip */}
+            {pubkey ? (
+              <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-fw-surface-2 border border-fw-outline-variant">
+                <Link
+                  to={`/p/${pubkey}`}
+                  onClick={() => closeMobileMore(false)}
+                  className="flex items-center gap-2.5 min-w-0 flex-1"
+                >
+                  <Avatar
+                    src={profile?.picture}
+                    pubkey={pubkey}
+                    name={profile?.display_name || profile?.name}
+                    size="sm"
+                    disableHoverPreview
+                  />
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-fw-text truncate">
+                      {profile?.display_name || profile?.name || `${pubkey.slice(0, 10)}…`}
+                    </div>
+                    <div className="text-[10px] text-fw-muted uppercase">{method}</div>
+                  </div>
+                </Link>
+                <div className="flex items-center gap-1 shrink-0">
+                  <AccountSwitcher />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      closeMobileMore(false)
+                      softLogout()
+                    }}
+                    title="Lock / Sign out (keeps saved accounts & local cache)"
+                    aria-label="Sign out"
+                    className="p-1.5 rounded-lg text-fw-muted hover:text-fw-error-text hover:bg-fw-surface-3 cursor-pointer"
+                  >
+                    <LogOut className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeMobileMore(false)
+                    openAuthModal()
+                  }}
+                  className="flex-1 py-2.5 rounded-xl ember-gradient text-fw-on-primary font-semibold text-xs flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <LogIn className="w-4 h-4" />
+                  Sign In
+                </button>
+                {accounts.length > 0 && (
+                  <div className="rounded-xl bg-fw-surface-2 border border-fw-outline-variant p-1">
+                    <AccountSwitcher />
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Destinations grid (same account gates as desktop + Appearance shortcut inside Settings) */}
+            <div className="grid grid-cols-2 gap-2">
+              {pubkey && (
+                <NavLink
+                  to="/messages"
+                  onClick={() => closeMobileMore(false)}
+                  className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant text-xs font-medium text-fw-text"
+                >
+                  <NavMessagesIcon className="w-4 h-4 shrink-0" />
+                  <span>Messages</span>
+                </NavLink>
+              )}
+              {pubkey && (
+                <NavLink
+                  to="/lists"
+                  onClick={() => closeMobileMore(false)}
+                  className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant text-xs font-medium text-fw-text"
+                >
+                  <NavListsIcon className="w-4 h-4 shrink-0" />
+                  <span>Lists</span>
+                </NavLink>
+              )}
+              {pubkey && (
+                <NavLink
+                  to={`/p/${pubkey}`}
+                  onClick={() => closeMobileMore(false)}
+                  className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant text-xs font-medium text-fw-text"
+                >
+                  <NavProfileIcon className="w-4 h-4 shrink-0" />
+                  <span>Profile</span>
+                </NavLink>
+              )}
+              <NavLink
+                to="/bookmarks"
+                onClick={() => closeMobileMore(false)}
+                className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant text-xs font-medium text-fw-text"
+              >
+                <NavBookmarksIcon className="w-4 h-4 shrink-0" />
+                <span>Bookmarks</span>
+              </NavLink>
+              <NavLink
+                to="/settings"
+                onClick={() => closeMobileMore(false)}
+                className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant text-xs font-medium text-fw-text col-span-2"
+              >
+                <NavSettingsIcon className="w-4 h-4 shrink-0" />
+                <span>Settings &amp; Appearance (5 Themes)</span>
+              </NavLink>
+            </div>
+
+            {/* Quick privacy & feed controls */}
+            <div className="p-3 rounded-xl bg-fw-surface-2 border border-fw-outline-variant space-y-2.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="font-medium text-fw-text">Media previews</div>
+                  <div className="text-[11px] text-fw-muted">
+                    Links only blocks external requests until clicked
+                  </div>
+                </div>
+                <div className="inline-flex rounded-lg bg-fw-surface-0 border border-fw-outline-variant p-0.5 gap-0.5 shrink-0">
+                  <button
+                    type="button"
+                    aria-pressed={inlineMediaPlayback}
+                    onClick={() => setInlineMediaPlayback(true)}
+                    className={`px-2 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
+                      inlineMediaPlayback
+                        ? 'bg-fw-primary-container text-fw-accent-text'
+                        : 'text-fw-muted'
+                    }`}
+                  >
+                    Inline
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={!inlineMediaPlayback}
+                    onClick={() => setInlineMediaPlayback(false)}
+                    className={`px-2 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
+                      !inlineMediaPlayback
+                        ? 'bg-emerald-600/20 text-fw-success-text'
+                        : 'text-fw-muted'
+                    }`}
+                  >
+                    Links only
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pt-2 border-t border-fw-outline-variant">
+                <div className="font-medium text-fw-text">Feed Replies</div>
+                <div className="inline-flex rounded-lg bg-fw-surface-0 border border-fw-outline-variant p-0.5 gap-0.5 shrink-0">
+                  <button
+                    type="button"
+                    aria-pressed={showRepliesInFollows}
+                    onClick={() => setShowRepliesInFollows(true)}
+                    className={`px-2 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
+                      showRepliesInFollows
+                        ? 'bg-emerald-600/20 text-fw-success-text'
+                        : 'text-fw-muted'
+                    }`}
+                  >
+                    On
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={!showRepliesInFollows}
+                    onClick={() => setShowRepliesInFollows(false)}
+                    className={`px-2 py-1 rounded-md text-[11px] font-semibold cursor-pointer ${
+                      !showRepliesInFollows
+                        ? 'bg-fw-surface-3 text-fw-text'
+                        : 'text-fw-muted'
+                    }`}
+                  >
+                    Off
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            {isIos ? (
+              !isStandalonePwa && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    closeMobileMore(false)
+                    setIosInstallOpen(true)
+                  }}
+                  className="w-full py-2 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant text-xs font-medium text-fw-zap-text flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Share className="w-3.5 h-3.5" />
+                  Install Fire Wisp on iOS
+                </button>
+              )
+            ) : (
+              <a
+                href={ANDROID_APP_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full py-2 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant text-xs font-medium text-fw-zap-text flex items-center justify-center gap-1.5"
+              >
+                <Smartphone className="w-3.5 h-3.5" />
+                Get Fire Wisp for Android
+              </a>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* PoW Mining Status Pill */}
       {powBusyMessage && (
-        <div className="fixed bottom-[calc(4.25rem+env(safe-area-inset-bottom,0px))] md:bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-[#1a1c24] border border-[#f59f00]/40 shadow-xl flex items-center gap-2 text-xs text-[#f59f00]">
+        <div className="fixed bottom-[calc(4.25rem+env(safe-area-inset-bottom,0px))] md:bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-fw-surface-2 border border-fw-zap/40 shadow-xl flex items-center gap-2 text-xs text-fw-zap-text">
           <Cpu className="w-4 h-4 animate-pulse" />
           {powBusyMessage}
         </div>
@@ -862,7 +1140,7 @@ export function Layout({ children }: { children: ReactNode }) {
       {toastMessage && !powBusyMessage && (
         <button
           onClick={() => setToast(null)}
-          className={`fixed z-50 px-4 py-2.5 rounded-xl bg-[#1a1c24] border border-[#2f3344] shadow-xl text-xs text-[#f4f1ea] hover:border-[#e8590c] cursor-pointer ${
+          className={`fixed z-50 px-4 py-2.5 rounded-xl bg-fw-surface-2 border border-fw-outline-variant shadow-xl text-xs text-fw-text hover:border-fw-primary cursor-pointer ${
             hasMiniPlayer
               ? 'bottom-[calc(4.25rem+env(safe-area-inset-bottom,0px))] md:bottom-5 left-1/2 -translate-x-1/2'
               : 'bottom-[calc(4.25rem+env(safe-area-inset-bottom,0px))] md:bottom-5 right-5'
@@ -895,38 +1173,38 @@ export function Layout({ children }: { children: ReactNode }) {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm rounded-2xl bg-[#15161c] border border-[#2a2d3d] p-4 space-y-3 shadow-2xl"
+            className="w-full max-w-sm rounded-2xl bg-fw-surface-1 border border-fw-outline-variant p-4 space-y-3 shadow-2xl"
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <img src="/firewisp-logo.png" alt="Fire Wisp" className="w-7 h-7 rounded-lg" />
-                <h2 className="font-bold text-sm text-white">Install Fire Wisp on iOS</h2>
+                <h2 className="font-bold text-sm text-fw-text">Install Fire Wisp on iOS</h2>
               </div>
               <button
                 type="button"
                 onClick={() => setIosInstallOpen(false)}
                 aria-label="Close install instructions"
-                className="p-1 rounded-lg text-[#9a9890] hover:text-white cursor-pointer"
+                className="p-1 rounded-lg text-fw-muted hover:text-fw-text cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <p className="text-xs text-[#c2bfb7] leading-relaxed">
+            <p className="text-xs text-fw-text-secondary leading-relaxed">
               Add Fire Wisp to your iPhone or iPad Home Screen to run it full-screen like a native app (no App Store required):
             </p>
-            <ol className="text-xs text-[#ece9e1] space-y-2 pl-4 list-decimal">
+            <ol className="text-xs text-fw-text space-y-2 pl-4 list-decimal">
               <li>
-                Tap Safari&apos;s <span className="font-semibold text-[#ff922b]">Share</span> button{' '}
-                <Share className="w-3.5 h-3.5 inline-block text-[#ff922b] -mt-0.5" /> at the bottom of the screen.
+                Tap Safari&apos;s <span className="font-semibold text-fw-accent-text">Share</span> button{' '}
+                <Share className="w-3.5 h-3.5 inline-block text-fw-accent-text -mt-0.5" /> at the bottom of the screen.
               </li>
               <li>
-                Scroll down and tap <span className="font-semibold text-white">Add to Home Screen</span>, then tap <span className="font-semibold text-white">Add</span>.
+                Scroll down and tap <span className="font-semibold text-fw-text">Add to Home Screen</span>, then tap <span className="font-semibold text-fw-text">Add</span>.
               </li>
             </ol>
             <button
               type="button"
               onClick={() => setIosInstallOpen(false)}
-              className="w-full py-2 rounded-xl bg-[#e8590c] hover:bg-[#d9480f] text-xs font-semibold text-white cursor-pointer"
+              className="w-full py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-xs font-semibold text-fw-on-primary cursor-pointer"
             >
               Got it
             </button>

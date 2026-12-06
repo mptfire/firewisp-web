@@ -14,12 +14,12 @@ export function AndroidSection({ isOpen, onToggle }: AndroidSectionProps) {
       id="android"
       title="Fire Wisp for Android"
       icon={Smartphone}
-      badge={<span className="text-[11px] text-[#8c8a82]">APK · Zapstore · GitHub</span>}
+      badge={<span className="text-[11px] text-fw-muted">APK · Zapstore · GitHub</span>}
       isOpen={isOpen}
       onToggle={onToggle}
     >
-      <div className="p-3.5 rounded-2xl bg-[#15161c] border border-[#232530] space-y-3">
-        <p className="text-xs text-[#9a9890] leading-relaxed">
+      <div className="p-3.5 rounded-2xl bg-fw-surface-1 border border-fw-outline-variant space-y-3">
+        <p className="text-xs text-fw-muted leading-relaxed">
           Built-in fail-closed Tor, Amber signer, NIP-49 backups, and a self-custodial Lightning
           wallet.
         </p>
@@ -28,7 +28,7 @@ export function AndroidSection({ isOpen, onToggle }: AndroidSectionProps) {
             href={ANDROID_APP_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex-1 min-w-[140px] px-3.5 py-2 rounded-xl bg-[#e8590c] hover:bg-[#d9480f] text-xs font-semibold text-center text-white flex items-center justify-center gap-1.5 transition"
+            className="flex-1 min-w-[140px] px-3.5 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-xs font-semibold text-center text-fw-on-primary flex items-center justify-center gap-1.5 transition"
           >
             <Smartphone className="w-3.5 h-3.5" />
             Download APK
@@ -37,7 +37,7 @@ export function AndroidSection({ isOpen, onToggle }: AndroidSectionProps) {
             href={ZAPSTORE_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex-1 min-w-[140px] px-3.5 py-2 rounded-xl bg-[#1d1f29] hover:bg-[#262936] text-xs font-medium text-center text-[#d4d2cb] flex items-center justify-center gap-1.5 transition"
+            className="flex-1 min-w-[140px] px-3.5 py-2 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 text-xs font-medium text-center text-fw-text-secondary flex items-center justify-center gap-1.5 transition"
           >
             <ExternalLink className="w-3.5 h-3.5" />
             Also on Zapstore
@@ -46,9 +46,9 @@ export function AndroidSection({ isOpen, onToggle }: AndroidSectionProps) {
             href={ANDROID_GITHUB_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex-1 min-w-[140px] px-3.5 py-2 rounded-xl bg-[#1d1f29] hover:bg-[#262936] text-xs font-medium text-center text-[#d4d2cb] flex items-center justify-center gap-1.5 transition"
+            className="flex-1 min-w-[140px] px-3.5 py-2 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 text-xs font-medium text-center text-fw-text-secondary flex items-center justify-center gap-1.5 transition"
           >
-            <Code2 className="w-3.5 h-3.5 text-[#f59f00]" />
+            <Code2 className="w-3.5 h-3.5 text-fw-zap-text" />
             Build from GitHub
           </a>
         </div>

@@ -106,36 +106,36 @@ const TrendingPostCard = memo(function TrendingPostCard({ eventId }: { eventId: 
   return (
     <Link
       to={`/e/${ev.id}`}
-      className="block p-3 rounded-xl bg-[#1a1c24]/75 hover:bg-[#202330] border border-[#252836] hover:border-[#e8590c]/40 transition group"
+      className="block p-3 rounded-xl bg-fw-surface-2/75 hover:bg-fw-surface-2 border border-fw-outline-variant hover:border-fw-primary/40 transition group"
     >
       {/* Author header */}
       <div className="flex items-center justify-between gap-2 mb-1.5">
         <div className="flex items-center gap-2 min-w-0">
           <Avatar src={profile?.picture} pubkey={ev.pubkey} name={authorName} size="sm" />
           <div className="min-w-0">
-            <div className="text-xs font-semibold text-white truncate group-hover:text-[#ff922b] transition leading-tight">
+            <div className="text-xs font-semibold text-fw-text truncate group-hover:text-fw-accent-text transition leading-tight">
               {authorName}
             </div>
             {handle && (
-              <div className="text-[10px] text-[#7c7a72] truncate leading-tight">{handle}</div>
+              <div className="text-[10px] text-fw-muted truncate leading-tight">{handle}</div>
             )}
           </div>
         </div>
-        <span className="text-[10px] text-[#7c7a72] shrink-0 self-start pt-0.5">
+        <span className="text-[10px] text-fw-muted shrink-0 self-start pt-0.5">
           {formatRelativeTime(ev.created_at, { includeWeeks: false })}
         </span>
       </div>
 
       {/* Text snippet */}
       {snippet && (
-        <p className="text-xs text-[#d6d3cb] line-clamp-3 leading-relaxed break-words">
+        <p className="text-xs text-fw-text line-clamp-3 leading-relaxed break-words">
           {snippet}
         </p>
       )}
 
       {/* Rich media preview */}
       {firstImg && (
-        <div className="mt-2 rounded-lg overflow-hidden border border-[#2a2d3d] bg-[#111218]">
+        <div className="mt-2 rounded-lg overflow-hidden border border-fw-outline-variant bg-fw-surface-0">
           <img
             src={firstImg}
             alt=""
@@ -146,7 +146,7 @@ const TrendingPostCard = memo(function TrendingPostCard({ eventId }: { eventId: 
         </div>
       )}
       {!firstImg && firstVideo && (
-        <div className="mt-2 relative rounded-lg overflow-hidden border border-[#2a2d3d] bg-black aspect-video max-h-40">
+        <div className="mt-2 relative rounded-lg overflow-hidden border border-fw-outline-variant bg-black aspect-video max-h-40">
           {firstVideo.poster ? (
             <img
               src={firstVideo.poster}
@@ -169,13 +169,13 @@ const TrendingPostCard = memo(function TrendingPostCard({ eventId }: { eventId: 
               <Play className="w-4 h-4 fill-white ml-0.5" />
             </span>
           </div>
-          <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/80 text-[9px] font-bold tracking-wider uppercase text-[#f59f00]">
+          <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/80 text-[9px] font-bold tracking-wider uppercase text-fw-zap-text">
             Video
           </span>
         </div>
       )}
       {!firstImg && !firstVideo && firstYoutube && (
-        <div className="mt-2 relative rounded-lg overflow-hidden border border-[#2a2d3d] bg-black aspect-video max-h-40">
+        <div className="mt-2 relative rounded-lg overflow-hidden border border-fw-outline-variant bg-black aspect-video max-h-40">
           {youtubeThumbUrl ? (
             <img
               src={youtubeThumbUrl}
@@ -185,7 +185,7 @@ const TrendingPostCard = memo(function TrendingPostCard({ eventId }: { eventId: 
               className="w-full h-full object-cover group-hover:scale-[1.02] transition duration-300"
             />
           ) : (
-            <div className="w-full h-full bg-gradient-to-br from-[#231214] via-[#15161e] to-[#0e0e11]" />
+            <div className="w-full h-full bg-gradient-to-br from-fw-surface-2 via-fw-surface-1 to-fw-surface-0" />
           )}
           <div className="absolute inset-0 bg-black/25 flex items-center justify-center pointer-events-none">
             <span className="w-9 h-9 rounded-full bg-red-600/90 text-white flex items-center justify-center shadow-lg">
@@ -206,7 +206,7 @@ const TrendingPostCard = memo(function TrendingPostCard({ eventId }: { eventId: 
 
       {/* Engagement footer */}
       {hasStats && (
-        <div className="mt-2 pt-1.5 border-t border-[#242736]/80 flex items-center gap-3 text-[11px] text-[#8c8a82]">
+        <div className="mt-2 pt-1.5 border-t border-fw-outline-variant/80 flex items-center gap-3 text-[11px] text-fw-muted">
           {replies > 0 && (
             <span className="flex items-center gap-1">
               <MessageCircle className="w-3 h-3" />
@@ -226,8 +226,8 @@ const TrendingPostCard = memo(function TrendingPostCard({ eventId }: { eventId: 
             </span>
           )}
           {zapSats > 0 && (
-            <span className="flex items-center gap-1 text-[#f59f00] ml-auto font-medium">
-              <Zap className="w-3 h-3 fill-[#f59f00]/30" />
+            <span className="flex items-center gap-1 text-fw-zap-text ml-auto font-medium">
+              <Zap className="w-3 h-3 fill-fw-zap/30" />
               {formatCompactCount(zapSats, { lowercaseK: true, stripTrailingZero: false })}
             </span>
           )}
@@ -436,7 +436,7 @@ export function TrendingSidebar() {
         : '/lists'
 
   return (
-    <div className="p-3.5 rounded-2xl bg-[#15161c] border border-[#232530]">
+    <div className="p-3.5 rounded-2xl bg-fw-surface-1 border border-fw-outline-variant">
       <div className="flex items-center justify-between gap-2 mb-2.5">
         <div className="flex items-center gap-1.5 min-w-0 flex-1">
           <ModeIcon
@@ -447,7 +447,7 @@ export function TrendingSidebar() {
                   ? 'text-cyan-400'
                   : selectedListDTag
                     ? 'text-purple-400'
-                    : 'text-[#e8590c]'
+                    : 'text-fw-accent-text'
             }`}
           />
           <select
@@ -455,64 +455,64 @@ export function TrendingSidebar() {
             value={sidebarFeedMode}
             onChange={(e) => setSidebarFeedMode(e.target.value as SidebarFeedMode)}
             title="Switch right sidebar feed"
-            className="w-full min-w-0 px-2 py-1 rounded-lg bg-[#0e0e11] border border-[#262938] hover:border-[#3b4057] text-xs font-semibold text-[#e4e1d8] focus:outline-none focus:border-[#e8590c] truncate cursor-pointer"
+            className="w-full min-w-0 px-2 py-1 rounded-lg bg-fw-surface-0 border border-fw-outline-variant hover:border-fw-outline text-xs font-semibold text-fw-text focus:outline-none focus:border-fw-primary truncate cursor-pointer"
           >
-            <optgroup label="Built-in" className="bg-[#14151e] text-[#9a9890]">
+            <optgroup label="Built-in" className="bg-fw-surface-1 text-fw-muted">
               {SIDEBAR_FEED_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value} className="bg-[#14151e] text-white">
+                <option key={opt.value} value={opt.value} className="bg-fw-surface-1 text-fw-text">
                   {opt.label}
                 </option>
               ))}
             </optgroup>
             {((pubkey && dropdownLists.length > 0) || Boolean(selectedListDTag)) && (
-              <optgroup label="Your Lists" className="bg-[#14151e] text-[#9a9890]">
+              <optgroup label="Your Lists" className="bg-fw-surface-1 text-fw-muted">
                 {dropdownLists.map((l) => (
                   <option
                     key={l.dTag}
                     value={makeListFeedKey(l.dTag)}
-                    className="bg-[#14151e] text-white"
+                    className="bg-fw-surface-1 text-fw-text"
                   >
                     {l.name} ({l.members.length})
                   </option>
                 ))}
                 {selectedListDTag && !selectedList && (
-                  <option value={sidebarFeedMode} className="bg-[#14151e] text-white">
+                  <option value={sidebarFeedMode} className="bg-fw-surface-1 text-fw-text">
                     {listsLoading ? 'Loading list…' : 'Saved list'}
                   </option>
                 )}
               </optgroup>
             )}
             {((pubkey && dropdownInterestSets.length > 0) || Boolean(selectedInterestDTag)) && (
-              <optgroup label="Interest Sets" className="bg-[#14151e] text-[#9a9890]">
+              <optgroup label="Interest Sets" className="bg-fw-surface-1 text-fw-muted">
                 {dropdownInterestSets.map((s) => (
                   <option
                     key={s.dTag}
                     value={makeInterestFeedKey(s.dTag)}
-                    className="bg-[#14151e] text-white"
+                    className="bg-fw-surface-1 text-fw-text"
                   >
                     {s.name} (#{s.items.length})
                   </option>
                 ))}
                 {selectedInterestDTag && !selectedInterest && (
-                  <option value={sidebarFeedMode} className="bg-[#14151e] text-white">
+                  <option value={sidebarFeedMode} className="bg-fw-surface-1 text-fw-text">
                     {listsLoading ? 'Loading interests…' : 'Saved interest set'}
                   </option>
                 )}
               </optgroup>
             )}
             {((pubkey && dropdownRelaySets.length > 0) || Boolean(selectedRelaySetDTag)) && (
-              <optgroup label="Relay Sets" className="bg-[#14151e] text-[#9a9890]">
+              <optgroup label="Relay Sets" className="bg-fw-surface-1 text-fw-muted">
                 {dropdownRelaySets.map((s) => (
                   <option
                     key={s.dTag}
                     value={makeRelaySetFeedKey(s.dTag)}
-                    className="bg-[#14151e] text-white"
+                    className="bg-fw-surface-1 text-fw-text"
                   >
                     {s.name} ({s.items.length})
                   </option>
                 ))}
                 {selectedRelaySetDTag && !selectedRelaySet && (
-                  <option value={sidebarFeedMode} className="bg-[#14151e] text-white">
+                  <option value={sidebarFeedMode} className="bg-fw-surface-1 text-fw-text">
                     {listsLoading ? 'Loading relays…' : 'Saved relay set'}
                   </option>
                 )}
@@ -526,16 +526,16 @@ export function TrendingSidebar() {
             onClick={() => void loadSidebarFeed(sidebarFeedMode, true)}
             disabled={isBusy}
             title="Refresh posts"
-            className="p-1 rounded-lg text-[#8c8a82] hover:text-white hover:bg-white/5 cursor-pointer disabled:opacity-40"
+            className="p-1 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-3 cursor-pointer disabled:opacity-40"
           >
             <RefreshCw
-              className={`w-3 h-3 ${isBusy ? 'animate-spin text-[#e8590c]' : ''}`}
+              className={`w-3 h-3 ${isBusy ? 'animate-spin text-fw-accent-text' : ''}`}
             />
           </button>
           <button
             type="button"
             onClick={handleSeeAll}
-            className="text-[11px] text-[#ff8a3d] hover:underline cursor-pointer whitespace-nowrap"
+            className="text-[11px] text-fw-accent-text hover:underline cursor-pointer whitespace-nowrap"
           >
             See all
           </button>
@@ -545,19 +545,19 @@ export function TrendingSidebar() {
       {isBusy && postIds.length === 0 ? (
         <div className="space-y-2.5 animate-pulse">
           {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="p-3 rounded-xl bg-[#1a1c24]/70 space-y-2">
+            <div key={i} className="p-3 rounded-xl bg-fw-surface-2/70 space-y-2">
               <div className="flex items-center gap-2">
-                <div className="w-6 h-6 rounded-full bg-[#252836]" />
-                <div className="h-3 w-24 rounded bg-[#252836]" />
+                <div className="w-6 h-6 rounded-full bg-fw-surface-3" />
+                <div className="h-3 w-24 rounded bg-fw-surface-3" />
               </div>
-              <div className="h-3 w-full rounded bg-[#222533]" />
-              <div className="h-3 w-4/5 rounded bg-[#222533]" />
+              <div className="h-3 w-full rounded bg-fw-surface-2" />
+              <div className="h-3 w-4/5 rounded bg-fw-surface-2" />
             </div>
           ))}
         </div>
       ) : postIds.length === 0 ? (
         <div className="space-y-2">
-          <p className="text-xs text-[#6f6d66]">{emptyMessage}</p>
+          <p className="text-xs text-fw-muted">{emptyMessage}</p>
           {isCustomSetMode && selectedCustomObj && selectedCustomCount === 0 && (
             <Link
               to={emptyManageLink}
@@ -570,7 +570,7 @@ export function TrendingSidebar() {
             <button
               type="button"
               onClick={() => setSidebarFeedMode('trending')}
-              className="text-[11px] text-[#ff8a3d] hover:underline cursor-pointer"
+              className="text-[11px] text-fw-accent-text hover:underline cursor-pointer"
             >
               Switch back to Trending
             </button>

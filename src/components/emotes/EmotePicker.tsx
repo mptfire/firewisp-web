@@ -135,9 +135,9 @@ export const EmotePicker: React.FC<EmotePickerProps> = ({
       ref={containerRef}
       role="dialog"
       aria-label="Emote picker"
-      className={`absolute z-50 w-72 sm:w-80 max-w-[92vw] overflow-hidden rounded-2xl border border-[#2a2d3d] bg-[#14151e]/95 shadow-2xl backdrop-blur-md ${verticalClass} ${horizontalClass} ${className}`}
+      className={`absolute z-50 w-72 sm:w-80 max-w-[92vw] overflow-hidden rounded-2xl border border-fw-outline-variant bg-fw-surface-1/95 shadow-2xl backdrop-blur-md ${verticalClass} ${horizontalClass} ${className}`}
     >
-      <div className="border-b border-[#232530] p-2">
+      <div className="border-b border-fw-outline-variant p-2">
         <input
           ref={searchInputRef}
           type="text"
@@ -145,7 +145,7 @@ export const EmotePicker: React.FC<EmotePickerProps> = ({
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search emojis (fire, zap, smile, gm)…"
           aria-label="Search emojis"
-          className="w-full rounded-lg border border-[#2a2d3a] bg-[#0e0f14] px-2.5 py-1.5 text-xs text-white placeholder-[#6f6d66] outline-none focus:border-[#e8590c]"
+          className="w-full rounded-lg border border-fw-outline-variant bg-fw-surface-0 px-2.5 py-1.5 text-xs text-fw-text placeholder-fw-muted outline-none focus:border-fw-primary"
         />
       </div>
 
@@ -153,7 +153,7 @@ export const EmotePicker: React.FC<EmotePickerProps> = ({
         <div
           role="tablist"
           aria-label="Emote categories"
-          className="flex items-center gap-1 border-b border-[#232530] px-2 py-1.5"
+          className="flex items-center gap-1 border-b border-fw-outline-variant px-2 py-1.5"
         >
           {tabs.map((tab) => {
             const isSelected = effectiveTab === tab.id
@@ -167,8 +167,8 @@ export const EmotePicker: React.FC<EmotePickerProps> = ({
                 onClick={() => setActiveTab(tab.id)}
                 className={`flex h-7 flex-1 items-center justify-center rounded-lg text-sm transition-colors cursor-pointer ${
                   isSelected
-                    ? 'bg-[#e8590c]/20 text-[#ff922b] ring-1 ring-[#e8590c]/40'
-                    : 'text-[#8c8a82] hover:bg-white/5 hover:text-white'
+                    ? 'bg-fw-primary/20 text-fw-accent-text ring-1 ring-fw-primary/40'
+                    : 'text-fw-muted hover:bg-fw-surface-3 hover:text-fw-text'
                 }`}
               >
                 <span aria-hidden="true">{tab.icon}</span>
@@ -180,7 +180,7 @@ export const EmotePicker: React.FC<EmotePickerProps> = ({
 
       <div className="max-h-52 overflow-y-auto p-2">
         {visibleEmotes.length === 0 ? (
-          <div className="py-8 text-center text-xs text-[#7c7a72]">
+          <div className="py-8 text-center text-xs text-fw-muted">
             No emojis matching &ldquo;{query.trim()}&rdquo;
           </div>
         ) : (
@@ -194,7 +194,7 @@ export const EmotePicker: React.FC<EmotePickerProps> = ({
                 onMouseEnter={() => setHovered(emote)}
                 onFocus={() => setHovered(emote)}
                 onClick={() => onSelect(emote)}
-                className="flex h-9 w-9 items-center justify-center rounded-lg transition-transform hover:scale-110 hover:bg-white/10 focus:bg-white/10 focus:outline-none cursor-pointer"
+                className="flex h-9 w-9 items-center justify-center rounded-lg transition-transform hover:scale-110 hover:bg-fw-surface-3 focus:bg-fw-surface-2 focus:outline-none cursor-pointer"
               >
                 <span className="text-xl leading-none">{emote.unicode}</span>
               </button>
@@ -203,16 +203,16 @@ export const EmotePicker: React.FC<EmotePickerProps> = ({
         )}
       </div>
 
-      <div className="flex h-8 items-center gap-2 border-t border-[#232530] bg-[#101118] px-3 text-xs text-[#8c8a82]">
+      <div className="flex h-8 items-center gap-2 border-t border-fw-outline-variant bg-fw-surface-0 px-3 text-xs text-fw-muted">
         {hovered ? (
           <>
             <span className="text-base leading-none">{hovered.unicode}</span>
-            <span className="truncate font-mono text-[#ece9e1]">:{hovered.shortcode}:</span>
-            <span className="ml-auto truncate text-[11px] text-[#6f6d66]">{hovered.label}</span>
+            <span className="truncate font-mono text-fw-text">:{hovered.shortcode}:</span>
+            <span className="ml-auto truncate text-[11px] text-fw-muted">{hovered.label}</span>
           </>
         ) : (
-          <span className="text-[11px] text-[#6f6d66]">
-            Type <span className="font-mono text-[#c9c6be]">:shortcode</span> for autocomplete
+          <span className="text-[11px] text-fw-muted">
+            Type <span className="font-mono text-fw-text-secondary">:shortcode</span> for autocomplete
           </span>
         )}
       </div>

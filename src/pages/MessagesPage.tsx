@@ -85,8 +85,8 @@ function DmBubble({
       <div
         className={`max-w-[85%] sm:max-w-[75%] rounded-2xl px-3.5 py-2 text-sm space-y-2 border ${
           isMine
-            ? 'bg-[#e8590c]/20 border-[#e8590c]/40 text-[#f4f1ea] rounded-br-sm'
-            : 'bg-[#161822] border-[#262938] text-[#ece9e1] rounded-bl-sm'
+            ? 'bg-fw-primary/20 border-fw-primary/40 text-fw-text rounded-br-sm'
+            : 'bg-fw-surface-1 border-fw-outline-variant text-fw-text rounded-bl-sm'
         }`}
       >
         {hasVisibleTextSegments && (
@@ -102,7 +102,7 @@ function DmBubble({
                     href={seg.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-[#ff8a3d] hover:underline break-all"
+                    className="text-fw-accent-text hover:underline break-all"
                   >
                     {seg.display}
                   </a>
@@ -113,7 +113,7 @@ function DmBubble({
                   <Link
                     key={idx}
                     to={`/search?q=${encodeURIComponent('#' + seg.tag)}`}
-                    className="text-[#f59f00] hover:underline"
+                    className="text-fw-zap-text hover:underline"
                   >
                     #{seg.tag}
                   </Link>
@@ -126,7 +126,7 @@ function DmBubble({
                   <Link
                     key={idx}
                     to={`/p/${seg.pubkey}`}
-                    className="text-[#ff922b] hover:underline font-medium"
+                    className="text-fw-accent-text hover:underline font-medium"
                   >
                     @{label}
                   </Link>
@@ -137,7 +137,7 @@ function DmBubble({
                   <Link
                     key={idx}
                     to={`/e/${seg.eventId}`}
-                    className="text-[#ff8a3d] hover:underline font-mono text-xs"
+                    className="text-fw-accent-text hover:underline font-mono text-xs"
                   >
                     nostr:{seg.bech32.slice(0, 14)}…
                   </Link>
@@ -148,7 +148,7 @@ function DmBubble({
                   <Link
                     key={idx}
                     to={`/live/${seg.bech32}`}
-                    className="text-[#ff8a3d] hover:underline"
+                    className="text-fw-accent-text hover:underline"
                   >
                     Watch stream
                   </Link>
@@ -171,7 +171,7 @@ function DmBubble({
                     key={safeUrl}
                     type="button"
                     onClick={() => onRevealMedia(safeUrl)}
-                    className="w-full px-2.5 py-2 rounded-xl bg-[#0e0f14] hover:bg-[#1a1c26] border border-[#2a2d3d] text-left flex items-center gap-2 text-xs text-[#c7c4bc] hover:text-white transition cursor-pointer"
+                    className="w-full px-2.5 py-2 rounded-xl bg-fw-surface-0 hover:bg-fw-surface-2 border border-fw-outline-variant text-left flex items-center gap-2 text-xs text-fw-text-secondary hover:text-fw-text transition cursor-pointer"
                   >
                     <Eye className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                     <span className="truncate">
@@ -186,7 +186,7 @@ function DmBubble({
                     key={safeUrl}
                     type="button"
                     onClick={() => onOpenLightbox({ ...m, url: safeUrl })}
-                    className="block rounded-xl overflow-hidden border border-[#2a2d3d] bg-[#0e0e11] hover:border-[#e8590c]/60 transition cursor-pointer"
+                    className="block rounded-xl overflow-hidden border border-fw-outline-variant bg-fw-surface-0 hover:border-fw-primary/60 transition cursor-pointer"
                   >
                     <img
                       src={safeUrl}
@@ -206,7 +206,7 @@ function DmBubble({
                     controls
                     playsInline
                     preload="metadata"
-                    className="max-h-56 max-w-full rounded-xl border border-[#2a2d3d] bg-black"
+                    className="max-h-56 max-w-full rounded-xl border border-fw-outline-variant bg-black"
                   />
                 )
               }
@@ -231,7 +231,7 @@ function DmBubble({
                 href={yt.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="block text-xs text-[#ff8a3d] hover:underline break-all"
+                className="block text-xs text-fw-accent-text hover:underline break-all"
               >
                 {yt.url}
               </a>
@@ -239,7 +239,7 @@ function DmBubble({
           </div>
         )}
 
-        <div className="flex items-center justify-end gap-1.5 text-[10px] text-[#8c8a82]">
+        <div className="flex items-center justify-end gap-1.5 text-[10px] text-fw-muted">
           <span title={new Date(dm.createdAt * 1000).toLocaleString()}>
             {formatChatTime(dm.createdAt)}
           </span>
@@ -370,15 +370,15 @@ export function MessagesPage() {
   if (!pubkey) {
     return (
       <div className="p-10 text-center space-y-3">
-        <Lock className="w-8 h-8 mx-auto text-[#e8590c]" />
+        <Lock className="w-8 h-8 mx-auto text-fw-accent-text" />
         <h1 className="text-lg font-bold">Encrypted Direct Messages (NIP-17)</h1>
-        <p className="text-sm text-[#9a9890] max-w-sm mx-auto">
+        <p className="text-sm text-fw-muted max-w-sm mx-auto">
           End-to-end encrypted NIP-44 messages wrapped with NIP-59 metadata protection.
         </p>
         <button
           type="button"
           onClick={openAuthModal}
-          className="px-4 py-2 rounded-xl bg-[#e8590c] hover:bg-[#d9480f] text-sm font-semibold text-white cursor-pointer"
+          className="px-4 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-sm font-semibold text-fw-on-primary cursor-pointer"
         >
           Sign in
         </button>
@@ -391,7 +391,7 @@ export function MessagesPage() {
       <div className="p-10 text-center space-y-3">
         <Lock className="w-8 h-8 mx-auto text-amber-400" />
         <h1 className="text-lg font-bold">NIP-44 Encryption Required</h1>
-        <p className="text-sm text-[#9a9890] max-w-md mx-auto">
+        <p className="text-sm text-fw-muted max-w-md mx-auto">
           Your current session cannot encrypt or decrypt NIP-17 DMs. Sign in with a NIP-07
           extension that supports NIP-44, a NIP-46 bunker, or a local key.
         </p>
@@ -429,9 +429,9 @@ export function MessagesPage() {
       <section
         className={`${
           activePeer ? 'hidden md:flex' : 'flex'
-        } flex-col w-full md:w-72 lg:w-80 shrink-0 border-r border-[#20222c] bg-[#0e0e11] min-h-0`}
+        } flex-col w-full md:w-72 lg:w-80 shrink-0 border-r border-fw-outline-variant bg-fw-surface-0 min-h-0`}
       >
-        <div className="px-4 py-3 border-b border-[#20222c] flex items-center justify-between gap-2 shrink-0">
+        <div className="px-4 py-3 border-b border-fw-outline-variant flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             <h1 className="font-bold text-base truncate">Messages</h1>
             <span
@@ -450,8 +450,8 @@ export function MessagesPage() {
             }}
             className={`px-2.5 py-1 rounded-lg border text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer ${
               newChatOpen
-                ? 'bg-[#e8590c]/20 border-[#e8590c] text-[#ff922b]'
-                : 'bg-[#161822] hover:bg-[#1e212e] border-[#2a2d3a] text-[#e8e5dd]'
+                ? 'bg-fw-primary/20 border-fw-primary text-fw-accent-text'
+                : 'bg-fw-surface-1 hover:bg-fw-surface-2 border-fw-outline-variant text-fw-text'
             }`}
           >
             {newChatOpen ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
@@ -460,9 +460,9 @@ export function MessagesPage() {
         </div>
 
         {newChatOpen && (
-          <div className="border-b border-[#20222c] bg-[#12131b] p-2.5 space-y-2 shrink-0">
+          <div className="border-b border-fw-outline-variant bg-fw-surface-1 p-2.5 space-y-2 shrink-0">
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-[#7c7a72] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-3.5 h-3.5 text-fw-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={peerQuery}
@@ -470,13 +470,13 @@ export function MessagesPage() {
                 autoComplete="off"
                 spellCheck={false}
                 placeholder="Search follow or paste npub / hex…"
-                className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-[#0e0e11] border border-[#2a2d3a] focus:border-[#e8590c] text-xs text-white focus:outline-none"
+                className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-fw-surface-0 border border-fw-outline-variant focus:border-fw-primary text-xs text-fw-text focus:outline-none"
                 autoFocus
               />
             </div>
-            <div className="max-h-56 overflow-y-auto divide-y divide-[#1d1f29] rounded-lg border border-[#232530] bg-[#0e0f14]">
+            <div className="max-h-56 overflow-y-auto divide-y divide-fw-outline-variant rounded-lg border border-fw-outline-variant bg-fw-surface-0">
               {pickerCandidates.length === 0 ? (
-                <div className="p-3 text-[11px] text-[#7c7a72] text-center">
+                <div className="p-3 text-[11px] text-fw-muted text-center">
                   Paste a valid <span className="font-mono">npub1…</span>,{' '}
                   <span className="font-mono">nprofile1…</span>, or 64-hex pubkey to start a chat.
                 </div>
@@ -502,9 +502,9 @@ export function MessagesPage() {
                         disableHoverPreview
                       />
                       <div className="min-w-0 flex-1">
-                        <div className="text-xs font-medium text-white truncate">{label}</div>
+                        <div className="text-xs font-medium text-fw-text truncate">{label}</div>
                         {hit.nip05 && (
-                          <div className="text-[10px] text-[#8c8a82] truncate">
+                          <div className="text-[10px] text-fw-muted truncate">
                             {hit.nip05.replace(/^_@/, '')}
                           </div>
                         )}
@@ -517,15 +517,15 @@ export function MessagesPage() {
           </div>
         )}
 
-        <div className="flex-1 overflow-y-auto divide-y divide-[#1c1e27] min-h-0">
+        <div className="flex-1 overflow-y-auto divide-y divide-fw-outline-variant min-h-0">
           {conversations.length === 0 ? (
             <div className="p-8 text-center space-y-2">
-              <MessageSquare className="w-7 h-7 mx-auto text-[#6f6d66]" />
-              <p className="text-xs text-[#8c8a82]">No encrypted DMs loaded yet.</p>
+              <MessageSquare className="w-7 h-7 mx-auto text-fw-muted" />
+              <p className="text-xs text-fw-muted">No encrypted DMs loaded yet.</p>
               <button
                 type="button"
                 onClick={() => setNewChatOpen(true)}
-                className="px-3 py-1.5 rounded-lg bg-[#e8590c]/15 hover:bg-[#e8590c]/25 border border-[#e8590c]/40 text-xs font-semibold text-[#ff922b] cursor-pointer"
+                className="px-3 py-1.5 rounded-lg bg-fw-primary/15 hover:bg-fw-primary/25 border border-fw-primary/40 text-xs font-semibold text-fw-accent-text cursor-pointer"
               >
                 Start a conversation
               </button>
@@ -544,7 +544,7 @@ export function MessagesPage() {
                   onClick={() => navigate(`/messages/${conv.peerPubkey}`)}
                   className={`w-full px-3.5 py-3 flex items-center gap-2.5 text-left transition cursor-pointer ${
                     isSelected
-                      ? 'bg-[#e8590c]/12 border-l-2 border-l-[#e8590c]'
+                      ? 'bg-fw-primary/12 border-l-2 border-l-fw-primary'
                       : 'hover:bg-white/[0.03]'
                   }`}
                 >
@@ -557,17 +557,17 @@ export function MessagesPage() {
                   />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-sm font-semibold text-white truncate">
+                      <span className="text-sm font-semibold text-fw-text truncate">
                         <EmoteText
                           text={peerName}
                           emojiMap={buildEmojiMapFromRecord(peerProfile?.emojis)}
                         />
                       </span>
-                      <span className="text-[10px] text-[#7c7a72] shrink-0">
+                      <span className="text-[10px] text-fw-muted shrink-0">
                         {formatRelativeTime(conv.latestAt, { underMinuteLabel: 'now' })}
                       </span>
                     </div>
-                    <p className="text-xs text-[#8c8a82] truncate mt-0.5">
+                    <p className="text-xs text-fw-muted truncate mt-0.5">
                       {prefix}
                       {conv.lastMessage.content}
                     </p>
@@ -583,27 +583,27 @@ export function MessagesPage() {
       <section
         className={`${
           activePeer ? 'flex' : 'hidden md:flex'
-        } flex-col flex-1 min-w-0 bg-[#0e0e11] min-h-0`}
+        } flex-col flex-1 min-w-0 bg-fw-surface-0 min-h-0`}
       >
         {!activePeer ? (
           <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-3">
-            <Lock className="w-8 h-8 text-[#6f6d66]" />
+            <Lock className="w-8 h-8 text-fw-muted" />
             <div className="space-y-1">
-              <p className="text-sm font-semibold text-[#e8e5dd]">Select a conversation</p>
-              <p className="text-xs text-[#8c8a82]">
+              <p className="text-sm font-semibold text-fw-text">Select a conversation</p>
+              <p className="text-xs text-fw-muted">
                 Or click <strong>New</strong> to start a NIP-17 encrypted conversation.
               </p>
             </div>
           </div>
         ) : (
           <>
-            <header className="px-3.5 py-2.5 border-b border-[#20222c] flex items-center justify-between gap-2 bg-[#111218] shrink-0">
+            <header className="px-3.5 py-2.5 border-b border-fw-outline-variant flex items-center justify-between gap-2 bg-fw-surface-0 shrink-0">
               <div className="flex items-center gap-2.5 min-w-0">
                 <button
                   type="button"
                   onClick={() => navigate('/messages')}
                   aria-label="Back to conversations"
-                  className="md:hidden p-1.5 rounded-lg text-[#9a9890] hover:text-white hover:bg-white/5 cursor-pointer"
+                  className="md:hidden p-1.5 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-3 cursor-pointer"
                 >
                   <ArrowLeft className="w-4 h-4" />
                 </button>
@@ -618,7 +618,7 @@ export function MessagesPage() {
                 <div className="min-w-0">
                   <Link
                     to={`/p/${activePeer}`}
-                    className="block text-sm font-semibold text-white hover:underline truncate"
+                    className="block text-sm font-semibold text-fw-text hover:underline truncate"
                   >
                     <EmoteText
                       text={activePeerName}
@@ -626,7 +626,7 @@ export function MessagesPage() {
                     />
                   </Link>
                   {activeProfile?.nip05 && (
-                    <span className="block text-[10px] text-[#8c8a82] truncate">
+                    <span className="block text-[10px] text-fw-muted truncate">
                       {activeProfile.nip05.replace(/^_@/, '')}
                     </span>
                   )}
@@ -643,7 +643,7 @@ export function MessagesPage() {
 
             <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5 min-h-0">
               {activeMessages.length === 0 ? (
-                <div className="h-full flex items-center justify-center text-xs text-[#7c7a72] text-center px-6">
+                <div className="h-full flex items-center justify-center text-xs text-fw-muted text-center px-6">
                   No messages with {activePeerName} yet. Say hello — messages are NIP-44 encrypted
                   and gift-wrapped per NIP-17.
                 </div>
@@ -676,7 +676,7 @@ export function MessagesPage() {
                 <button
                   type="button"
                   onClick={() => setSendError(null)}
-                  className="text-red-200 hover:text-white cursor-pointer"
+                  className="text-red-200 hover:text-fw-text cursor-pointer"
                   aria-label="Dismiss send error"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -689,7 +689,7 @@ export function MessagesPage() {
                 e.preventDefault()
                 void handleSend()
               }}
-              className="p-2.5 border-t border-[#20222c] bg-[#111218] flex items-center gap-2 shrink-0"
+              className="p-2.5 border-t border-fw-outline-variant bg-fw-surface-0 flex items-center gap-2 shrink-0"
             >
               <input
                 ref={inputRef}
@@ -708,13 +708,13 @@ export function MessagesPage() {
                 }}
                 autoComplete="off"
                 placeholder="Write an encrypted message…"
-                className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-[#0e0e11] border border-[#2a2d3a] focus:border-[#e8590c] text-sm text-white focus:outline-none"
+                className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-fw-surface-0 border border-fw-outline-variant focus:border-fw-primary text-sm text-fw-text focus:outline-none"
               />
               <button
                 type="submit"
                 disabled={sending || !draft.trim()}
                 aria-label="Send encrypted message"
-                className="px-3.5 py-2 rounded-xl bg-[#e8590c] hover:bg-[#d9480f] disabled:opacity-45 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer shrink-0"
+                className="px-3.5 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-45 text-fw-on-primary text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer shrink-0"
               >
                 {sending ? (
                   <Loader2 className="w-4 h-4 animate-spin" />

@@ -119,14 +119,14 @@ function LiveDirectoryCard({
     <div
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
-      className={`relative rounded-2xl bg-[#13151d] hover:bg-[#191c27] border overflow-hidden transition group flex flex-col shadow-md shadow-black/50 ${
+      className={`relative rounded-2xl bg-fw-surface-1 hover:bg-fw-surface-2 border overflow-hidden transition group flex flex-col shadow-md shadow-black/50 ${
         isFollowed
           ? 'border-emerald-500/45 hover:border-emerald-400'
-          : 'border-[#222534] hover:border-[#e8590c]/60'
+          : 'border-fw-outline-variant hover:border-fw-primary/60'
       }`}
     >
       {/* 16:9 Stream Preview */}
-      <div className="relative z-[6] aspect-video w-full bg-gradient-to-br from-[#2a150c] via-[#1a1826] to-[#11131a] overflow-hidden">
+      <div className="relative z-[6] aspect-video w-full bg-gradient-to-br from-neutral-900 via-fw-surface-2 to-fw-surface-0 overflow-hidden">
         <Link
           to={`/live/${naddr}`}
           aria-label={`Watch ${title}`}
@@ -172,7 +172,7 @@ function LiveDirectoryCard({
           )}
         </div>
 
-        {/* Top-right Mini-Player button */}
+        {/* Top-right touch-visible Mini-Player button */}
         {previewUrl && (
           <button
             type="button"
@@ -189,11 +189,12 @@ function LiveDirectoryCard({
                 isLive: stream.activity.status === 'live',
               })
             }}
-            title="Pop out mini-player and keep browsing"
-            aria-label={`Pop out ${title} in mini-player`}
-            className="absolute top-2.5 right-2.5 z-20 p-1.5 rounded-lg bg-black/75 hover:bg-[#e8590c] border border-white/15 text-white opacity-90 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition shadow cursor-pointer"
+            title="Open in Mini-player"
+            aria-label={`Open ${title} in mini-player`}
+            className="absolute top-2.5 right-2.5 z-20 inline-flex items-center gap-1 px-1.5 py-1 rounded-md bg-black/80 hover:bg-fw-primary border border-white/20 text-white hover:text-fw-on-primary text-[10px] font-semibold opacity-95 transition shadow cursor-pointer"
           >
-            <PictureInPicture2 className="w-3.5 h-3.5" />
+            <PictureInPicture2 className="w-3 h-3" />
+            <span>Mini</span>
           </button>
         )}
 
@@ -242,7 +243,7 @@ function LiveDirectoryCard({
 
         {/* Bottom-right viewer/chatter count */}
         {statLabel && (
-          <span className="absolute bottom-2 right-2 z-10 px-2 py-0.5 rounded bg-black/80 backdrop-blur-sm text-[11px] font-medium text-[#ece9e1] pointer-events-none">
+          <span className="absolute bottom-2 right-2 z-10 px-2 py-0.5 rounded bg-black/80 backdrop-blur-sm text-[11px] font-medium text-white pointer-events-none">
             {statLabel}
           </span>
         )}
@@ -253,13 +254,13 @@ function LiveDirectoryCard({
         <Link to={`/live/${naddr}`} className="flex items-start gap-2.5 min-w-0">
           <Avatar src={profile?.picture} pubkey={displayPubkey} name={hostName} size="sm" />
           <div className="min-w-0 flex-1">
-            <h3 className="text-sm font-semibold text-[#f4f1ea] group-hover:text-[#ff922b] line-clamp-1 transition leading-snug">
+            <h3 className="text-sm font-semibold text-fw-text group-hover:text-fw-accent-text line-clamp-1 transition leading-snug">
               {title}
             </h3>
-            <div className="text-xs text-[#9a9890] truncate mt-0.5 flex items-center gap-1">
+            <div className="text-xs text-fw-muted truncate mt-0.5 flex items-center gap-1">
               <span className="truncate">{hostName}</span>
               {typeof followerCount === 'number' && followerCount > 0 && (
-                <span className="text-[11px] text-[#6f6d66] shrink-0">
+                <span className="text-[11px] text-fw-muted shrink-0">
                   · {formatCompactCount(followerCount)} followers
                 </span>
               )}
@@ -268,7 +269,7 @@ function LiveDirectoryCard({
         </Link>
 
         {stream.activity.summary && (
-          <p className="text-xs text-[#b5b2a8] line-clamp-2 leading-relaxed">
+          <p className="text-xs text-fw-text-secondary line-clamp-2 leading-relaxed">
             {stream.activity.summary}
           </p>
         )}
@@ -280,7 +281,7 @@ function LiveDirectoryCard({
                 key={tag}
                 type="button"
                 onClick={() => onSelectTag(tag)}
-                className="px-2 py-0.5 rounded-md bg-[#1d202d] hover:bg-[#e8590c]/20 border border-[#2a2e40] hover:border-[#e8590c]/50 text-[10px] text-[#c7c4bc] hover:text-[#ff922b] transition cursor-pointer"
+                className="px-2 py-0.5 rounded-md bg-fw-surface-2 hover:bg-fw-primary/20 border border-fw-outline-variant hover:border-fw-primary/50 text-[10px] text-fw-text-secondary hover:text-fw-accent-text transition cursor-pointer"
               >
                 #{tag}
               </button>
@@ -387,27 +388,27 @@ export function LiveDirectoryPage() {
   return (
     <div className="min-h-screen">
       {/* Sticky Header */}
-      <div className="sticky top-[calc(52px+env(safe-area-inset-top,0px))] md:top-0 z-20 bg-[#0e0e11]/92 backdrop-blur-md border-b border-[#20222c] px-4 py-3 space-y-2.5">
+      <div className="sticky top-[calc(52px+env(safe-area-inset-top,0px))] md:top-0 z-20 bg-fw-surface-0/92 backdrop-blur-md border-b border-fw-outline-variant px-4 py-3 space-y-2.5">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <span className="px-2 py-0.5 rounded-md bg-red-600 text-white text-[10px] font-bold tracking-wider uppercase flex items-center gap-1 shrink-0">
               <Radio className="w-3 h-3 animate-pulse" />
               LIVE
             </span>
-            <h1 className="font-bold text-base text-white truncate">Live Streams</h1>
-            <span className="text-xs text-[#8c8a82] shrink-0">
+            <h1 className="font-bold text-base text-fw-text truncate">Live Streams</h1>
+            <span className="text-xs text-fw-muted shrink-0">
               {allFreshSorted.length} {allFreshSorted.length === 1 ? 'stream' : 'streams'}
             </span>
           </div>
 
-          <div className="flex items-center gap-1 bg-[#15161c] border border-[#252836] rounded-xl p-0.5 shrink-0">
+          <div className="flex items-center gap-1 bg-fw-surface-1 border border-fw-outline-variant rounded-xl p-0.5 shrink-0">
             <button
               type="button"
               onClick={() => setFilterMode('all')}
               className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
                 filterMode === 'all'
-                  ? 'bg-[#e8590c] text-white'
-                  : 'text-[#9a9890] hover:text-white'
+                  ? 'bg-fw-primary text-fw-on-primary'
+                  : 'text-fw-muted hover:text-fw-text'
               }`}
             >
               All
@@ -418,7 +419,7 @@ export function LiveDirectoryPage() {
               className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 transition cursor-pointer ${
                 filterMode === 'following'
                   ? 'bg-emerald-600 text-white'
-                  : 'text-[#9a9890] hover:text-white'
+                  : 'text-fw-muted hover:text-fw-text'
               }`}
             >
               <Users className="w-3 h-3" />
@@ -433,20 +434,20 @@ export function LiveDirectoryPage() {
         {/* Search / paste naddr input */}
         <div className="flex items-center gap-2">
           <div className="relative flex-1 min-w-0">
-            <Search className="w-4 h-4 text-[#7c7a72] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-fw-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search live streams, hosts, tags, or paste naddr1…"
-              className="w-full pl-9 pr-8 py-2 rounded-xl bg-[#15161c] border border-[#262938] focus:border-[#e8590c] focus:outline-none text-xs text-white placeholder-[#7c7a72]"
+              className="w-full pl-9 pr-8 py-2 rounded-xl bg-fw-surface-1 border border-fw-outline-variant focus:border-fw-primary focus:outline-none text-xs text-fw-text placeholder-fw-muted"
             />
             {query && (
               <button
                 type="button"
                 onClick={() => setQuery('')}
                 aria-label="Clear search"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#7c7a72] hover:text-white cursor-pointer"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-fw-muted hover:text-fw-text cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -456,7 +457,7 @@ export function LiveDirectoryPage() {
             <button
               type="button"
               onClick={() => navigate(`/live/${validPastedNaddr}`)}
-              className="px-3 py-2 rounded-xl bg-[#e8590c] hover:bg-[#d9480f] text-white text-xs font-semibold flex items-center gap-1 shrink-0 transition cursor-pointer"
+              className="px-3 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-xs font-semibold flex items-center gap-1 shrink-0 transition cursor-pointer"
             >
               Open Stream
               <ArrowRight className="w-3.5 h-3.5" />
@@ -471,7 +472,7 @@ export function LiveDirectoryPage() {
               <button
                 type="button"
                 onClick={() => setSelectedTag(null)}
-                className="px-2 py-0.5 rounded-lg bg-[#e8590c]/20 border border-[#e8590c]/50 text-[#ff922b] text-[11px] font-medium flex items-center gap-1 shrink-0 cursor-pointer"
+                className="px-2 py-0.5 rounded-lg bg-fw-primary/20 border border-fw-primary/50 text-fw-accent-text text-[11px] font-medium flex items-center gap-1 shrink-0 cursor-pointer"
               >
                 #{selectedTag}
                 <X className="w-3 h-3" />
@@ -484,7 +485,7 @@ export function LiveDirectoryPage() {
                   key={tag}
                   type="button"
                   onClick={() => setSelectedTag(tag)}
-                  className="px-2 py-0.5 rounded-lg bg-[#161822] hover:bg-[#202332] border border-[#262938] text-[11px] text-[#b5b2a8] hover:text-white shrink-0 transition cursor-pointer"
+                  className="px-2 py-0.5 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-[11px] text-fw-text-secondary hover:text-fw-text shrink-0 transition cursor-pointer"
                 >
                   #{tag}
                 </button>
@@ -497,10 +498,10 @@ export function LiveDirectoryPage() {
       <div className="p-4">
         {visibleStreams.length === 0 ? (
           <div className="py-16 text-center space-y-2.5">
-            <div className="w-12 h-12 rounded-2xl bg-[#15161c] border border-[#252836] mx-auto flex items-center justify-center text-[#7c7a72]">
+            <div className="w-12 h-12 rounded-2xl bg-fw-surface-1 border border-fw-outline-variant mx-auto flex items-center justify-center text-fw-muted">
               <Radio className="w-6 h-6" />
             </div>
-            <p className="text-sm font-medium text-[#d4d2cb]">
+            <p className="text-sm font-medium text-fw-text-secondary">
               {allFreshSorted.length === 0
                 ? 'Discovering active Nostr live streams…'
                 : filterMode === 'following'
@@ -515,7 +516,7 @@ export function LiveDirectoryPage() {
                   setSelectedTag(null)
                   setQuery('')
                 }}
-                className="px-3.5 py-1.5 rounded-xl bg-[#1d202d] hover:bg-[#262a3b] border border-[#2f3449] text-xs font-semibold text-[#ff922b] cursor-pointer"
+                className="px-3.5 py-1.5 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant text-xs font-semibold text-fw-accent-text cursor-pointer"
               >
                 Show all live streams
               </button>

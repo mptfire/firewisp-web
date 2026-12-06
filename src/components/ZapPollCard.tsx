@@ -167,18 +167,18 @@ export function ZapPollCard({ event, authorName, authorLud16 }: ZapPollCardProps
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="mt-2.5 rounded-xl bg-[#12131b] border border-[#262938] p-3"
+      className="mt-2.5 rounded-xl bg-fw-surface-1 border border-fw-outline-variant p-3"
     >
       {/* Header row */}
       <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#e8590c]/15 border border-[#e8590c]/30 text-[10px] font-semibold text-[#ff922b]">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-fw-primary/15 border border-fw-primary/30 text-[10px] font-semibold text-fw-accent-text">
             <BarChart3 className="w-3 h-3" />
             Zap Poll
           </span>
           <span
             className={`text-[11px] font-medium ${
-              timeStatus.closed ? 'text-[#8c8a82]' : 'text-[#c9c6be]'
+              timeStatus.closed ? 'text-fw-muted' : 'text-fw-text-secondary'
             }`}
           >
             {timeStatus.closed ? 'Closed' : `Open · ${timeStatus.label}`}
@@ -186,14 +186,14 @@ export function ZapPollCard({ event, authorName, authorLud16 }: ZapPollCardProps
         </div>
 
         <div className="flex items-center gap-1.5">
-          <div className="inline-flex rounded-lg bg-[#0d0e14] border border-[#242736] p-0.5 text-[10px] font-semibold">
+          <div className="inline-flex rounded-lg bg-fw-surface-0 border border-fw-outline-variant p-0.5 text-[10px] font-semibold">
             <button
               type="button"
               onClick={() => setTallyMode('sats')}
               className={`px-2 py-0.5 rounded-md transition cursor-pointer ${
                 tallyMode === 'sats'
-                  ? 'bg-[#e8590c]/25 text-[#ff922b]'
-                  : 'text-[#8c8a82] hover:text-white'
+                  ? 'bg-fw-primary/25 text-fw-accent-text'
+                  : 'text-fw-muted hover:text-fw-text'
               }`}
             >
               Sats
@@ -203,8 +203,8 @@ export function ZapPollCard({ event, authorName, authorLud16 }: ZapPollCardProps
               onClick={() => setTallyMode('voters')}
               className={`px-2 py-0.5 rounded-md transition cursor-pointer ${
                 tallyMode === 'voters'
-                  ? 'bg-[#e8590c]/25 text-[#ff922b]'
-                  : 'text-[#8c8a82] hover:text-white'
+                  ? 'bg-fw-primary/25 text-fw-accent-text'
+                  : 'text-fw-muted hover:text-fw-text'
               }`}
             >
               Voters
@@ -216,28 +216,28 @@ export function ZapPollCard({ event, authorName, authorLud16 }: ZapPollCardProps
             disabled={refreshing}
             title="Refresh poll tally"
             aria-label="Refresh poll tally"
-            className="p-1 rounded-lg text-[#8c8a82] hover:text-white hover:bg-white/5 transition cursor-pointer disabled:opacity-50"
+            className="p-1 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-3 transition cursor-pointer disabled:opacity-50"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin text-[#e8590c]' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin text-fw-accent-text' : ''}`} />
           </button>
         </div>
       </div>
 
       {/* Optional poll constraints */}
       {hasMetaConstraints && (
-        <div className="flex flex-wrap items-center gap-1.5 mb-2 text-[10px] text-[#9a9890]">
+        <div className="flex flex-wrap items-center gap-1.5 mb-2 text-[10px] text-fw-muted">
           {poll.valueMinimum !== null && (
-            <span className="px-1.5 py-0.5 rounded bg-[#181a25] border border-[#262938]">
+            <span className="px-1.5 py-0.5 rounded bg-fw-surface-2 border border-fw-outline-variant">
               Min {poll.valueMinimum.toLocaleString()} sats
             </span>
           )}
           {poll.valueMaximum !== null && (
-            <span className="px-1.5 py-0.5 rounded bg-[#181a25] border border-[#262938]">
+            <span className="px-1.5 py-0.5 rounded bg-fw-surface-2 border border-fw-outline-variant">
               Max {poll.valueMaximum.toLocaleString()} sats
             </span>
           )}
           {poll.pollType === 'multiplechoice' && (
-            <span className="px-1.5 py-0.5 rounded bg-[#181a25] border border-[#262938]">
+            <span className="px-1.5 py-0.5 rounded bg-fw-surface-2 border border-fw-outline-variant">
               Multi-choice
             </span>
           )}
@@ -264,32 +264,32 @@ export function ZapPollCard({ event, authorName, authorLud16 }: ZapPollCardProps
               }
               className={`relative w-full text-left rounded-lg overflow-hidden border px-3 py-2 transition ${
                 voted
-                  ? 'border-[#e8590c]/60 bg-[#171923]'
-                  : 'border-[#252836] bg-[#151722]'
+                  ? 'border-fw-primary/60 bg-fw-surface-1'
+                  : 'border-fw-outline-variant bg-fw-surface-1'
               } ${
                 canVote
-                  ? 'hover:border-[#e8590c]/75 cursor-pointer'
+                  ? 'hover:border-fw-primary/75 cursor-pointer'
                   : 'opacity-85 cursor-default'
               }`}
             >
               <div
                 aria-hidden="true"
                 className={`absolute inset-y-0 left-0 transition-all duration-300 ${
-                  voted ? 'bg-[#e8590c]/25' : 'bg-[#f59f00]/15'
+                  voted ? 'bg-fw-primary/25' : 'bg-fw-zap/15'
                 }`}
                 style={{ width: `${Math.min(100, Math.max(0, pct))}%` }}
               />
               <div className="relative flex items-center justify-between gap-2 text-xs">
-                <span className="flex items-center gap-1.5 min-w-0 font-medium text-[#f4f1ea]">
+                <span className="flex items-center gap-1.5 min-w-0 font-medium text-fw-text">
                   <span className="truncate">{opt.label}</span>
                   {voted && (
-                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-[#e8590c]/20 text-[#ff922b] text-[10px] font-semibold shrink-0">
+                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-fw-primary/20 text-fw-accent-text text-[10px] font-semibold shrink-0">
                       <CheckCircle2 className="w-2.5 h-2.5" />
                       Voted
                     </span>
                   )}
                 </span>
-                <span className="shrink-0 font-mono tabular-nums text-[11px] text-[#c9c6be]">
+                <span className="shrink-0 font-mono tabular-nums text-[11px] text-fw-text-secondary">
                   {pct}% ·{' '}
                   {tallyMode === 'sats'
                     ? `${opt.sats.toLocaleString()} sats`
@@ -302,18 +302,18 @@ export function ZapPollCard({ event, authorName, authorLud16 }: ZapPollCardProps
       </div>
 
       {/* Footer */}
-      <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] text-[#8c8a82] flex-wrap">
-        <span className="inline-flex items-center gap-1 font-medium text-[#c9c6be]">
-          <Zap className="w-3 h-3 text-[#f59f00]" />
+      <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] text-fw-muted flex-wrap">
+        <span className="inline-flex items-center gap-1 font-medium text-fw-text-secondary">
+          <Zap className="w-3 h-3 text-fw-zap-text" />
           {tally.totalSats.toLocaleString()} sats · {tally.totalVoters}{' '}
           {tally.totalVoters === 1 ? 'voter' : 'voters'}
         </span>
         {!authorLud16 ? (
-          <span className="text-[10px] text-[#7c7a72]">
+          <span className="text-[10px] text-fw-muted">
             Author has no Lightning Address (read-only tally)
           </span>
         ) : !timeStatus.closed ? (
-          <span className="text-[10px] text-[#7c7a72]">Click an option to vote with sats</span>
+          <span className="text-[10px] text-fw-muted">Click an option to vote with sats</span>
         ) : null}
       </div>
 

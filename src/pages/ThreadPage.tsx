@@ -420,10 +420,10 @@ export function ThreadPage() {
 
   return (
     <div>
-      <div className="sticky top-[calc(52px+env(safe-area-inset-top,0px))] md:top-0 z-20 bg-[#0e0e11]/90 backdrop-blur-md border-b border-[#20222c] px-4 py-3 flex items-center gap-3">
+      <div className="sticky top-[calc(52px+env(safe-area-inset-top,0px))] md:top-0 z-20 bg-fw-surface-0/90 backdrop-blur-md border-b border-fw-outline-variant px-4 py-3 flex items-center gap-3">
         <button
           onClick={() => navigate(-1)}
-          className="p-1.5 rounded-lg hover:bg-white/5 text-[#c2bfb7] cursor-pointer"
+          className="p-1.5 rounded-lg hover:bg-fw-surface-3 text-fw-text-secondary cursor-pointer"
           aria-label="Back"
         >
           <ArrowLeft className="w-5 h-5" />
@@ -432,13 +432,13 @@ export function ThreadPage() {
       </div>
 
       {rootEvent && (
-        <div className="opacity-75 border-l-2 border-[#e8590c]/40 ml-4">
+        <div className="opacity-75 border-l-2 border-fw-primary/40 ml-4">
           <NoteCard event={rootEvent} />
         </div>
       )}
 
       {parentEvent && (
-        <div className="opacity-85 border-l-2 border-[#e8590c]/60 ml-4">
+        <div className="opacity-85 border-l-2 border-fw-primary/60 ml-4">
           <NoteCard event={parentEvent} />
         </div>
       )}
@@ -452,7 +452,7 @@ export function ThreadPage() {
             (parentRef.replyId && parentRef.replyId !== eventId && !parentEvent)) &&
             !loading &&
             !fallbackProbing && (
-              <div className="px-4 py-2 border-b border-[#20222c] bg-[#121319] flex items-center justify-between gap-2 text-xs text-[#8c8a82] flex-wrap">
+              <div className="px-4 py-2 border-b border-fw-outline-variant bg-fw-surface-1 flex items-center justify-between gap-2 text-xs text-fw-muted flex-wrap">
                 <span>
                   {sweepResult && sweepResult.found === 0
                     ? `Checked ${sweepResult.checked} more relays — parent note not found.`
@@ -462,7 +462,7 @@ export function ThreadPage() {
                   type="button"
                   disabled={sweeping}
                   onClick={() => void handleBroadRelaySweep()}
-                  className="px-2.5 py-1 rounded-lg bg-[#1c1e28] hover:bg-[#262936] disabled:opacity-50 text-[#ff922b] font-medium inline-flex items-center gap-1.5 cursor-pointer transition"
+                  className="px-2.5 py-1 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 disabled:opacity-50 text-fw-accent-text font-medium inline-flex items-center gap-1.5 cursor-pointer transition"
                 >
                   {sweeping ? (
                     <Loader2 className="w-3 h-3 animate-spin" />
@@ -473,7 +473,7 @@ export function ThreadPage() {
                 </button>
               </div>
             )}
-          <div className="bg-[#14151c]">
+          <div className="bg-fw-surface-1">
             <NoteCard event={focusEvent} hideParentPreview={Boolean(parentEvent || rootEvent)} />
           </div>
           <Composer
@@ -490,24 +490,24 @@ export function ThreadPage() {
           />
         </>
       ) : loading || fallbackProbing ? (
-        <div className="py-16 flex flex-col items-center gap-2.5 text-xs text-[#8c8a82]">
-          <Loader2 className="w-6 h-6 animate-spin text-[#e8590c]" />
+        <div className="py-16 flex flex-col items-center gap-2.5 text-xs text-fw-muted">
+          <Loader2 className="w-6 h-6 animate-spin text-fw-accent-text" />
           <span>
             {fallbackProbing ? 'Checking outbox relay hints…' : 'Loading thread…'}
           </span>
         </div>
       ) : (
         <div className="py-14 px-4 text-center space-y-3">
-          <div className="text-sm text-[#c2bfb7]">
+          <div className="text-sm text-fw-text-secondary">
             Note not found on your configured relays.
           </div>
           {strictRelayOnly && (
-            <p className="text-xs text-[#8c8a82]">
+            <p className="text-xs text-fw-muted">
               Automatic hint-relay fallback is skipped while Strict Relay-Only mode is enabled.
             </p>
           )}
           {fallbackRelaysTried.length > 0 && (
-            <p className="text-xs text-[#8c8a82]">
+            <p className="text-xs text-fw-muted">
               Checked {fallbackRelaysTried.length} hint{' '}
               {fallbackRelaysTried.length === 1 ? 'relay' : 'relays'}.
             </p>
@@ -517,7 +517,7 @@ export function ThreadPage() {
               type="button"
               disabled={sweeping}
               onClick={() => void handleBroadRelaySweep()}
-              className="px-4 py-2 rounded-xl bg-[#1a1c26] hover:bg-[#232634] disabled:opacity-50 border border-[#2a2d3a] text-xs font-semibold text-[#ff922b] inline-flex items-center gap-2 cursor-pointer transition"
+              className="px-4 py-2 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 disabled:opacity-50 border border-fw-outline-variant text-xs font-semibold text-fw-accent-text inline-flex items-center gap-2 cursor-pointer transition"
             >
               {sweeping ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -528,14 +528,14 @@ export function ThreadPage() {
             </button>
           </div>
           {sweepResult && sweepResult.found === 0 && (
-            <p className="text-xs text-[#7c7a72]">
+            <p className="text-xs text-fw-muted">
               Checked {sweepResult.checked} additional relays — note not found.
             </p>
           )}
         </div>
       )}
 
-      <div className="px-4 py-2 text-xs font-semibold uppercase tracking-wider text-[#8c8a82] border-b border-[#20222c] flex items-center justify-between gap-2">
+      <div className="px-4 py-2 text-xs font-semibold uppercase tracking-wider text-fw-muted border-b border-fw-outline-variant flex items-center justify-between gap-2">
         <span>Replies ({visibleReplies.length})</span>
         {myPubkey && (
           <button
@@ -546,7 +546,7 @@ export function ThreadPage() {
             className={`px-2 py-0.5 rounded-full text-[10px] font-semibold normal-case tracking-normal border inline-flex items-center gap-1 transition cursor-pointer ${
               wotPrioritizeReplies
                 ? 'bg-emerald-500/20 border-emerald-500/45 text-emerald-300'
-                : 'bg-[#0e0e11] border-[#262938] text-[#7c7a72] hover:text-[#d4d2cb]'
+                : 'bg-fw-surface-0 border-fw-outline-variant text-fw-muted hover:text-fw-text-secondary'
             }`}
           >
             <ShieldCheck className="w-3 h-3" />

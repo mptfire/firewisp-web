@@ -34,13 +34,13 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
             Connected
           </span>
         ) : (
-          <span className="text-[11px] text-[#8c8a82]">Not connected</span>
+          <span className="text-[11px] text-fw-muted">Not connected</span>
         )
       }
       isOpen={isOpen}
       onToggle={onToggle}
     >
-      <p className="text-xs text-[#8c8a82]">
+      <p className="text-xs text-fw-muted">
         Connect Alby, Primal, CoinOS, or Zeus for one-click zaps (or use WebLN / QR invoices
         without connecting a wallet). Best practice: use a spending-capped zap budget URI.
       </p>
@@ -55,7 +55,7 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
           autoComplete="off"
           spellCheck={false}
           placeholder="nostr+walletconnect://…"
-          className="flex-1 px-3 py-2 rounded-xl bg-[#15161c] border border-[#2a2d3a] text-xs font-mono focus:outline-none focus:border-[#e8590c]"
+          className="flex-1 px-3 py-2 rounded-xl bg-fw-surface-1 border border-fw-outline-variant text-xs font-mono focus:outline-none focus:border-fw-primary"
         />
         <button
           type="button"
@@ -76,7 +76,7 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
                 : 'NWC wallet saved for this browser tab session',
             )
           }}
-          className="px-3.5 py-2 rounded-xl bg-[#e8590c] hover:bg-[#d9480f] text-xs font-semibold cursor-pointer"
+          className="px-3.5 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-xs font-semibold cursor-pointer"
         >
           Save
         </button>
@@ -88,16 +88,16 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
               setNwcInput('')
               setNwcStatus('Removed NWC wallet')
             }}
-            className="px-3 py-2 rounded-xl bg-[#1a1c24] hover:bg-red-500/20 border border-[#2a2d3a] hover:border-red-500/40 text-xs text-red-300 cursor-pointer"
+            className="px-3 py-2 rounded-xl bg-fw-surface-2 hover:bg-red-500/20 border border-fw-outline-variant hover:border-red-500/40 text-xs text-red-300 cursor-pointer"
           >
             Remove
           </button>
         )}
       </div>
-      <label className="flex items-center justify-between text-xs p-2.5 rounded-xl bg-[#15161c] border border-[#232530] cursor-pointer">
+      <label className="flex items-center justify-between text-xs p-2.5 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
         <div>
-          <div className="font-medium text-white">Remember NWC wallet on this device</div>
-          <div className="text-[#8c8a82]">
+          <div className="font-medium text-fw-text">Remember NWC wallet on this device</div>
+          <div className="text-fw-muted">
             {nwcRememberDevice
               ? 'Stays saved across refreshes, restarts, and sign-outs until you click Remove.'
               : 'Tab session only — survives page refreshes and sign-outs, clears when you close the tab or click Remove.'}
@@ -107,10 +107,10 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
           type="checkbox"
           checked={nwcRememberDevice}
           onChange={(e) => setNwcRememberDevice(e.target.checked)}
-          className="accent-[#e8590c]"
+          className="accent-fw-primary"
         />
       </label>
-      {nwcStatus && <p className="text-xs text-[#f59f00]">{nwcStatus}</p>}
+      {nwcStatus && <p className="text-xs text-fw-zap-text">{nwcStatus}</p>}
     </SettingsSection>
   )
 }

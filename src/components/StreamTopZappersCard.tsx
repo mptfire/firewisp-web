@@ -27,28 +27,28 @@ export function StreamTopZappersCard({ compact = false }: { compact?: boolean })
   }, [streamZappers, mutedPubkeys, privateMutedPubkeys, compact])
 
   return (
-    <div className="p-3 rounded-2xl bg-[#15161c] border border-[#f59f00]/25 space-y-2">
+    <div className="p-3 rounded-2xl bg-fw-surface-1 border border-fw-zap/25 space-y-2">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#f59f00] flex items-center gap-1.5">
-          <Trophy className="w-3.5 h-3.5 text-[#f59f00] shrink-0" />
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-fw-zap-text flex items-center gap-1.5">
+          <Trophy className="w-3.5 h-3.5 text-fw-zap-text shrink-0" />
           Top Zappers
         </span>
         {visibleZapTotal > 0 && (
-          <span className="px-1.5 py-0.5 rounded-md bg-[#f59f00]/15 text-[#f59f00] text-[10px] font-bold flex items-center gap-0.5 shrink-0">
-            <Zap className="w-2.5 h-2.5 fill-[#f59f00]" />
+          <span className="px-1.5 py-0.5 rounded-md bg-fw-zap/15 text-fw-zap-text text-[10px] font-bold flex items-center gap-0.5 shrink-0">
+            <Zap className="w-2.5 h-2.5 fill-fw-zap" />
             {formatCompactCount(visibleZapTotal, { kThreshold: 10_000, formatPlain: true })}
           </span>
         )}
       </div>
 
       {focusedChatTitle && (
-        <div className="text-[10px] text-[#8c8a82] truncate -mt-1" title={focusedChatTitle}>
+        <div className="text-[10px] text-fw-muted truncate -mt-1" title={focusedChatTitle}>
           {focusedChatTitle}
         </div>
       )}
 
       {topZappers.length === 0 ? (
-        <p className="text-[11px] text-[#7e7c74] py-1">
+        <p className="text-[11px] text-fw-muted py-1">
           No zaps yet for this stream.
         </p>
       ) : (
@@ -58,12 +58,12 @@ export function StreamTopZappersCard({ compact = false }: { compact?: boolean })
             const name = prof?.display_name || prof?.name || `${z.pubkey.slice(0, 8)}…`
             const rankBadge =
               idx === 0
-                ? 'bg-[#f59f00]/25 text-[#ffd43b] border-[#f59f00]/45'
+                ? 'bg-fw-zap/25 text-fw-zap-text border-fw-zap/45'
                 : idx === 1
                   ? 'bg-slate-400/20 text-slate-200 border-slate-400/35'
                   : idx === 2
-                    ? 'bg-[#e8590c]/25 text-[#ff922b] border-[#e8590c]/40'
-                    : 'bg-[#1d1f29] text-[#8c8a82] border-[#292c3b]'
+                    ? 'bg-fw-primary/25 text-fw-accent-text border-fw-primary/40'
+                    : 'bg-fw-surface-2 text-fw-muted border-fw-outline-variant'
 
             return (
               <Link
@@ -80,18 +80,18 @@ export function StreamTopZappersCard({ compact = false }: { compact?: boolean })
                   </span>
                   <Avatar src={prof?.picture} pubkey={z.pubkey} name={name} size="sm" />
                   <div className="min-w-0">
-                    <div className="text-[11px] font-semibold text-[#ece9e1] group-hover:text-[#ff922b] truncate leading-tight transition">
+                    <div className="text-[11px] font-semibold text-fw-text group-hover:text-fw-accent-text truncate leading-tight transition">
                       {name}
                     </div>
                     {z.zapCount > 1 && (
-                      <div className="text-[9px] text-[#7c7a72] leading-tight">
+                      <div className="text-[9px] text-fw-muted leading-tight">
                         {z.zapCount} zaps
                       </div>
                     )}
                   </div>
                 </div>
-                <span className="text-[11px] font-bold text-[#f59f00] flex items-center gap-0.5 shrink-0">
-                  <Zap className="w-2.5 h-2.5 fill-[#f59f00]" />
+                <span className="text-[11px] font-bold text-fw-zap-text flex items-center gap-0.5 shrink-0">
+                  <Zap className="w-2.5 h-2.5 fill-fw-zap" />
                   {formatCompactCount(z.totalSats, { kThreshold: 10_000, formatPlain: true })}
                 </span>
               </Link>

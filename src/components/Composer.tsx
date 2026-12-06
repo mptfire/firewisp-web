@@ -116,26 +116,26 @@ const ComposerPreview = memo(function ComposerPreview({
   }, [parsedPreview])
 
   return (
-    <div className="rounded-xl bg-[#0e0f15] border border-[#2a2d3d] p-3 space-y-2.5">
-      <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#1f2230]">
+    <div className="rounded-xl bg-fw-surface-0 border border-fw-outline-variant p-3 space-y-2.5">
+      <div className="flex items-center justify-between gap-2 pb-2 border-b border-fw-outline-variant">
         <div className="flex items-center gap-1.5 min-w-0">
-          <span className="text-xs font-semibold text-white truncate">
+          <span className="text-xs font-semibold text-fw-text truncate">
             {displayName || (pubkey ? `${pubkey.slice(0, 10)}…` : 'You')}
           </span>
           {nip05 && (
-            <span className="text-[11px] text-[#7c7a72] truncate">
+            <span className="text-[11px] text-fw-muted truncate">
               {nip05.replace(/^_@/, '')}
             </span>
           )}
-          <span className="text-[11px] text-[#6f6d66] shrink-0">· now</span>
+          <span className="text-[11px] text-fw-muted shrink-0">· now</span>
         </div>
-        <span className="px-2 py-0.5 rounded-full bg-[#e8590c]/15 border border-[#e8590c]/30 text-[10px] font-semibold text-[#ff922b] shrink-0">
+        <span className="px-2 py-0.5 rounded-full bg-fw-primary/15 border border-fw-primary/30 text-[10px] font-semibold text-fw-accent-text shrink-0">
           Preview
         </span>
       </div>
 
       {parsedPreview.segments.some((s) => s.type !== 'text' || s.text.trim().length > 0) && (
-        <div className="text-[15px] leading-relaxed text-[#ece9e1] whitespace-pre-wrap break-words">
+        <div className="text-[15px] leading-relaxed text-fw-text whitespace-pre-wrap break-words">
           {parsedPreview.segments.map((seg, i) => {
             if (seg.type === 'text') return <span key={i}>{seg.text}</span>
             if (seg.type === 'link') {
@@ -145,7 +145,7 @@ const ComposerPreview = memo(function ComposerPreview({
                   href={seg.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-[#ff8a3d] hover:underline break-all"
+                  className="text-fw-accent-text hover:underline break-all"
                 >
                   {seg.display}
                 </a>
@@ -153,7 +153,7 @@ const ComposerPreview = memo(function ComposerPreview({
             }
             if (seg.type === 'hashtag') {
               return (
-                <span key={i} className="text-[#f59f00]">
+                <span key={i} className="text-fw-zap-text">
                   #{seg.tag}
                 </span>
               )
@@ -162,7 +162,7 @@ const ComposerPreview = memo(function ComposerPreview({
               const mp = profiles[seg.pubkey]
               const label = mp?.display_name || mp?.name || `${seg.bech32.slice(0, 12)}…`
               return (
-                <span key={i} className="text-[#ff8a3d] font-medium">
+                <span key={i} className="text-fw-accent-text font-medium">
                   @{label}
                 </span>
               )
@@ -173,19 +173,19 @@ const ComposerPreview = memo(function ComposerPreview({
               return (
                 <div
                   key={i}
-                  className="my-2 p-2.5 rounded-xl bg-[#161820] border border-[#272a36] text-xs"
+                  className="my-2 p-2.5 rounded-xl bg-fw-surface-1 border border-fw-outline-variant text-xs"
                 >
                   {quotedEv ? (
                     <>
-                      <div className="font-semibold text-[#c9c6be] mb-1">
+                      <div className="font-semibold text-fw-text-secondary mb-1">
                         {qp?.display_name || qp?.name || `${quotedEv.pubkey.slice(0, 12)}…`}
                       </div>
-                      <p className="text-[#dcd9d0] line-clamp-3 whitespace-pre-wrap break-words">
+                      <p className="text-fw-text line-clamp-3 whitespace-pre-wrap break-words">
                         {quotedEv.content}
                       </p>
                     </>
                   ) : (
-                    <span className="text-[#ff8a3d]">
+                    <span className="text-fw-accent-text">
                       Quoted note ({seg.bech32.slice(0, 18)}…)
                     </span>
                   )}
@@ -197,13 +197,13 @@ const ComposerPreview = memo(function ComposerPreview({
               return (
                 <div
                   key={i}
-                  className="my-2 p-2.5 rounded-xl bg-[#161820] border border-[#e8590c]/40 flex items-center gap-2 text-xs"
+                  className="my-2 p-2.5 rounded-xl bg-fw-surface-1 border border-fw-primary/40 flex items-center gap-2 text-xs"
                 >
                   <span className="px-1.5 py-0.5 rounded bg-red-600 text-white text-[9px] font-bold uppercase flex items-center gap-1 shrink-0">
                     <Radio className="w-2.5 h-2.5" />
                     LIVE
                   </span>
-                  <span className="text-white font-medium truncate">
+                  <span className="text-fw-text font-medium truncate">
                     {entry?.activity.title || `Live Stream (${seg.dTag.slice(0, 24)})`}
                   </span>
                 </div>
@@ -224,7 +224,7 @@ const ComposerPreview = memo(function ComposerPreview({
             m.kind === 'image' ? (
               <div
                 key={m.url}
-                className="relative rounded-xl overflow-hidden border border-[#242734] bg-[#0b0b0e] flex items-center justify-center"
+                className="relative rounded-xl overflow-hidden border border-fw-outline-variant bg-fw-surface-0 flex items-center justify-center"
               >
                 <img
                   src={m.url}
@@ -250,7 +250,7 @@ const ComposerPreview = memo(function ComposerPreview({
                 controls
                 playsInline
                 preload="metadata"
-                className="rounded-xl max-h-80 w-full bg-black border border-[#242734]"
+                className="rounded-xl max-h-80 w-full bg-black border border-fw-outline-variant"
               />
             ) : (
               <audio key={m.url} src={m.url} controls preload="none" className="w-full" />
@@ -268,9 +268,9 @@ const ComposerPreview = memo(function ComposerPreview({
       )}
 
       {pollPreview && (
-        <div className="rounded-xl bg-[#12131b] border border-[#262938] p-2.5 space-y-1.5">
-          <div className="flex items-center justify-between text-[11px] text-[#9a9890]">
-            <span className="inline-flex items-center gap-1 font-semibold text-[#ff922b]">
+        <div className="rounded-xl bg-fw-surface-1 border border-fw-outline-variant p-2.5 space-y-1.5">
+          <div className="flex items-center justify-between text-[11px] text-fw-muted">
+            <span className="inline-flex items-center gap-1 font-semibold text-fw-accent-text">
               <BarChart3 className="w-3 h-3" />
               Zap Poll Preview
             </span>
@@ -285,13 +285,13 @@ const ComposerPreview = memo(function ComposerPreview({
             .map((opt, idx) => (
               <div
                 key={idx}
-                className="px-2.5 py-1.5 rounded-lg bg-[#161822] border border-[#252836] text-xs text-[#f4f1ea]"
+                className="px-2.5 py-1.5 rounded-lg bg-fw-surface-1 border border-fw-outline-variant text-xs text-fw-text"
               >
                 {opt}
               </div>
             ))}
           {(pollPreview.minSats !== null || pollPreview.maxSats !== null) && (
-            <div className="text-[10px] text-[#8c8a82]">
+            <div className="text-[10px] text-fw-muted">
               {pollPreview.minSats !== null ? `Min ${pollPreview.minSats.toLocaleString()} sats` : ''}
               {pollPreview.minSats !== null && pollPreview.maxSats !== null ? ' · ' : ''}
               {pollPreview.maxSats !== null ? `Max ${pollPreview.maxSats.toLocaleString()} sats` : ''}
@@ -525,8 +525,8 @@ export function Composer({
 
   if (!signer?.canSign) {
     return (
-      <div className="border-b border-[#22242e] p-4 flex items-center justify-between gap-3 bg-[#121319]">
-        <p className="text-sm text-[#9a9890]">
+      <div className="border-b border-fw-outline-variant p-4 flex items-center justify-between gap-3 bg-fw-surface-1">
+        <p className="text-sm text-fw-muted">
           {pendingShareText && !replyTo
             ? 'Shared link ready — sign in to post it to Fire Wisp.'
             : signer
@@ -535,7 +535,7 @@ export function Composer({
         </p>
         <button
           onClick={openAuthModal}
-          className="px-4 py-2 rounded-xl bg-[#e8590c] hover:bg-[#d9480f] text-sm font-semibold shrink-0 cursor-pointer"
+          className="px-4 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-sm font-semibold shrink-0 cursor-pointer"
         >
           Sign in
         </button>
@@ -547,8 +547,8 @@ export function Composer({
     <div
       className={
         compact
-          ? 'border-b border-[#22242e] p-3 bg-[#101118]'
-          : 'border-b border-[#22242e] px-3 py-3 bg-[#0e0e11]'
+          ? 'border-b border-fw-outline-variant p-3 bg-fw-surface-0'
+          : 'border-b border-fw-outline-variant px-3 py-3 bg-fw-surface-0'
       }
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
@@ -582,7 +582,7 @@ export function Composer({
         className={`flex gap-3 ${
           compact
             ? ''
-            : 'rounded-2xl bg-[#13141c] border-2 border-[#040407] shadow-[0_0_0_1px_#26293b,inset_0_1px_0_rgba(255,255,255,0.03)] p-3.5'
+            : 'rounded-2xl bg-fw-surface-1 border-2 border-fw-outline-variant shadow-[0_0_0_1px_#26293b,inset_0_1px_0_rgba(255,255,255,0.03)] p-3.5'
         }`}
       >
         <Avatar
@@ -713,21 +713,21 @@ export function Composer({
                       ? 'Ask a poll question… (Ctrl+Enter to post)'
                       : `${placeholder} (Ctrl+Enter to post)`
                   }
-                  className="w-full rounded-xl bg-[#08090d] border-2 border-[#040407] ring-1 ring-[#2c3044] focus:ring-[#e8590c]/85 focus:border-[#e8590c]/45 shadow-[inset_0_2px_8px_rgba(0,0,0,0.75)] px-3.5 py-2.5 resize-none text-[15px] leading-relaxed text-[#f4f1ea] placeholder-[#78756d] focus:outline-none transition"
+                  className="w-full rounded-xl bg-fw-surface-0 border-2 border-fw-outline-variant ring-1 ring-fw-outline-variant focus:ring-fw-primary/85 focus:border-fw-primary/45 shadow-[inset_0_2px_8px_rgba(0,0,0,0.75)] px-3.5 py-2.5 resize-none text-[15px] leading-relaxed text-fw-text placeholder-fw-muted focus:outline-none transition"
                 />
               </div>
 
               {isPollActive && (
-                <div className="mt-2.5 rounded-xl bg-[#0f1017] border border-[#262938] p-3 space-y-2.5">
+                <div className="mt-2.5 rounded-xl bg-fw-surface-0 border border-fw-outline-variant p-3 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#ff922b]">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-fw-accent-text">
                       <BarChart3 className="w-3.5 h-3.5" />
                       NIP-69 Zap Poll Options
                     </span>
                     <button
                       type="button"
                       onClick={() => setPollMode(false)}
-                      className="text-[11px] text-[#8c8a82] hover:text-white cursor-pointer"
+                      className="text-[11px] text-fw-muted hover:text-fw-text cursor-pointer"
                     >
                       Remove poll
                     </button>
@@ -754,7 +754,7 @@ export function Composer({
                           }}
                           placeholder={`Option ${idx + 1}`}
                           aria-label={`Poll option ${idx + 1}`}
-                          className="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-[#08090d] border border-[#262938] text-xs text-[#f4f1ea] placeholder-[#6f6d66] focus:outline-none focus:border-[#e8590c]"
+                          className="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-fw-surface-0 border border-fw-outline-variant text-xs text-fw-text placeholder-fw-muted focus:outline-none focus:border-fw-primary"
                         />
                         {pollOptions.length > 2 && (
                           <button
@@ -763,7 +763,7 @@ export function Composer({
                               setPollOptions((prev) => prev.filter((_, i) => i !== idx))
                             }
                             aria-label={`Remove option ${idx + 1}`}
-                            className="p-1.5 rounded-lg text-[#7c7a72] hover:text-red-400 hover:bg-white/5 cursor-pointer"
+                            className="p-1.5 rounded-lg text-fw-muted hover:text-red-400 hover:bg-fw-surface-3 cursor-pointer"
                           >
                             <X className="w-3.5 h-3.5" />
                           </button>
@@ -776,15 +776,15 @@ export function Composer({
                     <button
                       type="button"
                       onClick={() => setPollOptions((prev) => [...prev, ''])}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-[#ff922b] hover:underline cursor-pointer"
+                      className="inline-flex items-center gap-1 text-xs font-medium text-fw-accent-text hover:underline cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" />
                       Add option
                     </button>
                   )}
 
-                  <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-[#1e202c]">
-                    <label className="inline-flex items-center gap-1.5 text-[11px] text-[#9a9890]">
+                  <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-fw-outline-variant">
+                    <label className="inline-flex items-center gap-1.5 text-[11px] text-fw-muted">
                       <span>Duration</span>
                       <select
                         value={pollDurationHours === null ? 'none' : String(pollDurationHours)}
@@ -792,7 +792,7 @@ export function Composer({
                           const v = e.target.value
                           setPollDurationHours(v === 'none' ? null : Number(v))
                         }}
-                        className="px-2 py-1 rounded-lg bg-[#08090d] border border-[#262938] text-[11px] text-[#f4f1ea] focus:outline-none focus:border-[#e8590c]"
+                        className="px-2 py-1 rounded-lg bg-fw-surface-0 border border-fw-outline-variant text-[11px] text-fw-text focus:outline-none focus:border-fw-primary"
                       >
                         <option value="6">6 hours</option>
                         <option value="24">24 hours</option>
@@ -812,7 +812,7 @@ export function Composer({
                       }
                       placeholder="Min sats"
                       aria-label="Minimum vote sats"
-                      className="w-24 px-2 py-1 rounded-lg bg-[#08090d] border border-[#262938] text-[11px] text-[#f4f1ea] placeholder-[#6f6d66] focus:outline-none focus:border-[#e8590c]"
+                      className="w-24 px-2 py-1 rounded-lg bg-fw-surface-0 border border-fw-outline-variant text-[11px] text-fw-text placeholder-fw-muted focus:outline-none focus:border-fw-primary"
                     />
 
                     <input
@@ -825,17 +825,17 @@ export function Composer({
                       }
                       placeholder="Max sats"
                       aria-label="Maximum vote sats"
-                      className="w-24 px-2 py-1 rounded-lg bg-[#08090d] border border-[#262938] text-[11px] text-[#f4f1ea] placeholder-[#6f6d66] focus:outline-none focus:border-[#e8590c]"
+                      className="w-24 px-2 py-1 rounded-lg bg-fw-surface-0 border border-fw-outline-variant text-[11px] text-fw-text placeholder-fw-muted focus:outline-none focus:border-fw-primary"
                     />
 
-                    <div className="inline-flex rounded-lg bg-[#08090d] border border-[#262938] p-0.5 text-[10px] font-semibold">
+                    <div className="inline-flex rounded-lg bg-fw-surface-0 border border-fw-outline-variant p-0.5 text-[10px] font-semibold">
                       <button
                         type="button"
                         onClick={() => setPollType('singlechoice')}
                         className={`px-2 py-0.5 rounded transition cursor-pointer ${
                           pollType === 'singlechoice'
-                            ? 'bg-[#e8590c]/25 text-[#ff922b]'
-                            : 'text-[#8c8a82] hover:text-white'
+                            ? 'bg-fw-primary/25 text-fw-accent-text'
+                            : 'text-fw-muted hover:text-fw-text'
                         }`}
                       >
                         Single
@@ -845,8 +845,8 @@ export function Composer({
                         onClick={() => setPollType('multiplechoice')}
                         className={`px-2 py-0.5 rounded transition cursor-pointer ${
                           pollType === 'multiplechoice'
-                            ? 'bg-[#e8590c]/25 text-[#ff922b]'
-                            : 'text-[#8c8a82] hover:text-white'
+                            ? 'bg-fw-primary/25 text-fw-accent-text'
+                            : 'text-fw-muted hover:text-fw-text'
                         }`}
                       >
                         Multiple
@@ -870,7 +870,7 @@ export function Composer({
                     <div
                       key={att.upload.url}
                       title={`Hosted on ${formatBlossomHost(att.upload.server)}`}
-                      className="relative group rounded-xl overflow-hidden border border-[#2a2d3a] bg-[#0e0e11]"
+                      className="relative group rounded-xl overflow-hidden border border-fw-outline-variant bg-fw-surface-0"
                     >
                       {att.upload.type.startsWith('image/') ? (
                         <img
@@ -880,7 +880,7 @@ export function Composer({
                           className="w-24 h-24 object-cover"
                         />
                       ) : (
-                        <div className="w-24 h-24 flex items-center justify-center text-xs text-[#9a9890] p-2 text-center">
+                        <div className="w-24 h-24 flex items-center justify-center text-xs text-fw-muted p-2 text-center">
                           {att.upload.type}
                         </div>
                       )}
@@ -901,7 +901,7 @@ export function Composer({
                         className={`absolute bottom-1 left-1 px-1.5 py-0.5 rounded text-[10px] font-semibold flex items-center gap-0.5 cursor-pointer ${
                           att.alt
                             ? 'bg-emerald-600/90 text-white'
-                            : 'bg-black/75 text-[#d4d2cb] hover:bg-[#e8590c]'
+                            : 'bg-black/75 text-white hover:bg-fw-primary'
                         }`}
                       >
                         <FileText className="w-2.5 h-2.5" />
@@ -913,7 +913,7 @@ export function Composer({
               )}
 
               {editingAttachment && (
-                <div className="mt-2 p-2.5 rounded-xl bg-[#0e0e11] border border-[#2a2d3a] flex items-center gap-2">
+                <div className="mt-2 p-2.5 rounded-xl bg-fw-surface-0 border border-fw-outline-variant flex items-center gap-2">
                   <input
                     type="text"
                     value={editingAttachment.alt}
@@ -926,13 +926,13 @@ export function Composer({
                       )
                     }}
                     placeholder="Describe this image for accessibility (NIP-92 alt text)…"
-                    className="flex-1 bg-transparent text-xs text-white focus:outline-none"
+                    className="flex-1 bg-transparent text-xs text-fw-text focus:outline-none"
                     autoFocus
                   />
                   <button
                     type="button"
                     onClick={() => setEditingAltUrl(null)}
-                    className="px-2.5 py-1 rounded-lg bg-[#e8590c] text-xs font-medium cursor-pointer"
+                    className="px-2.5 py-1 rounded-lg bg-fw-primary text-xs font-medium cursor-pointer"
                   >
                     Save
                   </button>
@@ -947,7 +947,7 @@ export function Composer({
             </p>
           )}
 
-          <div className="flex items-center justify-between gap-2 mt-3 pt-2.5 border-t border-[#1f212b] flex-wrap">
+          <div className="flex items-center justify-between gap-2 mt-3 pt-2.5 border-t border-fw-outline-variant flex-wrap">
             <div className="flex items-center gap-2 min-w-0 flex-wrap">
               <input
                 ref={fileRef}
@@ -961,11 +961,11 @@ export function Composer({
                 type="button"
                 disabled={uploading}
                 onClick={() => fileRef.current?.click()}
-                className="p-2 rounded-lg text-[#9a9890] hover:text-[#ff922b] hover:bg-white/5 transition flex items-center gap-1.5 text-xs cursor-pointer shrink-0"
+                className="p-2 rounded-lg text-fw-muted hover:text-fw-accent-text hover:bg-fw-surface-3 transition flex items-center gap-1.5 text-xs cursor-pointer shrink-0"
                 title="Upload media via Blossom (EXIF stripped client-side)"
               >
                 {uploading ? (
-                  <Loader2 className="w-4 h-4 animate-spin text-[#e8590c]" />
+                  <Loader2 className="w-4 h-4 animate-spin text-fw-accent-text" />
                 ) : (
                   <ImagePlus className="w-4 h-4" />
                 )}
@@ -979,7 +979,7 @@ export function Composer({
               </button>
 
               {uploading && uploadingHost && (
-                <span className="sm:hidden text-[11px] font-mono text-[#ff922b] truncate max-w-[180px]">
+                <span className="sm:hidden text-[11px] font-mono text-fw-accent-text truncate max-w-[180px]">
                   → {uploadingHost}
                 </span>
               )}
@@ -993,8 +993,8 @@ export function Composer({
                 title="Insert emoji (or type :shortcode)"
                 className={`p-2 rounded-lg transition flex items-center gap-1 text-xs cursor-pointer shrink-0 disabled:opacity-35 ${
                   emotes.pickerOpen
-                    ? 'bg-[#e8590c]/15 text-[#ff922b]'
-                    : 'text-[#9a9890] hover:text-[#ff922b] hover:bg-white/5'
+                    ? 'bg-fw-primary/15 text-fw-accent-text'
+                    : 'text-fw-muted hover:text-fw-accent-text hover:bg-fw-surface-3'
                 }`}
               >
                 <Smile className="w-4 h-4" />
@@ -1006,8 +1006,8 @@ export function Composer({
                 onClick={() => setPreviewMode((v) => !v)}
                 className={`px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition cursor-pointer disabled:opacity-35 disabled:cursor-default shrink-0 border ${
                   previewMode
-                    ? 'bg-[#e8590c]/15 border-[#e8590c]/40 text-[#ff922b]'
-                    : 'bg-transparent border-transparent text-[#9a9890] hover:text-white hover:bg-white/5'
+                    ? 'bg-fw-primary/15 border-fw-primary/40 text-fw-accent-text'
+                    : 'bg-transparent border-transparent text-fw-muted hover:text-fw-text hover:bg-fw-surface-3'
                 }`}
                 title={previewMode ? 'Return to editing note' : 'Preview how your note will look before posting'}
               >
@@ -1022,8 +1022,8 @@ export function Composer({
                   onClick={() => setPollMode((v) => !v)}
                   className={`px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition cursor-pointer disabled:opacity-35 disabled:cursor-default shrink-0 border ${
                     isPollActive
-                      ? 'bg-[#e8590c]/15 border-[#e8590c]/40 text-[#ff922b]'
-                      : 'bg-transparent border-transparent text-[#9a9890] hover:text-white hover:bg-white/5'
+                      ? 'bg-fw-primary/15 border-fw-primary/40 text-fw-accent-text'
+                      : 'bg-transparent border-transparent text-fw-muted hover:text-fw-text hover:bg-fw-surface-3'
                   }`}
                   title={isPollActive ? 'Remove NIP-69 Zap Poll' : 'Create a NIP-69 Zap Poll'}
                 >
@@ -1034,7 +1034,7 @@ export function Composer({
 
               {notePowEnabled && (
                 <span
-                  className="inline-flex items-center gap-1 text-[11px] text-[#f59f00]/90 bg-[#f59f00]/10 border border-[#f59f00]/20 px-2 py-0.5 rounded-full"
+                  className="inline-flex items-center gap-1 text-[11px] text-fw-zap-text/90 bg-fw-zap/10 border border-fw-zap/20 px-2 py-0.5 rounded-full"
                   title="NIP-13 anti-spam proof-of-work mined automatically in a background Web Worker"
                 >
                   <Cpu className="w-3 h-3" />
@@ -1052,7 +1052,7 @@ export function Composer({
                 !canPublishPoll
               }
               onClick={() => void handlePublish()}
-              className="px-4 py-1.5 rounded-xl bg-[#e8590c] hover:bg-[#d9480f] disabled:opacity-40 text-sm font-semibold flex items-center gap-1.5 transition cursor-pointer"
+              className="px-4 py-1.5 rounded-xl bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-40 text-sm font-semibold flex items-center gap-1.5 transition cursor-pointer"
             >
               {publishing ? (
                 <Loader2 className="w-4 h-4 animate-spin" />

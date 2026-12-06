@@ -73,7 +73,7 @@ function ChatMention({ pubkey, bech32 }: { pubkey: string; bech32: string }) {
   const profile = useNostrStore((s) => s.profiles[pubkey])
   const label = profile?.display_name || profile?.name || `${bech32.slice(0, 10)}…`
   return (
-    <Link to={`/p/${pubkey}`} className="text-[#ff922b] hover:underline font-medium">
+    <Link to={`/p/${pubkey}`} className="text-fw-accent-text hover:underline font-medium">
       @{label}
     </Link>
   )
@@ -128,7 +128,7 @@ const ChatBubble = memo(function ChatBubble({
   const richContent = (
     <>
       {hasVisibleSegments && (
-        <div className="text-xs text-[#ece9e1] whitespace-pre-wrap break-words leading-relaxed">
+        <div className="text-xs text-fw-text whitespace-pre-wrap break-words leading-relaxed">
           {parsed.segments.map((seg, idx) => {
             if (seg.type === 'text') {
               return <EmoteText key={idx} text={seg.text} emojiMap={emojiMap} sizeClass="w-4 h-4 mx-0.5" />
@@ -153,7 +153,7 @@ const ChatBubble = memo(function ChatBubble({
                   href={seg.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-[#ff8a3d] hover:underline break-all"
+                  className="text-fw-accent-text hover:underline break-all"
                 >
                   {seg.display}
                 </a>
@@ -164,7 +164,7 @@ const ChatBubble = memo(function ChatBubble({
                 <Link
                   key={idx}
                   to={`/search?q=${encodeURIComponent('#' + seg.tag)}`}
-                  className="text-[#f59f00] hover:underline"
+                  className="text-fw-zap-text hover:underline"
                 >
                   #{seg.tag}
                 </Link>
@@ -178,7 +178,7 @@ const ChatBubble = memo(function ChatBubble({
                 <Link
                   key={idx}
                   to={`/e/${seg.eventId}`}
-                  className="text-[#ff8a3d] hover:underline"
+                  className="text-fw-accent-text hover:underline"
                 >
                   nostr:{seg.bech32.slice(0, 14)}…
                 </Link>
@@ -189,7 +189,7 @@ const ChatBubble = memo(function ChatBubble({
                 <Link
                   key={idx}
                   to={`/live/${seg.bech32}`}
-                  className="text-[#ff8a3d] hover:underline"
+                  className="text-fw-accent-text hover:underline"
                 >
                   Watch stream
                 </Link>
@@ -209,7 +209,7 @@ const ChatBubble = memo(function ChatBubble({
                 key={m.url}
                 type="button"
                 onClick={() => onOpenLightbox(m)}
-                className="block rounded-lg overflow-hidden border border-[#2a2d3d] bg-[#0e0e11] hover:border-[#e8590c]/60 transition cursor-pointer"
+                className="block rounded-lg overflow-hidden border border-fw-outline-variant bg-fw-surface-0 hover:border-fw-primary/60 transition cursor-pointer"
               >
                 <img
                   src={m.url}
@@ -227,7 +227,7 @@ const ChatBubble = memo(function ChatBubble({
                 controls
                 playsInline
                 preload="metadata"
-                className="max-h-44 max-w-full rounded-lg border border-[#2a2d3d] bg-black"
+                className="max-h-44 max-w-full rounded-lg border border-fw-outline-variant bg-black"
               />
             ) : (
               <audio key={m.url} src={m.url} controls preload="none" className="w-full h-8" />
@@ -251,13 +251,13 @@ const ChatBubble = memo(function ChatBubble({
     const hasRichContent = hasVisibleSegments || parsed.media.length > 0 || parsed.youtube.length > 0
     return (
       <div
-        className={`group px-3 py-2 rounded-xl bg-[#f59f00]/12 border border-[#f59f00]/35 text-xs ${
+        className={`group px-3 py-2 rounded-xl bg-fw-zap/12 border border-fw-zap/35 text-xs ${
           isMutedMsg ? 'opacity-65' : ''
         }`}
       >
         <div className="flex items-center justify-between gap-1.5">
-          <div className="flex items-center gap-1.5 text-[#f59f00] font-semibold min-w-0">
-            <Zap className="w-3.5 h-3.5 fill-[#f59f00] shrink-0" />
+          <div className="flex items-center gap-1.5 text-fw-zap-text font-semibold min-w-0">
+            <Zap className="w-3.5 h-3.5 fill-fw-zap shrink-0" />
             <Link to={`/p/${msg.senderPubkey}`} className="hover:underline truncate">
               <EmoteText
                 text={name}
@@ -273,12 +273,12 @@ const ChatBubble = memo(function ChatBubble({
             )}
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
-            <span className="text-[10px] font-normal text-[#8c8a82]">
+            <span className="text-[10px] font-normal text-fw-muted">
               {formatChatTime(msg.createdAt)}
             </span>
             {msg.blockHeight != null && (
               <span
-                className="text-[10px] font-mono tabular-nums text-[#d4a359]/85"
+                className="text-[10px] font-mono tabular-nums text-fw-zap-text/85"
                 title={`Sent at Bitcoin block ${msg.blockHeight.toLocaleString()}`}
               >
                 · {msg.blockHeight.toLocaleString()}
@@ -290,7 +290,7 @@ const ChatBubble = memo(function ChatBubble({
                 onClick={() => onReply(msg)}
                 title="Reply"
                 aria-label={`Reply to ${name}`}
-                className="p-1 rounded text-[#8c8a82] hover:text-white hover:bg-white/10 cursor-pointer"
+                className="p-1 rounded text-fw-muted hover:text-fw-text hover:bg-fw-surface-3 cursor-pointer"
               >
                 <MessageCircle className="w-3 h-3" />
               </button>
@@ -321,7 +321,7 @@ const ChatBubble = memo(function ChatBubble({
       }`}
     >
       {replyParent && (
-        <div className="flex items-center gap-1 text-[10px] text-[#8c8a82] mb-0.5 truncate">
+        <div className="flex items-center gap-1 text-[10px] text-fw-muted mb-0.5 truncate">
           <CornerDownRight className="w-2.5 h-2.5 shrink-0" />
           <span className="font-medium">
             {parentProfile?.display_name ||
@@ -341,7 +341,7 @@ const ChatBubble = memo(function ChatBubble({
             <div className="flex items-baseline gap-1.5 min-w-0">
               <Link
                 to={`/p/${msg.senderPubkey}`}
-                className="text-xs font-semibold text-[#ff922b] hover:underline truncate"
+                className="text-xs font-semibold text-fw-accent-text hover:underline truncate"
               >
                 <EmoteText
                   text={name}
@@ -349,14 +349,14 @@ const ChatBubble = memo(function ChatBubble({
                   sizeClass="w-3.5 h-3.5 mx-0.5"
                 />
               </Link>
-              <span className="text-[10px] text-[#6f6d66] shrink-0">
+              <span className="text-[10px] text-fw-muted shrink-0">
                 {formatChatTime(msg.createdAt)}
               </span>
               {msg.blockHeight != null && (
                 <>
-                  <span className="text-[10px] text-[#55544e] shrink-0" aria-hidden="true">·</span>
+                  <span className="text-[10px] text-fw-muted shrink-0" aria-hidden="true">·</span>
                   <span
-                    className="text-[10px] font-mono tabular-nums text-[#7c7a72] hover:text-[#d4a359] transition-colors shrink-0"
+                    className="text-[10px] font-mono tabular-nums text-fw-muted hover:text-fw-zap-text transition-colors shrink-0"
                     title={`Sent at Bitcoin block ${msg.blockHeight.toLocaleString()}`}
                   >
                     {msg.blockHeight.toLocaleString()}
@@ -375,7 +375,7 @@ const ChatBubble = memo(function ChatBubble({
                 onClick={() => onReply(msg)}
                 title="Reply"
                 aria-label={`Reply to ${name}`}
-                className="p-1 rounded text-[#8c8a82] hover:text-white hover:bg-white/10 cursor-pointer"
+                className="p-1 rounded text-fw-muted hover:text-fw-text hover:bg-fw-surface-3 cursor-pointer"
               >
                 <MessageCircle className="w-3 h-3" />
               </button>
@@ -698,10 +698,10 @@ export function LiveStreamPage() {
   if (!decoded) {
     return (
       <div className="p-10 text-center space-y-3">
-        <p className="text-sm text-[#9a9890]">Invalid live stream link.</p>
+        <p className="text-sm text-fw-muted">Invalid live stream link.</p>
         <button
           onClick={() => navigate('/')}
-          className="px-4 py-2 rounded-xl bg-[#e8590c] text-xs font-semibold cursor-pointer"
+          className="px-4 py-2 rounded-xl bg-fw-primary text-xs font-semibold cursor-pointer"
         >
           Back to Feed
         </button>
@@ -885,7 +885,7 @@ export function LiveStreamPage() {
   return (
     <div className="flex flex-col min-h-[calc(100vh-52px)] md:min-h-screen">
       {/* Top Bar */}
-      <div className="sticky top-[calc(52px+env(safe-area-inset-top,0px))] md:top-0 z-20 bg-[#0e0e11]/95 backdrop-blur-md border-b border-[#20222c] px-3 sm:px-4 py-2.5 flex items-center justify-between gap-2.5">
+      <div className="sticky top-[calc(52px+env(safe-area-inset-top,0px))] md:top-0 z-20 bg-fw-surface-0/95 backdrop-blur-md border-b border-fw-outline-variant px-3 sm:px-4 py-2.5 flex items-center justify-between gap-2.5">
         <div className="flex items-center gap-2 min-w-0">
           {isLive ? (
             <span className="px-2 py-0.5 rounded bg-red-600 text-white text-[10px] font-bold tracking-wider uppercase flex items-center gap-1 shrink-0">
@@ -893,7 +893,7 @@ export function LiveStreamPage() {
               LIVE
             </span>
           ) : activeActivity?.status === 'ended' ? (
-            <span className="px-2 py-0.5 rounded bg-[#252836] text-[#9a9890] text-[10px] font-bold uppercase shrink-0">
+            <span className="px-2 py-0.5 rounded bg-fw-surface-3 text-fw-muted text-[10px] font-bold uppercase shrink-0">
               ENDED
             </span>
           ) : null}
@@ -914,8 +914,8 @@ export function LiveStreamPage() {
               }
               className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
                 audioOwner === 'main'
-                  ? 'bg-[#e8590c] hover:bg-[#d9480f] border-[#ff922b]/50 text-white'
-                  : 'bg-[#181a22] hover:bg-[#222533] border-[#2a2d3a] text-[#d4d2cb] hover:text-white'
+                  ? 'bg-fw-primary hover:bg-fw-primary-hover border-fw-primary/50 text-fw-on-primary'
+                  : 'bg-fw-surface-2 hover:bg-fw-surface-2 border-fw-outline-variant text-fw-text-secondary hover:text-fw-text'
               }`}
             >
               {audioOwner === 'main' ? (
@@ -941,11 +941,11 @@ export function LiveStreamPage() {
             }
             className={`px-2.5 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 transition cursor-pointer ${
               isSplitView
-                ? 'bg-[#e8590c] hover:bg-[#d9480f] border-[#ff922b]/50 text-white'
-                : 'bg-[#181a22] hover:bg-[#222533] border-[#2a2d3a] text-[#d4d2cb] hover:text-white'
+                ? 'bg-fw-primary hover:bg-fw-primary-hover border-fw-primary/50 text-fw-on-primary'
+                : 'bg-fw-surface-2 hover:bg-fw-surface-2 border-fw-outline-variant text-fw-text-secondary hover:text-fw-text'
             }`}
           >
-            <Columns2 className={`w-3.5 h-3.5 ${isSplitView ? 'text-white' : 'text-[#ff922b]'}`} />
+            <Columns2 className={`w-3.5 h-3.5 ${isSplitView ? 'text-fw-text' : 'text-fw-accent-text'}`} />
             <span className="hidden sm:inline">{isSplitView ? 'Watching 2' : 'Watch With'}</span>
           </button>
           {(activeAudioSlot === 'companion' ? companionPlayableUrl : playableUrl) && (
@@ -953,7 +953,7 @@ export function LiveStreamPage() {
               type="button"
               onClick={handlePopOutMiniPlayer}
               title="Pop out mini-player and keep watching while browsing Fire Wisp"
-              className="px-2.5 py-1.5 rounded-lg bg-[#e8590c]/15 hover:bg-[#e8590c] border border-[#e8590c]/40 text-xs font-medium text-[#ff922b] hover:text-white flex items-center gap-1.5 transition cursor-pointer"
+              className="px-2.5 py-1.5 rounded-lg bg-fw-primary/15 hover:bg-fw-primary border border-fw-primary/40 text-xs font-medium text-fw-accent-text hover:text-fw-text flex items-center gap-1.5 transition cursor-pointer"
             >
               <PictureInPicture2 className="w-3.5 h-3.5" />
               <span className="hidden md:inline">Mini-player</span>
@@ -963,9 +963,9 @@ export function LiveStreamPage() {
             type="button"
             onClick={() => setShareOpen(true)}
             title="Share stream on Nostr or copy link"
-            className="px-2.5 py-1.5 rounded-lg bg-[#181a22] hover:bg-[#222533] border border-[#2a2d3a] text-xs font-medium text-[#d4d2cb] hover:text-white flex items-center gap-1.5 shrink-0 transition cursor-pointer"
+            className="px-2.5 py-1.5 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-2 border border-fw-outline-variant text-xs font-medium text-fw-text-secondary hover:text-fw-text flex items-center gap-1.5 shrink-0 transition cursor-pointer"
           >
-            <Share2 className="w-3.5 h-3.5 text-[#ff922b]" />
+            <Share2 className="w-3.5 h-3.5 text-fw-accent-text" />
             <span className="hidden sm:inline">Share</span>
           </button>
         </div>
@@ -984,22 +984,22 @@ export function LiveStreamPage() {
             <div
               className={
                 isSplitView
-                  ? `rounded-xl overflow-hidden border transition bg-[#12131a] ${
+                  ? `rounded-xl overflow-hidden border transition bg-fw-surface-1 ${
                       audioOwner === 'main' && activeAudioSlot === 'primary'
-                        ? 'border-[#e8590c] ring-1 ring-[#e8590c]/45'
-                        : 'border-[#232530]'
+                        ? 'border-fw-primary ring-1 ring-fw-primary/45'
+                        : 'border-fw-outline-variant'
                     }`
                   : ''
               }
             >
               {isSplitView && (
-                <div className="px-2.5 py-1.5 bg-[#15161f] border-b border-[#222532] flex items-center justify-between gap-2">
+                <div className="px-2.5 py-1.5 bg-fw-surface-1 border-b border-fw-outline-variant flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 min-w-0">
                     {isLive && (
                       <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse shrink-0" />
                     )}
-                    <span className="text-xs font-semibold text-white truncate">{primaryTitle}</span>
-                    <span className="text-[11px] text-[#8c8a82] truncate hidden sm:inline">
+                    <span className="text-xs font-semibold text-fw-text truncate">{primaryTitle}</span>
+                    <span className="text-[11px] text-fw-muted truncate hidden sm:inline">
                       · {primaryHostName}
                     </span>
                   </div>
@@ -1020,8 +1020,8 @@ export function LiveStreamPage() {
                     }
                     className={`px-2 py-1 rounded-lg text-[10px] font-semibold flex items-center gap-1 shrink-0 transition cursor-pointer ${
                       audioOwner === 'main' && activeAudioSlot === 'primary'
-                        ? 'bg-[#e8590c] hover:bg-[#d9480f] text-white'
-                        : 'bg-[#1e202c] hover:bg-[#2a2d3d] text-[#b8b5ad] hover:text-white'
+                        ? 'bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary'
+                        : 'bg-fw-surface-2 hover:bg-fw-surface-3 text-fw-text-secondary hover:text-fw-text'
                     }`}
                   >
                     {audioOwner === 'main' && activeAudioSlot === 'primary' ? (
@@ -1040,8 +1040,8 @@ export function LiveStreamPage() {
               )}
 
               {loadingStream && !activeActivity ? (
-                <div className="w-full aspect-video rounded-xl bg-[#15161c] border border-[#232530] flex items-center justify-center">
-                  <Loader2 className="w-7 h-7 animate-spin text-[#e8590c]" />
+                <div className="w-full aspect-video rounded-xl bg-fw-surface-1 border border-fw-outline-variant flex items-center justify-center">
+                  <Loader2 className="w-7 h-7 animate-spin text-fw-accent-text" />
                 </div>
               ) : playableUrl ? (
                 <HlsVideoPlayer
@@ -1081,7 +1081,7 @@ export function LiveStreamPage() {
                   onStreamOffline={() => markStreamOffline(aTag)}
                 />
               ) : (
-                <div className="w-full aspect-video rounded-xl bg-[#15161c] border border-[#232530] flex flex-col items-center justify-center p-6 text-center gap-2">
+                <div className="w-full aspect-video rounded-xl bg-fw-surface-1 border border-fw-outline-variant flex flex-col items-center justify-center p-6 text-center gap-2">
                   {activeActivity?.image && (
                     <img
                       src={activeActivity.image}
@@ -1090,7 +1090,7 @@ export function LiveStreamPage() {
                       className="max-h-40 rounded-lg object-contain mb-2"
                     />
                   )}
-                  <p className="text-sm font-medium text-[#d4d2cb]">
+                  <p className="text-sm font-medium text-fw-text-secondary">
                     {activeActivity?.status === 'ended'
                       ? 'This live stream has ended.'
                       : 'No playable HTTPS stream URL was published for this event.'}
@@ -1102,21 +1102,21 @@ export function LiveStreamPage() {
             {/* Companion Stream Pane (Watch With mode) */}
             {isSplitView && companion && (
               <div
-                className={`rounded-xl overflow-hidden border transition bg-[#12131a] ${
+                className={`rounded-xl overflow-hidden border transition bg-fw-surface-1 ${
                   audioOwner === 'main' && activeAudioSlot === 'companion'
-                    ? 'border-[#e8590c] ring-1 ring-[#e8590c]/45'
-                    : 'border-[#232530]'
+                    ? 'border-fw-primary ring-1 ring-fw-primary/45'
+                    : 'border-fw-outline-variant'
                 }`}
               >
-                <div className="px-2.5 py-1.5 bg-[#15161f] border-b border-[#222532] flex items-center justify-between gap-1.5">
+                <div className="px-2.5 py-1.5 bg-fw-surface-1 border-b border-fw-outline-variant flex items-center justify-between gap-1.5">
                   <div className="flex items-center gap-1.5 min-w-0">
                     {companionIsLive && (
                       <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse shrink-0" />
                     )}
-                    <span className="text-xs font-semibold text-white truncate">
+                    <span className="text-xs font-semibold text-fw-text truncate">
                       {companionTitle}
                     </span>
-                    <span className="text-[11px] text-[#8c8a82] truncate hidden sm:inline">
+                    <span className="text-[11px] text-fw-muted truncate hidden sm:inline">
                       · {companionHostName}
                     </span>
                   </div>
@@ -1138,8 +1138,8 @@ export function LiveStreamPage() {
                       }
                       className={`px-2 py-1 rounded-lg text-[10px] font-semibold flex items-center gap-1 transition cursor-pointer ${
                         audioOwner === 'main' && activeAudioSlot === 'companion'
-                          ? 'bg-[#e8590c] hover:bg-[#d9480f] text-white'
-                          : 'bg-[#1e202c] hover:bg-[#2a2d3d] text-[#b8b5ad] hover:text-white'
+                          ? 'bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary'
+                          : 'bg-fw-surface-2 hover:bg-fw-surface-3 text-fw-text-secondary hover:text-fw-text'
                       }`}
                     >
                       {audioOwner === 'main' && activeAudioSlot === 'companion' ? (
@@ -1159,7 +1159,7 @@ export function LiveStreamPage() {
                       onClick={handleSwapStreams}
                       title="Swap streams (make this the main stream)"
                       aria-label="Swap streams"
-                      className="p-1 rounded-lg text-[#9a9890] hover:text-white hover:bg-white/10 cursor-pointer"
+                      className="p-1 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-3 cursor-pointer"
                     >
                       <ArrowLeftRight className="w-3.5 h-3.5" />
                     </button>
@@ -1168,7 +1168,7 @@ export function LiveStreamPage() {
                       onClick={() => setWatchWithOpen(true)}
                       title="Pick a different second stream"
                       aria-label="Change second stream"
-                      className="p-1 rounded-lg text-[#9a9890] hover:text-[#ff922b] hover:bg-white/10 cursor-pointer"
+                      className="p-1 rounded-lg text-fw-muted hover:text-fw-accent-text hover:bg-fw-surface-3 cursor-pointer"
                     >
                       <Columns2 className="w-3.5 h-3.5" />
                     </button>
@@ -1181,7 +1181,7 @@ export function LiveStreamPage() {
                       }}
                       title="Close second stream"
                       aria-label="Close second stream"
-                      className="p-1 rounded-lg text-[#9a9890] hover:text-red-400 hover:bg-white/10 cursor-pointer"
+                      className="p-1 rounded-lg text-fw-muted hover:text-red-400 hover:bg-fw-surface-3 cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -1215,14 +1215,14 @@ export function LiveStreamPage() {
                     onStreamOffline={() => markStreamOffline(companionATag)}
                   />
                 ) : (
-                  <div className="w-full aspect-video bg-[#15161c] flex flex-col items-center justify-center p-6 text-center gap-2">
-                    <p className="text-xs font-medium text-[#d4d2cb]">
+                  <div className="w-full aspect-video bg-fw-surface-1 flex flex-col items-center justify-center p-6 text-center gap-2">
+                    <p className="text-xs font-medium text-fw-text-secondary">
                       No playable stream URL available for this companion stream.
                     </p>
                     <button
                       type="button"
                       onClick={() => setWatchWithOpen(true)}
-                      className="px-3 py-1.5 rounded-lg bg-[#e8590c] text-xs font-semibold text-white cursor-pointer"
+                      className="px-3 py-1.5 rounded-lg bg-fw-primary text-xs font-semibold text-fw-on-primary cursor-pointer"
                     >
                       Pick another stream
                     </button>
@@ -1263,14 +1263,14 @@ export function LiveStreamPage() {
             }}
           >
             <div
-              className={`h-full lg:absolute lg:inset-0 rounded-xl border flex flex-col overflow-hidden bg-[#12131a] transition ${
-                dragOver ? 'border-[#e8590c] ring-2 ring-[#e8590c]/40' : 'border-[#232530]'
+              className={`h-full lg:absolute lg:inset-0 rounded-xl border flex flex-col overflow-hidden bg-fw-surface-1 transition ${
+                dragOver ? 'border-fw-primary ring-2 ring-fw-primary/40' : 'border-fw-outline-variant'
               }`}
             >
-              <div className="border-b border-[#20222c] shrink-0">
-                <div className="px-3 py-2 flex items-center justify-between gap-2 text-xs font-semibold text-[#d4d2cb]">
+              <div className="border-b border-fw-outline-variant shrink-0">
+                <div className="px-3 py-2 flex items-center justify-between gap-2 text-xs font-semibold text-fw-text-secondary">
                   <span className="flex items-center gap-1.5 min-w-0">
-                    <MessageCircle className="w-3.5 h-3.5 text-[#f59f00] shrink-0" />
+                    <MessageCircle className="w-3.5 h-3.5 text-fw-zap-text shrink-0" />
                     <span className="truncate">Live Chat</span>
                   </span>
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -1282,13 +1282,13 @@ export function LiveStreamPage() {
                         className={`px-1.5 py-0.5 rounded-md border text-[10px] font-medium transition cursor-pointer ${
                           showMutedChat
                             ? 'bg-red-500/20 border-red-500/45 text-red-200'
-                            : 'bg-[#181a24] border-[#292c3b] text-[#9a9890] hover:text-white'
+                            : 'bg-fw-surface-2 border-fw-outline-variant text-fw-muted hover:text-fw-text'
                         }`}
                       >
                         {showMutedChat ? 'Hide muted' : `${hiddenMutedCount} muted`}
                       </button>
                     )}
-                    <span className="text-[11px] font-normal text-[#8c8a82]">
+                    <span className="text-[11px] font-normal text-fw-muted">
                       {visibleMessages.length}
                     </span>
                   </div>
@@ -1299,7 +1299,7 @@ export function LiveStreamPage() {
                   <div
                     role="tablist"
                     aria-label="Switch live stream chat"
-                    className="grid grid-cols-2 border-t border-[#20222c] bg-[#0f1016]"
+                    className="grid grid-cols-2 border-t border-fw-outline-variant bg-fw-surface-0"
                   >
                     <button
                       type="button"
@@ -1309,12 +1309,12 @@ export function LiveStreamPage() {
                       title={`View chat for ${primaryTitle}`}
                       className={`px-2.5 py-2 text-[11px] font-semibold flex items-center justify-center gap-1.5 min-w-0 border-b-2 transition cursor-pointer ${
                         activeChatSlot === 'primary'
-                          ? 'border-[#e8590c] bg-[#161822] text-white'
-                          : 'border-transparent text-[#8c8a82] hover:text-white hover:bg-white/[0.03]'
+                          ? 'border-fw-primary bg-fw-surface-1 text-fw-text'
+                          : 'border-transparent text-fw-muted hover:text-fw-text hover:bg-white/[0.03]'
                       }`}
                     >
                       {activeAudioSlot === 'primary' && (
-                        <Volume2 className="w-3 h-3 text-[#ff922b] shrink-0" />
+                        <Volume2 className="w-3 h-3 text-fw-accent-text shrink-0" />
                       )}
                       <span className="truncate">{primaryTitle}</span>
                     </button>
@@ -1324,14 +1324,14 @@ export function LiveStreamPage() {
                       aria-selected={activeChatSlot === 'companion'}
                       onClick={() => setChatSlot('companion')}
                       title={`View chat for ${companionTitle}`}
-                      className={`px-2.5 py-2 text-[11px] font-semibold flex items-center justify-center gap-1.5 min-w-0 border-b-2 border-l border-l-[#20222c] transition cursor-pointer ${
+                      className={`px-2.5 py-2 text-[11px] font-semibold flex items-center justify-center gap-1.5 min-w-0 border-b-2 border-l border-l-fw-outline-variant transition cursor-pointer ${
                         activeChatSlot === 'companion'
-                          ? 'border-[#e8590c] bg-[#161822] text-white'
-                          : 'border-transparent text-[#8c8a82] hover:text-white hover:bg-white/[0.03]'
+                          ? 'border-fw-primary bg-fw-surface-1 text-fw-text'
+                          : 'border-transparent text-fw-muted hover:text-fw-text hover:bg-white/[0.03]'
                       }`}
                     >
                       {activeAudioSlot === 'companion' && (
-                        <Volume2 className="w-3 h-3 text-[#ff922b] shrink-0" />
+                        <Volume2 className="w-3 h-3 text-fw-accent-text shrink-0" />
                       )}
                       <span className="truncate">{companionTitle}</span>
                     </button>
@@ -1340,12 +1340,12 @@ export function LiveStreamPage() {
               </div>
 
               {dragOver && (
-                <div className="absolute inset-0 z-20 bg-[#0e0e11]/90 backdrop-blur-sm flex flex-col items-center justify-center gap-2 p-4 text-center pointer-events-none">
-                  <ImagePlus className="w-8 h-8 text-[#ff8a3d]" />
-                  <p className="text-xs font-semibold text-white">
+                <div className="absolute inset-0 z-20 bg-fw-surface-0/90 backdrop-blur-sm flex flex-col items-center justify-center gap-2 p-4 text-center pointer-events-none">
+                  <ImagePlus className="w-8 h-8 text-fw-accent-text" />
+                  <p className="text-xs font-semibold text-fw-text">
                     Drop image to upload → {primaryBlossomHost}
                   </p>
-                  <p className="text-[11px] text-[#9a9890]">EXIF metadata stripped client-side</p>
+                  <p className="text-[11px] text-fw-muted">EXIF metadata stripped client-side</p>
                 </div>
               )}
 
@@ -1358,7 +1358,7 @@ export function LiveStreamPage() {
                 className="flex-1 overflow-y-auto p-2 space-y-1 min-h-0"
               >
                 {messages.length === 0 ? (
-                  <div className="h-full flex items-center justify-center text-xs text-[#6f6d66] text-center px-4">
+                  <div className="h-full flex items-center justify-center text-xs text-fw-muted text-center px-4">
                     No live chat messages yet. Say hello!
                   </div>
                 ) : (
@@ -1366,16 +1366,16 @@ export function LiveStreamPage() {
                     {messages.length >= 20 && (
                       <div className="flex justify-center py-1">
                         {noMoreOlderChat ? (
-                          <span className="text-[10px] text-[#6f6d66]">Start of loaded chat</span>
+                          <span className="text-[10px] text-fw-muted">Start of loaded chat</span>
                         ) : (
                           <button
                             type="button"
                             disabled={loadingOlderChat}
                             onClick={() => void loadOlderChatMessages()}
-                            className="px-2.5 py-1 rounded-lg bg-[#161822] hover:bg-[#1e2130] border border-[#262938] text-[10px] font-medium text-[#b5b3ab] hover:text-white disabled:opacity-50 inline-flex items-center gap-1 cursor-pointer transition"
+                            className="px-2.5 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-[10px] font-medium text-fw-text-secondary hover:text-fw-text disabled:opacity-50 inline-flex items-center gap-1 cursor-pointer transition"
                           >
                             {loadingOlderChat && (
-                              <Loader2 className="w-3 h-3 animate-spin text-[#e8590c]" />
+                              <Loader2 className="w-3 h-3 animate-spin text-fw-accent-text" />
                             )}
                             {loadingOlderChat ? 'Loading older…' : 'Load older chat'}
                           </button>
@@ -1399,7 +1399,7 @@ export function LiveStreamPage() {
               </div>
 
               {uploading && uploadingHost && (
-                <div className="px-2.5 py-1 bg-[#161822] border-t border-[#232530] flex items-center gap-1.5 text-[11px] text-[#ff922b] shrink-0">
+                <div className="px-2.5 py-1 bg-fw-surface-1 border-t border-fw-outline-variant flex items-center gap-1.5 text-[11px] text-fw-accent-text shrink-0">
                   <Loader2 className="w-3 h-3 animate-spin shrink-0" />
                   <span className="truncate font-mono">Uploading to {uploadingHost}…</span>
                 </div>
@@ -1407,12 +1407,12 @@ export function LiveStreamPage() {
 
               {/* Uploaded Blossom attachment previews */}
               {attachments.length > 0 && (
-                <div className="px-2 py-1.5 bg-[#161822] border-t border-[#232530] flex flex-wrap gap-1.5 shrink-0">
+                <div className="px-2 py-1.5 bg-fw-surface-1 border-t border-fw-outline-variant flex flex-wrap gap-1.5 shrink-0">
                   {attachments.map((att, idx) => (
                     <div
                       key={att.url}
                       title={`Hosted on ${formatBlossomHost(att.server)}`}
-                      className="relative w-12 h-12 rounded-lg overflow-hidden border border-[#2d3042] bg-[#0e0e11]"
+                      className="relative w-12 h-12 rounded-lg overflow-hidden border border-fw-outline-variant bg-fw-surface-0"
                     >
                       {att.type.startsWith('image/') ? (
                         <img
@@ -1422,7 +1422,7 @@ export function LiveStreamPage() {
                           className="w-full h-full object-cover"
                         />
                       ) : (
-                        <div className="w-full h-full flex items-center justify-center text-[9px] text-[#9a9890] p-1 text-center">
+                        <div className="w-full h-full flex items-center justify-center text-[9px] text-fw-muted p-1 text-center">
                           video
                         </div>
                       )}
@@ -1441,13 +1441,13 @@ export function LiveStreamPage() {
 
               {/* Reply quote strip */}
               {replyTarget && (
-                <div className="px-2.5 py-1 bg-[#181a22] border-t border-[#232530] flex items-center justify-between gap-2 text-[11px] text-[#c2bfb7] shrink-0">
+                <div className="px-2.5 py-1 bg-fw-surface-2 border-t border-fw-outline-variant flex items-center justify-between gap-2 text-[11px] text-fw-text-secondary shrink-0">
                   <span className="truncate">
-                    Replying to: <span className="text-[#8c8a82]">{replyTarget.content}</span>
+                    Replying to: <span className="text-fw-muted">{replyTarget.content}</span>
                   </span>
                   <button
                     onClick={() => setReplyTarget(null)}
-                    className="p-0.5 text-[#8c8a82] hover:text-white cursor-pointer"
+                    className="p-0.5 text-fw-muted hover:text-fw-text cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -1455,7 +1455,7 @@ export function LiveStreamPage() {
               )}
 
               {/* Chat Composer */}
-              <div className="relative p-2 border-t border-[#20222c] bg-[#14151e] shrink-0">
+              <div className="relative p-2 border-t border-fw-outline-variant bg-fw-surface-1 shrink-0">
                 {signer?.canSign ? (
                   <form
                     onSubmit={(e) => {
@@ -1505,10 +1505,10 @@ export function LiveStreamPage() {
                       onClick={() => fileInputRef.current?.click()}
                       title="Upload image via Blossom (or drag & drop / paste)"
                       aria-label="Upload image via Blossom"
-                      className="p-1.5 rounded-lg text-[#9a9890] hover:text-[#ff922b] hover:bg-white/5 disabled:opacity-40 cursor-pointer shrink-0"
+                      className="p-1.5 rounded-lg text-fw-muted hover:text-fw-accent-text hover:bg-fw-surface-3 disabled:opacity-40 cursor-pointer shrink-0"
                     >
                       {uploading ? (
-                        <Loader2 className="w-4 h-4 animate-spin text-[#e8590c]" />
+                        <Loader2 className="w-4 h-4 animate-spin text-fw-accent-text" />
                       ) : (
                         <ImagePlus className="w-4 h-4" />
                       )}
@@ -1521,8 +1521,8 @@ export function LiveStreamPage() {
                       aria-label="Insert emoji"
                       className={`p-1.5 rounded-lg cursor-pointer shrink-0 ${
                         chatEmotes.pickerOpen
-                          ? 'bg-[#e8590c]/15 text-[#ff922b]'
-                          : 'text-[#9a9890] hover:text-[#ff922b] hover:bg-white/5'
+                          ? 'bg-fw-primary/15 text-fw-accent-text'
+                          : 'text-fw-muted hover:text-fw-accent-text hover:bg-fw-surface-3'
                       }`}
                     >
                       <Smile className="w-4 h-4" />
@@ -1583,12 +1583,12 @@ export function LiveStreamPage() {
                           : 'Send or drop image…'
                       }
                       maxLength={500}
-                      className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[#0e0e11] border border-[#262834] text-xs text-white focus:outline-none focus:border-[#e8590c]"
+                      className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-fw-surface-0 border border-fw-outline-variant text-xs text-fw-text focus:outline-none focus:border-fw-primary"
                     />
                     <button
                       type="submit"
                       disabled={sending || uploading || (!draft.trim() && attachments.length === 0)}
-                      className="px-2.5 py-1.5 rounded-lg bg-[#e8590c] hover:bg-[#d9480f] disabled:opacity-40 text-white cursor-pointer shrink-0"
+                      className="px-2.5 py-1.5 rounded-lg bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-40 text-fw-on-primary cursor-pointer shrink-0"
                       aria-label="Send message"
                     >
                       {sending ? (
@@ -1601,7 +1601,7 @@ export function LiveStreamPage() {
                 ) : (
                   <button
                     onClick={openAuthModal}
-                    className="w-full py-1.5 rounded-lg bg-[#1d1f29] hover:bg-[#262936] text-xs font-medium text-[#ff922b] cursor-pointer"
+                    className="w-full py-1.5 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 text-xs font-medium text-fw-accent-text cursor-pointer"
                   >
                     Sign in to join live chat
                   </button>
@@ -1612,21 +1612,21 @@ export function LiveStreamPage() {
         </div>
 
         {/* Stream Info & Actions — Host left, compact Zap + Share + Follow grouped tightly on the right */}
-        <div className="p-3 rounded-2xl bg-[#15161c] border border-[#232530] space-y-2">
+        <div className="p-3 rounded-2xl bg-fw-surface-1 border border-fw-outline-variant space-y-2">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <Link to={`/p/${hostPubkey}`} className="flex items-center gap-2.5 min-w-0 shrink-0 group mr-auto">
               <Avatar src={hostProfile?.picture} pubkey={hostPubkey} name={hostName} size="md" />
               <div className="min-w-0">
-                <div className="font-semibold text-sm text-white group-hover:text-[#ff922b] truncate">
+                <div className="font-semibold text-sm text-fw-text group-hover:text-fw-accent-text truncate">
                   {hostName}
                 </div>
-                <div className="text-xs text-[#8c8a82] flex items-center gap-2">
+                <div className="text-xs text-fw-muted flex items-center gap-2">
                   {focusedActivity?.currentParticipants !== undefined && (
                     <span>{focusedActivity.currentParticipants.toLocaleString()} watching</span>
                   )}
                   {visibleZapTotal > 0 && (
-                    <span className="text-[#f59f00] font-medium flex items-center gap-0.5">
-                      <Zap className="w-3 h-3 fill-[#f59f00]" />
+                    <span className="text-fw-zap-text font-medium flex items-center gap-0.5">
+                      <Zap className="w-3 h-3 fill-fw-zap" />
                       {visibleZapTotal.toLocaleString()} sats
                     </span>
                   )}
@@ -1648,9 +1648,9 @@ export function LiveStreamPage() {
               <button
                 type="button"
                 onClick={() => setShareOpen(true)}
-                className="px-3 py-2 rounded-xl bg-[#1c1e2a] hover:bg-[#252838] border border-[#2d3042] hover:border-[#e8590c]/50 text-[#ece9e1] text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap"
+                className="px-3 py-2 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant hover:border-fw-primary/50 text-fw-text text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap"
               >
-                <Share2 className="w-3.5 h-3.5 text-[#ff922b]" />
+                <Share2 className="w-3.5 h-3.5 text-fw-accent-text" />
                 Share Stream
               </button>
               {!isMe && hostPubkey && (
@@ -1662,7 +1662,7 @@ export function LiveStreamPage() {
                     aria-label={isFollowing ? `Unfollow ${hostName}` : `Follow ${hostName}`}
                     className={`px-2 py-1.5 rounded-lg border text-[11px] font-medium flex items-center gap-1 transition cursor-pointer whitespace-nowrap ${
                       isFollowing
-                        ? 'bg-[#1a1c26] hover:bg-amber-500/15 border-[#2d3042] hover:border-amber-500/45 text-[#c7c4bc] hover:text-amber-300'
+                        ? 'bg-fw-surface-2 hover:bg-amber-500/15 border-fw-outline-variant hover:border-amber-500/45 text-fw-text-secondary hover:text-amber-300'
                         : 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/35 hover:border-emerald-400 text-emerald-300'
                     }`}
                   >
@@ -1702,7 +1702,7 @@ export function LiveStreamPage() {
           </div>
 
           {focusedActivity?.summary && (
-            <p className="text-xs text-[#c2bfb7] leading-relaxed whitespace-pre-wrap">
+            <p className="text-xs text-fw-text-secondary leading-relaxed whitespace-pre-wrap">
               {focusedActivity.summary}
             </p>
           )}
@@ -1719,20 +1719,20 @@ export function LiveStreamPage() {
             type="button"
             onClick={() => setShowOtherStreams((v) => !v)}
             aria-expanded={showOtherStreams}
-            className="w-full px-3.5 py-2.5 rounded-xl bg-[#15161c] hover:bg-[#1b1d26] border border-[#232530] text-xs font-semibold text-[#d4d2cb] flex items-center justify-between gap-2 transition cursor-pointer"
+            className="w-full px-3.5 py-2.5 rounded-xl bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-xs font-semibold text-fw-text-secondary flex items-center justify-between gap-2 transition cursor-pointer"
           >
             <span className="flex items-center gap-2">
               <Radio className="w-3.5 h-3.5 text-red-500" />
               {showOtherStreams ? 'Hide other live streams' : 'Show other live streams'}
             </span>
             {showOtherStreams ? (
-              <ChevronUp className="w-4 h-4 text-[#8c8a82]" />
+              <ChevronUp className="w-4 h-4 text-fw-muted" />
             ) : (
-              <ChevronDown className="w-4 h-4 text-[#8c8a82]" />
+              <ChevronDown className="w-4 h-4 text-fw-muted" />
             )}
           </button>
           {showOtherStreams && (
-            <div className="rounded-2xl overflow-hidden border border-[#232530]">
+            <div className="rounded-2xl overflow-hidden border border-fw-outline-variant">
               <LiveNowRow
                 forceShow
                 excludeATag={aTag}

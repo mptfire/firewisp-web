@@ -163,20 +163,20 @@ export function ShareStreamModal({
       aria-label="Share stream on Nostr"
     >
       <div
-        className="w-full max-w-lg rounded-2xl bg-[#12131a] border border-[#2a2d3d] shadow-2xl shadow-black/70 overflow-hidden flex flex-col max-h-[92vh]"
+        className="w-full max-w-lg rounded-2xl bg-fw-surface-1 border border-fw-outline-variant shadow-2xl shadow-black/70 overflow-hidden flex flex-col max-h-[92vh]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-4 py-3 border-b border-[#20222c] bg-[#15161f] flex items-center justify-between gap-3">
+        <div className="px-4 py-3 border-b border-fw-outline-variant bg-fw-surface-1 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="w-7 h-7 rounded-lg ember-gradient flex items-center justify-center text-white shrink-0">
+            <span className="w-7 h-7 rounded-lg ember-gradient flex items-center justify-center text-fw-on-primary shrink-0">
               <Share2 className="w-3.5 h-3.5" />
             </span>
             <div className="min-w-0">
-              <h2 className="text-sm font-bold text-white leading-tight truncate">
+              <h2 className="text-sm font-bold text-fw-text leading-tight truncate">
                 Share Stream on Nostr
               </h2>
-              <p className="text-[11px] text-[#8c8a82] truncate">
+              <p className="text-[11px] text-fw-muted truncate">
                 Post a note with this stream embedded or copy a link
               </p>
             </div>
@@ -185,7 +185,7 @@ export function ShareStreamModal({
             type="button"
             onClick={onClose}
             aria-label="Close share dialog"
-            className="p-1.5 rounded-lg text-[#9a9890] hover:text-white hover:bg-white/5 cursor-pointer"
+            className="p-1.5 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-3 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -199,8 +199,8 @@ export function ShareStreamModal({
                 <Check className="w-5 h-5" />
               </div>
               <div className="space-y-1">
-                <div className="text-sm font-semibold text-white">Stream shared on Nostr!</div>
-                <p className="text-xs text-[#b8b5ad]">
+                <div className="text-sm font-semibold text-fw-text">Stream shared on Nostr!</div>
+                <p className="text-xs text-fw-text-secondary">
                   Your note is live with the interactive stream card attached.
                 </p>
               </div>
@@ -211,7 +211,7 @@ export function ShareStreamModal({
                     onClose()
                     navigate(`/e/${publishedId}`)
                   }}
-                  className="px-3.5 py-2 rounded-xl bg-[#e8590c] hover:bg-[#d9480f] text-xs font-semibold text-white flex items-center gap-1.5 cursor-pointer"
+                  className="px-3.5 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-xs font-semibold text-fw-on-primary flex items-center gap-1.5 cursor-pointer"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
                   View Note
@@ -219,7 +219,7 @@ export function ShareStreamModal({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-3.5 py-2 rounded-xl bg-[#1d1f29] hover:bg-[#262936] border border-[#2d3042] text-xs font-medium text-[#e4e1d8] cursor-pointer"
+                  className="px-3.5 py-2 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant text-xs font-medium text-fw-text cursor-pointer"
                 >
                   Back to Stream
                 </button>
@@ -238,14 +238,14 @@ export function ShareStreamModal({
                   />
                   <div className="flex-1 min-w-0 space-y-2">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-[#ece9e1] truncate">
+                      <span className="text-xs font-semibold text-fw-text truncate">
                         {myProfile?.display_name ||
                           myProfile?.name ||
                           (myPubkey ? `${myPubkey.slice(0, 10)}…` : 'You')}
                       </span>
                       {notePowEnabled && (
                         <span
-                          className="inline-flex items-center gap-1 text-[10px] text-[#f59f00]/90 bg-[#f59f00]/10 border border-[#f59f00]/20 px-2 py-0.5 rounded-full shrink-0"
+                          className="inline-flex items-center gap-1 text-[10px] text-fw-zap-text/90 bg-fw-zap/10 border border-fw-zap/20 px-2 py-0.5 rounded-full shrink-0"
                           title="NIP-13 anti-spam proof-of-work mined automatically in a background Web Worker"
                         >
                           <Cpu className="w-3 h-3" />
@@ -265,19 +265,19 @@ export function ShareStreamModal({
                       }}
                       rows={3}
                       placeholder={`Say something about ${hostName}'s stream… (optional · Ctrl+Enter to post)`}
-                      className="w-full rounded-xl bg-[#0e0e11] border border-[#262938] focus:border-[#e8590c] px-3 py-2.5 text-sm leading-relaxed text-[#f4f1ea] placeholder-[#6c6a63] resize-none focus:outline-none"
+                      className="w-full rounded-xl bg-fw-surface-0 border border-fw-outline-variant focus:border-fw-primary px-3 py-2.5 text-sm leading-relaxed text-fw-text placeholder-fw-muted resize-none focus:outline-none"
                     />
                   </div>
                 </div>
               ) : (
-                <div className="rounded-xl bg-[#161822] border border-[#262938] p-3 flex items-center justify-between gap-3">
-                  <p className="text-xs text-[#b8b5ad]">
+                <div className="rounded-xl bg-fw-surface-1 border border-fw-outline-variant p-3 flex items-center justify-between gap-3">
+                  <p className="text-xs text-fw-text-secondary">
                     Sign in to post this stream directly as a Nostr note, or copy the link below.
                   </p>
                   <button
                     type="button"
                     onClick={openAuthModal}
-                    className="px-3.5 py-1.5 rounded-xl bg-[#e8590c] hover:bg-[#d9480f] text-xs font-semibold text-white shrink-0 cursor-pointer"
+                    className="px-3.5 py-1.5 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-xs font-semibold text-fw-on-primary shrink-0 cursor-pointer"
                   >
                     Sign In
                   </button>
@@ -285,8 +285,8 @@ export function ShareStreamModal({
               )}
 
               {/* Embedded Live Stream Card Preview (matches Fire Wisp feed appearance) */}
-              <div className="rounded-xl overflow-hidden border border-[#e8590c]/45 bg-[#15161f]">
-                <div className="relative aspect-video max-h-52 w-full bg-gradient-to-br from-[#2a150c] via-[#1a1826] to-[#11131a] overflow-hidden">
+              <div className="rounded-xl overflow-hidden border border-fw-primary/45 bg-fw-surface-1">
+                <div className="relative aspect-video max-h-52 w-full bg-gradient-to-br from-neutral-900 via-fw-surface-2 to-fw-surface-0 overflow-hidden">
                   {image && !imgFailed ? (
                     <img
                       src={image}
@@ -306,7 +306,7 @@ export function ShareStreamModal({
                     {isLive ? 'LIVE' : 'STREAM'}
                   </span>
                   {viewers !== undefined && viewers > 0 && (
-                    <span className="absolute bottom-2 right-2 px-2 py-0.5 rounded bg-black/80 text-[11px] font-medium text-[#ece9e1]">
+                    <span className="absolute bottom-2 right-2 px-2 py-0.5 rounded bg-black/80 text-[11px] font-medium text-white">
                       {viewers.toLocaleString()} watching
                     </span>
                   )}
@@ -316,16 +316,16 @@ export function ShareStreamModal({
                   <div className="flex items-center gap-2.5 min-w-0">
                     <Avatar src={hostPicture} pubkey={displayPubkey} name={hostName} size="sm" />
                     <div className="min-w-0">
-                      <div className="text-xs sm:text-sm font-semibold text-white truncate">
+                      <div className="text-xs sm:text-sm font-semibold text-fw-text truncate">
                         {title}
                       </div>
-                      <div className="text-[11px] text-[#8c8a82] truncate">
+                      <div className="text-[11px] text-fw-muted truncate">
                         {hostName}
                         {summary ? ` · ${summary}` : ''}
                       </div>
                     </div>
                   </div>
-                  <span className="px-2 py-0.5 rounded-md bg-[#e8590c]/15 border border-[#e8590c]/30 text-[10px] font-mono text-[#ff922b] shrink-0">
+                  <span className="px-2 py-0.5 rounded-md bg-fw-primary/15 border border-fw-primary/30 text-[10px] font-mono text-fw-accent-text shrink-0">
                     NIP-53
                   </span>
                 </div>
@@ -341,12 +341,12 @@ export function ShareStreamModal({
         </div>
 
         {/* Footer: Quick Copy / Native Share + Post Button */}
-        <div className="px-4 py-3 border-t border-[#20222c] bg-[#15161f] flex items-center justify-between gap-2 flex-wrap">
+        <div className="px-4 py-3 border-t border-fw-outline-variant bg-fw-surface-1 flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-1.5 flex-wrap">
             <button
               type="button"
               onClick={() => void copyValue(webShareUrl, 'link')}
-              className="px-2.5 py-1.5 rounded-lg bg-[#1c1e2a] hover:bg-[#252838] border border-[#2d3042] text-xs text-[#d4d2cb] flex items-center gap-1.5 transition cursor-pointer"
+              className="px-2.5 py-1.5 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant text-xs text-fw-text-secondary flex items-center gap-1.5 transition cursor-pointer"
               title="Copy Fire Wisp stream URL"
             >
               {copiedMode === 'link' ? (
@@ -356,7 +356,7 @@ export function ShareStreamModal({
                 </>
               ) : (
                 <>
-                  <Link2 className="w-3.5 h-3.5 text-[#ff922b]" />
+                  <Link2 className="w-3.5 h-3.5 text-fw-accent-text" />
                   <span>Copy Link</span>
                 </>
               )}
@@ -365,7 +365,7 @@ export function ShareStreamModal({
             <button
               type="button"
               onClick={() => void copyValue(nostrAddress, 'naddr')}
-              className="px-2.5 py-1.5 rounded-lg bg-[#1c1e2a] hover:bg-[#252838] border border-[#2d3042] text-xs text-[#d4d2cb] flex items-center gap-1.5 transition cursor-pointer"
+              className="px-2.5 py-1.5 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant text-xs text-fw-text-secondary flex items-center gap-1.5 transition cursor-pointer"
               title="Copy universal nostr:naddr1… stream address"
             >
               {copiedMode === 'naddr' ? (
@@ -385,7 +385,7 @@ export function ShareStreamModal({
               <button
                 type="button"
                 onClick={() => void handleNativeShare()}
-                className="px-2.5 py-1.5 rounded-lg bg-[#1c1e2a] hover:bg-[#252838] border border-[#2d3042] text-xs text-[#d4d2cb] flex items-center gap-1.5 transition cursor-pointer"
+                className="px-2.5 py-1.5 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant text-xs text-fw-text-secondary flex items-center gap-1.5 transition cursor-pointer"
                 title="Share via device share sheet"
               >
                 <Share2 className="w-3.5 h-3.5" />
@@ -399,7 +399,7 @@ export function ShareStreamModal({
               type="button"
               disabled={publishing}
               onClick={() => void handlePublish()}
-              className="px-4 py-1.5 rounded-xl bg-[#e8590c] hover:bg-[#d9480f] disabled:opacity-45 text-xs sm:text-sm font-semibold text-white flex items-center gap-1.5 transition cursor-pointer"
+              className="px-4 py-1.5 rounded-xl bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-45 text-xs sm:text-sm font-semibold text-fw-on-primary flex items-center gap-1.5 transition cursor-pointer"
             >
               {publishing ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />

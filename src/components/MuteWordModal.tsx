@@ -56,31 +56,31 @@ export function MuteWordModal({ noteContent, onClose }: MuteWordModalProps) {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-2xl bg-[#15161c] border border-[#2a2d3d] p-4 space-y-3 shadow-2xl"
+        className="w-full max-w-md rounded-2xl bg-fw-surface-1 border border-fw-outline-variant p-4 space-y-3 shadow-2xl"
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <VolumeX className="w-4 h-4 text-[#ff8a3d]" />
-            <h2 className="font-bold text-sm text-[#f4f1ea]">Mute word or domain</h2>
+            <VolumeX className="w-4 h-4 text-fw-accent-text" />
+            <h2 className="font-bold text-sm text-fw-text">Mute word or domain</h2>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close mute word dialog"
-            className="p-1 rounded-lg text-[#9a9890] hover:text-white cursor-pointer"
+            className="p-1 rounded-lg text-fw-muted hover:text-fw-text cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <p className="text-xs text-[#9a9890] leading-relaxed">
+        <p className="text-xs text-fw-muted leading-relaxed">
           Hides all posts &amp; replies containing this term from any account across every relay.
           {signer?.canSign ? ' Encrypted via NIP-51 kind 10000.' : ''}
         </p>
 
         {candidates.length > 0 && (
           <div className="space-y-1.5">
-            <div className="text-[11px] font-medium text-[#9a9890]">
+            <div className="text-[11px] font-medium text-fw-muted">
               Detected in this note (1-tap):
             </div>
             <div className="flex flex-wrap gap-1.5">
@@ -93,8 +93,8 @@ export function MuteWordModal({ noteContent, onClose }: MuteWordModalProps) {
                     onClick={() => setWord(cand)}
                     className={`px-2.5 py-1 rounded-full border text-xs transition cursor-pointer ${
                       selected
-                        ? 'bg-[#e8590c] border-[#e8590c] text-white font-semibold'
-                        : 'bg-[#1a1c24] border-[#2d3040] text-[#d4d2cb] hover:border-[#e8590c]/60'
+                        ? 'bg-fw-primary border-fw-primary text-fw-on-primary font-semibold'
+                        : 'bg-fw-surface-2 border-fw-outline-variant text-fw-text-secondary hover:border-fw-primary/60'
                     }`}
                   >
                     {cand}
@@ -112,7 +112,7 @@ export function MuteWordModal({ noteContent, onClose }: MuteWordModalProps) {
             onChange={(e) => setWord(e.target.value)}
             placeholder="Word, phrase, or domain (e.g. evmnest)…"
             autoFocus
-            className="w-full px-3 py-2 rounded-xl bg-[#0e0e11] border border-[#2a2d3a] text-sm text-[#f4f1ea] placeholder-[#6f6d66] focus:outline-none focus:border-[#e8590c]"
+            className="w-full px-3 py-2 rounded-xl bg-fw-surface-0 border border-fw-outline-variant text-sm text-fw-text placeholder-fw-muted focus:outline-none focus:border-fw-primary"
           />
 
           <div className="flex items-center gap-1.5 text-[11px] text-emerald-400/90">
@@ -128,14 +128,14 @@ export function MuteWordModal({ noteContent, onClose }: MuteWordModalProps) {
             <button
               type="button"
               onClick={onClose}
-              className="px-3.5 py-2 rounded-xl bg-[#1d1f29] hover:bg-[#262936] text-xs font-medium text-[#d4d2cb] cursor-pointer"
+              className="px-3.5 py-2 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 text-xs font-medium text-fw-text-secondary cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={busy || trimmed.length < 2}
-              className="px-4 py-2 rounded-xl bg-[#e8590c] hover:bg-[#d9480f] disabled:opacity-50 text-xs font-semibold text-white cursor-pointer"
+              className="px-4 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-50 text-xs font-semibold text-fw-on-primary cursor-pointer"
             >
               {busy ? 'Muting…' : trimmed.length >= 2 ? `Mute "${trimmed}"` : 'Mute word'}
             </button>

@@ -98,7 +98,7 @@ export const WotBadge = memo(function WotBadge({
         } ${
           status.trusted
             ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300/90'
-            : 'bg-[#1a1c26] border-[#2a2d3a] text-[#9a9890]'
+            : 'bg-fw-surface-2 border-fw-outline-variant text-fw-muted'
         }`}
         title={
           status.nip85Rank !== undefined
@@ -109,7 +109,7 @@ export const WotBadge = memo(function WotBadge({
         <ShieldCheck className="w-2.5 h-2.5 shrink-0" />
         <span className="truncate">{text}</span>
         {status.nip85Rank !== undefined && (
-          <span className="text-[#f59f00] font-semibold">· {status.nip85Rank}</span>
+          <span className="text-fw-zap-text font-semibold">· {status.nip85Rank}</span>
         )}
       </span>
     )
@@ -123,7 +123,7 @@ export const WotBadge = memo(function WotBadge({
         } ${
           status.trusted
             ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300'
-            : 'bg-[#1a1c26] border-[#2a2d3a] text-[#9a9890]'
+            : 'bg-fw-surface-2 border-fw-outline-variant text-fw-muted'
         }`}
       >
         <ShieldCheck className="w-2.5 h-2.5 shrink-0" />

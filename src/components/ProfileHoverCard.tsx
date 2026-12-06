@@ -138,10 +138,10 @@ export function ProfileHoverCard() {
       onMouseLeave={scheduleClose}
       onClick={(e) => e.stopPropagation()}
       style={{ top: `${pos.top}px`, left: `${pos.left}px` }}
-      className="fixed z-[80] w-[312px] rounded-2xl bg-[#14151e] border border-[#2c2f40] shadow-[0_18px_48px_rgba(0,0,0,0.68)] overflow-hidden text-[#f4f1ea]"
+      className="fixed z-[80] w-[312px] rounded-2xl bg-fw-surface-1 border border-fw-outline-variant shadow-[0_18px_48px_rgba(0,0,0,0.68)] overflow-hidden text-fw-text"
     >
       {/* Mini Banner */}
-      <div className="h-16 w-full bg-gradient-to-r from-[#24140d] via-[#1c1622] to-[#141720] overflow-hidden">
+      <div className="h-16 w-full bg-gradient-to-r from-fw-surface-2 via-fw-surface-2 to-fw-surface-2 overflow-hidden">
         {bannerUrl && !bannerFailed && (
           <img
             src={bannerUrl}
@@ -159,7 +159,7 @@ export function ProfileHoverCard() {
           <Link
             to={`/p/${pubkey}`}
             onClick={closeImmediate}
-            className="p-0.5 rounded-full bg-[#14151e] ring-1 ring-white/10"
+            className="p-0.5 rounded-full bg-fw-surface-1 ring-1 ring-white/10"
           >
             <Avatar
               src={profile?.picture}
@@ -176,7 +176,7 @@ export function ProfileHoverCard() {
               onClick={() => void handleCopyNpub()}
               title={copied ? 'Copied npub' : 'Copy npub'}
               aria-label={`Copy ${displayName} npub`}
-              className="p-1.5 rounded-lg bg-[#1a1c26] hover:bg-[#232634] border border-[#2a2d3a] text-[#c7c4bc] hover:text-white cursor-pointer transition"
+              className="p-1.5 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant text-fw-text-secondary hover:text-fw-text cursor-pointer transition"
             >
               {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
             </button>
@@ -188,7 +188,7 @@ export function ProfileHoverCard() {
                 onClick={() => void handleToggleFollow()}
                 className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold flex items-center gap-1 transition cursor-pointer disabled:opacity-50 ${
                   isFollowing
-                    ? 'bg-[#1a1c26] hover:bg-amber-500/15 border-[#2d3042] hover:border-amber-500/45 text-[#d4d2cb] hover:text-amber-300'
+                    ? 'bg-fw-surface-2 hover:bg-amber-500/15 border-fw-outline-variant hover:border-amber-500/45 text-fw-text-secondary hover:text-amber-300'
                     : 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/35 hover:border-emerald-400 text-emerald-300'
                 }`}
               >
@@ -212,18 +212,18 @@ export function ProfileHoverCard() {
         <Link
           to={`/p/${pubkey}`}
           onClick={closeImmediate}
-          className="font-bold text-sm text-white hover:underline block truncate"
+          className="font-bold text-sm text-fw-text hover:underline block truncate"
         >
           <EmoteText text={displayName} emojiMap={buildEmojiMapFromRecord(profile?.emojis)} />
         </Link>
 
-        <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[11px] text-[#9a9890]">
+        <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[11px] text-fw-muted">
           {hasNip05 && <Nip05Badge nip05={profile?.nip05} pubkey={pubkey} compact />}
-          {hasNip05 && <span className="text-[#5d5b55]">·</span>}
-          <span className="font-mono text-[10px] text-[#7c7a72]">{npub.slice(0, 14)}…</span>
+          {hasNip05 && <span className="text-fw-muted">·</span>}
+          <span className="font-mono text-[10px] text-fw-muted">{npub.slice(0, 14)}…</span>
           {profile?.lud16 && (
             <span
-              className="inline-flex items-center gap-0.5 text-[10px] text-[#f59f00] truncate max-w-[170px]"
+              className="inline-flex items-center gap-0.5 text-[10px] text-fw-zap-text truncate max-w-[170px]"
               title={`Lightning: ${profile.lud16}`}
             >
               <Zap className="w-2.5 h-2.5 shrink-0" />
@@ -239,7 +239,7 @@ export function ProfileHoverCard() {
 
         {/* Bio */}
         {profile?.about && (
-          <p className="mt-2 text-xs text-[#d4d2cb] leading-relaxed whitespace-pre-wrap break-words line-clamp-4">
+          <p className="mt-2 text-xs text-fw-text-secondary leading-relaxed whitespace-pre-wrap break-words line-clamp-4">
             <EmoteText text={profile.about} emojiMap={buildEmojiMapFromRecord(profile.emojis)} />
           </p>
         )}
@@ -250,7 +250,7 @@ export function ProfileHoverCard() {
             href={websiteUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="mt-1.5 inline-flex items-center gap-1 text-[11px] text-[#38bdf8] hover:underline max-w-full truncate"
+            className="mt-1.5 inline-flex items-center gap-1 text-[11px] text-fw-amethyst-blue hover:underline max-w-full truncate"
           >
             <ExternalLink className="w-3 h-3 shrink-0" />
             <span className="truncate">{websiteUrl.replace(/^https?:\/\//i, '')}</span>
@@ -258,18 +258,18 @@ export function ProfileHoverCard() {
         )}
 
         {/* Footer Stats */}
-        <div className="mt-2.5 pt-2 border-t border-[#222532] flex items-center justify-between gap-2 text-[11px] text-[#8c8a82]">
+        <div className="mt-2.5 pt-2 border-t border-fw-outline-variant flex items-center justify-between gap-2 text-[11px] text-fw-muted">
           <div className="flex items-center gap-2">
             {stats ? (
               <span>
-                <strong className="text-[#ece9e1]">{stats.followingCount.toLocaleString()}</strong>{' '}
+                <strong className="text-fw-text">{stats.followingCount.toLocaleString()}</strong>{' '}
                 following
               </span>
             ) : (
               <span>Loading stats…</span>
             )}
             {stats?.followsMe && (
-              <span className="px-1.5 py-0.5 rounded bg-[#232634] text-[10px] text-[#c7c4bc]">
+              <span className="px-1.5 py-0.5 rounded bg-fw-surface-3 text-[10px] text-fw-text-secondary">
                 Follows you
               </span>
             )}
@@ -277,7 +277,7 @@ export function ProfileHoverCard() {
           <Link
             to={`/p/${pubkey}`}
             onClick={closeImmediate}
-            className="text-[#ff8a3d] hover:underline font-medium shrink-0"
+            className="text-fw-accent-text hover:underline font-medium shrink-0"
           >
             View profile →
           </Link>

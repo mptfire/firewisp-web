@@ -131,11 +131,11 @@ export function BlossomBlobMedia({
   const spacingClass = variant === 'mini' ? 'mt-1' : variant === 'note' ? 'my-2' : 'mt-1.5'
   const radiusClass =
     variant === 'mini'
-      ? 'rounded-md border-[#2a2d3d]'
+      ? 'rounded-md border-fw-outline-variant'
       : variant === 'note'
-        ? 'rounded-xl border-[#262834]'
-        : 'rounded-lg border-[#2a2d3d]'
-  const imgBgClass = variant === 'chat' ? 'bg-[#0e0e11]' : 'bg-[#0b0b0e]'
+        ? 'rounded-xl border-fw-outline-variant'
+        : 'rounded-lg border-fw-outline-variant'
+  const imgBgClass = variant === 'chat' ? 'bg-fw-surface-0' : 'bg-fw-surface-0'
 
   if (mode === 'probing' || mode === 'link') {
     return (
@@ -144,7 +144,7 @@ export function BlossomBlobMedia({
         target="_blank"
         rel="noopener noreferrer"
         onClick={(e) => e.stopPropagation()}
-        className="text-[#ff8a3d] hover:underline break-all"
+        className="text-fw-accent-text hover:underline break-all"
       >
         {display}
       </a>
@@ -189,7 +189,7 @@ export function BlossomBlobMedia({
         e.stopPropagation()
         onOpenLightbox({ url, kind: 'image', alt: variant === 'note' ? 'Note media' : 'Chat media' })
       }}
-      className={`relative z-[6] block ${spacingClass} ${radiusClass} overflow-hidden border ${imgBgClass} hover:border-[#e8590c]/60 transition cursor-zoom-in`}
+      className={`relative z-[6] block ${spacingClass} ${radiusClass} overflow-hidden border ${imgBgClass} hover:border-fw-primary/60 transition cursor-zoom-in`}
     >
       <img
         src={url}

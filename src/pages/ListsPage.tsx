@@ -95,14 +95,14 @@ export function ListsPage() {
       <div className="p-10 text-center space-y-3">
         <List className="w-8 h-8 mx-auto text-purple-400" />
         <h1 className="text-lg font-bold">Lists</h1>
-        <p className="text-sm text-[#9a9890] max-w-sm mx-auto">
+        <p className="text-sm text-fw-muted max-w-sm mx-auto">
           Group people, bookmarks, hashtags, and relays into named NIP-51 lists that sync across
           Nostr clients.
         </p>
         <button
           type="button"
           onClick={openAuthModal}
-          className="px-4 py-2 rounded-xl bg-[#e8590c] hover:bg-[#d9480f] text-sm font-semibold cursor-pointer"
+          className="px-4 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-sm font-semibold cursor-pointer"
         >
           Sign in
         </button>
@@ -176,8 +176,8 @@ export function ListsPage() {
           : 'New relay set name…'
 
   return (
-    <div className="divide-y divide-[#20222c]">
-      <div className="sticky top-[calc(52px+env(safe-area-inset-top,0px))] md:top-0 z-20 bg-[#0e0e11]/90 backdrop-blur-md">
+    <div className="divide-y divide-fw-outline-variant">
+      <div className="sticky top-[calc(52px+env(safe-area-inset-top,0px))] md:top-0 z-20 bg-fw-surface-0/90 backdrop-blur-md">
         <div className="px-4 py-3.5 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <List className="w-4 h-4 text-purple-400" />
@@ -187,7 +187,7 @@ export function ListsPage() {
             type="button"
             disabled={loading}
             onClick={() => void fetchOwnLists(pubkey)}
-            className="px-2.5 py-1 rounded-lg bg-[#161820] hover:bg-[#1e212c] border border-[#2a2d3a] text-[11px] font-medium text-[#d4d2cb] hover:text-white flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className="px-2.5 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-[11px] font-medium text-fw-text-secondary hover:text-fw-text flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             {loading ? (
               <Loader2 className="w-3 h-3 animate-spin text-purple-400" />
@@ -198,7 +198,7 @@ export function ListsPage() {
           </button>
         </div>
 
-        <div className="flex overflow-x-auto border-t border-[#20222c] text-xs font-medium">
+        <div className="flex overflow-x-auto border-t border-fw-outline-variant text-xs font-medium">
           {tabMeta.map(({ id, label, count, Icon }) => (
             <button
               key={id}
@@ -206,20 +206,20 @@ export function ListsPage() {
               onClick={() => handleSelectTab(id)}
               className={`flex-1 min-w-[82px] py-2.5 px-2 flex items-center justify-center gap-1.5 border-b-2 transition whitespace-nowrap cursor-pointer ${
                 activeTab === id
-                  ? 'border-purple-400 text-white'
-                  : 'border-transparent text-[#8c8a82] hover:text-white'
+                  ? 'border-purple-400 text-fw-text'
+                  : 'border-transparent text-fw-muted hover:text-fw-text'
               }`}
             >
               <Icon className={`w-3.5 h-3.5 ${activeTab === id ? 'text-purple-400' : ''}`} />
               <span>{label}</span>
-              <span className="text-[10px] text-[#7c7a72]">({count})</span>
+              <span className="text-[10px] text-fw-muted">({count})</span>
             </button>
           ))}
         </div>
       </div>
 
       <div className="p-4 space-y-4">
-        <p className="text-xs text-[#9a9890] leading-relaxed">
+        <p className="text-xs text-fw-muted leading-relaxed">
           {activeTab === 'people' && (
             <>
               Group people into named lists. Use the purple{' '}
@@ -244,7 +244,7 @@ export function ListsPage() {
           </div>
         )}
 
-        <form onSubmit={handleCreate} className="space-y-2 p-3.5 rounded-2xl bg-[#15161c] border border-[#232530]">
+        <form onSubmit={handleCreate} className="space-y-2 p-3.5 rounded-2xl bg-fw-surface-1 border border-fw-outline-variant">
           <div className="flex gap-2">
             <input
               type="text"
@@ -252,7 +252,7 @@ export function ListsPage() {
               onChange={(e) => setNewName(e.target.value)}
               placeholder={createPlaceholder}
               maxLength={60}
-              className="flex-1 px-3 py-2 rounded-xl bg-[#0e0e11] border border-[#2a2d3a] text-xs focus:outline-none focus:border-purple-400"
+              className="flex-1 px-3 py-2 rounded-xl bg-fw-surface-0 border border-fw-outline-variant text-xs focus:outline-none focus:border-purple-400"
             />
             <button
               type="submit"
@@ -264,7 +264,7 @@ export function ListsPage() {
             </button>
           </div>
           <div className="space-y-1">
-            <label className="inline-flex items-center gap-2 text-xs text-[#b8b5ad] cursor-pointer">
+            <label className="inline-flex items-center gap-2 text-xs text-fw-text-secondary cursor-pointer">
               <input
                 type="checkbox"
                 checked={isPrivate}
@@ -275,7 +275,7 @@ export function ListsPage() {
               <span>Private (NIP-44 encrypted items &amp; title, stays in RAM only)</span>
             </label>
             {(activeTab === 'interests' || activeTab === 'relays') && (
-              <p className="text-[11px] text-[#6f6d66]">
+              <p className="text-[11px] text-fw-muted">
                 Note: Fire Wisp Android currently syncs Interest &amp; Relay sets as public-only.
               </p>
             )}
@@ -284,7 +284,7 @@ export function ListsPage() {
 
         {activeTab === 'people' ? (
           <div className="space-y-2">
-            <div className="flex items-center justify-between text-xs font-semibold text-[#c2bfb7] px-0.5">
+            <div className="flex items-center justify-between text-xs font-semibold text-fw-text-secondary px-0.5">
               <span>Your People Lists ({sortedPeopleLists.length})</span>
             </div>
 
@@ -293,7 +293,7 @@ export function ListsPage() {
                 <Loader2 className="w-5 h-5 animate-spin text-purple-400" />
               </div>
             ) : sortedPeopleLists.length === 0 ? (
-              <div className="p-8 rounded-2xl bg-[#13141a] border border-[#20222c] text-center text-xs text-[#8c8a82]">
+              <div className="p-8 rounded-2xl bg-fw-surface-1 border border-fw-outline-variant text-center text-xs text-fw-muted">
                 No lists yet. Create one above or click the purple{' '}
                 <strong className="text-purple-400">+</strong> on any post or notification.
               </div>
@@ -306,14 +306,14 @@ export function ListsPage() {
                   return (
                     <div
                       key={list.dTag}
-                      className="p-3.5 rounded-2xl bg-[#15161c] border border-[#232530] hover:border-purple-500/40 transition flex items-center justify-between gap-3"
+                      className="p-3.5 rounded-2xl bg-fw-surface-1 border border-fw-outline-variant hover:border-purple-500/40 transition flex items-center justify-between gap-3"
                     >
                       <Link
                         to={`/lists/${encodeURIComponent(list.dTag)}`}
                         className="min-w-0 flex-1 space-y-1.5"
                       >
                         <div className="flex items-center gap-2 min-w-0">
-                          <span className="font-semibold text-sm text-white truncate">
+                          <span className="font-semibold text-sm text-fw-text truncate">
                             {list.name}
                           </span>
                           {list.isPrivate && (
@@ -329,7 +329,7 @@ export function ListsPage() {
                           )}
                         </div>
                         <div className="flex items-center gap-2.5">
-                          <span className="text-xs text-[#9a9890]">
+                          <span className="text-xs text-fw-muted">
                             {count} {count === 1 ? 'person' : 'people'}
                           </span>
                           {previewMembers.length > 0 && (
@@ -337,7 +337,7 @@ export function ListsPage() {
                               {previewMembers.map((pk) => {
                                 const prof = profiles[pk]
                                 return (
-                                  <div key={pk} className="ring-2 ring-[#15161c] rounded-full">
+                                  <div key={pk} className="ring-2 ring-fw-outline-variant rounded-full">
                                     <Avatar
                                       src={prof?.picture}
                                       pubkey={pk}
@@ -368,7 +368,7 @@ export function ListsPage() {
                             <button
                               type="button"
                               onClick={() => setConfirmDelete(null)}
-                              className="px-2 py-1 rounded-lg bg-[#20222c] text-[#c2bfb7] text-[11px] cursor-pointer"
+                              className="px-2 py-1 rounded-lg bg-fw-surface-2 text-fw-text-secondary text-[11px] cursor-pointer"
                             >
                               Cancel
                             </button>
@@ -418,7 +418,7 @@ export function ListsPage() {
                                   feedDropdownListOverrides,
                                 )
                                   ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
-                                  : 'bg-[#111218] border-[#262938] text-[#7c7a72] hover:text-[#d4d2cb]'
+                                  : 'bg-fw-surface-0 border-fw-outline-variant text-fw-muted hover:text-fw-text-secondary'
                               }`}
                             >
                               {isListShownInFeedDropdown(
@@ -449,7 +449,7 @@ export function ListsPage() {
                               className={`p-1.5 rounded-lg border transition cursor-pointer ${
                                 pinnedListTabs.includes(list.dTag)
                                   ? 'bg-purple-500/20 border-purple-400/50 text-purple-200'
-                                  : 'border-transparent text-[#7c7a72] hover:text-white hover:bg-white/5'
+                                  : 'border-transparent text-fw-muted hover:text-fw-text hover:bg-fw-surface-3'
                               }`}
                             >
                               <Pin className="w-3.5 h-3.5" />
@@ -459,13 +459,13 @@ export function ListsPage() {
                               onClick={() => setConfirmDelete(list.dTag)}
                               title={`Delete ${list.name}`}
                               aria-label={`Delete ${list.name}`}
-                              className="p-1.5 rounded-lg text-[#7c7a72] hover:text-red-400 hover:bg-red-500/10 transition cursor-pointer"
+                              className="p-1.5 rounded-lg text-fw-muted hover:text-red-400 hover:bg-red-500/10 transition cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
                             <Link
                               to={`/lists/${encodeURIComponent(list.dTag)}`}
-                              className="p-1.5 rounded-lg text-[#9a9890] hover:text-white hover:bg-white/5 transition"
+                              className="p-1.5 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-3 transition"
                               aria-label={`Open ${list.name}`}
                             >
                               <ChevronRight className="w-4 h-4" />
@@ -481,7 +481,7 @@ export function ListsPage() {
           </div>
         ) : (
           <div className="space-y-2">
-            <div className="flex items-center justify-between text-xs font-semibold text-[#c2bfb7] px-0.5">
+            <div className="flex items-center justify-between text-xs font-semibold text-fw-text-secondary px-0.5">
               <span>
                 Your {currentMeta.label} Lists ({activeSetItems.length})
               </span>
@@ -492,7 +492,7 @@ export function ListsPage() {
                 <Loader2 className="w-5 h-5 animate-spin text-purple-400" />
               </div>
             ) : activeSetItems.length === 0 ? (
-              <div className="p-8 rounded-2xl bg-[#13141a] border border-[#20222c] text-center text-xs text-[#8c8a82]">
+              <div className="p-8 rounded-2xl bg-fw-surface-1 border border-fw-outline-variant text-center text-xs text-fw-muted">
                 No {currentMeta.label.toLowerCase()} sets yet. Create one above!
               </div>
             ) : (
@@ -523,11 +523,11 @@ export function ListsPage() {
                   return (
                     <div
                       key={`${setObj.kind}:${setObj.dTag}`}
-                      className="p-3.5 rounded-2xl bg-[#15161c] border border-[#232530] hover:border-purple-500/40 transition flex items-center justify-between gap-3"
+                      className="p-3.5 rounded-2xl bg-fw-surface-1 border border-fw-outline-variant hover:border-purple-500/40 transition flex items-center justify-between gap-3"
                     >
                       <Link to={detailPath} className="min-w-0 flex-1 space-y-1.5">
                         <div className="flex items-center gap-2 min-w-0">
-                          <span className="font-semibold text-sm text-white truncate">
+                          <span className="font-semibold text-sm text-fw-text truncate">
                             {setObj.name}
                           </span>
                           {setObj.isPrivate && (
@@ -542,7 +542,7 @@ export function ListsPage() {
                             </span>
                           )}
                         </div>
-                        <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#9a9890]">
+                        <div className="flex flex-wrap items-center gap-1.5 text-xs text-fw-muted">
                           <span>
                             {setObj.items.length} {countUnit}
                           </span>
@@ -550,7 +550,7 @@ export function ListsPage() {
                             setObj.items.slice(0, 4).map((tag) => (
                               <span
                                 key={tag}
-                                className="px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/25 text-[10px] text-[#f59f00]"
+                                className="px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/25 text-[10px] text-fw-zap-text"
                               >
                                 #{tag}
                               </span>
@@ -583,7 +583,7 @@ export function ListsPage() {
                             <button
                               type="button"
                               onClick={() => setConfirmDelete(null)}
-                              className="px-2 py-1 rounded-lg bg-[#20222c] text-[#c2bfb7] text-[11px] cursor-pointer"
+                              className="px-2 py-1 rounded-lg bg-fw-surface-2 text-fw-text-secondary text-[11px] cursor-pointer"
                             >
                               Cancel
                             </button>
@@ -634,7 +634,7 @@ export function ListsPage() {
                                       feedDropdownListOverrides,
                                     )
                                       ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
-                                      : 'bg-[#111218] border-[#262938] text-[#7c7a72] hover:text-[#d4d2cb]'
+                                      : 'bg-fw-surface-0 border-fw-outline-variant text-fw-muted hover:text-fw-text-secondary'
                                   }`}
                                 >
                                   {isListShownInFeedDropdown(
@@ -658,7 +658,7 @@ export function ListsPage() {
                                   className={`p-1.5 rounded-lg border transition cursor-pointer ${
                                     isPinned
                                       ? 'bg-purple-500/20 border-purple-400/50 text-purple-200'
-                                      : 'border-transparent text-[#7c7a72] hover:text-white hover:bg-white/5'
+                                      : 'border-transparent text-fw-muted hover:text-fw-text hover:bg-fw-surface-3'
                                   }`}
                                 >
                                   <Pin className="w-3.5 h-3.5" />
@@ -670,13 +670,13 @@ export function ListsPage() {
                               onClick={() => setConfirmDelete(`${setObj.kind}:${setObj.dTag}`)}
                               title={`Delete ${setObj.name}`}
                               aria-label={`Delete ${setObj.name}`}
-                              className="p-1.5 rounded-lg text-[#7c7a72] hover:text-red-400 hover:bg-red-500/10 transition cursor-pointer"
+                              className="p-1.5 rounded-lg text-fw-muted hover:text-red-400 hover:bg-red-500/10 transition cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
                             <Link
                               to={detailPath}
-                              className="p-1.5 rounded-lg text-[#9a9890] hover:text-white hover:bg-white/5 transition"
+                              className="p-1.5 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-3 transition"
                               aria-label={`Open ${setObj.name}`}
                             >
                               <ChevronRight className="w-4 h-4" />
@@ -692,7 +692,7 @@ export function ListsPage() {
           </div>
         )}
 
-        <p className="text-[11px] text-[#6f6d66] pt-2">
+        <p className="text-[11px] text-fw-muted pt-2">
           {currentMeta.label} lists are stored on Nostr (NIP-51 {currentMeta.kindLabel}) and sync
           across clients.
         </p>

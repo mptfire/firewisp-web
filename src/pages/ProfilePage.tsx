@@ -134,10 +134,10 @@ function ProfileZapColumn({
   const isReceived = direction === 'received'
   return (
     <div className="flex flex-col min-w-0">
-      <div className="px-4 py-2.5 bg-[#0e0f14] border-b border-[#20222c] flex items-center justify-between gap-2 text-xs">
+      <div className="px-4 py-2.5 bg-fw-surface-0 border-b border-fw-outline-variant flex items-center justify-between gap-2 text-xs">
         <span
           className={`inline-flex items-center gap-1.5 font-semibold ${
-            isReceived ? 'text-emerald-300' : 'text-[#ff922b]'
+            isReceived ? 'text-emerald-300' : 'text-fw-accent-text'
           }`}
         >
           {isReceived ? (
@@ -146,11 +146,11 @@ function ProfileZapColumn({
             <ArrowUpRight className="w-3.5 h-3.5" />
           )}
           <span>{isReceived ? 'Received' : 'Sent'}</span>
-          <span className="text-[11px] font-normal text-[#8c8a82]">({entries.length})</span>
+          <span className="text-[11px] font-normal text-fw-muted">({entries.length})</span>
         </span>
         <span
           className={`font-bold tabular-nums ${
-            isReceived ? 'text-emerald-300' : 'text-[#ff922b]'
+            isReceived ? 'text-emerald-300' : 'text-fw-accent-text'
           }`}
         >
           {totalSats.toLocaleString()} sats
@@ -158,11 +158,11 @@ function ProfileZapColumn({
       </div>
 
       {entries.length === 0 ? (
-        <div className="py-10 px-4 text-center text-xs text-[#7c7a72]">
+        <div className="py-10 px-4 text-center text-xs text-fw-muted">
           No {direction} zaps loaded.
         </div>
       ) : (
-        <div className="divide-y divide-[#20222c]">
+        <div className="divide-y divide-fw-outline-variant">
           {entries.map((zap) => {
             const cp = profiles[zap.counterpartyPubkey]
             const cpName = formatCounterpartyName(zap.counterpartyPubkey, profiles)
@@ -179,26 +179,26 @@ function ProfileZapColumn({
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="text-[10px] text-[#7c7a72] shrink-0">
+                      <span className="text-[10px] text-fw-muted shrink-0">
                         {isReceived ? 'From' : 'To'}
                       </span>
                       <Link
                         to={`/p/${zap.counterpartyPubkey}`}
-                        className="text-xs font-semibold text-white hover:underline truncate"
+                        className="text-xs font-semibold text-fw-text hover:underline truncate"
                       >
                         <EmoteText
                           text={cpName}
                           emojiMap={buildEmojiMapFromRecord(cp?.emojis)}
                         />
                       </Link>
-                      <span className="text-[11px] text-[#7c7a72] shrink-0">
+                      <span className="text-[11px] text-fw-muted shrink-0">
                         {formatRelativeTime(zap.createdAt)}
                       </span>
                       {zap.blockHeight != null && (
                         <>
-                          <span className="text-[11px] text-[#55544e] shrink-0" aria-hidden="true">·</span>
+                          <span className="text-[11px] text-fw-muted shrink-0" aria-hidden="true">·</span>
                           <span
-                            className="text-[11px] font-mono tabular-nums text-[#7c7a72] hover:text-[#d4a359] transition-colors shrink-0"
+                            className="text-[11px] font-mono tabular-nums text-fw-muted hover:text-fw-zap-text transition-colors shrink-0"
                             title={`Bitcoin block ${zap.blockHeight.toLocaleString()}`}
                           >
                             {zap.blockHeight.toLocaleString()}
@@ -210,7 +210,7 @@ function ProfileZapColumn({
                       className={`px-2 py-0.5 rounded-full border text-[11px] font-bold tabular-nums inline-flex items-center gap-1 shrink-0 ${
                         isReceived
                           ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                          : 'bg-[#f59f00]/15 border-[#f59f00]/35 text-[#f59f00]'
+                          : 'bg-fw-zap/15 border-fw-zap/35 text-fw-zap-text'
                       }`}
                     >
                       <Zap className="w-3 h-3" />
@@ -218,7 +218,7 @@ function ProfileZapColumn({
                     </span>
                   </div>
                   {zap.comment && (
-                    <p className="text-xs text-[#d4d2cb] break-words">
+                    <p className="text-xs text-fw-text-secondary break-words">
                       <EmoteText
                         text={zap.comment}
                         emojiMap={buildEmojiMapFromRecord(cp?.emojis)}
@@ -228,7 +228,7 @@ function ProfileZapColumn({
                   {zap.targetEventId && (
                     <Link
                       to={`/e/${zap.targetEventId}`}
-                      className="inline-block text-[11px] text-[#ff8a3d] hover:underline"
+                      className="inline-block text-[11px] text-fw-accent-text hover:underline"
                     >
                       View zapped note →
                     </Link>
@@ -241,17 +241,17 @@ function ProfileZapColumn({
       )}
 
       {entries.length > 0 && (
-        <div className="py-4 flex justify-center border-t border-[#20222c]/60 mt-auto">
+        <div className="py-4 flex justify-center border-t border-fw-outline-variant/60 mt-auto">
           {noMoreOlder ? (
-            <span className="text-[11px] text-[#6f6d66]">No older {direction} zaps</span>
+            <span className="text-[11px] text-fw-muted">No older {direction} zaps</span>
           ) : (
             <button
               type="button"
               disabled={loadingMore}
               onClick={onLoadOlder}
-              className="px-4 py-1.5 rounded-xl bg-[#161820] hover:bg-[#1e212c] border border-[#2a2d3a] text-[11px] font-medium text-[#d4d2cb] disabled:opacity-50 inline-flex items-center gap-1.5 transition cursor-pointer"
+              className="px-4 py-1.5 rounded-xl bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-[11px] font-medium text-fw-text-secondary disabled:opacity-50 inline-flex items-center gap-1.5 transition cursor-pointer"
             >
-              {loadingMore && <Loader2 className="w-3 h-3 animate-spin text-[#e8590c]" />}
+              {loadingMore && <Loader2 className="w-3 h-3 animate-spin text-fw-accent-text" />}
               {loadingMore ? `Loading older ${direction}…` : `Load older ${direction}`}
             </button>
           )}
@@ -271,11 +271,11 @@ function MediaGridTile({
   const [imgFailed, setImgFailed] = useState(false)
 
   return (
-    <div className="relative aspect-square overflow-hidden bg-[#14151e] rounded-md border border-[#20222c]/60 group">
+    <div className="relative aspect-square overflow-hidden bg-fw-surface-1 rounded-md border border-fw-outline-variant/60 group">
       <button
         type="button"
         onClick={() => onOpen(tile)}
-        className="w-full h-full block text-left cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#e8590c]"
+        className="w-full h-full block text-left cursor-pointer focus:outline-none focus:ring-2 focus:ring-fw-primary"
         aria-label={tile.media.alt || `Open ${tile.media.kind}`}
       >
         {tile.media.kind === 'image' ? (
@@ -289,7 +289,7 @@ function MediaGridTile({
               className="w-full h-full object-cover group-hover:scale-105 transition duration-200"
             />
           ) : (
-            <div className="w-full h-full flex flex-col items-center justify-center gap-1 text-[#6f6d66]">
+            <div className="w-full h-full flex flex-col items-center justify-center gap-1 text-fw-muted">
               <ImageOff className="w-5 h-5" />
               <span className="text-[10px]">Image unavailable</span>
             </div>
@@ -321,9 +321,9 @@ function MediaGridTile({
             </span>
           </>
         ) : (
-          <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 px-2 bg-gradient-to-br from-[#1b1526] to-[#12141c] text-[#d4d2cb]">
-            <Music className="w-6 h-6 text-[#ff922b]" />
-            <span className="text-[10px] text-center text-[#9a9890] truncate max-w-full">
+          <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 px-2 bg-gradient-to-br from-fw-surface-2 to-fw-surface-1 text-fw-text-secondary">
+            <Music className="w-6 h-6 text-fw-accent-text" />
+            <span className="text-[10px] text-center text-fw-muted truncate max-w-full">
               {tile.media.alt || 'Audio clip'}
             </span>
           </div>
@@ -1524,7 +1524,7 @@ export function ProfilePage() {
 
   if (!hexPubkey) {
     return (
-      <div className="p-8 text-center text-sm text-[#8c8a82]">
+      <div className="p-8 text-center text-sm text-fw-muted">
         Invalid Nostr public key.
       </div>
     )
@@ -1536,11 +1536,11 @@ export function ProfilePage() {
 
   return (
     <div>
-      <div className="sticky top-[calc(52px+env(safe-area-inset-top,0px))] md:top-0 z-20 bg-[#0e0e11]/90 backdrop-blur-md border-b border-[#20222c] px-4 py-3 flex items-center justify-between gap-3">
+      <div className="sticky top-[calc(52px+env(safe-area-inset-top,0px))] md:top-0 z-20 bg-fw-surface-0/90 backdrop-blur-md border-b border-fw-outline-variant px-4 py-3 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <button
             onClick={() => navigate(-1)}
-            className="p-1.5 rounded-lg hover:bg-white/5 text-[#c2bfb7] cursor-pointer shrink-0"
+            className="p-1.5 rounded-lg hover:bg-fw-surface-3 text-fw-text-secondary cursor-pointer shrink-0"
             aria-label="Back"
           >
             <ArrowLeft className="w-5 h-5" />
@@ -1549,7 +1549,7 @@ export function ProfilePage() {
             <h1 className="font-bold text-base truncate">
               <EmoteText text={displayName} emojiMap={profileEmojiMap} />
             </h1>
-            <p className="text-xs text-[#8c8a82] truncate">{headerSubtitle}</p>
+            <p className="text-xs text-fw-muted truncate">{headerSubtitle}</p>
           </div>
         </div>
         <button
@@ -1557,15 +1557,15 @@ export function ProfilePage() {
           onClick={() => void loadProfileData(true)}
           disabled={loading || refreshing}
           title="Refresh profile and latest notes"
-          className="px-2.5 py-1.5 rounded-lg bg-[#161820] hover:bg-[#1e212d] border border-[#282b3a] text-xs text-[#c2bfb7] hover:text-white flex items-center gap-1.5 shrink-0 transition cursor-pointer disabled:opacity-50"
+          className="px-2.5 py-1.5 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-xs text-fw-text-secondary hover:text-fw-text flex items-center gap-1.5 shrink-0 transition cursor-pointer disabled:opacity-50"
         >
-          <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin text-[#e8590c]' : ''}`} />
+          <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin text-fw-accent-text' : ''}`} />
           <span className="hidden sm:inline">{refreshing ? 'Refreshing…' : 'Refresh'}</span>
         </button>
       </div>
 
       {/* Banner */}
-      <div className="aspect-[3/1] min-h-[144px] max-h-[240px] w-full bg-gradient-to-r from-[#24140d] via-[#1c1622] to-[#141720] relative z-[6] overflow-hidden">
+      <div className="aspect-[3/1] min-h-[144px] max-h-[240px] w-full bg-gradient-to-r from-fw-surface-2 via-fw-surface-2 to-fw-surface-2 relative z-[6] overflow-hidden">
         {bannerUrl && !bannerFailed && (
           <button
             type="button"
@@ -1594,9 +1594,9 @@ export function ProfilePage() {
       </div>
 
       {/* Profile details */}
-      <div className="px-4 pb-4 border-b border-[#20222c]">
+      <div className="px-4 pb-4 border-b border-fw-outline-variant">
         <div className="flex items-end justify-between -mt-10 mb-3 relative z-10">
-          <div className="p-1 rounded-full bg-[#0e0e11]">
+          <div className="p-1 rounded-full bg-fw-surface-0">
             {avatarUrl ? (
               <button
                 type="button"
@@ -1609,7 +1609,7 @@ export function ProfilePage() {
                     },
                   })
                 }
-                className="block rounded-full cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#e8590c]"
+                className="block rounded-full cursor-pointer focus:outline-none focus:ring-2 focus:ring-fw-primary"
                 title="View full avatar"
                 aria-label={`View ${displayName} avatar`}
               >
@@ -1624,7 +1624,7 @@ export function ProfilePage() {
             <button
               type="button"
               onClick={() => setQrOpen(true)}
-              className="p-1.5 rounded-lg bg-[#181a22] hover:bg-[#222533] border border-[#2a2d3a] hover:border-[#e8590c] text-[#c2bfb7] hover:text-white cursor-pointer transition"
+              className="p-1.5 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-2 border border-fw-outline-variant hover:border-fw-primary text-fw-text-secondary hover:text-fw-text cursor-pointer transition"
               title="Share profile QR & links"
               aria-label={`Share ${displayName} QR code`}
             >
@@ -1633,7 +1633,7 @@ export function ProfilePage() {
             {profile?.lud16 && (
               <button
                 onClick={() => setZapOpen(true)}
-                className="p-1.5 rounded-lg bg-[#181a22] border border-[#2a2d3a] hover:border-[#f59f00] text-[#f59f00] cursor-pointer"
+                className="p-1.5 rounded-lg bg-fw-surface-2 border border-fw-outline-variant hover:border-fw-zap text-fw-zap-text cursor-pointer"
                 title={`Zap ${profile.lud16}`}
                 aria-label={`Zap ${displayName}`}
               >
@@ -1643,7 +1643,7 @@ export function ProfilePage() {
             {!isMe && signer?.canEncrypt && (
               <Link
                 to={`/messages/${hexPubkey}`}
-                className="p-1.5 rounded-lg bg-[#181a22] hover:bg-[#222533] border border-[#2a2d3a] hover:border-[#e8590c] text-[#c2bfb7] hover:text-white transition"
+                className="p-1.5 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-2 border border-fw-outline-variant hover:border-fw-primary text-fw-text-secondary hover:text-fw-text transition"
                 title={`Message ${displayName}`}
                 aria-label={`Message ${displayName}`}
               >
@@ -1654,9 +1654,9 @@ export function ProfilePage() {
               <button
                 type="button"
                 onClick={() => setEditOpen(true)}
-                className="px-3 py-1.5 rounded-lg bg-[#181a22] hover:bg-[#222533] border border-[#2d3042] hover:border-[#e8590c] text-xs font-semibold text-[#f4f1ea] flex items-center gap-1.5 transition cursor-pointer"
+                className="px-3 py-1.5 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-2 border border-fw-outline-variant hover:border-fw-primary text-xs font-semibold text-fw-text flex items-center gap-1.5 transition cursor-pointer"
               >
-                <Pencil className="w-3.5 h-3.5 text-[#f59f00]" />
+                <Pencil className="w-3.5 h-3.5 text-fw-zap-text" />
                 <span>Edit Profile</span>
               </button>
             ) : (
@@ -1668,7 +1668,7 @@ export function ProfilePage() {
                   aria-label={isFollowing ? `Unfollow ${displayName}` : `Follow ${displayName}`}
                   className={`px-3 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
                     isFollowing
-                      ? 'bg-[#1a1c26] hover:bg-amber-500/15 border-[#2d3042] hover:border-amber-500/45 text-[#d4d2cb] hover:text-amber-300'
+                      ? 'bg-fw-surface-2 hover:bg-amber-500/15 border-fw-outline-variant hover:border-amber-500/45 text-fw-text-secondary hover:text-amber-300'
                       : 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/35 hover:border-emerald-400 text-emerald-300'
                   }`}
                 >
@@ -1712,10 +1712,10 @@ export function ProfilePage() {
             <EmoteText text={displayName} emojiMap={profileEmojiMap} />
           </h2>
           {showDistinctHandle && (
-            <span className="text-sm text-[#8c8a82]">@{profile?.name}</span>
+            <span className="text-sm text-fw-muted">@{profile?.name}</span>
           )}
           {displayedFollowsMe && (
-            <span className="px-1.5 py-0.5 rounded-md bg-[#1f2230] border border-[#2d3145] text-[10px] font-medium text-[#c7c4bc]">
+            <span className="px-1.5 py-0.5 rounded-md bg-fw-surface-2 border border-fw-outline-variant text-[10px] font-medium text-fw-text-secondary">
               Follows you
             </span>
           )}
@@ -1739,7 +1739,7 @@ export function ProfilePage() {
                 useNostrStore.getState().setToast('Clipboard permission unavailable')
               }
             }}
-            className="text-xs font-mono text-[#8c8a82] hover:text-white flex items-center gap-1 cursor-pointer"
+            className="text-xs font-mono text-fw-muted hover:text-fw-text flex items-center gap-1 cursor-pointer"
             title="Copy npub"
           >
             {npub.slice(0, 18)}…
@@ -1753,7 +1753,7 @@ export function ProfilePage() {
             <button
               type="button"
               onClick={() => setZapOpen(true)}
-              className="inline-flex items-center gap-1 text-xs text-[#f59f00] hover:underline cursor-pointer"
+              className="inline-flex items-center gap-1 text-xs text-fw-zap-text hover:underline cursor-pointer"
               title={`Zap ${profile.lud16}`}
             >
               <Zap className="w-3 h-3 shrink-0" />
@@ -1767,7 +1767,7 @@ export function ProfilePage() {
         </div>
 
         {bioSegments.length > 0 && (
-          <p className="mt-2.5 text-sm text-[#d4d2cb] whitespace-pre-wrap break-words leading-relaxed">
+          <p className="mt-2.5 text-sm text-fw-text-secondary whitespace-pre-wrap break-words leading-relaxed">
             {bioSegments.map((seg, i) => {
               if (seg.type === 'text') {
                 return <EmoteText key={i} text={seg.text} emojiMap={profileEmojiMap} />
@@ -1779,7 +1779,7 @@ export function ProfilePage() {
                     href={seg.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-[#ff8a3d] hover:underline break-all"
+                    className="text-fw-accent-text hover:underline break-all"
                   >
                     {seg.display}
                   </a>
@@ -1790,7 +1790,7 @@ export function ProfilePage() {
                   <Link
                     key={i}
                     to={`/search?q=${encodeURIComponent('#' + seg.tag)}`}
-                    className="text-[#f59f00] hover:underline"
+                    className="text-fw-zap-text hover:underline"
                   >
                     #{seg.tag}
                   </Link>
@@ -1804,7 +1804,7 @@ export function ProfilePage() {
                   <Link
                     key={i}
                     to={`/p/${seg.pubkey}`}
-                    className="text-[#ff8a3d] hover:underline font-medium"
+                    className="text-fw-accent-text hover:underline font-medium"
                   >
                     @{mentionLabel}
                   </Link>
@@ -1815,7 +1815,7 @@ export function ProfilePage() {
                   <Link
                     key={i}
                     to={`/e/${seg.eventId}`}
-                    className="text-[#ff8a3d] hover:underline font-mono text-xs"
+                    className="text-fw-accent-text hover:underline font-mono text-xs"
                   >
                     {seg.bech32.slice(0, 14)}…
                   </Link>
@@ -1825,7 +1825,7 @@ export function ProfilePage() {
                 <Link
                   key={i}
                   to={`/live/${seg.bech32}`}
-                  className="text-[#ff8a3d] hover:underline"
+                  className="text-fw-accent-text hover:underline"
                 >
                   Live stream
                 </Link>
@@ -1842,7 +1842,7 @@ export function ProfilePage() {
               href={safeWebsite}
               target="_blank"
               rel="noopener noreferrer"
-              className="mt-2 inline-flex items-center gap-1.5 text-xs text-[#38bdf8] hover:underline break-all"
+              className="mt-2 inline-flex items-center gap-1.5 text-xs text-fw-amethyst-blue hover:underline break-all"
             >
               <ExternalLink className="w-3.5 h-3.5 shrink-0" />
               <span>{safeWebsite.replace(/^https?:\/\//i, '')}</span>
@@ -1854,7 +1854,7 @@ export function ProfilePage() {
         {activeLive && (
           <Link
             to={`/live/${encodeLiveNaddr(activeLive.hostPubkey, activeLive.dTag, activeLive.relayHints)}`}
-            className="mt-3 p-2.5 rounded-xl bg-gradient-to-r from-red-500/15 via-[#181a24] to-[#14151e] border border-red-500/35 hover:border-red-400/60 flex items-center justify-between gap-3 transition group"
+            className="mt-3 p-2.5 rounded-xl bg-gradient-to-r from-red-500/15 via-fw-surface-2 to-fw-surface-1 border border-red-500/35 hover:border-red-400/60 flex items-center justify-between gap-3 transition group"
           >
             <div className="flex items-center gap-2.5 min-w-0">
               {activeLive.image ? (
@@ -1878,12 +1878,12 @@ export function ProfilePage() {
                   </span>
                   {typeof activeLive.currentParticipants === 'number' &&
                     activeLive.currentParticipants > 0 && (
-                      <span className="text-[11px] text-[#c7c4bc] tabular-nums">
+                      <span className="text-[11px] text-fw-text-secondary tabular-nums">
                         {activeLive.currentParticipants.toLocaleString()} watching
                       </span>
                     )}
                 </div>
-                <div className="text-xs font-semibold text-white truncate mt-0.5">
+                <div className="text-xs font-semibold text-fw-text truncate mt-0.5">
                   {activeLive.title || activeLive.dTag}
                 </div>
               </div>
@@ -1895,14 +1895,14 @@ export function ProfilePage() {
         )}
 
         {/* Following, Followers, Mutuals & NIP-65 Relays stats */}
-        <div className="mt-3 flex items-center gap-4 flex-wrap text-xs text-[#8c8a82]">
+        <div className="mt-3 flex items-center gap-4 flex-wrap text-xs text-fw-muted">
           <button
             type="button"
             disabled={effectiveFollowing.length === 0}
             onClick={() => setFollowModalTab('all')}
-            className="inline-flex items-center gap-1 hover:text-white disabled:hover:text-[#8c8a82] transition cursor-pointer disabled:cursor-default"
+            className="inline-flex items-center gap-1 hover:text-fw-text disabled:hover:text-fw-muted transition cursor-pointer disabled:cursor-default"
           >
-            <strong className="text-[#f4f1ea] tabular-nums">
+            <strong className="text-fw-text tabular-nums">
               {displayedFollowingCount !== null ? displayedFollowingCount.toLocaleString() : '—'}
             </strong>
             <span>Following</span>
@@ -1914,9 +1914,9 @@ export function ProfilePage() {
               setFollowModalTab('followers')
               if (!followersLoaded && !followersLoading) void loadProfileFollowers(false)
             }}
-            className="inline-flex items-center gap-1 hover:text-white transition cursor-pointer"
+            className="inline-flex items-center gap-1 hover:text-fw-text transition cursor-pointer"
           >
-            <strong className="text-[#f4f1ea] tabular-nums">
+            <strong className="text-fw-text tabular-nums">
               {displayedFollowerCount !== null ? displayedFollowerCount.toLocaleString() : '—'}
             </strong>
             <span>Followers</span>
@@ -1926,7 +1926,7 @@ export function ProfilePage() {
             <button
               type="button"
               onClick={() => setFollowModalTab('mutuals')}
-              className="inline-flex items-center gap-1 hover:text-white transition cursor-pointer"
+              className="inline-flex items-center gap-1 hover:text-fw-text transition cursor-pointer"
             >
               <strong className="text-emerald-300 tabular-nums">
                 {followOverlap.mutualPubkeys.length.toLocaleString()}
@@ -1939,9 +1939,9 @@ export function ProfilePage() {
             <button
               type="button"
               onClick={() => setRelaysModalOpen(true)}
-              className="inline-flex items-center gap-1 hover:text-white transition cursor-pointer"
+              className="inline-flex items-center gap-1 hover:text-fw-text transition cursor-pointer"
             >
-              <strong className="text-[#f4f1ea] tabular-nums">{relayRows.length}</strong>
+              <strong className="text-fw-text tabular-nums">{relayRows.length}</strong>
               <span>{relayRows.length === 1 ? 'Relay' : 'Relays'}</span>
             </button>
           )}
@@ -1949,7 +1949,7 @@ export function ProfilePage() {
       </div>
 
       {/* Profile Tabs: Notes / Feed / Replies / Media / Zaps / Streams / Likes / Bookmarks */}
-      <div className="flex overflow-x-auto no-scrollbar border-b border-[#20222c] text-xs sm:text-sm font-medium bg-[#0e0e11]">
+      <div className="flex overflow-x-auto no-scrollbar border-b border-fw-outline-variant text-xs sm:text-sm font-medium bg-fw-surface-0">
         {(
           [
             ['notes', 'Notes'],
@@ -1967,15 +1967,15 @@ export function ProfilePage() {
             onClick={() => setTab(id)}
             className={`px-3.5 sm:flex-1 py-3 border-b-2 whitespace-nowrap inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
               tab === id
-                ? 'border-[#e8590c] text-white'
-                : 'border-transparent text-[#8c8a82] hover:text-white'
+                ? 'border-fw-primary text-fw-text'
+                : 'border-transparent text-fw-muted hover:text-fw-text'
             }`}
           >
             <span>{label}</span>
             {id === 'streams' && activeLive ? (
               <span className="w-1.5 h-1.5 rounded-full bg-red-400 animate-pulse" />
             ) : id === 'streams' && profileStreams.length > 0 ? (
-              <span className="text-[10px] text-[#8c8a82] tabular-nums">
+              <span className="text-[10px] text-fw-muted tabular-nums">
                 ({profileStreams.length})
               </span>
             ) : null}
@@ -1984,15 +1984,15 @@ export function ProfilePage() {
       </div>
 
       {trimmedSearch && tab !== 'zaps' && tab !== 'streams' && (
-        <div className="px-4 py-2 bg-[#14151e] border-b border-[#20222c] flex items-center justify-between gap-2 text-xs">
-          <span className="text-[#c7c4bc] truncate">
-            Filtering by <strong className="text-[#ff922b]">"{trimmedSearch}"</strong> ·{' '}
+        <div className="px-4 py-2 bg-fw-surface-1 border-b border-fw-outline-variant flex items-center justify-between gap-2 text-xs">
+          <span className="text-fw-text-secondary truncate">
+            Filtering by <strong className="text-fw-accent-text">"{trimmedSearch}"</strong> ·{' '}
             {searchMatchCount} {searchMatchCount === 1 ? 'match' : 'matches'}
           </span>
           <button
             type="button"
             onClick={() => setSearchQuery('')}
-            className="px-2 py-0.5 rounded-md bg-[#1d202c] hover:bg-[#272b3b] text-[#e8e5dd] inline-flex items-center gap-1 shrink-0 cursor-pointer"
+            className="px-2 py-0.5 rounded-md bg-fw-surface-2 hover:bg-fw-surface-3 text-fw-text inline-flex items-center gap-1 shrink-0 cursor-pointer"
           >
             <X className="w-3 h-3" />
             <span>Clear</span>
@@ -2003,16 +2003,16 @@ export function ProfilePage() {
       {tab === 'zaps' ? (
         zapsLoading && zapColumns.received.length === 0 && zapColumns.sent.length === 0 ? (
           <div className="py-16 flex justify-center">
-            <Loader2 className="w-6 h-6 animate-spin text-[#e8590c]" />
+            <Loader2 className="w-6 h-6 animate-spin text-fw-accent-text" />
           </div>
         ) : zapColumns.received.length === 0 && zapColumns.sent.length === 0 ? (
           <div className="py-12 px-4 text-center space-y-3">
-            <p className="text-sm text-[#8c8a82]">No verified Lightning zaps found for this profile yet.</p>
+            <p className="text-sm text-fw-muted">No verified Lightning zaps found for this profile yet.</p>
             {profile?.lud16 && (
               <button
                 type="button"
                 onClick={() => setZapOpen(true)}
-                className="px-4 py-2 rounded-xl bg-[#f59f00]/15 hover:bg-[#f59f00]/25 border border-[#f59f00]/35 text-xs font-semibold text-[#f59f00] inline-flex items-center gap-1.5 cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-fw-zap/15 hover:bg-fw-zap/25 border border-fw-zap/35 text-xs font-semibold text-fw-zap-text inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Zap className="w-3.5 h-3.5" />
                 Send first zap
@@ -2021,8 +2021,8 @@ export function ProfilePage() {
           </div>
         ) : (
           <div>
-            <div className="px-4 py-3 bg-[#111218] border-b border-[#20222c] flex items-center justify-between gap-3 flex-wrap text-xs">
-              <div className="flex items-center gap-4 flex-wrap text-[#c7c4bc]">
+            <div className="px-4 py-3 bg-fw-surface-0 border-b border-fw-outline-variant flex items-center justify-between gap-3 flex-wrap text-xs">
+              <div className="flex items-center gap-4 flex-wrap text-fw-text-secondary">
                 <span className="inline-flex items-center gap-1.5">
                   <ArrowDownLeft className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                   <strong className="text-emerald-300 tabular-nums">
@@ -2031,8 +2031,8 @@ export function ProfilePage() {
                   <span>received ({zapColumns.received.length})</span>
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <ArrowUpRight className="w-3.5 h-3.5 text-[#ff922b] shrink-0" />
-                  <strong className="text-[#ff922b] tabular-nums">
+                  <ArrowUpRight className="w-3.5 h-3.5 text-fw-accent-text shrink-0" />
+                  <strong className="text-fw-accent-text tabular-nums">
                     {zapColumns.sentSats.toLocaleString()} sats
                   </strong>
                   <span>sent ({zapColumns.sent.length})</span>
@@ -2042,7 +2042,7 @@ export function ProfilePage() {
                 <button
                   type="button"
                   onClick={() => setZapOpen(true)}
-                  className="px-2.5 py-1 rounded-lg bg-[#f59f00]/15 hover:bg-[#f59f00]/25 border border-[#f59f00]/35 text-[11px] font-semibold text-[#f59f00] inline-flex items-center gap-1 cursor-pointer"
+                  className="px-2.5 py-1 rounded-lg bg-fw-zap/15 hover:bg-fw-zap/25 border border-fw-zap/35 text-[11px] font-semibold text-fw-zap-text inline-flex items-center gap-1 cursor-pointer"
                 >
                   <Zap className="w-3 h-3" />
                   <span>Zap</span>
@@ -2050,7 +2050,7 @@ export function ProfilePage() {
               )}
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-[#20222c]">
+            <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-fw-outline-variant">
               <ProfileZapColumn
                 direction="received"
                 entries={zapColumns.received}
@@ -2075,15 +2075,15 @@ export function ProfilePage() {
       ) : tab === 'streams' ? (
         streamsLoading && !streamsLoaded && profileStreams.length === 0 ? (
           <div className="py-16 flex justify-center">
-            <Loader2 className="w-6 h-6 animate-spin text-[#e8590c]" />
+            <Loader2 className="w-6 h-6 animate-spin text-fw-accent-text" />
           </div>
         ) : profileStreams.length === 0 ? (
-          <div className="py-12 px-4 text-center space-y-2 text-sm text-[#8c8a82]">
-            <Radio className="w-6 h-6 mx-auto text-[#6f6d66]" />
+          <div className="py-12 px-4 text-center space-y-2 text-sm text-fw-muted">
+            <Radio className="w-6 h-6 mx-auto text-fw-muted" />
             <p>No NIP-53 live streams or recordings found for this profile.</p>
           </div>
         ) : (
-          <div className="divide-y divide-[#20222c]">
+          <div className="divide-y divide-fw-outline-variant">
             {profileStreams.map((act) => {
               const naddr = encodeLiveNaddr(act.hostPubkey, act.dTag, act.relayHints)
               const isLiveNow = act.status === 'live' && activeLive?.dTag === act.dTag
@@ -2102,13 +2102,13 @@ export function ProfilePage() {
                       <img
                         src={act.image}
                         alt={act.title || act.dTag}
-                        className="w-24 h-14 rounded-lg object-cover bg-[#0b0b0e] border border-[#242734] shrink-0"
+                        className="w-24 h-14 rounded-lg object-cover bg-fw-surface-0 border border-fw-outline-variant shrink-0"
                         loading="lazy"
                         referrerPolicy="no-referrer"
                       />
                     ) : (
-                      <div className="w-24 h-14 rounded-lg bg-[#161820] border border-[#242734] flex items-center justify-center shrink-0">
-                        <Radio className="w-5 h-5 text-[#f59f00]" />
+                      <div className="w-24 h-14 rounded-lg bg-fw-surface-1 border border-fw-outline-variant flex items-center justify-center shrink-0">
+                        <Radio className="w-5 h-5 text-fw-zap-text" />
                       </div>
                     )}
                     <div className="min-w-0">
@@ -2117,32 +2117,32 @@ export function ProfilePage() {
                           className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${
                             isLiveNow
                               ? 'bg-red-500/20 text-red-300 border border-red-500/40'
-                              : 'bg-[#1c1e28] text-[#9a9890] border border-[#2a2d3a]'
+                              : 'bg-fw-surface-2 text-fw-muted border border-fw-outline-variant'
                           }`}
                         >
                           {statusLabel}
                         </span>
                         {act.recordingUrl && (
-                          <span className="px-1.5 py-0.5 rounded bg-[#f59f00]/15 border border-[#f59f00]/35 text-[10px] font-medium text-[#f59f00]">
+                          <span className="px-1.5 py-0.5 rounded bg-fw-zap/15 border border-fw-zap/35 text-[10px] font-medium text-fw-zap-text">
                             Recording
                           </span>
                         )}
                         {typeof act.currentParticipants === 'number' &&
                           act.currentParticipants > 0 && (
-                            <span className="text-[11px] text-[#8c8a82] tabular-nums">
+                            <span className="text-[11px] text-fw-muted tabular-nums">
                               {act.currentParticipants.toLocaleString()} watching
                             </span>
                           )}
                       </div>
-                      <div className="text-sm font-semibold text-white truncate mt-1">
+                      <div className="text-sm font-semibold text-fw-text truncate mt-1">
                         {act.title || act.dTag}
                       </div>
-                      <div className="text-[11px] text-[#7c7a72] mt-0.5">
+                      <div className="text-[11px] text-fw-muted mt-0.5">
                         {formatRelativeTime(ts)}
                       </div>
                     </div>
                   </div>
-                  <ArrowUpRight className="w-4 h-4 text-[#7c7a72] shrink-0" />
+                  <ArrowUpRight className="w-4 h-4 text-fw-muted shrink-0" />
                 </Link>
               )
             })}
@@ -2151,11 +2151,11 @@ export function ProfilePage() {
       ) : tab === 'likes' ? (
         loading && visibleLikedEntries.length === 0 ? (
           <div className="py-16 flex justify-center">
-            <Loader2 className="w-6 h-6 animate-spin text-[#e8590c]" />
+            <Loader2 className="w-6 h-6 animate-spin text-fw-accent-text" />
           </div>
         ) : visibleLikedEntries.length === 0 ? (
-          <div className="py-12 px-4 text-center space-y-2 text-sm text-[#8c8a82]">
-            <Heart className="w-6 h-6 mx-auto text-[#6f6d66]" />
+          <div className="py-12 px-4 text-center space-y-2 text-sm text-fw-muted">
+            <Heart className="w-6 h-6 mx-auto text-fw-muted" />
             <p>
               {trimmedSearch
                 ? 'No liked notes match this search filter.'
@@ -2169,12 +2169,12 @@ export function ProfilePage() {
               if (targetNote && !isEventDeleted(targetNote)) {
                 return (
                   <div key={`like-${r.id}`}>
-                    <div className="px-4 pt-2 -mb-2 flex items-center justify-between gap-2 text-[11px] text-[#9a9890]">
+                    <div className="px-4 pt-2 -mb-2 flex items-center justify-between gap-2 text-[11px] text-fw-muted">
                       <span className="inline-flex items-center gap-1.5">
                         <span>{r.emoji}</span>
                         <span>Liked by {displayName}</span>
                       </span>
-                      <span className="tabular-nums text-[#7c7a72]">
+                      <span className="tabular-nums text-fw-muted">
                         {formatRelativeTime(r.createdAt)}
                       </span>
                     </div>
@@ -2186,17 +2186,17 @@ export function ProfilePage() {
                 <Link
                   key={`like-${r.id}`}
                   to={`/e/${r.targetEventId}`}
-                  className="px-4 py-3 border-b border-[#20222c] hover:bg-white/[0.02] flex items-center justify-between gap-3 text-xs transition"
+                  className="px-4 py-3 border-b border-fw-outline-variant hover:bg-white/[0.02] flex items-center justify-between gap-3 text-xs transition"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="w-7 h-7 rounded-lg bg-[#15161c] border border-[#262938] flex items-center justify-center text-sm shrink-0">
+                    <span className="w-7 h-7 rounded-lg bg-fw-surface-1 border border-fw-outline-variant flex items-center justify-center text-sm shrink-0">
                       {r.emoji}
                     </span>
-                    <span className="text-[#c2bfb7] truncate">
+                    <span className="text-fw-text-secondary truncate">
                       Open reacted note {r.targetEventId.slice(0, 12)}…
                     </span>
                   </div>
-                  <span className="text-[11px] text-[#7c7a72] tabular-nums shrink-0">
+                  <span className="text-[11px] text-fw-muted tabular-nums shrink-0">
                     {formatRelativeTime(r.createdAt)}
                   </span>
                 </Link>
@@ -2204,15 +2204,15 @@ export function ProfilePage() {
             })}
             <div className="py-6 flex justify-center">
               {noMoreOlderLikes ? (
-                <span className="text-xs text-[#6f6d66]">No older likes found on these relays</span>
+                <span className="text-xs text-fw-muted">No older likes found on these relays</span>
               ) : (
                 <button
                   type="button"
                   disabled={likesLoadingMore}
                   onClick={() => void handleLoadOlderLikes()}
-                  className="px-5 py-2 rounded-xl bg-[#161820] hover:bg-[#1e212c] border border-[#2a2d3a] text-xs font-medium text-[#d4d2cb] disabled:opacity-50 flex items-center gap-2 transition cursor-pointer"
+                  className="px-5 py-2 rounded-xl bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-xs font-medium text-fw-text-secondary disabled:opacity-50 flex items-center gap-2 transition cursor-pointer"
                 >
-                  {likesLoadingMore && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#e8590c]" />}
+                  {likesLoadingMore && <Loader2 className="w-3.5 h-3.5 animate-spin text-fw-accent-text" />}
                   {likesLoadingMore ? 'Loading older likes…' : 'Load older likes'}
                 </button>
               )}
@@ -2222,28 +2222,28 @@ export function ProfilePage() {
       ) : tab === 'bookmarks' ? (
         bookmarksLoading && !bookmarksLoaded ? (
           <div className="py-16 flex justify-center">
-            <Loader2 className="w-6 h-6 animate-spin text-[#e8590c]" />
+            <Loader2 className="w-6 h-6 animate-spin text-fw-accent-text" />
           </div>
         ) : profileBookmarkIds.length === 0 ? (
-          <div className="py-12 px-4 text-center space-y-2 text-sm text-[#8c8a82]">
-            <Bookmark className="w-6 h-6 mx-auto text-[#6f6d66]" />
+          <div className="py-12 px-4 text-center space-y-2 text-sm text-fw-muted">
+            <Bookmark className="w-6 h-6 mx-auto text-fw-muted" />
             <p>No public NIP-51 bookmarks found for this profile.</p>
           </div>
         ) : visibleBookmarkedEvents.length === 0 ? (
-          <div className="py-12 px-4 text-center text-sm text-[#8c8a82]">
+          <div className="py-12 px-4 text-center text-sm text-fw-muted">
             {trimmedSearch
               ? 'No bookmarked notes match this search filter.'
               : 'Bookmarked notes could not be loaded from your current relays.'}
           </div>
         ) : (
           <div>
-            <div className="px-4 py-2 bg-[#111218] border-b border-[#20222c] flex items-center justify-between gap-2 text-xs text-[#8c8a82]">
+            <div className="px-4 py-2 bg-fw-surface-0 border-b border-fw-outline-variant flex items-center justify-between gap-2 text-xs text-fw-muted">
               <span className="inline-flex items-center gap-1.5">
-                <Bookmark className="w-3.5 h-3.5 text-[#f59f00]" />
+                <Bookmark className="w-3.5 h-3.5 text-fw-zap-text" />
                 <span>Public NIP-51 bookmarks ({profileBookmarkIds.length})</span>
               </span>
               {isMe && (
-                <Link to="/bookmarks" className="text-[#ff922b] hover:underline font-medium">
+                <Link to="/bookmarks" className="text-fw-accent-text hover:underline font-medium">
                   Manage bookmarks →
                 </Link>
               )}
@@ -2257,11 +2257,11 @@ export function ProfilePage() {
         (tab === 'feed' ? feedTimelineItems.length === 0 : displayItems.length === 0) &&
         !showPinnedSection ? (
         <div className="py-16 flex justify-center">
-          <Loader2 className="w-6 h-6 animate-spin text-[#e8590c]" />
+          <Loader2 className="w-6 h-6 animate-spin text-fw-accent-text" />
         </div>
       ) : tab === 'media' ? (
         mediaTiles.length === 0 ? (
-          <div className="py-12 text-center text-sm text-[#8c8a82]">
+          <div className="py-12 text-center text-sm text-fw-muted">
             {trimmedSearch
               ? 'No media posts match this search filter.'
               : 'No photos or videos found on this profile.'}
@@ -2284,14 +2284,14 @@ export function ProfilePage() {
             </div>
             <div className="py-6 flex justify-center">
               {noMoreOlder ? (
-                <span className="text-xs text-[#6f6d66]">No older notes found on these relays</span>
+                <span className="text-xs text-fw-muted">No older notes found on these relays</span>
               ) : (
                 <button
                   disabled={loadingMore}
                   onClick={() => void handleLoadOlder()}
-                  className="px-5 py-2 rounded-xl bg-[#161820] hover:bg-[#1e212c] border border-[#2a2d3a] text-xs font-medium text-[#d4d2cb] disabled:opacity-50 flex items-center gap-2 transition cursor-pointer"
+                  className="px-5 py-2 rounded-xl bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-xs font-medium text-fw-text-secondary disabled:opacity-50 flex items-center gap-2 transition cursor-pointer"
                 >
-                  {loadingMore && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#e8590c]" />}
+                  {loadingMore && <Loader2 className="w-3.5 h-3.5 animate-spin text-fw-accent-text" />}
                   {loadingMore ? 'Loading older notes…' : 'Load older notes'}
                 </button>
               )}
@@ -2300,7 +2300,7 @@ export function ProfilePage() {
         )
       ) : (tab === 'feed' ? feedTimelineItems.length === 0 : displayItems.length === 0) &&
         !showPinnedSection ? (
-        <div className="py-12 text-center text-sm text-[#8c8a82]">
+        <div className="py-12 text-center text-sm text-fw-muted">
           {trimmedSearch
             ? 'No posts match this search filter.'
             : tab === 'replies'
@@ -2315,9 +2315,9 @@ export function ProfilePage() {
             visiblePinnedEvents.map((pinnedEv) => (
               <div
                 key={`pinned-${pinnedEv.id}`}
-                className="border-b border-[#20222c] bg-[#e8590c]/[0.03]"
+                className="border-b border-fw-outline-variant bg-fw-primary/[0.03]"
               >
-                <div className="px-4 pt-2.5 -mb-1 flex items-center justify-between gap-2 text-[11px] font-semibold text-[#ff922b]">
+                <div className="px-4 pt-2.5 -mb-1 flex items-center justify-between gap-2 text-[11px] font-semibold text-fw-accent-text">
                   <span className="inline-flex items-center gap-1.5">
                     <Pin className="w-3 h-3" />
                     <span>Pinned</span>
@@ -2327,7 +2327,7 @@ export function ProfilePage() {
                       type="button"
                       disabled={pinBusyId !== null}
                       onClick={() => void handleTogglePin(pinnedEv.id, false)}
-                      className="inline-flex items-center gap-1 text-[11px] text-[#9a9890] hover:text-amber-300 disabled:opacity-50 cursor-pointer"
+                      className="inline-flex items-center gap-1 text-[11px] text-fw-muted hover:text-amber-300 disabled:opacity-50 cursor-pointer"
                     >
                       <PinOff className="w-3 h-3" />
                       <span>{pinBusyId === pinnedEv.id ? 'Updating…' : 'Unpin'}</span>
@@ -2354,33 +2354,33 @@ export function ProfilePage() {
                     <Link
                       key={`react-${r.id}`}
                       to={`/e/${r.targetEventId}`}
-                      className="px-4 py-2.5 border-b border-[#20222c] hover:bg-white/[0.02] flex items-center justify-between gap-3 text-xs transition"
+                      className="px-4 py-2.5 border-b border-fw-outline-variant hover:bg-white/[0.02] flex items-center justify-between gap-3 text-xs transition"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="w-7 h-7 rounded-lg bg-[#15161c] border border-[#262938] flex items-center justify-center text-sm shrink-0">
+                        <span className="w-7 h-7 rounded-lg bg-fw-surface-1 border border-fw-outline-variant flex items-center justify-center text-sm shrink-0">
                           {r.emoji}
                         </span>
                         <div className="min-w-0 truncate">
-                          <span className="font-semibold text-[#e8e5dd]">{displayName}</span>
-                          <span className="text-[#8c8a82]"> reacted to </span>
-                          <span className="font-medium text-[#ff922b]">{authorLabel}</span>
-                          <span className="text-[#7c7a72]">: </span>
-                          <span className="text-[#b5b2aa]">{snippet}</span>
+                          <span className="font-semibold text-fw-text">{displayName}</span>
+                          <span className="text-fw-muted"> reacted to </span>
+                          <span className="font-medium text-fw-accent-text">{authorLabel}</span>
+                          <span className="text-fw-muted">: </span>
+                          <span className="text-fw-text-secondary">{snippet}</span>
                         </div>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
                         {r.blockHeight != null && (
                           <>
                             <span
-                              className="text-[11px] font-mono tabular-nums text-[#7c7a72] hover:text-[#d4a359] transition-colors"
+                              className="text-[11px] font-mono tabular-nums text-fw-muted hover:text-fw-zap-text transition-colors"
                               title={`Reacted at Bitcoin block ${r.blockHeight.toLocaleString()}`}
                             >
                               {r.blockHeight.toLocaleString()}
                             </span>
-                            <span className="text-[11px] text-[#55544e]" aria-hidden="true">·</span>
+                            <span className="text-[11px] text-fw-muted" aria-hidden="true">·</span>
                           </>
                         )}
-                        <span className="text-[11px] text-[#7c7a72] tabular-nums">
+                        <span className="text-[11px] text-fw-muted tabular-nums">
                           {formatRelativeTime(r.createdAt)}
                         </span>
                       </div>
@@ -2400,7 +2400,7 @@ export function ProfilePage() {
                           disabled={pinBusyId !== null}
                           onClick={() => void handleTogglePin(event.id, true)}
                           title="Pin note to top of profile"
-                          className="inline-flex items-center gap-1 text-[10px] font-medium text-[#7c7a72] hover:text-[#ff922b] disabled:opacity-50 transition cursor-pointer"
+                          className="inline-flex items-center gap-1 text-[10px] font-medium text-fw-muted hover:text-fw-accent-text disabled:opacity-50 transition cursor-pointer"
                         >
                           <Pin className="w-2.5 h-2.5" />
                           <span>{pinBusyId === event.id ? 'Pinning…' : 'Pin'}</span>
@@ -2430,7 +2430,7 @@ export function ProfilePage() {
                           disabled={pinBusyId !== null}
                           onClick={() => void handleTogglePin(event.id, true)}
                           title="Pin note to top of profile"
-                          className="inline-flex items-center gap-1 text-[10px] font-medium text-[#7c7a72] hover:text-[#ff922b] disabled:opacity-50 transition cursor-pointer"
+                          className="inline-flex items-center gap-1 text-[10px] font-medium text-fw-muted hover:text-fw-accent-text disabled:opacity-50 transition cursor-pointer"
                         >
                           <Pin className="w-2.5 h-2.5" />
                           <span>{pinBusyId === event.id ? 'Pinning…' : 'Pin'}</span>
@@ -2448,14 +2448,14 @@ export function ProfilePage() {
 
           <div className="py-6 flex justify-center">
             {noMoreOlder ? (
-              <span className="text-xs text-[#6f6d66]">No older notes found on these relays</span>
+              <span className="text-xs text-fw-muted">No older notes found on these relays</span>
             ) : (
               <button
                 disabled={loadingMore}
                 onClick={() => void handleLoadOlder()}
-                className="px-5 py-2 rounded-xl bg-[#161820] hover:bg-[#1e212c] border border-[#2a2d3a] text-xs font-medium text-[#d4d2cb] disabled:opacity-50 flex items-center gap-2 transition cursor-pointer"
+                className="px-5 py-2 rounded-xl bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-xs font-medium text-fw-text-secondary disabled:opacity-50 flex items-center gap-2 transition cursor-pointer"
               >
-                {loadingMore && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#e8590c]" />}
+                {loadingMore && <Loader2 className="w-3.5 h-3.5 animate-spin text-fw-accent-text" />}
                 {loadingMore ? 'Loading older notes…' : 'Load older notes'}
               </button>
             )}
@@ -2474,12 +2474,12 @@ export function ProfilePage() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md max-h-[80vh] flex flex-col rounded-2xl bg-[#14151e] border border-[#2c2f40] shadow-2xl overflow-hidden"
+            className="w-full max-w-md max-h-[80vh] flex flex-col rounded-2xl bg-fw-surface-1 border border-fw-outline-variant shadow-2xl overflow-hidden"
           >
-            <div className="px-4 py-3 border-b border-[#232530] flex items-center justify-between gap-2">
+            <div className="px-4 py-3 border-b border-fw-outline-variant flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
-                <Radio className="w-4 h-4 text-[#f59f00] shrink-0" />
-                <h2 className="font-bold text-sm text-white truncate">
+                <Radio className="w-4 h-4 text-fw-zap-text shrink-0" />
+                <h2 className="font-bold text-sm text-fw-text truncate">
                   {displayName}&apos;s Relays ({relayRows.length})
                 </h2>
               </div>
@@ -2487,17 +2487,17 @@ export function ProfilePage() {
                 type="button"
                 onClick={() => setRelaysModalOpen(false)}
                 aria-label="Close relays modal"
-                className="p-1.5 rounded-lg text-[#9a9890] hover:text-white hover:bg-white/5 cursor-pointer"
+                className="p-1.5 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-3 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
             {resolvedRelayList?.created_at ? (
-              <div className="px-4 py-2 bg-[#101119] border-b border-[#20222c] text-[11px] text-[#8c8a82]">
+              <div className="px-4 py-2 bg-fw-surface-0 border-b border-fw-outline-variant text-[11px] text-fw-muted">
                 NIP-65 outbox/inbox · updated {formatRelativeTime(resolvedRelayList.created_at)}
               </div>
             ) : null}
-            <div className="flex-1 overflow-y-auto divide-y divide-[#20222c]">
+            <div className="flex-1 overflow-y-auto divide-y divide-fw-outline-variant">
               {relayRows.map((row) => {
                 const st = relayStatuses[row.url]
                 return (
@@ -2512,11 +2512,11 @@ export function ProfilePage() {
                             ? 'bg-emerald-400'
                             : st === 'connecting'
                               ? 'bg-amber-400'
-                              : 'bg-[#4b4d5a]'
+                              : 'bg-fw-surface-3'
                         }`}
                         title={st ? `Pool status: ${st}` : 'Idle / not currently open'}
                       />
-                      <span className="font-mono text-xs text-[#e8e5dd] truncate">{row.url}</span>
+                      <span className="font-mono text-xs text-fw-text truncate">{row.url}</span>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       {row.read && (
@@ -2525,7 +2525,7 @@ export function ProfilePage() {
                         </span>
                       )}
                       {row.write && (
-                        <span className="px-2 py-0.5 rounded-md bg-[#e8590c]/15 border border-[#e8590c]/35 text-[10px] font-semibold text-[#ff922b]">
+                        <span className="px-2 py-0.5 rounded-md bg-fw-primary/15 border border-fw-primary/35 text-[10px] font-semibold text-fw-accent-text">
                           Write
                         </span>
                       )}
@@ -2534,7 +2534,7 @@ export function ProfilePage() {
                         onClick={() => void copyRelayUrl(row.url)}
                         aria-label={`Copy ${row.url}`}
                         title="Copy relay URL"
-                        className="p-1.5 rounded-lg hover:bg-white/5 text-[#8c8a82] hover:text-white cursor-pointer"
+                        className="p-1.5 rounded-lg hover:bg-fw-surface-3 text-fw-muted hover:text-fw-text cursor-pointer"
                       >
                         {copiedRelayUrl === row.url ? (
                           <Check className="w-3.5 h-3.5 text-emerald-400" />

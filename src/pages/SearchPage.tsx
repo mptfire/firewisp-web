@@ -1422,7 +1422,7 @@ export function SearchPage() {
 
   return (
     <div>
-      <div className="sticky top-[calc(52px+env(safe-area-inset-top,0px))] md:top-0 z-20 bg-[#0e0e11]/90 backdrop-blur-md border-b border-[#20222c] p-4 space-y-2.5">
+      <div className="sticky top-[calc(52px+env(safe-area-inset-top,0px))] md:top-0 z-20 bg-fw-surface-0/90 backdrop-blur-md border-b border-fw-outline-variant p-4 space-y-2.5">
         <form
             onSubmit={(e) => {
             e.preventDefault()
@@ -1452,7 +1452,7 @@ export function SearchPage() {
           className="flex gap-2"
         >
           <div className="flex-1 relative">
-            <Search className="w-4 h-4 text-[#8c8a82] absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-fw-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={query}
@@ -1464,12 +1464,12 @@ export function SearchPage() {
                     ? 'Search people by name, NIP-05 (user@domain), or npub1…'
                     : 'Search notes, #hashtags, people, user@domain, npub1…, or note1…'
               }
-              className="w-full pl-10 pr-3 py-2 rounded-xl bg-[#15161c] border border-[#2a2d3a] text-sm focus:outline-none focus:border-[#e8590c]"
+              className="w-full pl-10 pr-3 py-2 rounded-xl bg-fw-surface-1 border border-fw-outline-variant text-sm focus:outline-none focus:border-fw-primary"
             />
           </div>
           <button
             type="submit"
-            className="px-4 py-2 rounded-xl bg-[#e8590c] hover:bg-[#d9480f] text-sm font-semibold cursor-pointer"
+            className="px-4 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-sm font-semibold cursor-pointer"
           >
             Go
           </button>
@@ -1479,7 +1479,7 @@ export function SearchPage() {
           <div
             role="group"
             aria-label="Search result filter"
-            className="inline-flex items-center rounded-lg bg-[#0b0c10] border border-[#242736] p-0.5 gap-0.5 text-[11px] font-medium"
+            className="inline-flex items-center rounded-lg bg-fw-surface-0 border border-fw-outline-variant p-0.5 gap-0.5 text-[11px] font-medium"
           >
             {(
               [
@@ -1498,8 +1498,8 @@ export function SearchPage() {
                 onClick={() => setSearchScope(id)}
                 className={`px-2.5 py-1 rounded-md transition cursor-pointer ${
                   searchScope === id
-                    ? 'bg-[#e8590c]/20 text-[#ff922b] border border-[#e8590c]/40'
-                    : 'text-[#8c8a82] hover:text-white border border-transparent'
+                    ? 'bg-fw-primary/20 text-fw-accent-text border border-fw-primary/40'
+                    : 'text-fw-muted hover:text-fw-text border border-transparent'
                 }`}
               >
                 {label}
@@ -1513,7 +1513,7 @@ export function SearchPage() {
                 <div
                   role="group"
                   aria-label="Sort notes"
-                  className="inline-flex items-center rounded-lg bg-[#0b0c10] border border-[#242736] p-0.5 gap-0.5 text-[11px] font-medium"
+                  className="inline-flex items-center rounded-lg bg-fw-surface-0 border border-fw-outline-variant p-0.5 gap-0.5 text-[11px] font-medium"
                 >
                   {(
                     [
@@ -1528,8 +1528,8 @@ export function SearchPage() {
                       onClick={() => setSortMode(mode)}
                       className={`px-2 py-0.5 rounded-md transition cursor-pointer ${
                         sortMode === mode
-                          ? 'bg-[#e8590c]/20 text-[#ff922b] border border-[#e8590c]/40'
-                          : 'text-[#8c8a82] hover:text-white border border-transparent'
+                          ? 'bg-fw-primary/20 text-fw-accent-text border border-fw-primary/40'
+                          : 'text-fw-muted hover:text-fw-text border border-transparent'
                       }`}
                     >
                       {label}
@@ -1543,8 +1543,8 @@ export function SearchPage() {
                   onClick={() => setFiltersOpen((v) => !v)}
                   className={`px-2.5 py-1 rounded-lg border text-[11px] font-medium inline-flex items-center gap-1 transition cursor-pointer ${
                     filtersOpen || activeFilterCount > 0
-                      ? 'bg-[#e8590c]/15 border-[#e8590c]/40 text-[#ff922b]'
-                      : 'bg-[#15161c] hover:bg-[#1e212c] border-[#2a2d3a] text-[#9a9890] hover:text-white'
+                      ? 'bg-fw-primary/15 border-fw-primary/40 text-fw-accent-text'
+                      : 'bg-fw-surface-1 hover:bg-fw-surface-2 border-fw-outline-variant text-fw-muted hover:text-fw-text'
                   }`}
                 >
                   <SlidersHorizontal className="w-3 h-3" />
@@ -1560,7 +1560,7 @@ export function SearchPage() {
                     className={`px-2.5 py-1 rounded-lg border text-[11px] font-medium inline-flex items-center gap-1 transition cursor-pointer ${
                       wotFilterSearch
                         ? 'bg-emerald-500/20 border-emerald-500/45 text-emerald-300'
-                        : 'bg-[#15161c] hover:bg-[#1e212c] border-[#2a2d3a] text-[#9a9890] hover:text-white'
+                        : 'bg-fw-surface-1 hover:bg-fw-surface-2 border-fw-outline-variant text-fw-muted hover:text-fw-text'
                     }`}
                   >
                     <ShieldCheck className="w-3.5 h-3.5" />
@@ -1570,7 +1570,7 @@ export function SearchPage() {
               </div>
 
               {myPubkey && (sortedLists.length > 0 || Boolean(selectedListDTag)) && (
-                <label className="inline-flex items-center gap-1.5 text-[11px] text-[#9a9890] max-w-full">
+                <label className="inline-flex items-center gap-1.5 text-[11px] text-fw-muted max-w-full">
                   <List className="w-3.5 h-3.5 text-purple-400 shrink-0" />
                   <span className="shrink-0">In list:</span>
                   <select
@@ -1580,18 +1580,18 @@ export function SearchPage() {
                       const nextList = e.target.value
                       updateSearchParams(query.trim() || initialQ, nextList)
                     }}
-                    className="max-w-[180px] px-2 py-1 rounded-lg bg-[#15161c] border border-[#2a2d3a] hover:border-purple-400/50 text-xs font-medium text-[#e4e1d8] focus:outline-none focus:border-purple-400 cursor-pointer truncate"
+                    className="max-w-[180px] px-2 py-1 rounded-lg bg-fw-surface-1 border border-fw-outline-variant hover:border-purple-400/50 text-xs font-medium text-fw-text focus:outline-none focus:border-purple-400 cursor-pointer truncate"
                   >
-                    <option value="" className="bg-[#14151e] text-white">
+                    <option value="" className="bg-fw-surface-1 text-fw-text">
                       All people
                     </option>
                     {sortedLists.map((l) => (
-                      <option key={l.dTag} value={l.dTag} className="bg-[#14151e] text-white">
+                      <option key={l.dTag} value={l.dTag} className="bg-fw-surface-1 text-fw-text">
                         {l.name} ({l.members.length})
                       </option>
                     ))}
                     {selectedListDTag && !selectedList && (
-                      <option value={selectedListDTag} className="bg-[#14151e] text-white">
+                      <option value={selectedListDTag} className="bg-fw-surface-1 text-fw-text">
                         Saved list
                       </option>
                     )}
@@ -1610,13 +1610,13 @@ export function SearchPage() {
               onChange={(e) => setAuthorFilter(e.target.value)}
               placeholder="Filter author (name, npub1…, hex)…"
               aria-label="Filter by author"
-              className="px-2.5 py-1.5 rounded-lg bg-[#15161c] border border-[#2a2d3a] text-xs focus:outline-none focus:border-[#e8590c]"
+              className="px-2.5 py-1.5 rounded-lg bg-fw-surface-1 border border-fw-outline-variant text-xs focus:outline-none focus:border-fw-primary"
             />
             <select
               aria-label="Filter by date range"
               value={dateRange}
               onChange={(e) => setDateRange(e.target.value as SearchDateRange)}
-              className="px-2.5 py-1.5 rounded-lg bg-[#15161c] border border-[#2a2d3a] text-xs text-[#e4e1d8] focus:outline-none focus:border-[#e8590c] cursor-pointer"
+              className="px-2.5 py-1.5 rounded-lg bg-fw-surface-1 border border-fw-outline-variant text-xs text-fw-text focus:outline-none focus:border-fw-primary cursor-pointer"
             >
               <option value="any">Any time</option>
               <option value="24h">Last 24 hours</option>
@@ -1627,7 +1627,7 @@ export function SearchPage() {
               aria-label="Filter by replies"
               value={replyFilter}
               onChange={(e) => setReplyFilter(e.target.value as SearchReplyFilter)}
-              className="px-2.5 py-1.5 rounded-lg bg-[#15161c] border border-[#2a2d3a] text-xs text-[#e4e1d8] focus:outline-none focus:border-[#e8590c] cursor-pointer"
+              className="px-2.5 py-1.5 rounded-lg bg-fw-surface-1 border border-fw-outline-variant text-xs text-fw-text focus:outline-none focus:border-fw-primary cursor-pointer"
             >
               <option value="all">Notes &amp; Replies</option>
               <option value="notes_only">Root notes only</option>
@@ -1638,7 +1638,7 @@ export function SearchPage() {
                 aria-label="Filter by media type"
                 value={mediaFilter}
                 onChange={(e) => setMediaFilter(e.target.value as SearchMediaFilter)}
-                className="flex-1 px-2.5 py-1.5 rounded-lg bg-[#15161c] border border-[#2a2d3a] text-xs text-[#e4e1d8] focus:outline-none focus:border-[#e8590c] cursor-pointer"
+                className="flex-1 px-2.5 py-1.5 rounded-lg bg-fw-surface-1 border border-fw-outline-variant text-xs text-fw-text focus:outline-none focus:border-fw-primary cursor-pointer"
               >
                 <option value="all">All media</option>
                 <option value="media">Has any media</option>
@@ -1654,7 +1654,7 @@ export function SearchPage() {
                     setMediaFilter('all')
                     setReplyFilter('all')
                   }}
-                  className="px-2 py-1.5 rounded-lg bg-[#1d1f29] hover:bg-[#262936] text-[11px] text-[#c2bfb7] cursor-pointer"
+                  className="px-2 py-1.5 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 text-[11px] text-fw-text-secondary cursor-pointer"
                 >
                   Reset
                 </button>
@@ -1664,19 +1664,19 @@ export function SearchPage() {
         )}
 
         {searchScope === 'people' && (
-          <div className="flex items-start gap-2 px-3 py-2 rounded-xl bg-[#14161f] border border-[#262938] text-[11px] text-[#b5b3ab]">
+          <div className="flex items-start gap-2 px-3 py-2 rounded-xl bg-fw-surface-1 border border-fw-outline-variant text-[11px] text-fw-text-secondary">
             <BadgeCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
             <span>
-              <strong className="text-[#f4f1ea]">NIP-05 lookup:</strong> enter an address like{' '}
-              <code className="text-[#ff922b]">user@domain</code> (e.g.{' '}
-              <code className="text-[#f59f00]">steve@firewisp.de</code>) or paste an{' '}
-              <code className="text-[#d4d2cb]">npub1…</code> to resolve a profile directly.
+              <strong className="text-fw-text">NIP-05 lookup:</strong> enter an address like{' '}
+              <code className="text-fw-accent-text">user@domain</code> (e.g.{' '}
+              <code className="text-fw-zap-text">steve@firewisp.de</code>) or paste an{' '}
+              <code className="text-fw-text-secondary">npub1…</code> to resolve a profile directly.
             </span>
           </div>
         )}
 
         {searchScope !== 'archive' && (
-          <p className="text-[11px] text-[#7c7a72]">
+          <p className="text-[11px] text-fw-muted">
             {strictRelayOnly
               ? 'Search notes, #hashtags, streams, or NIP-05 (user@domain) on your configured relays only.'
               : 'Search notes, #hashtags, streams, or NIP-05 (user@domain) across your relays + NIP-50 search relays.'}
@@ -1685,10 +1685,10 @@ export function SearchPage() {
       </div>
 
       {history.length > 0 && (searchScope === 'archive' ? !query.trim() : !initialQ.trim()) && (
-        <div className="px-4 py-3 border-b border-[#20222c] bg-[#101117] space-y-2">
+        <div className="px-4 py-3 border-b border-fw-outline-variant bg-fw-surface-0 space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#8c8a82] flex items-center gap-1.5">
-              <Clock className="w-3 h-3 text-[#f59f00]" />
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-fw-muted flex items-center gap-1.5">
+              <Clock className="w-3 h-3 text-fw-zap-text" />
               Recent Searches
             </span>
             <button
@@ -1697,7 +1697,7 @@ export function SearchPage() {
                 clearSearchHistory()
                 setHistory([])
               }}
-              className="text-[11px] text-[#8c8a82] hover:text-red-400 inline-flex items-center gap-1 cursor-pointer transition"
+              className="text-[11px] text-fw-muted hover:text-red-400 inline-flex items-center gap-1 cursor-pointer transition"
             >
               <Trash2 className="w-3 h-3" />
               Clear history
@@ -1707,7 +1707,7 @@ export function SearchPage() {
             {history.map((item) => (
               <div
                 key={item}
-                className="inline-flex items-center rounded-lg bg-[#171821] border border-[#262936] text-xs text-[#d4d2cb]"
+                className="inline-flex items-center rounded-lg bg-fw-surface-1 border border-fw-outline-variant text-xs text-fw-text-secondary"
               >
                 <button
                   type="button"
@@ -1719,7 +1719,7 @@ export function SearchPage() {
                       updateSearchParams(item, selectedListDTag)
                     }
                   }}
-                  className="px-2.5 py-1 hover:text-[#ff922b] cursor-pointer"
+                  className="px-2.5 py-1 hover:text-fw-accent-text cursor-pointer"
                 >
                   {item}
                 </button>
@@ -1727,7 +1727,7 @@ export function SearchPage() {
                   type="button"
                   aria-label={`Remove ${item} from search history`}
                   onClick={() => setHistory(removeSearchHistoryItem(item))}
-                  className="pr-2 py-1 text-[#6f6d66] hover:text-red-400 cursor-pointer"
+                  className="pr-2 py-1 text-fw-muted hover:text-red-400 cursor-pointer"
                 >
                   <X className="w-3 h-3" />
                 </button>
@@ -1738,15 +1738,15 @@ export function SearchPage() {
       )}
 
       {searchScope === 'archive' ? (
-        <div className="divide-y divide-[#20222c]">
-          <div className="p-4 bg-[#111218] space-y-3">
+        <div className="divide-y divide-fw-outline-variant">
+          <div className="p-4 bg-fw-surface-0 space-y-3">
             <div className="flex items-start justify-between gap-2 flex-wrap">
               <div>
-                <h2 className="text-sm font-semibold text-white flex items-center gap-1.5">
-                  <Archive className="w-4 h-4 text-[#f59f00]" />
+                <h2 className="text-sm font-semibold text-fw-text flex items-center gap-1.5">
+                  <Archive className="w-4 h-4 text-fw-zap-text" />
                   <span>Archival Search</span>
                 </h2>
-                <p className="text-[11px] text-[#8c8a82] mt-0.5">
+                <p className="text-[11px] text-fw-muted mt-0.5">
                   Paginates full note history backward via <code>until</code>—works on personal &amp; archival relays without NIP-50.
                 </p>
               </div>
@@ -1769,7 +1769,7 @@ export function SearchPage() {
                     setArchiveReachedEnd(false)
                     setArchiveError(null)
                   }}
-                  className="text-[11px] text-[#8c8a82] hover:text-red-400 inline-flex items-center gap-1 cursor-pointer disabled:opacity-45"
+                  className="text-[11px] text-fw-muted hover:text-red-400 inline-flex items-center gap-1 cursor-pointer disabled:opacity-45"
                 >
                   <Trash2 className="w-3 h-3" />
                   Clear cache
@@ -1779,7 +1779,7 @@ export function SearchPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <label className="space-y-1">
-                <span className="text-[11px] text-[#9a9890] block">Archival Relay Source</span>
+                <span className="text-[11px] text-fw-muted block">Archival Relay Source</span>
                 <select
                   aria-label="Archival relay source"
                   value={archiveRelayChoice}
@@ -1792,7 +1792,7 @@ export function SearchPage() {
                     }
                   }}
                   disabled={archiveScanning}
-                  className="w-full px-2.5 py-2 rounded-xl bg-[#15161c] border border-[#2a2d3a] text-xs text-[#e4e1d8] focus:outline-none focus:border-[#e8590c] cursor-pointer"
+                  className="w-full px-2.5 py-2 rounded-xl bg-fw-surface-1 border border-fw-outline-variant text-xs text-fw-text focus:outline-none focus:border-fw-primary cursor-pointer"
                 >
                   <option value="all">
                     {strictRelayOnly
@@ -1815,7 +1815,7 @@ export function SearchPage() {
 
               <div className="space-y-1 relative">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] text-[#9a9890] shrink-0">Account to Scan</span>
+                  <span className="text-[11px] text-fw-muted shrink-0">Account to Scan</span>
                   {resolvedTargetInfo.badge && (
                     <span
                       title={resolvedTargetInfo.badge.text}
@@ -1823,8 +1823,8 @@ export function SearchPage() {
                         resolvedTargetInfo.badge.tone === 'emerald'
                           ? 'text-emerald-400'
                           : resolvedTargetInfo.badge.tone === 'amber'
-                            ? 'text-[#ff922b]'
-                            : 'text-[#9a9890]'
+                            ? 'text-fw-accent-text'
+                            : 'text-fw-muted'
                       }`}
                     >
                       {resolvedTargetInfo.badge.text}
@@ -1848,7 +1848,7 @@ export function SearchPage() {
                         ? 'Leave blank for your archive — or type username, user@domain, npub1…'
                         : 'Type username, user@domain, or npub1…'
                     }
-                    className="w-full px-2.5 pr-7 py-2 rounded-xl bg-[#15161c] border border-[#2a2d3a] text-xs focus:outline-none focus:border-[#e8590c]"
+                    className="w-full px-2.5 pr-7 py-2 rounded-xl bg-fw-surface-1 border border-fw-outline-variant text-xs focus:outline-none focus:border-fw-primary"
                   />
                   {archiveAuthorInput && !archiveScanning && (
                     <button
@@ -1859,14 +1859,14 @@ export function SearchPage() {
                         setArchiveAuthorInput('')
                         setArchiveSelectedAuthor(null)
                       }}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-[#7c7a72] hover:text-white cursor-pointer"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-fw-muted hover:text-fw-text cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
                   )}
                 </div>
                 {archiveAuthorFocused && !archiveScanning && archiveAuthorSuggestions.length > 0 && (
-                  <div className="absolute left-0 right-0 top-full mt-1 z-30 rounded-xl border border-[#2a2d3a] bg-[#15161c] shadow-xl overflow-hidden max-h-56 overflow-y-auto">
+                  <div className="absolute left-0 right-0 top-full mt-1 z-30 rounded-xl border border-fw-outline-variant bg-fw-surface-1 shadow-xl overflow-hidden max-h-56 overflow-y-auto">
                     {archiveAuthorSuggestions.map((hit) => {
                       const primaryLabel =
                         hit.display_name || hit.name || hit.nip05 || `${hit.pubkey.slice(0, 12)}…`
@@ -1885,14 +1885,14 @@ export function SearchPage() {
                             setArchiveSelectedAuthor({ pubkey: hit.pubkey, label: primaryLabel })
                             setArchiveAuthorFocused(false)
                           }}
-                          className="w-full px-3 py-2 text-left hover:bg-[#1e2130] flex items-center justify-between gap-2 text-xs cursor-pointer border-b border-[#20222c] last:border-b-0"
+                          className="w-full px-3 py-2 text-left hover:bg-fw-surface-2 flex items-center justify-between gap-2 text-xs cursor-pointer border-b border-fw-outline-variant last:border-b-0"
                         >
                           <div className="min-w-0">
-                            <div className="text-[#ece9e1] font-medium truncate">
+                            <div className="text-fw-text font-medium truncate">
                               {primaryLabel}{' '}
                               {isMe && <span className="text-[10px] text-emerald-400">(You)</span>}
                             </div>
-                            <div className="text-[10px] text-[#8c8a82] truncate">{secondary}</div>
+                            <div className="text-[10px] text-fw-muted truncate">{secondary}</div>
                           </div>
                         </button>
                       )
@@ -1902,16 +1902,16 @@ export function SearchPage() {
               </div>
             </div>
 
-            <p className="text-[11px] text-[#8c8a82]">
+            <p className="text-[11px] text-fw-muted">
               {myPubkey
                 ? `Defaults to your own archive and ${currentCalendarYear}. Pick any Year, Month, or Date Window below before scanning—or switch Year to All years for full history.`
                 : 'Sign in to scan your own archive by default, or enter any username, NIP-05, or npub1…'}
             </p>
 
             {/* Dedicated Personal / Custom Archival Relay card (always separate from standard & NIP-65 relays) */}
-            <div className="rounded-xl bg-[#0e0f14] border border-[#262938] px-3 py-2.5 space-y-2 text-[11px]">
+            <div className="rounded-xl bg-fw-surface-0 border border-fw-outline-variant px-3 py-2.5 space-y-2 text-[11px]">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="font-semibold text-[#e4e1d8]">
+                <span className="font-semibold text-fw-text">
                   {resolvedTargetInfo.isSelf
                     ? 'Your Archival Relay'
                     : `Archival Relay for ${resolvedTargetInfo.displayLabel}`}
@@ -1931,7 +1931,7 @@ export function SearchPage() {
                               setMyArchivalError(null)
                               setEditingMyArchivalRelay(true)
                             }}
-                            className="px-2 py-0.5 rounded bg-[#181a24] hover:bg-[#222534] border border-[#2a2d3a] text-[10px] text-[#d4d2cb] cursor-pointer"
+                            className="px-2 py-0.5 rounded bg-fw-surface-2 hover:bg-fw-surface-2 border border-fw-outline-variant text-[10px] text-fw-text-secondary cursor-pointer"
                           >
                             Edit
                           </button>
@@ -1944,7 +1944,7 @@ export function SearchPage() {
                                   setArchiveRelayChoice('all')
                                 }
                               }}
-                              className="px-2 py-0.5 rounded bg-[#181a24] hover:bg-red-500/15 border border-[#2a2d3a] text-[10px] text-[#9a9890] hover:text-red-300 cursor-pointer"
+                              className="px-2 py-0.5 rounded bg-fw-surface-2 hover:bg-red-500/15 border border-fw-outline-variant text-[10px] text-fw-muted hover:text-red-300 cursor-pointer"
                             >
                               Clear
                             </button>
@@ -1957,7 +1957,7 @@ export function SearchPage() {
                             setArchiveRelayChoice('custom')
                             setTimeout(() => archiveCustomRelayRef.current?.focus(), 0)
                           }}
-                          className="px-2 py-0.5 rounded bg-[#181a24] hover:bg-[#222534] border border-[#2a2d3a] text-[10px] text-[#d4d2cb] cursor-pointer"
+                          className="px-2 py-0.5 rounded bg-fw-surface-2 hover:bg-fw-surface-2 border border-fw-outline-variant text-[10px] text-fw-text-secondary cursor-pointer"
                         >
                           Change
                         </button>
@@ -1965,7 +1965,7 @@ export function SearchPage() {
                     </>
                   ) : (
                     <>
-                      <span className="px-2 py-0.5 rounded bg-[#181a24] border border-[#2a2d3a] text-[10px] text-[#ff922b]">
+                      <span className="px-2 py-0.5 rounded bg-fw-surface-2 border border-fw-outline-variant text-[10px] text-fw-accent-text">
                         None entered
                       </span>
                       {resolvedTargetInfo.isSelf ? (
@@ -1976,7 +1976,7 @@ export function SearchPage() {
                             setMyArchivalError(null)
                             setEditingMyArchivalRelay(true)
                           }}
-                          className="px-2 py-0.5 rounded bg-[#e8590c]/20 hover:bg-[#e8590c]/30 border border-[#e8590c]/45 text-[10px] font-semibold text-[#ff922b] cursor-pointer"
+                          className="px-2 py-0.5 rounded bg-fw-primary/20 hover:bg-fw-primary/30 border border-fw-primary/45 text-[10px] font-semibold text-fw-accent-text cursor-pointer"
                         >
                           Set archival relay
                         </button>
@@ -1987,7 +1987,7 @@ export function SearchPage() {
                             setArchiveRelayChoice('custom')
                             setTimeout(() => archiveCustomRelayRef.current?.focus(), 0)
                           }}
-                          className="px-2 py-0.5 rounded bg-[#e8590c]/20 hover:bg-[#e8590c]/30 border border-[#e8590c]/45 text-[10px] font-semibold text-[#ff922b] cursor-pointer"
+                          className="px-2 py-0.5 rounded bg-fw-primary/20 hover:bg-fw-primary/30 border border-fw-primary/45 text-[10px] font-semibold text-fw-accent-text cursor-pointer"
                         >
                           Enter custom archival relay
                         </button>
@@ -1998,7 +1998,7 @@ export function SearchPage() {
               </div>
 
               {!activeArchivalRelayDisplay && !editingMyArchivalRelay && (
-                <p className="text-[10px] text-[#7c7a72]">
+                <p className="text-[10px] text-fw-muted">
                   {resolvedTargetInfo.isSelf
                     ? 'No personal archival relay saved yet (e.g. Citrine ws://127.0.0.1:4869 or wss://archive.domain). Separate from your everyday relays.'
                     : `No dedicated archival relay entered for ${resolvedTargetInfo.displayLabel}. Querying standard relays below unless you enter one.`}
@@ -2017,7 +2017,7 @@ export function SearchPage() {
                       }}
                       placeholder="wss://archive.yourdomain.com or ws://127.0.0.1:4869"
                       aria-label="Personal archival relay URL"
-                      className="flex-1 min-w-[200px] px-2.5 py-1.5 rounded-lg bg-[#15161c] border border-[#2a2d3a] text-xs font-mono text-white focus:outline-none focus:border-[#e8590c]"
+                      className="flex-1 min-w-[200px] px-2.5 py-1.5 rounded-lg bg-fw-surface-1 border border-fw-outline-variant text-xs font-mono text-fw-text focus:outline-none focus:border-fw-primary"
                     />
                     <button
                       type="button"
@@ -2034,7 +2034,7 @@ export function SearchPage() {
                         }
                         setEditingMyArchivalRelay(false)
                       }}
-                      className="px-2.5 py-1.5 rounded-lg bg-[#e8590c] hover:bg-[#d9480f] text-[11px] font-semibold text-white cursor-pointer"
+                      className="px-2.5 py-1.5 rounded-lg bg-fw-primary hover:bg-fw-primary-hover text-[11px] font-semibold text-fw-on-primary cursor-pointer"
                     >
                       Save
                     </button>
@@ -2044,7 +2044,7 @@ export function SearchPage() {
                         setEditingMyArchivalRelay(false)
                         setMyArchivalError(null)
                       }}
-                      className="px-2 py-1.5 rounded-lg bg-[#181a24] hover:bg-[#222534] border border-[#2a2d3a] text-[11px] text-[#c2bfb7] cursor-pointer"
+                      className="px-2 py-1.5 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-2 border border-fw-outline-variant text-[11px] text-fw-text-secondary cursor-pointer"
                     >
                       Cancel
                     </button>
@@ -2063,16 +2063,16 @@ export function SearchPage() {
                 disabled={archiveScanning}
                 placeholder="wss://archive.example.com or ws://127.0.0.1:4869"
                 aria-label="Custom archival relay URL"
-                className="w-full px-3 py-2 rounded-xl bg-[#15161c] border border-[#e8590c]/50 text-xs font-mono focus:outline-none focus:border-[#e8590c]"
+                className="w-full px-3 py-2 rounded-xl bg-fw-surface-1 border border-fw-primary/50 text-xs font-mono focus:outline-none focus:border-fw-primary"
               />
             )}
 
             {(archiveScanning || archiveAuthorRelayLookupDone || Boolean(archiveProgress)) && (
-              <div className="rounded-xl bg-[#0e0f14] border border-[#20222c] px-3 py-2 space-y-1.5 text-[11px]">
+              <div className="rounded-xl bg-fw-surface-0 border border-fw-outline-variant px-3 py-2 space-y-1.5 text-[11px]">
                 {archiveRelayChoice === 'all' && archiveAuthorRelayLookupDone && (
                   <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-1.5 text-[#9a9890]">
-                      <span className="font-medium text-[#c2bfb7]">
+                    <div className="flex flex-wrap items-center gap-1.5 text-fw-muted">
+                      <span className="font-medium text-fw-text-secondary">
                         Author&apos;s NIP-65 outbox relays:
                       </span>
                       {archiveAuthorOutboxRelays.filter((u) => u !== activeArchivalRelayDisplay).length >
@@ -2082,7 +2082,7 @@ export function SearchPage() {
                           .map((u) => (
                             <span
                               key={u}
-                              className="px-1.5 py-0.5 rounded bg-[#181a24] border border-[#e8590c]/35 font-mono text-[10px] text-[#ff922b]"
+                              className="px-1.5 py-0.5 rounded bg-fw-surface-2 border border-fw-primary/35 font-mono text-[10px] text-fw-accent-text"
                             >
                               {u.replace(/^wss?:\/\//, '')}
                             </span>
@@ -2101,28 +2101,28 @@ export function SearchPage() {
                     (u) => u !== activeArchivalRelayDisplay,
                   )
                   return (
-                    <div className="flex flex-wrap items-center gap-1.5 text-[#8c8a82]">
+                    <div className="flex flex-wrap items-center gap-1.5 text-fw-muted">
                       {archiveScanning ? (
                         <>
-                          <span className="font-medium text-[#c2bfb7]">
+                          <span className="font-medium text-fw-text-secondary">
                             Querying ({archiveProgress.completedRelays ?? 0}/
                             {archiveProgress.totalRelays ?? archiveProgress.relaysUsed.length}{' '}
                             relays):
                           </span>
-                          <span className="font-mono text-[10px] text-[#d4d2cb]">
+                          <span className="font-mono text-[10px] text-fw-text-secondary">
                             {otherActiveRelays.map((u) => u.replace(/^wss?:\/\//, '')).join(', ') ||
                               'connecting…'}
                           </span>
                         </>
                       ) : otherRelays.length > 0 ? (
                         <>
-                          <span className="font-medium text-[#c2bfb7]">
+                          <span className="font-medium text-fw-text-secondary">
                             Other relays searched ({otherRelays.length}):
                           </span>
                           {otherRelays.map((u) => (
                             <span
                               key={u}
-                              className="px-1.5 py-0.5 rounded bg-[#161820] border border-[#262936] font-mono text-[10px] text-[#b5b2aa]"
+                              className="px-1.5 py-0.5 rounded bg-fw-surface-1 border border-fw-outline-variant font-mono text-[10px] text-fw-text-secondary"
                             >
                               {u.replace(/^wss?:\/\//, '')}
                             </span>
@@ -2135,14 +2135,14 @@ export function SearchPage() {
               </div>
             )}
             {archiveHorizonNotice && (
-              <div className="rounded-xl bg-[#e8590c]/10 border border-[#e8590c]/35 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="text-[#f4c089]">
-                  Showing cached archive — <strong className="text-white">{archiveHorizonNotice.label}</strong> hasn&apos;t been fetched from relays yet.
+              <div className="rounded-xl bg-fw-primary/10 border border-fw-primary/35 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="text-fw-accent-text">
+                  Showing cached archive — <strong className="text-fw-text">{archiveHorizonNotice.label}</strong> hasn&apos;t been fetched from relays yet.
                 </span>
                 <button
                   type="button"
                   onClick={() => void handleStartArchiveScan(false, false)}
-                  className="px-2.5 py-1 rounded-lg bg-[#e8590c] hover:bg-[#d9480f] text-[11px] font-semibold text-white cursor-pointer transition"
+                  className="px-2.5 py-1 rounded-lg bg-fw-primary hover:bg-fw-primary-hover text-[11px] font-semibold text-fw-on-primary cursor-pointer transition"
                 >
                   {archiveHorizonNotice.buttonLabel}
                 </button>
@@ -2164,7 +2164,7 @@ export function SearchPage() {
                   <button
                     type="button"
                     onClick={() => void handleStartArchiveScan(false, false)}
-                    className="px-3.5 py-2 rounded-xl bg-[#e8590c] hover:bg-[#d9480f] text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer"
+                    className="px-3.5 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-xs font-semibold text-fw-on-primary inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <Archive className="w-3.5 h-3.5" />
                     {archiveEvents.length > 0
@@ -2175,7 +2175,7 @@ export function SearchPage() {
                     <button
                       type="button"
                       onClick={() => void handleLoadOlderArchiveFromRelay()}
-                      className="px-3 py-2 rounded-xl bg-[#181a24] hover:bg-[#222534] border border-[#e8590c]/40 text-xs font-medium text-[#ff922b] inline-flex items-center gap-1.5 cursor-pointer"
+                      className="px-3 py-2 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-2 border border-fw-primary/40 text-xs font-medium text-fw-accent-text inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       Load older from relay
                     </button>
@@ -2185,7 +2185,7 @@ export function SearchPage() {
                       type="button"
                       title="Keeps existing notes, pulls full history across relays & historical archives, and scans deeper"
                       onClick={() => void handleStartArchiveScan(true, true)}
-                      className="px-3 py-2 rounded-xl bg-[#181a24] hover:bg-[#222534] border border-[#2a2d3a] text-xs font-medium text-[#d4d2cb] inline-flex items-center gap-1.5 cursor-pointer"
+                      className="px-3 py-2 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-2 border border-fw-outline-variant text-xs font-medium text-fw-text-secondary inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <RefreshCw className="w-3.5 h-3.5" />
                       Rescan deeper
@@ -2195,8 +2195,8 @@ export function SearchPage() {
               )}
 
               {archiveProgress && (
-                <span className="text-xs text-[#9a9890] flex items-center gap-1.5">
-                  {archiveScanning && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#e8590c]" />}
+                <span className="text-xs text-fw-muted flex items-center gap-1.5">
+                  {archiveScanning && <Loader2 className="w-3.5 h-3.5 animate-spin text-fw-accent-text" />}
                   <span>
                     {archiveScanning ? `Page ${archiveProgress.pages} · ` : ''}
                     {archiveProgress.scanned.toLocaleString()} notes scanned
@@ -2220,13 +2220,13 @@ export function SearchPage() {
             </div>
 
             <div
-              className={`pt-2 border-t border-[#1e202b] space-y-2 ${
+              className={`pt-2 border-t border-fw-outline-variant space-y-2 ${
                 archiveScanning ? 'opacity-60 pointer-events-none' : ''
               }`}
             >
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   <label className="space-y-1">
-                    <span className="text-[10px] uppercase tracking-wider text-[#7c7a72] block">
+                    <span className="text-[10px] uppercase tracking-wider text-fw-muted block">
                       Order / Ranking
                     </span>
                     <select
@@ -2236,7 +2236,7 @@ export function SearchPage() {
                         setArchiveSortMode(e.target.value as ArchiveSortMode)
                         setArchiveVisibleLimit(50)
                       }}
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#15161c] border border-[#2a2d3a] text-xs text-[#e4e1d8] focus:outline-none focus:border-[#e8590c] cursor-pointer"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-fw-surface-1 border border-fw-outline-variant text-xs text-fw-text focus:outline-none focus:border-fw-primary cursor-pointer"
                     >
                       <option value="newest">Newest first</option>
                       <option value="oldest">Oldest first (chronological)</option>
@@ -2246,7 +2246,7 @@ export function SearchPage() {
                   </label>
 
                   <label className="space-y-1">
-                    <span className="text-[10px] uppercase tracking-wider text-[#7c7a72] block">
+                    <span className="text-[10px] uppercase tracking-wider text-fw-muted block">
                       Media &amp; Links
                     </span>
                     <select
@@ -2256,7 +2256,7 @@ export function SearchPage() {
                         setArchiveMediaFilter(e.target.value as ArchiveMediaFilter)
                         setArchiveVisibleLimit(50)
                       }}
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#15161c] border border-[#2a2d3a] text-xs text-[#e4e1d8] focus:outline-none focus:border-[#e8590c] cursor-pointer"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-fw-surface-1 border border-fw-outline-variant text-xs text-fw-text focus:outline-none focus:border-fw-primary cursor-pointer"
                     >
                       <option value="all">All notes</option>
                       <option value="photos">Photo links</option>
@@ -2267,7 +2267,7 @@ export function SearchPage() {
                   </label>
 
                   <label className="space-y-1">
-                    <span className="text-[10px] uppercase tracking-wider text-[#7c7a72] block">
+                    <span className="text-[10px] uppercase tracking-wider text-fw-muted block">
                       Reposts
                     </span>
                     <select
@@ -2277,7 +2277,7 @@ export function SearchPage() {
                         setArchiveRepostFilter(e.target.value as ArchiveRepostFilter)
                         setArchiveVisibleLimit(50)
                       }}
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#15161c] border border-[#2a2d3a] text-xs text-[#e4e1d8] focus:outline-none focus:border-[#e8590c] cursor-pointer"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-fw-surface-1 border border-fw-outline-variant text-xs text-fw-text focus:outline-none focus:border-fw-primary cursor-pointer"
                     >
                       <option value="all">All (Notes + Reposts)</option>
                       <option value="original">Original notes only</option>
@@ -2288,7 +2288,7 @@ export function SearchPage() {
                   </label>
 
                   <label className="space-y-1">
-                    <span className="text-[10px] uppercase tracking-wider text-[#7c7a72] block">
+                    <span className="text-[10px] uppercase tracking-wider text-fw-muted block">
                       Replies
                     </span>
                     <select
@@ -2298,7 +2298,7 @@ export function SearchPage() {
                         setArchiveReplyFilter(e.target.value as ArchiveReplyFilter)
                         setArchiveVisibleLimit(50)
                       }}
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#15161c] border border-[#2a2d3a] text-xs text-[#e4e1d8] focus:outline-none focus:border-[#e8590c] cursor-pointer"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-fw-surface-1 border border-fw-outline-variant text-xs text-fw-text focus:outline-none focus:border-fw-primary cursor-pointer"
                     >
                       <option value="all">All (Notes + Replies)</option>
                       <option value="notes_only">Root notes only</option>
@@ -2309,7 +2309,7 @@ export function SearchPage() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                   <label className="space-y-1">
-                    <span className="text-[10px] uppercase tracking-wider text-[#7c7a72] block">
+                    <span className="text-[10px] uppercase tracking-wider text-fw-muted block">
                       Date Window
                     </span>
                     <select
@@ -2324,7 +2324,7 @@ export function SearchPage() {
                         }
                         setArchiveVisibleLimit(50)
                       }}
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#15161c] border border-[#2a2d3a] text-xs text-[#e4e1d8] focus:outline-none focus:border-[#e8590c] cursor-pointer"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-fw-surface-1 border border-fw-outline-variant text-xs text-fw-text focus:outline-none focus:border-fw-primary cursor-pointer"
                     >
                       <option value="any">Any time</option>
                       <option value="24h">Past 24 hours</option>
@@ -2335,7 +2335,7 @@ export function SearchPage() {
                   </label>
 
                   <label className="space-y-1">
-                    <span className="text-[10px] uppercase tracking-wider text-[#7c7a72] block">
+                    <span className="text-[10px] uppercase tracking-wider text-fw-muted block">
                       Year
                     </span>
                     <select
@@ -2347,7 +2347,7 @@ export function SearchPage() {
                         if (val) setArchiveDateRange('any')
                         setArchiveVisibleLimit(50)
                       }}
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#15161c] border border-[#2a2d3a] text-xs text-[#e4e1d8] focus:outline-none focus:border-[#e8590c] cursor-pointer"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-fw-surface-1 border border-fw-outline-variant text-xs text-fw-text focus:outline-none focus:border-fw-primary cursor-pointer"
                     >
                       <option value="">All years</option>
                       {archiveYearOptions.map((y) => (
@@ -2359,7 +2359,7 @@ export function SearchPage() {
                   </label>
 
                   <label className="space-y-1">
-                    <span className="text-[10px] uppercase tracking-wider text-[#7c7a72] block">
+                    <span className="text-[10px] uppercase tracking-wider text-fw-muted block">
                       Month
                     </span>
                     <select
@@ -2371,7 +2371,7 @@ export function SearchPage() {
                         if (val) setArchiveDateRange('any')
                         setArchiveVisibleLimit(50)
                       }}
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#15161c] border border-[#2a2d3a] text-xs text-[#e4e1d8] focus:outline-none focus:border-[#e8590c] cursor-pointer"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-fw-surface-1 border border-fw-outline-variant text-xs text-fw-text focus:outline-none focus:border-fw-primary cursor-pointer"
                     >
                       <option value="">All months</option>
                       {[
@@ -2399,12 +2399,12 @@ export function SearchPage() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <div className="space-y-1">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[10px] uppercase tracking-wider text-[#7c7a72]">
+                      <span className="text-[10px] uppercase tracking-wider text-fw-muted">
                         Bitcoin Block Height
                       </span>
                       <label
                         title="Also match older notes without a blockheight tag using timestamp estimation"
-                        className="inline-flex items-center gap-1 text-[10px] text-[#9a9890] cursor-pointer select-none"
+                        className="inline-flex items-center gap-1 text-[10px] text-fw-muted cursor-pointer select-none"
                       >
                         <input
                           type="checkbox"
@@ -2413,7 +2413,7 @@ export function SearchPage() {
                             setArchiveEstimateBlocks(e.target.checked)
                             setArchiveVisibleLimit(50)
                           }}
-                          className="rounded border-[#2a2d3a] accent-[#e8590c]"
+                          className="rounded border-fw-outline-variant accent-fw-primary"
                         />
                         <span>~est untagged</span>
                       </label>
@@ -2427,10 +2427,10 @@ export function SearchPage() {
                       }}
                       placeholder="e.g. 840000 or 840000-880000"
                       aria-label="Filter by Bitcoin block height or range"
-                      className={`w-full px-2.5 py-1.5 rounded-lg bg-[#15161c] border text-xs font-mono focus:outline-none ${
+                      className={`w-full px-2.5 py-1.5 rounded-lg bg-fw-surface-1 border text-xs font-mono focus:outline-none ${
                         archiveBlockInvalid
                           ? 'border-red-500/60 focus:border-red-400'
-                          : 'border-[#2a2d3a] focus:border-[#e8590c]'
+                          : 'border-fw-outline-variant focus:border-fw-primary'
                       }`}
                     />
                     {archiveBlockInvalid && (
@@ -2441,7 +2441,7 @@ export function SearchPage() {
                   </div>
 
                   <div className="space-y-1">
-                    <span className="text-[10px] uppercase tracking-wider text-[#7c7a72] block">
+                    <span className="text-[10px] uppercase tracking-wider text-fw-muted block">
                       Mentioned / Reposted Person (npub or name)
                     </span>
                     <div className="relative">
@@ -2454,7 +2454,7 @@ export function SearchPage() {
                         }}
                         placeholder="Paste npub1…, nprofile1…, hex pubkey, or name…"
                         aria-label="Filter archive by npub or person"
-                        className="w-full px-2.5 pr-7 py-1.5 rounded-lg bg-[#15161c] border border-[#2a2d3a] text-xs focus:outline-none focus:border-[#e8590c]"
+                        className="w-full px-2.5 pr-7 py-1.5 rounded-lg bg-fw-surface-1 border border-fw-outline-variant text-xs focus:outline-none focus:border-fw-primary"
                       />
                       {archivePersonFilter && (
                         <button
@@ -2464,7 +2464,7 @@ export function SearchPage() {
                             setArchivePersonFilter('')
                             setArchiveVisibleLimit(50)
                           }}
-                          className="absolute right-2 top-1/2 -translate-y-1/2 text-[#7c7a72] hover:text-white cursor-pointer"
+                          className="absolute right-2 top-1/2 -translate-y-1/2 text-fw-muted hover:text-fw-text cursor-pointer"
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>
@@ -2481,14 +2481,14 @@ export function SearchPage() {
                           type="button"
                           disabled={archiveLoadingStats}
                           onClick={() => void handleLoadArchiveStats()}
-                          className="px-2.5 py-1 rounded-lg bg-[#171923] hover:bg-[#202331] border border-[#2a2d3a] text-[#d4d2cb] disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer transition"
+                          className="px-2.5 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-fw-text-secondary disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer transition"
                         >
                           {archiveLoadingStats ? (
-                            <Loader2 className="w-3 h-3 animate-spin text-[#f59f00]" />
+                            <Loader2 className="w-3 h-3 animate-spin text-fw-zap-text" />
                           ) : archiveEngagement ? (
                             <Check className="w-3 h-3 text-emerald-400" />
                           ) : (
-                            <Zap className="w-3 h-3 text-[#f59f00]" />
+                            <Zap className="w-3 h-3 text-fw-zap-text" />
                           )}
                           {archiveLoadingStats && archiveStatsProgress
                             ? `Loading stats (${archiveStatsProgress.checked}/${archiveStatsProgress.total})…`
@@ -2497,7 +2497,7 @@ export function SearchPage() {
                               : 'Load zaps & stats'}
                         </button>
                         {archiveEngagement && !archiveLoadingStats && (
-                          <span className="text-[#7c7a72]">Engagement metrics loaded</span>
+                          <span className="text-fw-muted">Engagement metrics loaded</span>
                         )}
                       </>
                     )}
@@ -2510,18 +2510,18 @@ export function SearchPage() {
                           type="button"
                           onClick={() => handleExportArchive('jsonl')}
                           title="Export matching archive notes as signed Nostr .jsonl events"
-                          className="px-2 py-1 rounded-lg bg-[#171923] hover:bg-[#202331] border border-[#2a2d3a] text-[#d4d2cb] inline-flex items-center gap-1 cursor-pointer transition"
+                          className="px-2 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-fw-text-secondary inline-flex items-center gap-1 cursor-pointer transition"
                         >
-                          <Download className="w-3 h-3 text-[#f59f00]" />
+                          <Download className="w-3 h-3 text-fw-zap-text" />
                           Export .jsonl
                         </button>
                         <button
                           type="button"
                           onClick={() => handleExportArchive('txt')}
                           title="Export matching archive notes as readable text"
-                          className="px-2 py-1 rounded-lg bg-[#171923] hover:bg-[#202331] border border-[#2a2d3a] text-[#d4d2cb] inline-flex items-center gap-1 cursor-pointer transition"
+                          className="px-2 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-fw-text-secondary inline-flex items-center gap-1 cursor-pointer transition"
                         >
-                          <Download className="w-3 h-3 text-[#9a9890]" />
+                          <Download className="w-3 h-3 text-fw-muted" />
                           Export .txt
                         </button>
                       </>
@@ -2542,7 +2542,7 @@ export function SearchPage() {
                           setArchivePersonFilter('')
                           setArchiveVisibleLimit(50)
                         }}
-                        className="text-[#ff922b] hover:underline cursor-pointer"
+                        className="text-fw-accent-text hover:underline cursor-pointer"
                       >
                         Reset archive filters
                       </button>
@@ -2555,16 +2555,16 @@ export function SearchPage() {
           </div>
 
           {archiveEvents.length === 0 && !archiveScanning ? (
-            <div className="p-10 text-center text-sm text-[#8c8a82]">
-              Pick your archival relay above and click <span className="text-white font-medium">Scan Archive</span>, then type any keyword or <code>#hashtag</code> in the search box to filter your entire history instantly.
+            <div className="p-10 text-center text-sm text-fw-muted">
+              Pick your archival relay above and click <span className="text-fw-text font-medium">Scan Archive</span>, then type any keyword or <code>#hashtag</code> in the search box to filter your entire history instantly.
             </div>
           ) : filteredArchiveItems.length === 0 ? (
-            <div className="p-10 text-center text-sm text-[#8c8a82]">
+            <div className="p-10 text-center text-sm text-fw-muted">
               No matching notes in {archiveEvents.length.toLocaleString()} scanned archive entries
               {query.trim() ? (
                 <>
                   {' '}
-                  for <span className="text-white font-medium">&ldquo;{query.trim()}&rdquo;</span>
+                  for <span className="text-fw-text font-medium">&ldquo;{query.trim()}&rdquo;</span>
                 </>
               ) : null}
               .
@@ -2582,9 +2582,9 @@ export function SearchPage() {
                   return (
                     <div key={item.rawEvent.id}>
                       {showMetricBar && (
-                        <div className="px-4 pt-2 pb-0.5 flex items-center gap-3 text-[11px] text-[#9a9890] bg-[#121319]/60">
+                        <div className="px-4 pt-2 pb-0.5 flex items-center gap-3 text-[11px] text-fw-muted bg-fw-surface-1/60">
                           {item.zapSats > 0 && (
-                            <span className="inline-flex items-center gap-1 text-[#f59f00] font-semibold">
+                            <span className="inline-flex items-center gap-1 text-fw-zap-text font-semibold">
                               <Zap className="w-3 h-3" />
                               {item.zapSats.toLocaleString()} sats
                             </span>
@@ -2618,20 +2618,20 @@ export function SearchPage() {
                   <Link
                     key={item.rawEvent.id}
                     to={`/e/${item.targetEventId}`}
-                    className="px-4 py-3 border-b border-[#20222c] flex items-center justify-between gap-2 text-xs text-[#9a9890] hover:bg-white/[0.02] transition"
+                    className="px-4 py-3 border-b border-fw-outline-variant flex items-center justify-between gap-2 text-xs text-fw-muted hover:bg-white/[0.02] transition"
                   >
                     <span className="inline-flex items-center gap-2">
                       <Repeat2 className="w-3.5 h-3.5 text-emerald-400" />
                       Reposted note — click to open thread
                     </span>
-                    <span className="text-[11px] text-[#6f6d66]">
+                    <span className="text-[11px] text-fw-muted">
                       {new Date(item.sortCreatedAt * 1000).toLocaleDateString()}
                     </span>
                   </Link>
                 )
               })}
-              <div className="py-5 px-4 flex flex-col items-center gap-2.5 border-b border-[#20222c]/60">
-                <div className="text-[11px] text-[#7c7a72] tabular-nums">
+              <div className="py-5 px-4 flex flex-col items-center gap-2.5 border-b border-fw-outline-variant/60">
+                <div className="text-[11px] text-fw-muted tabular-nums">
                   Showing{' '}
                   {Math.min(archiveVisibleLimit, filteredArchiveItems.length).toLocaleString()} of{' '}
                   {filteredArchiveItems.length.toLocaleString()} matching archive{' '}
@@ -2643,7 +2643,7 @@ export function SearchPage() {
                       <button
                         type="button"
                         onClick={() => setArchiveVisibleLimit((n) => n + 50)}
-                        className="px-4 py-2 rounded-xl bg-[#161820] hover:bg-[#1e212c] border border-[#2a2d3a] text-xs font-medium text-[#d4d2cb] hover:text-white cursor-pointer transition"
+                        className="px-4 py-2 rounded-xl bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-xs font-medium text-fw-text-secondary hover:text-fw-text cursor-pointer transition"
                       >
                         Load more (+
                         {Math.min(50, filteredArchiveItems.length - archiveVisibleLimit)}) ·{' '}
@@ -2653,7 +2653,7 @@ export function SearchPage() {
                         <button
                           type="button"
                           onClick={() => setArchiveVisibleLimit(filteredArchiveItems.length)}
-                          className="px-3 py-2 rounded-xl bg-[#161820] hover:bg-[#1e212c] border border-[#2a2d3a] text-xs font-medium text-[#9a9890] hover:text-white cursor-pointer transition"
+                          className="px-3 py-2 rounded-xl bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-xs font-medium text-fw-muted hover:text-fw-text cursor-pointer transition"
                         >
                           Show all
                         </button>
@@ -2664,7 +2664,7 @@ export function SearchPage() {
                     <button
                       type="button"
                       onClick={() => void handleLoadOlderArchiveFromRelay()}
-                      className="px-4 py-2 rounded-xl bg-[#1a1c26] hover:bg-[#232634] border border-[#e8590c]/40 text-xs font-medium text-[#ff922b] cursor-pointer transition"
+                      className="px-4 py-2 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-primary/40 text-xs font-medium text-fw-accent-text cursor-pointer transition"
                     >
                       Load older from relay
                     </button>
@@ -2672,9 +2672,9 @@ export function SearchPage() {
                   <button
                     type="button"
                     onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-                    className="px-3.5 py-2 rounded-xl bg-[#161820] hover:bg-[#1e212c] border border-[#2a2d3a] text-xs font-medium text-[#d4d2cb] hover:text-white inline-flex items-center gap-1.5 cursor-pointer transition"
+                    className="px-3.5 py-2 rounded-xl bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-xs font-medium text-fw-text-secondary hover:text-fw-text inline-flex items-center gap-1.5 cursor-pointer transition"
                   >
-                    <ArrowUp className="w-3.5 h-3.5 text-[#ff922b]" />
+                    <ArrowUp className="w-3.5 h-3.5 text-fw-accent-text" />
                     Back to top
                   </button>
                 </div>
@@ -2684,11 +2684,11 @@ export function SearchPage() {
         </div>
       ) : searching ? (
         <div className="py-16 flex justify-center">
-          <Loader2 className="w-6 h-6 animate-spin text-[#e8590c]" />
+          <Loader2 className="w-6 h-6 animate-spin text-fw-accent-text" />
         </div>
       ) : selectedList && selectedList.members.length === 0 ? (
         <div className="p-10 text-center space-y-3">
-          <p className="text-sm text-[#c2bfb7] font-medium flex items-center justify-center gap-1.5">
+          <p className="text-sm text-fw-text-secondary font-medium flex items-center justify-center gap-1.5">
             {selectedList.isPrivate && <Lock className="w-3.5 h-3.5 text-emerald-400" />}
             No people in &ldquo;{selectedList.name}&rdquo; yet.
           </p>
@@ -2701,11 +2701,11 @@ export function SearchPage() {
           </Link>
         </div>
       ) : !hasAnyVisibleSection ? (
-        <div className="p-10 text-center text-sm text-[#8c8a82]">
+        <div className="p-10 text-center text-sm text-fw-muted">
           {initialQ.trim() ? (
             <>
               No {searchScope === 'all' ? 'results' : searchScope} found for{' '}
-              <span className="text-white font-medium">&ldquo;{initialQ.trim()}&rdquo;</span>
+              <span className="text-fw-text font-medium">&ldquo;{initialQ.trim()}&rdquo;</span>
               {selectedList ? (
                 <>
                   {' '}
@@ -2718,13 +2718,13 @@ export function SearchPage() {
             <>
               Searching inside <span className="text-purple-300 font-medium">{selectedList.name}</span>{' '}
               ({selectedList.members.length} {selectedList.members.length === 1 ? 'person' : 'people'}).
-              Enter a keyword or <span className="text-[#f59f00]">#hashtag</span> above.
+              Enter a keyword or <span className="text-fw-zap-text">#hashtag</span> above.
             </>
           ) : (
             <>
-              Try searching a person name, <span className="text-[#f59f00]">user@domain</span>,{' '}
-              <span className="text-[#f59f00]">#nostr</span> or{' '}
-              <span className="text-[#f59f00]">#bitcoin</span>, or paste any <code>npub1</code> /{' '}
+              Try searching a person name, <span className="text-fw-zap-text">user@domain</span>,{' '}
+              <span className="text-fw-zap-text">#nostr</span> or{' '}
+              <span className="text-fw-zap-text">#bitcoin</span>, or paste any <code>npub1</code> /{' '}
               <code>note1</code>.
             </>
           )}
@@ -2732,7 +2732,7 @@ export function SearchPage() {
       ) : (
         <div>
           {nip05DirectMatch && (searchScope === 'all' || searchScope === 'people') && (
-            <div className="px-4 py-3 bg-[#e8590c]/10 border-b border-[#e8590c]/30 flex items-center justify-between gap-3">
+            <div className="px-4 py-3 bg-fw-primary/10 border-b border-fw-primary/30 flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
                 <Avatar
                   src={profiles[nip05DirectMatch.pubkey]?.picture}
@@ -2749,17 +2749,17 @@ export function SearchPage() {
                     <BadgeCheck className="w-3.5 h-3.5 shrink-0" />
                     <span>Direct NIP-05 Lookup Match</span>
                   </div>
-                  <div className="text-sm font-bold text-white truncate">
+                  <div className="text-sm font-bold text-fw-text truncate">
                     {profiles[nip05DirectMatch.pubkey]?.display_name ||
                       profiles[nip05DirectMatch.pubkey]?.name ||
                       nip05DirectMatch.handle}
                   </div>
-                  <div className="text-xs text-[#b5b3ab] truncate">{nip05DirectMatch.handle}</div>
+                  <div className="text-xs text-fw-text-secondary truncate">{nip05DirectMatch.handle}</div>
                 </div>
               </div>
               <Link
                 to={`/p/${nip05DirectMatch.pubkey}`}
-                className="px-3 py-1.5 rounded-xl bg-[#e8590c] hover:bg-[#d9480f] text-xs font-semibold text-white shrink-0 transition"
+                className="px-3 py-1.5 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-xs font-semibold text-fw-on-primary shrink-0 transition"
               >
                 View Profile
               </Link>
@@ -2767,12 +2767,12 @@ export function SearchPage() {
           )}
 
           {showPeopleSection && (
-            <div className="border-b border-[#20222c]">
-              <div className="px-4 py-2 bg-[#121319] border-b border-[#20222c] flex items-center gap-1.5 text-xs font-semibold text-[#c2bfb7]">
-                <Users className="w-3.5 h-3.5 text-[#f59f00]" />
+            <div className="border-b border-fw-outline-variant">
+              <div className="px-4 py-2 bg-fw-surface-1 border-b border-fw-outline-variant flex items-center gap-1.5 text-xs font-semibold text-fw-text-secondary">
+                <Users className="w-3.5 h-3.5 text-fw-zap-text" />
                 <span>People ({visiblePeople.length})</span>
               </div>
-              <div className="divide-y divide-[#20222c]">
+              <div className="divide-y divide-fw-outline-variant">
                 {visiblePeople.map((hit) => {
                   const pk = hit.pubkey.toLowerCase()
                   const isMe = Boolean(myPubkey && myPubkey.toLowerCase() === pk)
@@ -2796,12 +2796,12 @@ export function SearchPage() {
                         <Avatar src={hit.picture} pubkey={pk} name={name} size="md" />
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="text-sm font-semibold text-white truncate hover:underline">
+                            <span className="text-sm font-semibold text-fw-text truncate hover:underline">
                               {name}
                             </span>
                             <WotBadge pubkey={pk} compact showFollowing />
                           </div>
-                          <div className="text-xs text-[#8c8a82] truncate">
+                          <div className="text-xs text-fw-muted truncate">
                             {hit.nip05 ? hit.nip05.replace(/^_@/, '') : shortNpub}
                           </div>
                         </div>
@@ -2823,7 +2823,7 @@ export function SearchPage() {
                             aria-label={isFollowing ? `Unfollow ${name}` : `Follow ${name}`}
                             className={`px-2 py-1 rounded-lg border text-[11px] font-medium flex items-center gap-1 transition cursor-pointer disabled:opacity-50 ${
                               isFollowing
-                                ? 'bg-[#1a1c26] hover:bg-amber-500/15 border-[#2d3042] hover:border-amber-500/45 text-[#c7c4bc] hover:text-amber-300'
+                                ? 'bg-fw-surface-2 hover:bg-amber-500/15 border-fw-outline-variant hover:border-amber-500/45 text-fw-text-secondary hover:text-amber-300'
                                 : 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/35 hover:border-emerald-400 text-emerald-300'
                             }`}
                           >
@@ -2865,9 +2865,9 @@ export function SearchPage() {
           )}
 
           {showHashtagsSection && (
-            <div className="border-b border-[#20222c]">
-              <div className="px-4 py-2 bg-[#121319] border-b border-[#20222c] flex items-center gap-1.5 text-xs font-semibold text-[#c2bfb7]">
-                <Hash className="w-3.5 h-3.5 text-[#f59f00]" />
+            <div className="border-b border-fw-outline-variant">
+              <div className="px-4 py-2 bg-fw-surface-1 border-b border-fw-outline-variant flex items-center gap-1.5 text-xs font-semibold text-fw-text-secondary">
+                <Hash className="w-3.5 h-3.5 text-fw-zap-text" />
                 <span>Hashtags ({visibleHashtags.length})</span>
               </div>
               <div className="px-4 py-3 flex flex-wrap gap-2">
@@ -2881,13 +2881,13 @@ export function SearchPage() {
                     }}
                     className={`px-3 py-1.5 rounded-xl border text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition ${
                       hit.isFollowed
-                        ? 'bg-[#e8590c]/15 border-[#e8590c]/40 text-[#ff922b]'
-                        : 'bg-[#15161c] hover:bg-[#1d1f29] border-[#262936] text-[#e4e1d8]'
+                        ? 'bg-fw-primary/15 border-fw-primary/40 text-fw-accent-text'
+                        : 'bg-fw-surface-1 hover:bg-fw-surface-2 border-fw-outline-variant text-fw-text'
                     }`}
                   >
                     <span>#{hit.tag}</span>
                     {hit.count > 0 && (
-                      <span className="text-[10px] text-[#8c8a82] tabular-nums">{hit.count}</span>
+                      <span className="text-[10px] text-fw-muted tabular-nums">{hit.count}</span>
                     )}
                   </button>
                 ))}
@@ -2896,12 +2896,12 @@ export function SearchPage() {
           )}
 
           {showLiveSection && (
-            <div className="border-b border-[#20222c]">
-              <div className="px-4 py-2 bg-[#121319] border-b border-[#20222c] flex items-center gap-1.5 text-xs font-semibold text-[#c2bfb7]">
+            <div className="border-b border-fw-outline-variant">
+              <div className="px-4 py-2 bg-fw-surface-1 border-b border-fw-outline-variant flex items-center gap-1.5 text-xs font-semibold text-fw-text-secondary">
                 <Radio className="w-3.5 h-3.5 text-red-400" />
                 <span>Live Streams ({visibleLiveStreams.length})</span>
               </div>
-              <div className="divide-y divide-[#20222c]">
+              <div className="divide-y divide-fw-outline-variant">
                 {visibleLiveStreams.map((act) => {
                   const hostPk = (act.streamerPubkey || act.hostPubkey).toLowerCase()
                   const hostProf = profiles[hostPk] || profiles[act.hostPubkey.toLowerCase()]
@@ -2919,13 +2919,13 @@ export function SearchPage() {
                         <img
                           src={act.image}
                           alt={act.title || act.dTag}
-                          className="w-20 h-12 rounded-lg object-cover bg-[#0b0b0e] border border-[#242734] shrink-0"
+                          className="w-20 h-12 rounded-lg object-cover bg-fw-surface-0 border border-fw-outline-variant shrink-0"
                           loading="lazy"
                           referrerPolicy="no-referrer"
                         />
                       ) : (
-                        <div className="w-20 h-12 rounded-lg bg-[#161820] border border-[#242734] flex items-center justify-center shrink-0">
-                          <Radio className="w-4 h-4 text-[#f59f00]" />
+                        <div className="w-20 h-12 rounded-lg bg-fw-surface-1 border border-fw-outline-variant flex items-center justify-center shrink-0">
+                          <Radio className="w-4 h-4 text-fw-zap-text" />
                         </div>
                       )}
                       <div className="min-w-0 flex-1">
@@ -2934,21 +2934,21 @@ export function SearchPage() {
                             className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${
                               isLive
                                 ? 'bg-red-500/20 text-red-300 border border-red-500/40'
-                                : 'bg-[#1c1e28] text-[#8c8a82] border border-[#2a2d3a]'
+                                : 'bg-fw-surface-2 text-fw-muted border border-fw-outline-variant'
                             }`}
                           >
                             {isLive ? 'LIVE' : act.status || 'STREAM'}
                           </span>
                           {typeof act.currentParticipants === 'number' && act.currentParticipants > 0 && (
-                            <span className="text-[11px] text-[#8c8a82] tabular-nums">
+                            <span className="text-[11px] text-fw-muted tabular-nums">
                               {act.currentParticipants.toLocaleString()} watching
                             </span>
                           )}
                         </div>
-                        <div className="text-sm font-semibold text-white truncate mt-0.5">
+                        <div className="text-sm font-semibold text-fw-text truncate mt-0.5">
                           {act.title || act.dTag}
                         </div>
-                        <div className="flex items-center gap-1.5 text-xs text-[#8c8a82] mt-0.5">
+                        <div className="flex items-center gap-1.5 text-xs text-fw-muted mt-0.5">
                           <Avatar src={hostProf?.picture} pubkey={hostPk} name={hostName} size="sm" />
                           <span className="truncate">{hostName}</span>
                         </div>
@@ -2963,7 +2963,7 @@ export function SearchPage() {
           {showNotesSection && (
             <div>
               {searchScope === 'all' && (showPeopleSection || showHashtagsSection || showLiveSection) && (
-                <div className="px-4 py-2 bg-[#121319] border-b border-[#20222c] text-xs font-semibold text-[#c2bfb7]">
+                <div className="px-4 py-2 bg-fw-surface-1 border-b border-fw-outline-variant text-xs font-semibold text-fw-text-secondary">
                   Notes ({filteredAndSortedNotes.length})
                 </div>
               )}
@@ -2974,13 +2974,13 @@ export function SearchPage() {
           )}
 
           {(showPeopleSection || showHashtagsSection || showLiveSection || showNotesSection) && (
-            <div className="py-5 px-4 flex justify-center border-t border-[#20222c]/60">
+            <div className="py-5 px-4 flex justify-center border-t border-fw-outline-variant/60">
               <button
                 type="button"
                 onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-                className="px-3.5 py-2 rounded-xl bg-[#161820] hover:bg-[#1e212c] border border-[#2a2d3a] text-xs font-medium text-[#d4d2cb] hover:text-white inline-flex items-center gap-1.5 cursor-pointer transition"
+                className="px-3.5 py-2 rounded-xl bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-xs font-medium text-fw-text-secondary hover:text-fw-text inline-flex items-center gap-1.5 cursor-pointer transition"
               >
-                <ArrowUp className="w-3.5 h-3.5 text-[#ff922b]" />
+                <ArrowUp className="w-3.5 h-3.5 text-fw-accent-text" />
                 Back to top
               </button>
             </div>

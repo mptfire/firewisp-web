@@ -95,9 +95,9 @@ export function AddToListMenu({
       ref={menuRef}
       onClick={(e) => e.stopPropagation()}
       style={{ top, left, width: MENU_WIDTH }}
-      className="fixed z-50 rounded-xl bg-[#181922] border border-[#2d3042] shadow-2xl shadow-black/75 p-2.5 text-xs text-[#f4f1ea]"
+      className="fixed z-50 rounded-xl bg-fw-surface-2 border border-fw-outline-variant shadow-2xl shadow-black/75 p-2.5 text-xs text-fw-text"
     >
-      <div className="flex items-center justify-between gap-2 pb-2 mb-1.5 border-b border-[#252836]">
+      <div className="flex items-center justify-between gap-2 pb-2 mb-1.5 border-b border-fw-outline-variant">
         <span className="font-semibold text-purple-300 truncate">
           Lists for {displayName}
         </span>
@@ -132,7 +132,7 @@ export function AddToListMenu({
                 className={`w-full px-2 py-1.5 rounded-lg flex items-center justify-between gap-2 text-left transition cursor-pointer disabled:opacity-50 ${
                   checked
                     ? 'bg-purple-500/20 text-purple-200'
-                    : 'hover:bg-white/[0.05] text-[#d4d2cb]'
+                    : 'hover:bg-white/[0.05] text-fw-text-secondary'
                 }`}
               >
                 <span className="flex items-center gap-2 min-w-0">
@@ -140,7 +140,7 @@ export function AddToListMenu({
                     className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
                       checked
                         ? 'bg-purple-500 border-purple-400 text-white'
-                        : 'border-[#3a3e52] bg-[#101118]'
+                        : 'border-fw-outline bg-fw-surface-0'
                     }`}
                   >
                     {checked && <Check className="w-3 h-3" />}
@@ -148,7 +148,7 @@ export function AddToListMenu({
                   <span className="truncate font-medium">{list.name}</span>
                   {list.isPrivate && <Lock className="w-3 h-3 text-emerald-400 shrink-0" />}
                 </span>
-                <span className="text-[10px] text-[#7c7a72] shrink-0">
+                <span className="text-[10px] text-fw-muted shrink-0">
                   {list.members.length}
                 </span>
               </button>
@@ -157,7 +157,7 @@ export function AddToListMenu({
         </div>
       )}
 
-      <div className="mt-2 pt-2 border-t border-[#252836]">
+      <div className="mt-2 pt-2 border-t border-fw-outline-variant">
         {!showNewForm ? (
           <button
             type="button"
@@ -176,10 +176,10 @@ export function AddToListMenu({
               placeholder="New list name…"
               maxLength={60}
               autoFocus
-              className="w-full px-2.5 py-1.5 rounded-lg bg-[#0e0e11] border border-[#2c2f40] text-xs focus:outline-none focus:border-purple-400"
+              className="w-full px-2.5 py-1.5 rounded-lg bg-fw-surface-0 border border-fw-outline-variant text-xs focus:outline-none focus:border-purple-400"
             />
             <div className="flex items-center justify-between gap-2">
-              <label className="flex items-center gap-1.5 text-[11px] text-[#9a9890] cursor-pointer">
+              <label className="flex items-center gap-1.5 text-[11px] text-fw-muted cursor-pointer">
                 <input
                   type="checkbox"
                   checked={newPrivate}

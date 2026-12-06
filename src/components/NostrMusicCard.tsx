@@ -206,9 +206,9 @@ export const NostrMusicCard = memo(function NostrMusicCard({
     return (
       <div
         onClick={(e) => e.stopPropagation()}
-        className="my-2 p-3 rounded-xl bg-[#151720] border border-[#272a36] flex items-center gap-3 text-xs text-[#8f8d85]"
+        className="my-2 p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant flex items-center gap-3 text-xs text-fw-muted"
       >
-        <Disc3 className="w-4 h-4 text-[#f59f00] animate-spin shrink-0" />
+        <Disc3 className="w-4 h-4 text-fw-zap-text animate-spin shrink-0" />
         <span className="truncate">Loading Nostr audio ({kind === KIND_MUSIC_PLAYLIST ? 'album' : 'track'})…</span>
       </div>
     )
@@ -218,7 +218,7 @@ export const NostrMusicCard = memo(function NostrMusicCard({
     return (
       <div
         onClick={(e) => e.stopPropagation()}
-        className="my-2 px-3 py-2 rounded-xl bg-[#14161e] border border-[#242734] text-xs text-[#8a8880] truncate"
+        className="my-2 px-3 py-2 rounded-xl bg-fw-surface-1 border border-fw-outline-variant text-xs text-fw-muted truncate"
         title={bech32}
       >
         nostr:{bech32}
@@ -229,7 +229,7 @@ export const NostrMusicCard = memo(function NostrMusicCard({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="my-2.5 rounded-xl overflow-hidden border border-[#2e3140] bg-[#14161f] shadow-sm"
+      className="my-2.5 rounded-xl overflow-hidden border border-fw-outline-variant bg-fw-surface-1 shadow-sm"
     >
       <div className="p-3 flex items-center gap-3">
         {coverUrl ? (
@@ -238,28 +238,28 @@ export const NostrMusicCard = memo(function NostrMusicCard({
             alt={headerTitle}
             loading="lazy"
             referrerPolicy="no-referrer"
-            className="w-16 h-16 rounded-lg object-cover border border-[#2b2e3d] bg-[#0b0b0e] shrink-0"
+            className="w-16 h-16 rounded-lg object-cover border border-fw-outline-variant bg-fw-surface-0 shrink-0"
           />
         ) : (
-          <div className="w-16 h-16 rounded-lg bg-[#1d202d] border border-[#2b2e3d] flex items-center justify-center shrink-0">
-            <Music2 className="w-6 h-6 text-[#f59f00]" />
+          <div className="w-16 h-16 rounded-lg bg-fw-surface-2 border border-fw-outline-variant flex items-center justify-center shrink-0">
+            <Music2 className="w-6 h-6 text-fw-zap-text" />
           </div>
         )}
 
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-[#f59f00]">
+          <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-fw-zap-text">
             <span>{playlist ? playlist.type : 'Track'}</span>
             {tracks.length > 1 && <span>· {tracks.length} tracks</span>}
             {(playlist?.released || activeTrack.released) && (
-              <span className="text-[#8a8880] font-normal">
+              <span className="text-fw-muted font-normal">
                 · {playlist?.released || activeTrack.released}
               </span>
             )}
           </div>
-          <div className="text-sm font-semibold text-white truncate">{headerTitle}</div>
-          <div className="text-xs text-[#a8a59d] truncate">{headerSubtitle}</div>
+          <div className="text-sm font-semibold text-fw-text truncate">{headerTitle}</div>
+          <div className="text-xs text-fw-text-secondary truncate">{headerSubtitle}</div>
           {playlist && (
-            <div className="text-[11px] text-[#ff922b] truncate mt-0.5">
+            <div className="text-[11px] text-fw-accent-text truncate mt-0.5">
               Playing: {activeTrack.title}
             </div>
           )}
@@ -271,8 +271,8 @@ export const NostrMusicCard = memo(function NostrMusicCard({
             onClick={() => setShowLyrics((v) => !v)}
             className={`px-2 py-1 rounded-lg border text-[11px] font-medium flex items-center gap-1 transition cursor-pointer shrink-0 ${
               showLyrics
-                ? 'bg-[#f59f00]/15 border-[#f59f00]/45 text-[#ffb74d]'
-                : 'bg-[#1b1d28] border-[#2d3042] text-[#b4b1a9] hover:text-white'
+                ? 'bg-fw-zap/15 border-fw-zap/45 text-fw-zap-text'
+                : 'bg-fw-surface-2 border-fw-outline-variant text-fw-text-secondary hover:text-fw-text'
             }`}
             title="Toggle lyrics"
           >
@@ -310,7 +310,7 @@ export const NostrMusicCard = memo(function NostrMusicCard({
       </div>
 
       {tracks.length > 1 && (
-        <div className="max-h-48 overflow-y-auto border-t border-[#232635] divide-y divide-[#1f212e] bg-[#10121a]">
+        <div className="max-h-48 overflow-y-auto border-t border-fw-outline-variant divide-y divide-fw-outline-variant bg-fw-surface-0">
           {tracks.map((tr, idx) => {
             const active = idx === activeIdx
             const dur = formatTrackDuration(tr.durationSec)
@@ -321,22 +321,22 @@ export const NostrMusicCard = memo(function NostrMusicCard({
                 onClick={() => selectTrack(idx, true)}
                 className={`w-full px-3 py-1.5 flex items-center gap-2.5 text-left text-xs transition cursor-pointer ${
                   active
-                    ? 'bg-[#f59f00]/10 text-[#ffb74d]'
-                    : 'text-[#d0cdc4] hover:bg-[#191b26]'
+                    ? 'bg-fw-zap/10 text-fw-zap-text'
+                    : 'text-fw-text hover:bg-fw-surface-2'
                 }`}
               >
-                <span className="w-5 text-[11px] text-[#7e7c74] tabular-nums shrink-0 flex items-center justify-center">
+                <span className="w-5 text-[11px] text-fw-muted tabular-nums shrink-0 flex items-center justify-center">
                   {active && isPlaying ? (
-                    <Pause className="w-3 h-3 text-[#f59f00]" />
+                    <Pause className="w-3 h-3 text-fw-zap-text" />
                   ) : active ? (
-                    <Play className="w-3 h-3 text-[#f59f00]" />
+                    <Play className="w-3 h-3 text-fw-zap-text" />
                   ) : (
                     tr.trackNumber ?? idx + 1
                   )}
                 </span>
                 <span className="flex-1 truncate font-medium">{tr.title}</span>
                 {dur && (
-                  <span className="text-[11px] text-[#7e7c74] tabular-nums shrink-0">{dur}</span>
+                  <span className="text-[11px] text-fw-muted tabular-nums shrink-0">{dur}</span>
                 )}
               </button>
             )
@@ -345,7 +345,7 @@ export const NostrMusicCard = memo(function NostrMusicCard({
       )}
 
       {showLyrics && activeTrack.lyrics && (
-        <div className="px-3 py-2.5 border-t border-[#232635] bg-[#0e1017] max-h-56 overflow-y-auto text-xs text-[#c7c4bc] whitespace-pre-wrap leading-relaxed">
+        <div className="px-3 py-2.5 border-t border-fw-outline-variant bg-fw-surface-0 max-h-56 overflow-y-auto text-xs text-fw-text-secondary whitespace-pre-wrap leading-relaxed">
           {activeTrack.lyrics}
         </div>
       )}

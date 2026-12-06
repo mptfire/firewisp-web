@@ -139,7 +139,7 @@ const MiniChatMention = memo(function MiniChatMention({
   const profile = useNostrStore((s) => s.profiles[pubkey])
   const label = profile?.display_name || profile?.name || `${bech32.slice(0, 8)}…`
   return (
-    <Link to={`/p/${pubkey}`} className="text-[#ff922b] hover:underline font-medium">
+    <Link to={`/p/${pubkey}`} className="text-fw-accent-text hover:underline font-medium">
       @<EmoteText text={label} emojiMap={buildEmojiMapFromRecord(profile?.emojis)} sizeClass="w-3.5 h-3.5 mx-0.5" />
     </Link>
   )
@@ -191,7 +191,7 @@ const MiniChatRow = memo(function MiniChatRow({
   const richBody = (
     <>
       {hasVisibleSegments && (
-        <span className="text-[#e4e1d8] whitespace-pre-wrap break-words">
+        <span className="text-fw-text whitespace-pre-wrap break-words">
           {parsed.segments.map((seg, i) => {
             if (seg.type === 'text') {
               return <EmoteText key={i} text={seg.text} emojiMap={emojiMap} sizeClass="w-3.5 h-3.5 mx-0.5" />
@@ -216,7 +216,7 @@ const MiniChatRow = memo(function MiniChatRow({
                   href={seg.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="text-[#ff8a3d] hover:underline break-all"
+                  className="text-fw-accent-text hover:underline break-all"
                 >
                   {seg.display}
                 </a>
@@ -227,7 +227,7 @@ const MiniChatRow = memo(function MiniChatRow({
                 <Link
                   key={i}
                   to={`/search?q=${encodeURIComponent('#' + seg.tag)}`}
-                  className="text-[#f59f00] hover:underline"
+                  className="text-fw-zap-text hover:underline"
                 >
                   #{seg.tag}
                 </Link>
@@ -241,7 +241,7 @@ const MiniChatRow = memo(function MiniChatRow({
                 <Link
                   key={i}
                   to={`/e/${seg.eventId}`}
-                  className="text-[#ff8a3d] hover:underline"
+                  className="text-fw-accent-text hover:underline"
                 >
                   nostr:{seg.bech32.slice(0, 14)}…
                 </Link>
@@ -252,7 +252,7 @@ const MiniChatRow = memo(function MiniChatRow({
                 <Link
                   key={i}
                   to={`/live/${seg.bech32}`}
-                  className="text-[#ff8a3d] hover:underline"
+                  className="text-fw-accent-text hover:underline"
                 >
                   Watch stream
                 </Link>
@@ -270,7 +270,7 @@ const MiniChatRow = memo(function MiniChatRow({
                 key={m.url}
                 type="button"
                 onClick={() => onOpenLightbox(m)}
-                className="block rounded-md overflow-hidden border border-[#2a2d3d] bg-[#0b0b0e] hover:border-[#e8590c]/60 transition cursor-pointer"
+                className="block rounded-md overflow-hidden border border-fw-outline-variant bg-fw-surface-0 hover:border-fw-primary/60 transition cursor-pointer"
               >
                 <img
                   src={m.url}
@@ -288,7 +288,7 @@ const MiniChatRow = memo(function MiniChatRow({
                 controls
                 playsInline
                 preload="metadata"
-                className="rounded-md max-h-24 max-w-full border border-[#2a2d3d] bg-black"
+                className="rounded-md max-h-24 max-w-full border border-fw-outline-variant bg-black"
               />
             ) : (
               <audio key={m.url} src={m.url} controls preload="none" className="w-full h-7" />
@@ -309,16 +309,16 @@ const MiniChatRow = memo(function MiniChatRow({
   if (msg.isZapAnnouncement) {
     const hasRichContent = hasVisibleSegments || parsed.media.length > 0 || parsed.youtube.length > 0
     return (
-      <div className="px-2 py-1 rounded-lg bg-[#f59f00]/12 border border-[#f59f00]/30 text-[11px] leading-snug">
+      <div className="px-2 py-1 rounded-lg bg-fw-zap/12 border border-fw-zap/30 text-[11px] leading-snug">
         <div className="flex items-center justify-between gap-1.5">
-          <span className="font-semibold text-[#f59f00] flex items-center gap-1 truncate">
-            <Zap className="w-3 h-3 fill-[#f59f00] shrink-0" />
+          <span className="font-semibold text-fw-zap-text flex items-center gap-1 truncate">
+            <Zap className="w-3 h-3 fill-fw-zap shrink-0" />
             <Link to={`/p/${msg.senderPubkey}`} className="hover:underline truncate">
               <EmoteText text={senderName} emojiMap={senderEmojiMap} sizeClass="w-3.5 h-3.5 mx-0.5" />
             </Link>
             <span className="shrink-0">· {(msg.zapAmountSats || 0).toLocaleString()} sats</span>
           </span>
-          <span className="text-[9px] text-[#8c8a82] shrink-0">{formatChatTime(msg.createdAt)}</span>
+          <span className="text-[9px] text-fw-muted shrink-0">{formatChatTime(msg.createdAt)}</span>
         </div>
         {hasRichContent && <div className="mt-0.5">{richBody}</div>}
       </div>
@@ -328,7 +328,7 @@ const MiniChatRow = memo(function MiniChatRow({
   return (
     <div className="group text-[11px] leading-snug break-words rounded-md px-1 py-0.5 hover:bg-white/[0.03] transition">
       {replyParent && (
-        <div className="flex items-center gap-1 text-[9px] text-[#8c8a82] mb-0.5 truncate">
+        <div className="flex items-center gap-1 text-[9px] text-fw-muted mb-0.5 truncate">
           <CornerDownRight className="w-2.5 h-2.5 shrink-0" />
           <span className="font-medium">
             {parentProfile?.display_name ||
@@ -341,13 +341,13 @@ const MiniChatRow = memo(function MiniChatRow({
       )}
       <div className="flex items-start justify-between gap-1">
         <div className="min-w-0 flex-1">
-          <span className="text-[9px] text-[#6f6d66] mr-1.5">
+          <span className="text-[9px] text-fw-muted mr-1.5">
             {formatChatTime(msg.createdAt)}
             {msg.blockHeight != null && (
               <>
-                <span className="mx-1 text-[#55544e]" aria-hidden="true">·</span>
+                <span className="mx-1 text-fw-muted" aria-hidden="true">·</span>
                 <span
-                  className="font-mono tabular-nums text-[#7c7a72] hover:text-[#d4a359] transition-colors"
+                  className="font-mono tabular-nums text-fw-muted hover:text-fw-zap-text transition-colors"
                   title={`Sent at Bitcoin block ${msg.blockHeight.toLocaleString()}`}
                 >
                   {msg.blockHeight.toLocaleString()}
@@ -357,7 +357,7 @@ const MiniChatRow = memo(function MiniChatRow({
           </span>
           <Link
             to={`/p/${msg.senderPubkey}`}
-            className="font-semibold text-[#ff922b] hover:underline mr-1.5"
+            className="font-semibold text-fw-accent-text hover:underline mr-1.5"
           >
             <EmoteText text={senderName} emojiMap={senderEmojiMap} sizeClass="w-3.5 h-3.5 mx-0.5" />
           </Link>
@@ -368,7 +368,7 @@ const MiniChatRow = memo(function MiniChatRow({
           onClick={() => onReply(msg)}
           title={`Reply to ${senderName}`}
           aria-label={`Reply to ${senderName}`}
-          className="opacity-0 group-hover:opacity-100 p-0.5 rounded text-[#8c8a82] hover:text-white hover:bg-white/10 transition shrink-0 cursor-pointer"
+          className="opacity-0 group-hover:opacity-100 p-0.5 rounded text-fw-muted hover:text-fw-text hover:bg-fw-surface-3 transition shrink-0 cursor-pointer"
         >
           <MessageCircle className="w-3 h-3" />
         </button>
@@ -852,14 +852,14 @@ export function FloatingStreamPlayer() {
           width: `${size.width}px`,
           ...(pos ? { left: `${pos.x}px`, top: `${pos.y}px` } : {}),
         }}
-        className={`fixed z-40 rounded-2xl overflow-visible bg-[#12131a]/95 backdrop-blur-md border shadow-2xl shadow-black/75 max-w-[calc(100vw-16px)] max-h-[calc(100dvh-16px)] flex flex-col ${
+        className={`fixed z-40 rounded-2xl overflow-visible bg-fw-surface-1/95 backdrop-blur-md border shadow-2xl shadow-black/75 max-w-[calc(100vw-16px)] max-h-[calc(100dvh-16px)] flex flex-col ${
           pos ? '' : 'bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] md:bottom-4 right-2 sm:right-4'
         } ${
           dragging || resizing
-            ? 'border-[#ff922b] select-none'
+            ? 'border-fw-primary select-none'
             : miniHasAudio
-              ? 'border-[#e8590c]/60 transition-[width]'
-              : 'border-[#2f3344] transition-[width]'
+              ? 'border-fw-primary/60 transition-[width]'
+              : 'border-fw-outline-variant transition-[width]'
         }`}
       >
         {/* Top-left corner drag-to-resize handle (ideal when docked at bottom-right) */}
@@ -876,12 +876,12 @@ export function FloatingStreamPlayer() {
           onPointerDown={handleHeaderPointerDown}
           onDoubleClick={() => setPos(null)}
           title="Drag to move · Double-click to snap back to corner"
-          className={`rounded-t-2xl px-2 py-1.5 bg-[#161822] border-b border-[#252836] flex items-center justify-between gap-1.5 touch-none select-none shrink-0 ${
+          className={`rounded-t-2xl px-2 py-1.5 bg-fw-surface-1 border-b border-fw-outline-variant flex items-center justify-between gap-1.5 touch-none select-none shrink-0 ${
             dragging ? 'cursor-grabbing' : 'cursor-grab'
           }`}
         >
           <div className="flex items-center gap-1 min-w-0 flex-1">
-            <GripVertical className="w-3.5 h-3.5 text-[#6f6d66] shrink-0" />
+            <GripVertical className="w-3.5 h-3.5 text-fw-muted shrink-0" />
             <Link
               to={`/live/${miniPlayer.naddr}`}
               draggable={false}
@@ -901,10 +901,10 @@ export function FloatingStreamPlayer() {
                 </span>
               )}
               <div className="min-w-0">
-                <div className="text-[11px] font-semibold text-white group-hover:text-[#ff922b] truncate leading-tight transition">
+                <div className="text-[11px] font-semibold text-fw-text group-hover:text-fw-accent-text truncate leading-tight transition">
                   {miniPlayer.title}
                 </div>
-                <div className="text-[10px] text-[#8c8a82] truncate leading-tight">
+                <div className="text-[10px] text-fw-muted truncate leading-tight">
                   {miniPlayer.hostName}
                 </div>
               </div>
@@ -924,8 +924,8 @@ export function FloatingStreamPlayer() {
                 aria-label={miniHasAudio ? 'Swap audio to main stream' : 'Swap audio to mini-player'}
                 className={`px-1.5 py-1 rounded-lg flex items-center gap-1 text-[10px] font-semibold transition cursor-pointer ${
                   miniHasAudio
-                    ? 'bg-[#e8590c] hover:bg-[#d9480f] text-white'
-                    : 'bg-[#1e202c] hover:bg-[#2a2d3d] text-[#c7c4bc] hover:text-white'
+                    ? 'bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary'
+                    : 'bg-fw-surface-2 hover:bg-fw-surface-3 text-fw-text-secondary hover:text-fw-text'
                 }`}
               >
                 {miniHasAudio ? (
@@ -949,8 +949,8 @@ export function FloatingStreamPlayer() {
                 aria-label={chatOpen ? 'Hide mini chat' : 'Show mini chat'}
                 className={`px-1.5 py-1 rounded-lg flex items-center gap-1 text-[10px] font-semibold transition cursor-pointer ${
                   chatOpen
-                    ? 'bg-[#e8590c]/20 text-[#ff922b]'
-                    : 'text-[#9a9890] hover:text-white hover:bg-white/5'
+                    ? 'bg-fw-primary/20 text-fw-accent-text'
+                    : 'text-fw-muted hover:text-fw-text hover:bg-fw-surface-3'
                 }`}
               >
                 <MessageCircle className="w-3.5 h-3.5" />
@@ -963,7 +963,7 @@ export function FloatingStreamPlayer() {
                 onClick={() => void toggleNativePip()}
                 title="Float in browser Picture-in-Picture window (works across browser tabs)"
                 aria-label="Browser Picture-in-Picture"
-                className="p-1 rounded-lg text-[#9a9890] hover:text-[#ff922b] hover:bg-white/5 cursor-pointer"
+                className="p-1 rounded-lg text-fw-muted hover:text-fw-accent-text hover:bg-fw-surface-3 cursor-pointer"
               >
                 <PictureInPicture2 className="w-3.5 h-3.5" />
               </button>
@@ -973,7 +973,7 @@ export function FloatingStreamPlayer() {
               onClick={handleCycleSizePreset}
               title={`Resize mini-player (Current: ${currentPresetLabel} · Click for S / M / L or drag corners)`}
               aria-label={`Resize mini-player (current size ${currentPresetLabel})`}
-              className="inline-flex items-center gap-0.5 px-1.5 py-1 rounded-lg text-[10px] font-semibold text-[#9a9890] hover:text-white hover:bg-white/5 cursor-pointer"
+              className="inline-flex items-center gap-0.5 px-1.5 py-1 rounded-lg text-[10px] font-semibold text-fw-muted hover:text-fw-text hover:bg-fw-surface-3 cursor-pointer"
             >
               {currentPresetIdx === 2 ? (
                 <Minimize2 className="w-3 h-3" />
@@ -987,7 +987,7 @@ export function FloatingStreamPlayer() {
               data-no-drag
               title="Open full stream & chat"
               aria-label="Open full stream & chat"
-              className="p-1 rounded-lg text-[#9a9890] hover:text-white hover:bg-white/5"
+              className="p-1 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-3"
             >
               <ExternalLink className="w-3.5 h-3.5" />
             </Link>
@@ -1005,7 +1005,7 @@ export function FloatingStreamPlayer() {
               }}
               title="Close mini-player"
               aria-label="Close mini-player"
-              className="p-1 rounded-lg text-[#9a9890] hover:text-red-400 hover:bg-white/5 cursor-pointer"
+              className="p-1 rounded-lg text-fw-muted hover:text-red-400 hover:bg-fw-surface-3 cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -1052,12 +1052,12 @@ export function FloatingStreamPlayer() {
                 void handleUploadFiles(e.dataTransfer.files)
               }
             }}
-            className="relative border-t border-[#222532] bg-[#101118] flex flex-col min-h-0 flex-1 rounded-b-2xl"
+            className="relative border-t border-fw-outline-variant bg-fw-surface-0 flex flex-col min-h-0 flex-1 rounded-b-2xl"
           >
             {dragOver && (
-              <div className="absolute inset-0 z-20 bg-[#0e0e11]/90 backdrop-blur-sm flex flex-col items-center justify-center gap-1.5 p-3 text-center pointer-events-none rounded-b-2xl">
-                <ImagePlus className="w-6 h-6 text-[#ff8a3d]" />
-                <p className="text-[11px] font-semibold text-white">
+              <div className="absolute inset-0 z-20 bg-fw-surface-0/90 backdrop-blur-sm flex flex-col items-center justify-center gap-1.5 p-3 text-center pointer-events-none rounded-b-2xl">
+                <ImagePlus className="w-6 h-6 text-fw-accent-text" />
+                <p className="text-[11px] font-semibold text-fw-text">
                   Drop media → {primaryBlossomHost}
                 </p>
               </div>
@@ -1074,7 +1074,7 @@ export function FloatingStreamPlayer() {
               className="min-h-[96px] overflow-y-auto px-2.5 py-2 space-y-1.5"
             >
               {messages.length === 0 ? (
-                <div className="h-full flex items-center justify-center text-[11px] text-[#6f6d66]">
+                <div className="h-full flex items-center justify-center text-[11px] text-fw-muted">
                   No live chat messages yet.
                 </div>
               ) : (
@@ -1094,19 +1094,19 @@ export function FloatingStreamPlayer() {
             </div>
 
             {uploading && uploadingHost && (
-              <div className="px-2.5 py-1 bg-[#161822] border-t border-[#232530] flex items-center gap-1.5 text-[10px] text-[#ff922b] shrink-0">
+              <div className="px-2.5 py-1 bg-fw-surface-1 border-t border-fw-outline-variant flex items-center gap-1.5 text-[10px] text-fw-accent-text shrink-0">
                 <Loader2 className="w-3 h-3 animate-spin shrink-0" />
                 <span className="truncate font-mono">Uploading to {uploadingHost}…</span>
               </div>
             )}
 
             {attachments.length > 0 && (
-              <div className="px-2 py-1.5 bg-[#161822] border-t border-[#232530] flex flex-wrap gap-1.5 shrink-0">
+              <div className="px-2 py-1.5 bg-fw-surface-1 border-t border-fw-outline-variant flex flex-wrap gap-1.5 shrink-0">
                 {attachments.map((att, idx) => (
                   <div
                     key={att.url}
                     title={`Hosted on ${formatBlossomHost(att.server)}`}
-                    className="relative w-10 h-10 rounded-lg overflow-hidden border border-[#2d3042] bg-[#0e0e11]"
+                    className="relative w-10 h-10 rounded-lg overflow-hidden border border-fw-outline-variant bg-fw-surface-0"
                   >
                     {att.type.startsWith('image/') ? (
                       <img
@@ -1116,7 +1116,7 @@ export function FloatingStreamPlayer() {
                         className="w-full h-full object-cover"
                       />
                     ) : (
-                      <div className="w-full h-full flex items-center justify-center text-[9px] text-[#9a9890] p-1 text-center">
+                      <div className="w-full h-full flex items-center justify-center text-[9px] text-fw-muted p-1 text-center">
                         video
                       </div>
                     )}
@@ -1134,14 +1134,14 @@ export function FloatingStreamPlayer() {
             )}
 
             {replyTarget && (
-              <div className="px-2.5 py-1 bg-[#181a22] border-t border-[#232530] flex items-center justify-between gap-2 text-[10px] text-[#c2bfb7] shrink-0">
+              <div className="px-2.5 py-1 bg-fw-surface-2 border-t border-fw-outline-variant flex items-center justify-between gap-2 text-[10px] text-fw-text-secondary shrink-0">
                 <span className="truncate">
-                  Replying to: <span className="text-[#8c8a82]">{replyTarget.content}</span>
+                  Replying to: <span className="text-fw-muted">{replyTarget.content}</span>
                 </span>
                 <button
                   type="button"
                   onClick={() => setReplyTarget(null)}
-                  className="p-0.5 text-[#8c8a82] hover:text-white cursor-pointer"
+                  className="p-0.5 text-fw-muted hover:text-fw-text cursor-pointer"
                   aria-label="Cancel reply"
                 >
                   <X className="w-3 h-3" />
@@ -1149,7 +1149,7 @@ export function FloatingStreamPlayer() {
               </div>
             )}
 
-            <div className="relative px-2 py-1.5 border-t border-[#20222c] bg-[#14151e] shrink-0 rounded-b-2xl">
+            <div className="relative px-2 py-1.5 border-t border-fw-outline-variant bg-fw-surface-1 shrink-0 rounded-b-2xl">
               {signer?.canSign ? (
                 <form
                   onSubmit={(e) => {
@@ -1190,10 +1190,10 @@ export function FloatingStreamPlayer() {
                     onClick={() => fileInputRef.current?.click()}
                     title="Upload image via Blossom (or drag & drop / paste)"
                     aria-label="Upload image via Blossom"
-                    className="p-1 rounded-lg text-[#9a9890] hover:text-[#ff922b] hover:bg-white/5 disabled:opacity-40 cursor-pointer shrink-0"
+                    className="p-1 rounded-lg text-fw-muted hover:text-fw-accent-text hover:bg-fw-surface-3 disabled:opacity-40 cursor-pointer shrink-0"
                   >
                     {uploading ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin text-[#e8590c]" />
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-fw-accent-text" />
                     ) : (
                       <ImagePlus className="w-3.5 h-3.5" />
                     )}
@@ -1206,8 +1206,8 @@ export function FloatingStreamPlayer() {
                     aria-label="Insert emoji"
                     className={`p-1 rounded-lg cursor-pointer shrink-0 ${
                       miniEmotes.pickerOpen
-                        ? 'bg-[#e8590c]/15 text-[#ff922b]'
-                        : 'text-[#9a9890] hover:text-[#ff922b] hover:bg-white/5'
+                        ? 'bg-fw-primary/15 text-fw-accent-text'
+                        : 'text-fw-muted hover:text-fw-accent-text hover:bg-fw-surface-3'
                     }`}
                   >
                     <Smile className="w-3.5 h-3.5" />
@@ -1253,13 +1253,13 @@ export function FloatingStreamPlayer() {
                         : 'Chat in stream…'
                     }
                     maxLength={500}
-                    className="flex-1 min-w-0 px-2 py-1 rounded-lg bg-[#0e0e11] border border-[#262938] focus:border-[#e8590c] text-xs text-white placeholder-[#6f6d66] focus:outline-none"
+                    className="flex-1 min-w-0 px-2 py-1 rounded-lg bg-fw-surface-0 border border-fw-outline-variant focus:border-fw-primary text-xs text-fw-text placeholder-fw-muted focus:outline-none"
                   />
                   <button
                     type="submit"
                     disabled={sending || uploading || (!draft.trim() && attachments.length === 0)}
                     aria-label="Send chat message"
-                    className="p-1.5 rounded-lg bg-[#e8590c] hover:bg-[#d9480f] disabled:opacity-40 text-white shrink-0 transition cursor-pointer disabled:cursor-default"
+                    className="p-1.5 rounded-lg bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-40 text-fw-on-primary shrink-0 transition cursor-pointer disabled:cursor-default"
                   >
                     {sending ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1272,7 +1272,7 @@ export function FloatingStreamPlayer() {
                 <button
                   type="button"
                   onClick={openAuthModal}
-                  className="w-full py-1 rounded-lg bg-[#1d1f29] hover:bg-[#262936] text-[11px] font-medium text-[#ff922b] cursor-pointer"
+                  className="w-full py-1 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 text-[11px] font-medium text-fw-accent-text cursor-pointer"
                 >
                   Sign in to chat
                 </button>
@@ -1289,7 +1289,7 @@ export function FloatingStreamPlayer() {
           aria-label="Resize mini-player from bottom-right corner"
           className="absolute bottom-0 right-0 w-4 h-4 z-30 cursor-nwse-resize touch-none flex items-end justify-end p-0.5 opacity-60 hover:opacity-100 transition"
         >
-          <svg viewBox="0 0 10 10" className="w-2.5 h-2.5 text-[#9a9890] pointer-events-none">
+          <svg viewBox="0 0 10 10" className="w-2.5 h-2.5 text-fw-muted pointer-events-none">
             <path d="M9 1L1 9M9 5L5 9" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
           </svg>
         </div>

@@ -65,15 +65,15 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { hasError: boole
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-[#0e0e11] text-[#f4f1ea] flex flex-col items-center justify-center p-6 text-center gap-3">
+        <div className="min-h-screen bg-fw-surface-0 text-fw-text flex flex-col items-center justify-center p-6 text-center gap-3">
           <img src="/firewisp-logo.png" alt="Fire Wisp" className="w-12 h-12 rounded-xl" />
           <h1 className="text-lg font-bold">Something went wrong</h1>
-          <p className="text-sm text-[#9a9890] max-w-sm">
+          <p className="text-sm text-fw-muted max-w-sm">
             Fire Wisp hit an unexpected rendering error. Reloading will recover cleanly.
           </p>
           <button
             onClick={() => window.location.assign('/')}
-            className="px-4 py-2 rounded-xl bg-[#e8590c] hover:bg-[#d9480f] text-sm font-semibold cursor-pointer"
+            className="px-4 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-sm font-semibold cursor-pointer"
           >
             Back to Feed
           </button>
@@ -232,7 +232,7 @@ export function App() {
         <Layout>
           <Suspense
             fallback={
-              <div className="flex items-center justify-center py-16 text-sm text-[#9a9890]">
+              <div className="flex items-center justify-center py-16 text-sm text-fw-muted">
                 Loading…
               </div>
             }

@@ -364,6 +364,39 @@ export function buildShareStreamNotePayload(params: {
   return { content, extraTags }
 }
 
+export interface LiveSnapshotInput {
+  aTagValue?: string
+  activity: LiveActivity
+  lastChatAt?: number
+}
+
+/**
+ * Returns active fresh live stream entries filtered by muted hosts/streamers, used identically
+ * by navigation live badges and Live shelves.
+ */
+export function filterActiveLiveStreams<T extends LiveSnapshotInput>(
+  liveStreams: Readonly<Record<string, T>>,
+  mutedPubkeys: Iterable<string>,
+  nowSec = Math.floor(Date.now() / 1000),
+  excludeATag?: string,
+): T[] {
+  const mutedSet = new Set<string>()
+  for (const p of mutedPubkeys) {
+    if (p) mutedSet.add(p.toLowerCase())
+  }
+  const out: T[] = []
+  for (const entry of Object.values(liveStreams)) {
+    if (excludeATag && entry.aTagValue === excludeATag) continue
+    if (!isLiveStreamFresh(entry, nowSec)) continue
+    const primaryPk = getStreamPrimaryPubkey(entry.activity).toLowerCase()
+    if (mutedSet.has(primaryPk) || mutedSet.has(entry.activity.hostPubkey.toLowerCase())) {
+      continue
+    }
+    out.push(entry)
+  }
+  return out
+}
+
 export interface StreamZapperSummary {
   pubkey: string
   totalSats: number

@@ -162,8 +162,8 @@ export function SidebarAudioDeck() {
 
   return (
     <div
-      className={`p-2.5 rounded-2xl bg-[#15161c] border transition space-y-2 ${
-        showEq ? 'border-[#e8590c]/45 shadow-[0_0_16px_-6px_rgba(232,89,12,0.45)]' : 'border-[#232530]'
+      className={`p-2.5 rounded-2xl bg-fw-surface-1 border transition space-y-2 ${
+        showEq ? 'border-fw-primary/45 shadow-[0_0_16px_-6px_rgba(232,89,12,0.45)]' : 'border-fw-outline-variant'
       }`}
     >
       {/* Header + status */}
@@ -174,17 +174,17 @@ export function SidebarAudioDeck() {
               mediaMuted || pct === 0
                 ? 'text-red-400'
                 : isBoosted
-                  ? 'text-[#ffd43b]'
+                  ? 'text-fw-zap-text'
                   : showEq
-                    ? 'text-[#ff922b]'
-                    : 'text-[#8c8a82]'
+                    ? 'text-fw-accent-text'
+                    : 'text-fw-muted'
             }`}
           />
           {activeTitle ? (
             <span className="fw-audio-marquee min-w-0 flex-1 overflow-hidden" title={activeTitle}>
               <span
                 key={activeTitle}
-                className="fw-audio-marquee-track text-[10px] font-semibold tracking-wide text-[#f4f1ea]"
+                className="fw-audio-marquee-track text-[10px] font-semibold tracking-wide text-fw-text"
                 style={{
                   animationDuration: `${Math.max(12, Math.min(26, Math.round(activeTitle.length * 0.35 + 8)))}s`,
                 }}
@@ -196,7 +196,7 @@ export function SidebarAudioDeck() {
               </span>
             </span>
           ) : (
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-[#9a9890] truncate">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-fw-muted truncate">
               Global Audio
             </span>
           )}
@@ -206,8 +206,8 @@ export function SidebarAudioDeck() {
             mediaMuted || pct === 0
               ? 'text-red-400'
               : isBoosted
-                ? 'text-[#ffd43b]'
-                : 'text-[#d4d2cb]'
+                ? 'text-fw-zap-text'
+                : 'text-fw-text-secondary'
           }`}
         >
           {mediaMuted || pct === 0 ? 'MUTED' : `${pct}%${isBoosted ? ' BOOST' : ''}`}
@@ -223,7 +223,7 @@ export function SidebarAudioDeck() {
               ? 'Live 16-band Web Audio FFT spectrum analyzer'
               : 'Live audio equalizer (media host restricts raw CORS spectrum sampling)'
           }
-          className="relative h-12 px-2 py-1.5 rounded-xl bg-[#08090e] border border-[#242838] shadow-[inset_0_2px_10px_rgba(0,0,0,0.85)] flex items-end gap-[3px] overflow-hidden"
+          className="relative h-12 px-2 py-1.5 rounded-xl bg-fw-surface-0 border border-fw-outline-variant shadow-[inset_0_2px_10px_rgba(0,0,0,0.85)] flex items-end gap-[3px] overflow-hidden"
         >
           {bars.map((val, idx) => {
             const barPct = Math.max(5, Math.round(val * 100))
@@ -232,12 +232,12 @@ export function SidebarAudioDeck() {
               peakPct >= 82
                 ? 'bg-[#ff6b6b] shadow-[0_0_6px_rgba(239,68,68,0.95)]'
                 : peakPct >= 58
-                  ? 'bg-[#ffe066] shadow-[0_0_5px_rgba(255,212,59,0.9)]'
+                  ? 'bg-fw-zap shadow-[0_0_5px_rgba(255,212,59,0.9)]'
                   : 'bg-[#6ee7b7] shadow-[0_0_5px_rgba(52,211,153,0.8)]'
             return (
               <div
                 key={idx}
-                className="relative flex-1 h-full rounded-[1.5px] bg-[#141724]/80 overflow-hidden"
+                className="relative flex-1 h-full rounded-[1.5px] bg-fw-surface-1/80 overflow-hidden"
               >
                 {/* Level-accurate vertical spectrum fixed to full meter height, revealed via clip-path */}
                 <div
@@ -286,8 +286,8 @@ export function SidebarAudioDeck() {
             mediaMuted || pct === 0
               ? 'bg-red-500/15 border-red-500/40 text-red-400 hover:bg-red-500/25'
               : isBoosted
-                ? 'bg-[#ffd43b]/15 border-[#ffd43b]/40 text-[#ffd43b] hover:bg-[#ffd43b]/25'
-                : 'bg-[#0e0e11] border-[#262938] text-[#d4d2cb] hover:border-[#e8590c]/50 hover:text-white'
+                ? 'bg-fw-zap/15 border-fw-zap/40 text-fw-zap-text hover:bg-fw-zap/25'
+                : 'bg-fw-surface-0 border-fw-outline-variant text-fw-text-secondary hover:border-fw-primary/50 hover:text-fw-text'
           }`}
         >
           <VolumeIcon className="w-3.5 h-3.5" />

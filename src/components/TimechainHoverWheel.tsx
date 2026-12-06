@@ -68,7 +68,7 @@ export const TimechainHoverWheel = forwardRef<HTMLElement, TimechainHoverWheelPr
         onPointerEnter={onPointerEnter}
         onPointerLeave={onPointerLeave}
         style={{ left: `${left}px`, top: `${top}px`, width: `${CARD_WIDTH}px` }}
-        className="fixed z-[60] rounded-2xl border border-[#262938] bg-[#111218] text-[#f5f3f0] shadow-[0_20px_46px_rgba(0,0,0,0.62),0_3px_10px_rgba(0,0,0,0.42)] select-none"
+        className="fixed z-[60] rounded-2xl border border-fw-outline-variant bg-fw-surface-0 text-fw-text shadow-[0_20px_46px_rgba(0,0,0,0.62),0_3px_10px_rgba(0,0,0,0.42)] select-none"
       >
         {/* Top ember accent line */}
         <div
@@ -84,7 +84,7 @@ export const TimechainHoverWheel = forwardRef<HTMLElement, TimechainHoverWheelPr
         <div
           aria-hidden="true"
           style={{ top: `${arrowTop}px` }}
-          className="pointer-events-none absolute -left-[5.5px] w-2.5 h-2.5 bg-[#111218] border-l border-b border-[#262938] rotate-45"
+          className="pointer-events-none absolute -left-[5.5px] w-2.5 h-2.5 bg-fw-surface-0 border-l border-b border-fw-outline-variant rotate-45"
         />
 
         {/* Invisible hover bridge across the 20px gap so pointer travel stays open */}
@@ -98,26 +98,26 @@ export const TimechainHoverWheel = forwardRef<HTMLElement, TimechainHoverWheelPr
         <div className="relative h-[252px] mx-3">
           {/* Top-Left: TO HALVING */}
           <div className="absolute top-[17px] left-[3px] grid gap-[3px] font-mono leading-[1.25]">
-            <span className="text-[8px] font-bold tracking-[0.07em] text-[#9c9eac] flex items-center gap-[5px]">
+            <span className="text-[8px] font-bold tracking-[0.07em] text-fw-muted flex items-center gap-[5px]">
               <i className="w-[5px] h-[5px] rounded-[1px] bg-[#ff9145] inline-block" />
               TO HALVING
             </span>
-            <strong className="text-[12px] font-semibold text-[#eeedf0] tabular-nums">
+            <strong className="text-[12px] font-semibold text-fw-text tabular-nums">
               {metrics.blocksToHalving.toLocaleString('en-US')}
             </strong>
-            <span className="text-[9px] text-[#9c9eac]">est. {metrics.estHalvingLabel}</span>
+            <span className="text-[9px] text-fw-muted">est. {metrics.estHalvingLabel}</span>
           </div>
 
           {/* Top-Right: TO ADJUST */}
           <div className="absolute top-[17px] right-[3px] grid gap-[3px] font-mono leading-[1.25] text-right">
-            <span className="text-[8px] font-bold tracking-[0.07em] text-[#9c9eac] flex items-center justify-end gap-[5px]">
+            <span className="text-[8px] font-bold tracking-[0.07em] text-fw-muted flex items-center justify-end gap-[5px]">
               <i className="w-[5px] h-[5px] rounded-[1px] bg-[#ef4444] inline-block" />
               TO ADJUST
             </span>
-            <strong className="text-[12px] font-semibold text-[#eeedf0] tabular-nums">
+            <strong className="text-[12px] font-semibold text-fw-text tabular-nums">
               {metrics.blocksToAdjust.toLocaleString('en-US')}
             </strong>
-            <span className="text-[9px] text-[#9c9eac]">~{metrics.adjustDays.toFixed(1)}d</span>
+            <span className="text-[9px] text-fw-muted">~{metrics.adjustDays.toFixed(1)}d</span>
           </div>
 
           {/* Concentric Dual-Ring Wheel */}
@@ -204,13 +204,13 @@ export const TimechainHoverWheel = forwardRef<HTMLElement, TimechainHoverWheelPr
             </svg>
 
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-[5px]">
-              <span className="font-mono text-[8px] font-semibold leading-[1.1] tracking-[0.13em] text-[#b0adba] px-1.5 py-1 border border-[#2c2d38] rounded bg-[#181920]">
+              <span className="font-mono text-[8px] font-semibold leading-[1.1] tracking-[0.13em] text-fw-text-secondary px-1.5 py-1 border border-fw-outline-variant rounded bg-fw-surface-2">
                 EPOCH {metrics.epochRoman}
               </span>
-              <strong className="font-mono text-[22px] font-bold leading-[1.16] tracking-[-0.06em] tabular-nums text-[#f5f3f0]">
+              <strong className="font-mono text-[22px] font-bold leading-[1.16] tracking-[-0.06em] tabular-nums text-fw-text">
                 {metrics.height.toLocaleString('en-US')}
               </strong>
-              <span className="font-mono text-[10px] font-semibold leading-[1.1] text-[#f3be70]">
+              <span className="font-mono text-[10px] font-semibold leading-[1.1] text-fw-zap-text">
                 {metrics.subsidyBtc} BTC
               </span>
             </div>
@@ -218,22 +218,22 @@ export const TimechainHoverWheel = forwardRef<HTMLElement, TimechainHoverWheelPr
 
           {/* Bottom-Left: SUPPLY */}
           <div className="absolute bottom-[17px] left-[3px] grid gap-[3px] font-mono leading-[1.25]">
-            <span className="text-[8px] font-bold tracking-[0.07em] text-[#9c9eac]">SUPPLY</span>
-            <strong className="text-[12px] font-semibold text-[#eeedf0] tabular-nums">
+            <span className="text-[8px] font-bold tracking-[0.07em] text-fw-muted">SUPPLY</span>
+            <strong className="text-[12px] font-semibold text-fw-text tabular-nums">
               {(metrics.supplyMinedBtc / 1_000_000).toFixed(2)}M BTC
             </strong>
-            <span className="text-[9px] text-[#9c9eac]">
+            <span className="text-[9px] text-fw-muted">
               {metrics.issuedPercent.toFixed(2)}% issued
             </span>
           </div>
 
           {/* Bottom-Right: SUBSIDY */}
           <div className="absolute bottom-[17px] right-[3px] grid gap-[3px] font-mono leading-[1.25] text-right">
-            <span className="text-[8px] font-bold tracking-[0.07em] text-[#9c9eac]">SUBSIDY</span>
-            <strong className="text-[12px] font-semibold text-[#eeedf0] tabular-nums">
+            <span className="text-[8px] font-bold tracking-[0.07em] text-fw-muted">SUBSIDY</span>
+            <strong className="text-[12px] font-semibold text-fw-text tabular-nums">
               {metrics.subsidyBtc} BTC
             </strong>
-            <span className="text-[9px] text-[#9c9eac]">next {metrics.nextSubsidyBtc}</span>
+            <span className="text-[9px] text-fw-muted">next {metrics.nextSubsidyBtc}</span>
           </div>
         </div>
       </section>

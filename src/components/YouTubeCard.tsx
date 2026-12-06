@@ -60,7 +60,7 @@ export const YouTubeCard = memo(function YouTubeCard({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="relative z-[6] group rounded-xl overflow-hidden border border-[#262834] hover:border-red-500/60 bg-[#12131a] transition"
+      className="relative z-[6] group rounded-xl overflow-hidden border border-fw-outline-variant hover:border-red-500/60 bg-fw-surface-1 transition"
     >
       {playing && canPlayInline ? (
         <div
@@ -87,7 +87,7 @@ export const YouTubeCard = memo(function YouTubeCard({
               setPlaying(true)
             }
           }}
-          className={`relative block w-full aspect-video bg-[#0b0b0e] overflow-hidden cursor-pointer text-left ${
+          className={`relative block w-full aspect-video bg-fw-surface-0 overflow-hidden cursor-pointer text-left ${
             compact ? 'max-h-36' : 'max-h-[340px]'
           }`}
           aria-label={
@@ -112,7 +112,7 @@ export const YouTubeCard = memo(function YouTubeCard({
               className="w-full h-full object-cover group-hover:scale-[1.02] transition duration-300"
             />
           ) : (
-            <div className="w-full h-full bg-gradient-to-br from-[#231214] via-[#15161e] to-[#0e0e11]" />
+            <div className="w-full h-full bg-gradient-to-br from-fw-surface-2 via-fw-surface-1 to-fw-surface-0" />
           )}
 
           <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-black/25 flex items-center justify-center">
@@ -132,7 +132,7 @@ export const YouTubeCard = memo(function YouTubeCard({
               {video.isShort ? 'YouTube Shorts' : 'YouTube'}
             </span>
             {video.startSeconds && (
-              <span className="px-1.5 py-0.5 rounded-md bg-black/80 text-[10px] font-medium text-[#e4e1d8] border border-white/10">
+              <span className="px-1.5 py-0.5 rounded-md bg-black/80 text-[10px] font-medium text-white border border-white/10">
                 @{formatYouTubeTimestamp(video.startSeconds)}
               </span>
             )}
@@ -152,17 +152,17 @@ export const YouTubeCard = memo(function YouTubeCard({
         rel="noopener noreferrer"
         className={`${
           compact ? 'px-2.5 py-2' : 'px-3 py-2.5'
-        } flex items-center justify-between gap-2 bg-[#141620] hover:bg-[#191c28] transition`}
+        } flex items-center justify-between gap-2 bg-fw-surface-1 hover:bg-fw-surface-2 transition`}
       >
         <div className="min-w-0 flex-1">
           <p
             className={`${
               compact ? 'text-xs' : 'text-sm'
-            } font-semibold text-[#f4f1ea] group-hover:text-white truncate`}
+            } font-semibold text-fw-text group-hover:text-fw-text truncate`}
           >
             {meta?.title || 'Watch on YouTube'}
           </p>
-          <p className="text-[11px] text-[#8c8a82] truncate">
+          <p className="text-[11px] text-fw-muted truncate">
             {!inlineMediaPlayback
               ? `No Google requests · youtu.be/${video.videoId}`
               : meta?.authorName
@@ -170,7 +170,7 @@ export const YouTubeCard = memo(function YouTubeCard({
                 : `youtu.be/${video.videoId}`}
           </p>
         </div>
-        <ExternalLink className="w-3.5 h-3.5 text-[#8c8a82] group-hover:text-[#ff8a3d] shrink-0 transition" />
+        <ExternalLink className="w-3.5 h-3.5 text-fw-muted group-hover:text-fw-accent-text shrink-0 transition" />
       </a>
     </div>
   )

@@ -162,11 +162,11 @@ export function SongLinkCard({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="rounded-xl overflow-hidden border border-[#262834] bg-[#0e0f15] hover:border-[#343748] transition"
+      className="rounded-xl overflow-hidden border border-fw-outline-variant bg-fw-surface-0 hover:border-fw-outline transition"
     >
       <div className={`flex items-center gap-3 ${compact ? 'p-2.5' : 'p-3'}`}>
         <div
-          className={`shrink-0 rounded-lg overflow-hidden border border-[#262834] bg-[#161822] flex items-center justify-center ${
+          className={`shrink-0 rounded-lg overflow-hidden border border-fw-outline-variant bg-fw-surface-1 flex items-center justify-center ${
             compact ? 'w-12 h-12' : 'w-14 h-14'
           }`}
         >
@@ -179,17 +179,17 @@ export function SongLinkCard({
               className="w-full h-full object-cover"
             />
           ) : (
-            <Music2 className="w-5 h-5 text-[#ff922b]" />
+            <Music2 className="w-5 h-5 text-fw-accent-text" />
           )}
         </div>
 
         <div className="min-w-0 flex-1 space-y-1.5">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <div className="text-xs sm:text-sm font-semibold text-white truncate">
+              <div className="text-xs sm:text-sm font-semibold text-fw-text truncate">
                 {meta?.trackName || (loadingMeta ? 'Loading track info…' : 'Shared Music Track')}
               </div>
-              <div className="text-[11px] text-[#9b988f] truncate">
+              <div className="text-[11px] text-fw-muted truncate">
                 {meta?.artistName
                   ? meta.collectionName
                     ? `${meta.artistName} • ${meta.collectionName}`
@@ -197,7 +197,7 @@ export function SongLinkCard({
                   : song.url.replace(/^https?:\/\//, '')}
               </div>
             </div>
-            <span className="shrink-0 px-1.5 py-0.5 rounded bg-[#181a24] border border-[#2a2d3d] text-[10px] font-semibold uppercase tracking-wide text-[#ff922b]">
+            <span className="shrink-0 px-1.5 py-0.5 rounded bg-fw-surface-2 border border-fw-outline-variant text-[10px] font-semibold uppercase tracking-wide text-fw-accent-text">
               {song.host}
             </span>
           </div>
@@ -206,7 +206,7 @@ export function SongLinkCard({
             <button
               type="button"
               onClick={() => setMetaRequested(true)}
-              className="text-[11px] font-medium text-[#ff922b] hover:text-[#ffa94d] cursor-pointer"
+              className="text-[11px] font-medium text-fw-accent-text hover:text-fw-accent-text cursor-pointer"
             >
               Load track preview
             </button>
@@ -218,7 +218,7 @@ export function SongLinkCard({
                 type="button"
                 onClick={() => void handleTogglePlay()}
                 aria-label={playing ? 'Pause 30 second preview' : 'Play 30 second preview'}
-                className="shrink-0 w-7 h-7 rounded-full bg-[#e8590c] hover:bg-[#ff6b1a] text-white flex items-center justify-center transition cursor-pointer"
+                className="shrink-0 w-7 h-7 rounded-full bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary flex items-center justify-center transition cursor-pointer"
               >
                 {playing ? (
                   <Pause className="w-3.5 h-3.5 fill-white" />
@@ -246,15 +246,15 @@ export function SongLinkCard({
                     el.currentTime = Math.max(0, el.currentTime - 5)
                   }
                 }}
-                className="relative flex-1 h-2 rounded-full bg-[#1e202c] overflow-hidden cursor-pointer"
+                className="relative flex-1 h-2 rounded-full bg-fw-surface-2 overflow-hidden cursor-pointer"
               >
                 <div
-                  className="h-full bg-[#ff922b] transition-[width] duration-75"
+                  className="h-full bg-fw-primary transition-[width] duration-75"
                   style={{ width: `${progressPct}%` }}
                 />
               </div>
 
-              <span className="shrink-0 text-[10px] font-mono text-[#9b988f] tabular-nums">
+              <span className="shrink-0 text-[10px] font-mono text-fw-muted tabular-nums">
                 {formatClock(currentTime)} / {formatClock(duration)}
               </span>
 
@@ -303,7 +303,7 @@ export function SongLinkCard({
           )}
 
           <div className="flex items-center justify-between gap-2 pt-0.5">
-            <span className="text-[10px] text-[#76746c]">
+            <span className="text-[10px] text-fw-muted">
               {!inlineMediaPlayback
                 ? 'Private mode · no Apple lookup'
                 : meta?.previewUrl
@@ -316,7 +316,7 @@ export function SongLinkCard({
               href={song.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 text-[11px] font-medium text-[#ff922b] hover:text-[#ffa94d]"
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-fw-accent-text hover:text-fw-accent-text"
             >
               Open on {song.host}
               <ExternalLink className="w-3 h-3" />

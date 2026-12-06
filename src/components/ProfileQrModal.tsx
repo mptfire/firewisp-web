@@ -114,18 +114,18 @@ export function ProfileQrModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm rounded-2xl bg-[#14151e] border border-[#2c2f40] shadow-2xl overflow-hidden"
+        className="w-full max-w-sm rounded-2xl bg-fw-surface-1 border border-fw-outline-variant shadow-2xl overflow-hidden"
       >
-        <div className="px-4 py-3 border-b border-[#232530] flex items-center justify-between gap-2">
+        <div className="px-4 py-3 border-b border-fw-outline-variant flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <QrCode className="w-4 h-4 text-[#ff922b] shrink-0" />
-            <h2 className="font-bold text-sm text-white truncate">Share Profile</h2>
+            <QrCode className="w-4 h-4 text-fw-accent-text shrink-0" />
+            <h2 className="font-bold text-sm text-fw-text truncate">Share Profile</h2>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close QR share sheet"
-            className="p-1.5 rounded-lg text-[#9a9890] hover:text-white hover:bg-white/5 cursor-pointer"
+            className="p-1.5 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-3 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -136,24 +136,24 @@ export function ProfileQrModal({
           <div className="flex items-center gap-2.5 min-w-0">
             <Avatar src={picture} pubkey={pubkey} name={displayName} size="md" disableHoverPreview />
             <div className="min-w-0">
-              <p className="text-sm font-bold text-white truncate">{displayName}</p>
+              <p className="text-sm font-bold text-fw-text truncate">{displayName}</p>
               {nip05 ? (
                 <Nip05Badge nip05={nip05} pubkey={pubkey} compact />
               ) : (
-                <p className="text-[11px] font-mono text-[#8c8a82] truncate">{npub.slice(0, 20)}…</p>
+                <p className="text-[11px] font-mono text-fw-muted truncate">{npub.slice(0, 20)}…</p>
               )}
             </div>
           </div>
 
           {/* Mode Toggle */}
-          <div className="grid grid-cols-2 p-0.5 rounded-xl bg-[#0e0f14] border border-[#262938] text-xs font-semibold">
+          <div className="grid grid-cols-2 p-0.5 rounded-xl bg-fw-surface-0 border border-fw-outline-variant text-xs font-semibold">
             <button
               type="button"
               onClick={() => setQrMode('nostr')}
               className={`py-1.5 rounded-lg transition cursor-pointer ${
                 qrMode === 'nostr'
-                  ? 'bg-[#e8590c]/20 text-[#ff922b]'
-                  : 'text-[#8c8a82] hover:text-white'
+                  ? 'bg-fw-primary/20 text-fw-accent-text'
+                  : 'text-fw-muted hover:text-fw-text'
               }`}
             >
               nostr:npub
@@ -163,8 +163,8 @@ export function ProfileQrModal({
               onClick={() => setQrMode('web')}
               className={`py-1.5 rounded-lg transition cursor-pointer ${
                 qrMode === 'web'
-                  ? 'bg-[#e8590c]/20 text-[#ff922b]'
-                  : 'text-[#8c8a82] hover:text-white'
+                  ? 'bg-fw-primary/20 text-fw-accent-text'
+                  : 'text-fw-muted hover:text-fw-text'
               }`}
             >
               Web Link
@@ -182,11 +182,11 @@ export function ProfileQrModal({
                 />
               </div>
             ) : (
-              <div className="w-54 h-54 rounded-2xl bg-[#1a1c26] flex items-center justify-center text-xs text-[#8c8a82]">
+              <div className="w-54 h-54 rounded-2xl bg-fw-surface-2 flex items-center justify-center text-xs text-fw-muted">
                 Generating QR…
               </div>
             )}
-            <p className="mt-2 text-[10px] font-mono text-[#7c7a72] truncate max-w-full px-2">
+            <p className="mt-2 text-[10px] font-mono text-fw-muted truncate max-w-full px-2">
               {qrPayload}
             </p>
           </div>
@@ -196,26 +196,26 @@ export function ProfileQrModal({
             <button
               type="button"
               onClick={() => void copyValue('npub', npub)}
-              className="w-full px-3 py-2 rounded-xl bg-[#1a1c26] hover:bg-[#232634] border border-[#2a2d3a] text-[#e8e5dd] flex items-center justify-between gap-2 transition cursor-pointer"
+              className="w-full px-3 py-2 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant text-fw-text flex items-center justify-between gap-2 transition cursor-pointer"
             >
               <span>Copy npub</span>
               {copiedKey === 'npub' ? (
                 <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
               ) : (
-                <Copy className="w-3.5 h-3.5 text-[#9a9890] shrink-0" />
+                <Copy className="w-3.5 h-3.5 text-fw-muted shrink-0" />
               )}
             </button>
 
             <button
               type="button"
               onClick={() => void copyValue('nprofile', nprofile)}
-              className="w-full px-3 py-2 rounded-xl bg-[#1a1c26] hover:bg-[#232634] border border-[#2a2d3a] text-[#e8e5dd] flex items-center justify-between gap-2 transition cursor-pointer"
+              className="w-full px-3 py-2 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant text-fw-text flex items-center justify-between gap-2 transition cursor-pointer"
             >
               <span>Copy nprofile (with relays)</span>
               {copiedKey === 'nprofile' ? (
                 <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
               ) : (
-                <Copy className="w-3.5 h-3.5 text-[#9a9890] shrink-0" />
+                <Copy className="w-3.5 h-3.5 text-fw-muted shrink-0" />
               )}
             </button>
 
@@ -223,13 +223,13 @@ export function ProfileQrModal({
               <button
                 type="button"
                 onClick={() => void copyValue('link', profileUrl)}
-                className="flex-1 px-3 py-2 rounded-xl bg-[#1a1c26] hover:bg-[#232634] border border-[#2a2d3a] text-[#e8e5dd] flex items-center justify-between gap-2 transition cursor-pointer"
+                className="flex-1 px-3 py-2 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant text-fw-text flex items-center justify-between gap-2 transition cursor-pointer"
               >
                 <span className="truncate">Copy firewisp.de link</span>
                 {copiedKey === 'link' ? (
                   <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
                 ) : (
-                  <Link2 className="w-3.5 h-3.5 text-[#9a9890] shrink-0" />
+                  <Link2 className="w-3.5 h-3.5 text-fw-muted shrink-0" />
                 )}
               </button>
 
@@ -237,7 +237,7 @@ export function ProfileQrModal({
                 <button
                   type="button"
                   onClick={() => void handleNativeShare()}
-                  className="px-3 py-2 rounded-xl bg-[#e8590c] hover:bg-[#d9480f] text-white inline-flex items-center gap-1.5 font-semibold cursor-pointer shrink-0"
+                  className="px-3 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary inline-flex items-center gap-1.5 font-semibold cursor-pointer shrink-0"
                   title="Share via system sheet"
                 >
                   <Share2 className="w-3.5 h-3.5" />

@@ -135,33 +135,33 @@ export function FollowingListModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md max-h-[82vh] flex flex-col rounded-2xl bg-[#14151e] border border-[#2c2f40] shadow-2xl overflow-hidden"
+        className="w-full max-w-md max-h-[82vh] flex flex-col rounded-2xl bg-fw-surface-1 border border-fw-outline-variant shadow-2xl overflow-hidden"
       >
         {/* Header */}
-        <div className="px-4 py-3 border-b border-[#232530] flex items-center justify-between gap-2">
+        <div className="px-4 py-3 border-b border-fw-outline-variant flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <Users className="w-4 h-4 text-[#ff922b] shrink-0" />
-            <h2 className="font-bold text-sm text-white truncate">{displayName}</h2>
+            <Users className="w-4 h-4 text-fw-accent-text shrink-0" />
+            <h2 className="font-bold text-sm text-fw-text truncate">{displayName}</h2>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close following list"
-            className="p-1.5 rounded-lg text-[#9a9890] hover:text-white hover:bg-white/5 cursor-pointer"
+            className="p-1.5 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-3 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Tabs */}
-        <div className="flex border-b border-[#232530] text-xs font-semibold">
+        <div className="flex border-b border-fw-outline-variant text-xs font-semibold">
           <button
             type="button"
             onClick={() => setActiveTab('all')}
             className={`flex-1 py-2.5 border-b-2 transition cursor-pointer ${
               activeTab === 'all'
-                ? 'border-[#e8590c] text-white'
-                : 'border-transparent text-[#8c8a82] hover:text-white'
+                ? 'border-fw-primary text-fw-text'
+                : 'border-transparent text-fw-muted hover:text-fw-text'
             }`}
           >
             Following ({followingPubkeys.length.toLocaleString()})
@@ -171,8 +171,8 @@ export function FollowingListModal({
             onClick={() => setActiveTab('followers')}
             className={`flex-1 py-2.5 border-b-2 transition cursor-pointer ${
               activeTab === 'followers'
-                ? 'border-[#e8590c] text-white'
-                : 'border-transparent text-[#8c8a82] hover:text-white'
+                ? 'border-fw-primary text-fw-text'
+                : 'border-transparent text-fw-muted hover:text-fw-text'
             }`}
           >
             {(() => {
@@ -188,8 +188,8 @@ export function FollowingListModal({
               onClick={() => setActiveTab('mutuals')}
               className={`flex-1 py-2.5 border-b-2 transition cursor-pointer ${
                 activeTab === 'mutuals'
-                  ? 'border-[#e8590c] text-white'
-                  : 'border-transparent text-[#8c8a82] hover:text-white'
+                  ? 'border-fw-primary text-fw-text'
+                  : 'border-transparent text-fw-muted hover:text-fw-text'
               }`}
             >
               Mutuals ({mutualPubkeys.length.toLocaleString()})
@@ -198,28 +198,28 @@ export function FollowingListModal({
         </div>
 
         {/* Filter input */}
-        <div className="px-3 py-2 border-b border-[#232530]">
+        <div className="px-3 py-2 border-b border-fw-outline-variant">
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-[#7c7a72] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-3.5 h-3.5 text-fw-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Filter by name, @handle, NIP-05, or npub…"
-              className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-[#0e0f14] border border-[#262938] text-xs text-white placeholder:text-[#6f6d66] focus:outline-none focus:border-[#e8590c]"
+              className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-fw-surface-0 border border-fw-outline-variant text-xs text-fw-text placeholder:text-fw-muted focus:outline-none focus:border-fw-primary"
             />
           </div>
         </div>
 
         {/* List */}
-        <div className="flex-1 overflow-y-auto divide-y divide-[#20222c]">
+        <div className="flex-1 overflow-y-auto divide-y divide-fw-outline-variant">
           {activeTab === 'followers' && followersLoading && followerPubkeys.length === 0 ? (
-            <div className="py-12 px-4 flex flex-col items-center gap-2 text-xs text-[#8c8a82]">
-              <Loader2 className="w-5 h-5 animate-spin text-[#e8590c]" />
+            <div className="py-12 px-4 flex flex-col items-center gap-2 text-xs text-fw-muted">
+              <Loader2 className="w-5 h-5 animate-spin text-fw-accent-text" />
               <span>Loading followers from relays…</span>
             </div>
           ) : visiblePubkeys.length === 0 ? (
-            <div className="py-10 px-4 text-center text-xs text-[#8c8a82]">
+            <div className="py-10 px-4 text-center text-xs text-fw-muted">
               {query.trim() ? 'No matching accounts.' : 'No accounts found.'}
             </div>
           ) : (
@@ -250,12 +250,12 @@ export function FollowingListModal({
                     <Avatar src={prof?.picture} pubkey={pk} name={rowName} size="md" disableHoverPreview />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5 min-w-0">
-                        <span className="text-xs font-semibold text-white truncate">
+                        <span className="text-xs font-semibold text-fw-text truncate">
                           <EmoteText text={rowName} emojiMap={buildEmojiMapFromRecord(prof?.emojis)} />
                         </span>
                         <WotBadge pubkey={pk} compact />
                       </div>
-                      <p className="text-[11px] text-[#8c8a82] truncate">{subHandle}</p>
+                      <p className="text-[11px] text-fw-muted truncate">{subHandle}</p>
                     </div>
                   </Link>
 
@@ -265,7 +265,7 @@ export function FollowingListModal({
                       onClick={() => void handleToggleFollow(pk)}
                       className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1 shrink-0 transition cursor-pointer ${
                         rowFollowing
-                          ? 'bg-[#1a1c26] hover:bg-amber-500/15 border-[#2d3042] hover:border-amber-500/45 text-[#c7c4bc] hover:text-amber-300'
+                          ? 'bg-fw-surface-2 hover:bg-amber-500/15 border-fw-outline-variant hover:border-amber-500/45 text-fw-text-secondary hover:text-amber-300'
                           : 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/35 hover:border-emerald-400 text-emerald-300'
                       }`}
                     >
@@ -294,7 +294,7 @@ export function FollowingListModal({
                 <button
                   type="button"
                   onClick={() => setVisibleLimit((n) => n + PAGE_SIZE)}
-                  className="px-4 py-1.5 rounded-xl bg-[#181a24] hover:bg-[#222534] border border-[#2a2d3a] text-xs font-medium text-[#d4d2cb] cursor-pointer"
+                  className="px-4 py-1.5 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-2 border border-fw-outline-variant text-xs font-medium text-fw-text-secondary cursor-pointer"
                 >
                   Show more ({(filteredPubkeys.length - visibleLimit).toLocaleString()} remaining)
                 </button>
@@ -304,7 +304,7 @@ export function FollowingListModal({
                   type="button"
                   disabled={followersLoading}
                   onClick={onLoadMoreFollowers}
-                  className="px-4 py-1.5 rounded-xl bg-[#181a24] hover:bg-[#222534] border border-[#e8590c]/40 text-xs font-medium text-[#ff922b] disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
+                  className="px-4 py-1.5 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-2 border border-fw-primary/40 text-xs font-medium text-fw-accent-text disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   {followersLoading && <Loader2 className="w-3 h-3 animate-spin" />}
                   {followersLoading ? 'Loading…' : 'Load more followers from relays'}
