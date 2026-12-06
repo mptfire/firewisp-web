@@ -30,6 +30,7 @@ import {
   parseNoteContent,
   type MediaAttachment,
 } from '../lib/nostr/content'
+import { extractNeventHintsFromBech32 } from '../lib/nostr/threadFallback'
 import {
   CUSTOM_REACTION_EMOTES,
   getBuiltinEmoteByKey,
@@ -521,7 +522,15 @@ const QuotedNoteCard = memo(function QuotedNoteCard({
         e.stopPropagation()
         const target = e.target as HTMLElement | null
         if (target?.closest('a, button, video, audio, iframe, input')) return
-        navigate(`/e/${eventId}`)
+        const hints = extractNeventHintsFromBech32(bech32)
+        const navState =
+          hints.relays.length > 0 || hints.author
+            ? {
+                hintRelays: hints.relays,
+                hintAuthors: hints.author ? [hints.author] : [],
+              }
+            : undefined
+        navigate(`/e/${eventId}`, navState ? { state: navState } : undefined)
       }}
       className="block my-2 p-3 rounded-xl bg-[#161820] border border-[#272a36] hover:border-[#3b3f52] transition text-sm cursor-pointer"
     >
@@ -644,6 +653,27 @@ const ReplyContextLine = memo(function ReplyContextLine({
     return pTag?.toLowerCase()
   }, [event])
   const parentPubkey = parentEvent?.pubkey?.toLowerCase() || fallbackPubkey
+  const replyHintState = useMemo(() => {
+    if (!replyTargetId) return undefined
+    const targetLower = replyTargetId.toLowerCase()
+    const hintRelays = event.tags
+      .filter((t) => t[0] === 'e' && t[1]?.toLowerCase() === targetLower && t[2])
+      .map((t) => t[2])
+    const hintAuthors: string[] = []
+    for (const t of event.tags) {
+      if (t[0] === 'e' && t[1]?.toLowerCase() === targetLower && t[4] && /^[0-9a-f]{64}$/i.test(t[4])) {
+        const pk = t[4].toLowerCase()
+        if (!hintAuthors.includes(pk)) hintAuthors.push(pk)
+      }
+      if (t[0] === 'p' && t[1] && /^[0-9a-f]{64}$/i.test(t[1])) {
+        const pk = t[1].toLowerCase()
+        if (!hintAuthors.includes(pk)) hintAuthors.push(pk)
+      }
+      if (hintAuthors.length >= 6) break
+    }
+    if (hintRelays.length === 0 && hintAuthors.length === 0) return undefined
+    return { hintRelays, hintAuthors }
+  }, [event.tags, replyTargetId])
   const parentProfile = useNostrStore((s) =>
     parentPubkey ? s.profiles[parentPubkey] : undefined,
   )
@@ -689,6 +719,7 @@ const ReplyContextLine = memo(function ReplyContextLine({
         <span>Replying to</span>
         <Link
           to={`/e/${replyTargetId}`}
+          state={replyHintState}
           onClick={(e) => e.stopPropagation()}
           className="text-[#ff8a3d]/90 hover:underline truncate max-w-[220px]"
         >
@@ -714,7 +745,7 @@ const ReplyContextLine = memo(function ReplyContextLine({
         e.stopPropagation()
         const target = e.target as HTMLElement | null
         if (target?.closest('a, button, img, video, audio, iframe, input')) return
-        navigate(`/e/${replyTargetId}`)
+        navigate(`/e/${replyTargetId}`, replyHintState ? { state: replyHintState } : undefined)
       }}
       className="block mt-1.5 mb-2 p-2.5 rounded-xl bg-[#14161e] border border-[#252836] border-l-2 border-l-[#ff8a3d]/70 hover:border-[#3b4057] hover:border-l-[#ff8a3d] transition group cursor-pointer"
     >
@@ -751,7 +782,7 @@ const ReplyContextLine = memo(function ReplyContextLine({
             if (onOpenLightbox) {
               onOpenLightbox(parentImage)
             } else {
-              navigate(`/e/${replyTargetId}`)
+              navigate(`/e/${replyTargetId}`, replyHintState ? { state: replyHintState } : undefined)
             }
           }}
           className="relative z-[6] mt-2 rounded-lg max-h-72 max-w-full w-auto h-auto object-contain bg-[#0b0b0e] border border-[#242734] hover:border-[#e8590c]/60 transition cursor-zoom-in"

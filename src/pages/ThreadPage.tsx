@@ -1,10 +1,17 @@
-import { useEffect, useMemo, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import type { Event } from 'nostr-tools/pure'
-import { ArrowLeft, Loader2, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, Loader2, Radio, Search, ShieldCheck } from 'lucide-react'
+import { PROFILE_INDEXER_RELAYS } from '../lib/constants'
 import { nostrPool } from '../lib/nostr/pool'
 import { extractReplyRefs } from '../lib/nostr/content'
+import { parseNip65RelayListEvent, type CachedRelayList } from '../lib/nostr/relayHealth'
 import { evaluateNoteSpam } from '../lib/nostr/spamFilter'
+import {
+  collectThreadFallbackRelays,
+  getBroadSweepRelays,
+  parseThreadRouteParam,
+} from '../lib/nostr/threadFallback'
 import { evaluateWotStatus } from '../lib/nostr/wot'
 import { useAuthStore } from '../lib/store/useAuthStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
@@ -14,8 +21,17 @@ import { NoteCard } from '../components/NoteCard'
 import { Composer } from '../components/Composer'
 
 export function ThreadPage() {
-  const { eventId } = useParams<{ eventId: string }>()
+  const { eventId: rawEventId } = useParams<{ eventId: string }>()
   const navigate = useNavigate()
+  const location = useLocation()
+  const parsedParam = useMemo(() => parseThreadRouteParam(rawEventId), [rawEventId])
+  const eventId = parsedParam.eventId
+  const navState = (location.state ?? null) as {
+    hintRelays?: string[]
+    hintAuthors?: string[]
+  } | null
+  const navHintRelays = navState?.hintRelays
+  const navHintAuthors = navState?.hintAuthors
   const focusEvent = useNostrStore((s) => (eventId ? s.events[eventId] : undefined))
   const parentRef = useMemo(() => (focusEvent ? extractReplyRefs(focusEvent) : {}), [focusEvent])
   const rootEvent = useNostrStore((s) =>
@@ -50,6 +66,7 @@ export function ThreadPage() {
   const myPubkey = useAuthStore((s) => s.pubkey)
   const follows = useNostrStore((s) => s.follows)
   const userReadRelays = useNostrStore((s) => s.userReadRelays)
+  const strictRelayOnly = useSettingsStore((s) => s.strictRelayOnly)
   const readRelays = useMemo(
     () => [...new Set([...relays.filter((r) => r.read).map((r) => r.url), ...userReadRelays])].slice(0, 10),
     [relays, userReadRelays],
@@ -59,11 +76,18 @@ export function ThreadPage() {
     eventId ? useNostrStore.getState().getCachedReplies(eventId) : [],
   )
   const [loading, setLoading] = useState(true)
+  const [fallbackProbing, setFallbackProbing] = useState(false)
+  const [fallbackRelaysTried, setFallbackRelaysTried] = useState<string[]>([])
+  const [sweeping, setSweeping] = useState(false)
+  const [sweepResult, setSweepResult] = useState<{ checked: number; found: number } | null>(null)
 
   useEffect(() => {
     if (!eventId) return
     let active = true
     setLoading(true)
+    setFallbackProbing(false)
+    setFallbackRelaysTried([])
+    setSweepResult(null)
     const cachedInitial = getCachedReplies(eventId)
     setReplies(cachedInitial)
     if (cachedInitial.length > 0) {
@@ -89,7 +113,7 @@ export function ThreadPage() {
         }
 
         // Fetch root + parent if this note is itself a reply
-        const main = mainList[0] || useNostrStore.getState().events[eventId]
+        let main = mainList[0] || useNostrStore.getState().events[eventId]
         if (main) {
           const refs = extractReplyRefs(main)
           const ancestorIds = [...new Set([refs.rootId, refs.replyId].filter(
@@ -103,6 +127,113 @@ export function ThreadPage() {
               authors.add(p.pubkey)
               allIds.add(p.id)
             }
+          }
+        }
+
+        const storeEvents = useNostrStore.getState().events
+        const missingIds: string[] = []
+        if (!storeEvents[eventId]) {
+          missingIds.push(eventId)
+        }
+        if (main) {
+          const refs = extractReplyRefs(main)
+          for (const ancId of [refs.rootId, refs.replyId]) {
+            if (ancId && ancId !== eventId && !storeEvents[ancId] && !missingIds.includes(ancId)) {
+              missingIds.push(ancId)
+            }
+          }
+        }
+
+        // Automatic outbox fallback (NIP-10 e-tag hints + author kind:10002 write relays + nevent1 hints),
+        // skipped when strictRelayOnly is enabled.
+        if (active && missingIds.length > 0 && !strictRelayOnly) {
+          setFallbackProbing(true)
+          try {
+            const sourceEvents = [...(main ? [main] : []), ...cachedInitial, ...cachedAfterIngest, ...replyList]
+            const relayListsMap: Record<string, CachedRelayList> = {
+              ...useNostrStore.getState().relayLists,
+            }
+            let plan = collectThreadFallbackRelays({
+              targetIds: missingIds,
+              alreadyQueriedRelays: readRelays,
+              strictRelayOnly,
+              neventRelays: parsedParam.neventRelays,
+              neventAuthor: parsedParam.neventAuthor,
+              navHintRelays,
+              navHintAuthors,
+              sourceEvents,
+              relayLists: relayListsMap,
+            })
+
+            if (plan.relays.length < 3 && plan.missingRelayListAuthors.length > 0) {
+              const nip65Events = await nostrPool.query(
+                [...PROFILE_INDEXER_RELAYS],
+                {
+                  kinds: [10002],
+                  authors: plan.missingRelayListAuthors,
+                  limit: plan.missingRelayListAuthors.length * 2,
+                },
+                2000,
+              )
+              if (!active) return
+              const fetchedAt = Date.now()
+              for (const ev of nip65Events) {
+                const parsed = parseNip65RelayListEvent(ev, fetchedAt)
+                if (!parsed) continue
+                const prev = relayListsMap[parsed.pubkey]
+                if (!prev || parsed.created_at > prev.created_at) {
+                  relayListsMap[parsed.pubkey] = parsed
+                }
+              }
+              plan = collectThreadFallbackRelays({
+                targetIds: missingIds,
+                alreadyQueriedRelays: readRelays,
+                strictRelayOnly,
+                neventRelays: parsedParam.neventRelays,
+                neventAuthor: parsedParam.neventAuthor,
+                navHintRelays,
+                navHintAuthors,
+                sourceEvents,
+                relayLists: relayListsMap,
+              })
+            }
+
+            if (active && plan.relays.length > 0) {
+              setFallbackRelaysTried(plan.relays)
+              const recovered = await nostrPool.query(
+                plan.relays,
+                { ids: missingIds, limit: missingIds.length },
+                3500,
+              )
+              if (!active) return
+              for (const ev of recovered) {
+                ingestEvent(ev)
+                authors.add(ev.pubkey)
+                allIds.add(ev.id)
+              }
+              main = main || useNostrStore.getState().events[eventId]
+              if (main) {
+                const refs = extractReplyRefs(main)
+                const afterEvents = useNostrStore.getState().events
+                const stillMissingAncestors = [...new Set(
+                  [refs.rootId, refs.replyId].filter(
+                    (x): x is string => Boolean(x && x !== eventId && !afterEvents[x]),
+                  ),
+                )]
+                if (stillMissingAncestors.length > 0) {
+                  const ancRelays = [...new Set([...readRelays, ...plan.relays])].slice(0, 8)
+                  const ancFound = await nostrPool.query(ancRelays, { ids: stillMissingAncestors }, 3000)
+                  if (!active) return
+                  for (const ev of ancFound) {
+                    ingestEvent(ev)
+                    authors.add(ev.pubkey)
+                    allIds.add(ev.id)
+                  }
+                }
+              }
+            }
+          } finally {
+            if (active) setFallbackProbing(false)
           }
         }
 
@@ -135,14 +266,109 @@ export function ThreadPage() {
             for (const m of meta) ingestEvent(m)
           })
       } finally {
-        if (active) setLoading(false)
+        if (active) {
+          setLoading(false)
+          setFallbackProbing(false)
+        }
       }
     })()
 
     return () => {
       active = false
     }
-  }, [eventId, readRelays, getCachedReplies, fetchProfiles, ingestEvent])
+  }, [
+    eventId,
+    readRelays,
+    strictRelayOnly,
+    parsedParam.neventRelays,
+    parsedParam.neventAuthor,
+    navHintRelays,
+    navHintAuthors,
+    getCachedReplies,
+    fetchProfiles,
+    ingestEvent,
+  ])
+
+  const handleBroadRelaySweep = useCallback(async () => {
+    if (!eventId || sweeping) return
+    const targetIds: string[] = []
+    if (!focusEvent) targetIds.push(eventId)
+    if (parentRef.rootId && parentRef.rootId !== eventId && !rootEvent && parentRef.rootId !== parentRef.replyId) {
+      targetIds.push(parentRef.rootId)
+    }
+    if (parentRef.replyId && parentRef.replyId !== eventId && !parentEvent && !targetIds.includes(parentRef.replyId)) {
+      targetIds.push(parentRef.replyId)
+    }
+    const sweepRelays = getBroadSweepRelays([...readRelays, ...fallbackRelaysTried])
+    if (targetIds.length === 0 || sweepRelays.length === 0) {
+      setSweepResult({ checked: sweepRelays.length, found: 0 })
+      return
+    }
+
+    setSweeping(true)
+    setSweepResult(null)
+    try {
+      const [foundNotes, foundReplies] = await Promise.all([
+        nostrPool.query(sweepRelays, { ids: targetIds, limit: targetIds.length }, 5000),
+        !focusEvent
+          ? nostrPool.query(sweepRelays, { kinds: [1, 1111], '#e': [eventId], limit: 60 }, 4500)
+          : Promise.resolve([] as Event[]),
+      ])
+      const allFound = [...foundNotes, ...foundReplies]
+      for (const ev of allFound) ingestEvent(ev)
+      if (allFound.length > 0) {
+        void fetchProfiles([...new Set(allFound.map((e) => e.pubkey))])
+      }
+      if (foundReplies.length > 0) {
+        setReplies((prev) => {
+          const byId = new Map<string, Event>()
+          for (const ev of prev) byId.set(ev.id, ev)
+          for (const ev of foundReplies) {
+            if (ev.id !== eventId) byId.set(ev.id, ev)
+          }
+          return [...byId.values()].sort((a, b) => a.created_at - b.created_at)
+        })
+      }
+
+      const recoveredMain = useNostrStore.getState().events[eventId]
+      if (recoveredMain) {
+        const refs = extractReplyRefs(recoveredMain)
+        const nowEvents = useNostrStore.getState().events
+        const ancIds = [...new Set(
+          [refs.rootId, refs.replyId].filter(
+            (x): x is string => Boolean(x && x !== eventId && !nowEvents[x]),
+          ),
+        )]
+        if (ancIds.length > 0) {
+          const ancFound = await nostrPool.query(
+            [...new Set([...readRelays, ...sweepRelays])].slice(0, 8),
+            { ids: ancIds },
+            3000,
+          )
+          for (const ev of ancFound) ingestEvent(ev)
+          if (ancFound.length > 0) {
+            void fetchProfiles([...new Set(ancFound.map((e) => e.pubkey))])
+          }
+        }
+      }
+
+      setSweepResult({ checked: sweepRelays.length, found: foundNotes.length })
+    } finally {
+      setSweeping(false)
+    }
+  }, [
+    eventId,
+    sweeping,
+    focusEvent,
+    parentRef.rootId,
+    parentRef.replyId,
+    rootEvent,
+    parentEvent,
+    readRelays,
+    fallbackRelaysTried,
+    ingestEvent,
+    fetchProfiles,
+  ])
 
   const followSet = useMemo(() => new Set(follows.map((f) => f.toLowerCase())), [follows])
 
@@ -219,6 +445,34 @@ export function ThreadPage() {
 
       {focusEvent ? (
         <>
+          {((parentRef.rootId &&
+            parentRef.rootId !== eventId &&
+            parentRef.rootId !== parentRef.replyId &&
+            !rootEvent) ||
+            (parentRef.replyId && parentRef.replyId !== eventId && !parentEvent)) &&
+            !loading &&
+            !fallbackProbing && (
+              <div className="px-4 py-2 border-b border-[#20222c] bg-[#121319] flex items-center justify-between gap-2 text-xs text-[#8c8a82] flex-wrap">
+                <span>
+                  {sweepResult && sweepResult.found === 0
+                    ? `Checked ${sweepResult.checked} more relays — parent note not found.`
+                    : 'Parent note not found on your relays.'}
+                </span>
+                <button
+                  type="button"
+                  disabled={sweeping}
+                  onClick={() => void handleBroadRelaySweep()}
+                  className="px-2.5 py-1 rounded-lg bg-[#1c1e28] hover:bg-[#262936] disabled:opacity-50 text-[#ff922b] font-medium inline-flex items-center gap-1.5 cursor-pointer transition"
+                >
+                  {sweeping ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <Search className="w-3 h-3" />
+                  )}
+                  Search across more relays
+                </button>
+              </div>
+            )}
           <div className="bg-[#14151c]">
             <NoteCard event={focusEvent} hideParentPreview={Boolean(parentEvent || rootEvent)} />
           </div>
@@ -235,13 +489,49 @@ export function ThreadPage() {
             }
           />
         </>
-      ) : loading ? (
-        <div className="py-16 flex justify-center">
+      ) : loading || fallbackProbing ? (
+        <div className="py-16 flex flex-col items-center gap-2.5 text-xs text-[#8c8a82]">
           <Loader2 className="w-6 h-6 animate-spin text-[#e8590c]" />
+          <span>
+            {fallbackProbing ? 'Checking outbox relay hints…' : 'Loading thread…'}
+          </span>
         </div>
       ) : (
-        <div className="py-16 text-center text-sm text-[#8c8a82]">
-          Note not found on your configured relays.
+        <div className="py-14 px-4 text-center space-y-3">
+          <div className="text-sm text-[#c2bfb7]">
+            Note not found on your configured relays.
+          </div>
+          {strictRelayOnly && (
+            <p className="text-xs text-[#8c8a82]">
+              Automatic hint-relay fallback is skipped while Strict Relay-Only mode is enabled.
+            </p>
+          )}
+          {fallbackRelaysTried.length > 0 && (
+            <p className="text-xs text-[#8c8a82]">
+              Checked {fallbackRelaysTried.length} hint{' '}
+              {fallbackRelaysTried.length === 1 ? 'relay' : 'relays'}.
+            </p>
+          )}
+          <div>
+            <button
+              type="button"
+              disabled={sweeping}
+              onClick={() => void handleBroadRelaySweep()}
+              className="px-4 py-2 rounded-xl bg-[#1a1c26] hover:bg-[#232634] disabled:opacity-50 border border-[#2a2d3a] text-xs font-semibold text-[#ff922b] inline-flex items-center gap-2 cursor-pointer transition"
+            >
+              {sweeping ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Radio className="w-3.5 h-3.5" />
+              )}
+              {sweeping ? 'Searching more relays…' : 'Search across more relays'}
+            </button>
+          </div>
+          {sweepResult && sweepResult.found === 0 && (
+            <p className="text-xs text-[#7c7a72]">
+              Checked {sweepResult.checked} additional relays — note not found.
+            </p>
+          )}
         </div>
       )}
 
