@@ -16,6 +16,7 @@ import { useSettingsStore } from '../store/useSettingsStore'
 
 const ROOT_DIR = resolve(__dirname, '..', '..', '..')
 const TOKENS_CSS = readFileSync(resolve(ROOT_DIR, 'src/styles/tokens.css'), 'utf8')
+const THEMES_CHROME_CSS = readFileSync(resolve(ROOT_DIR, 'src/styles/themes-chrome.css'), 'utf8')
 const COMPONENTS_CSS = readFileSync(resolve(ROOT_DIR, 'src/styles/components.css'), 'utf8')
 const MOTION_CSS = readFileSync(resolve(ROOT_DIR, 'src/styles/motion.css'), 'utf8')
 const INDEX_CSS = readFileSync(resolve(ROOT_DIR, 'src/index.css'), 'utf8')
@@ -264,12 +265,107 @@ describe('Step 7 Stage A: Canonical Theme System, Pre-Paint Boot & WCAG Contrast
     expect(useSettingsStore.getState().themeAccent).toBe('bitcoin')
   })
 
+  it('supports Ember system mode, OLED pitch-black, and reader font scale with clean reset & DOM attribute toggling', () => {
+    expect(
+      normalizeThemePreference({
+        theme: 'ember',
+        mode: 'system',
+        accent: 'purple',
+        oledBlack: true,
+        fontScale: 'large',
+      }),
+    ).toEqual({
+      theme: 'ember',
+      mode: 'system',
+      accent: 'purple',
+      oledBlack: true,
+      fontScale: 'large',
+    })
+
+    // Clamps system mode & oledBlack cleanly for incompatible themes
+    expect(
+      normalizeThemePreference({
+        theme: 'ink',
+        mode: 'system',
+        accent: 'royal',
+        oledBlack: true,
+        fontScale: 'compact',
+      }),
+    ).toEqual({
+      theme: 'ink',
+      mode: 'light',
+      accent: 'royal',
+      fontScale: 'compact',
+    })
+
+    expect(
+      resolveThemeColor({ theme: 'cyberpunk', mode: 'dark', accent: 'ember', oledBlack: true }),
+    ).toBe('#000000')
+    expect(
+      resolveThemeColor({ theme: 'ember', mode: 'light', accent: 'ember', oledBlack: true }),
+    ).toBe('#faf7f2')
+
+    const classes = new Set<string>()
+    const attrs: Record<string, string> = {}
+    let metaColor = ''
+    const fakeDoc = {
+      documentElement: {
+        dataset: {} as Record<string, string>,
+        style: { colorScheme: '' } as CSSStyleDeclaration,
+        classList: {
+          remove: (...tokens: string[]) => tokens.forEach((t) => classes.delete(t)),
+          add: (...tokens: string[]) => tokens.forEach((t) => classes.add(t)),
+        },
+        removeAttribute: (name: string) => {
+          if (name === 'data-accent') delete fakeDoc.documentElement.dataset.accent
+          if (name === 'data-fw-oled') delete fakeDoc.documentElement.dataset.fwOled
+          if (name === 'data-fw-font-scale') delete fakeDoc.documentElement.dataset.fwFontScale
+          delete attrs[name]
+        },
+      } as unknown as HTMLElement,
+      querySelector: (sel: string) =>
+        sel === 'meta[name="theme-color"]'
+          ? ({ setAttribute: (_k: string, val: string) => { metaColor = val } } as unknown as Element)
+          : null,
+    }
+
+    applyThemeToDocument(
+      { theme: 'telemetry', mode: 'dark', accent: 'bitcoin', oledBlack: true, fontScale: 'large' },
+      fakeDoc,
+    )
+    expect(fakeDoc.documentElement.dataset.fwOled).toBe('true')
+    expect(fakeDoc.documentElement.dataset.fwFontScale).toBe('large')
+    expect(metaColor).toBe('#000000')
+
+    applyThemeToDocument(DEFAULT_THEME_PREF, fakeDoc)
+    expect(fakeDoc.documentElement.dataset.fwOled).toBeUndefined()
+    expect(fakeDoc.documentElement.dataset.fwFontScale).toBeUndefined()
+    expect(metaColor).toBe('#0e0e11')
+
+    const store = useSettingsStore.getState()
+    store.setThemeMode('system')
+    store.setThemeOledBlack(true)
+    store.setThemeFontScale('large')
+    expect(useSettingsStore.getState().themeMode).toBe('system')
+    expect(useSettingsStore.getState().themeOledBlack).toBe(true)
+    expect(useSettingsStore.getState().themeFontScale).toBe('large')
+
+    store.switchSettingsAccount('b'.repeat(64))
+    expect(useSettingsStore.getState().themeOledBlack).toBe(true)
+    expect(useSettingsStore.getState().themeFontScale).toBe('large')
+
+    store.resetAppearance()
+    expect(useSettingsStore.getState().themeMode).toBe('dark')
+    expect(useSettingsStore.getState().themeOledBlack).toBe(false)
+    expect(useSettingsStore.getState().themeFontScale).toBe('default')
+  })
+
   it('enforces token hygiene: no hexes outside tokens.css, no --fw-line: 1px collision, and no deleted animations', () => {
     expect(TOKENS_CSS).toContain('--fw-hairline: 1px')
     expect(TOKENS_CSS).not.toMatch(/--fw-line:\s*1px/)
     expect(TOKENS_CSS).toContain('--fw-line: var(--color-outline-variant)')
 
-    for (const css of [COMPONENTS_CSS, MOTION_CSS, INDEX_CSS]) {
+    for (const css of [COMPONENTS_CSS, MOTION_CSS, INDEX_CSS, THEMES_CHROME_CSS]) {
       expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
       expect(css).not.toContain('.nav-kitt-sweep')
       expect(css).not.toContain('.fw-roam-')

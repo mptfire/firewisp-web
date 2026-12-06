@@ -1,13 +1,17 @@
 export const THEME_STORAGE_KEY = 'firewisp.web.theme.v1'
 
 export type ThemeId = 'ember' | 'ink' | 'cyberpunk' | 'retro' | 'telemetry'
-export type ThemeMode = 'dark' | 'light'
+export type ThemeMode = 'dark' | 'light' | 'system'
+export type ResolvedThemeMode = 'dark' | 'light'
 export type AccentId = 'ember' | 'bitcoin' | 'royal' | 'purple' | 'teal' | 'magenta'
+export type FontScale = 'compact' | 'default' | 'large'
 
 export interface ThemePreference {
   theme: ThemeId
   mode: ThemeMode
   accent: AccentId
+  oledBlack?: boolean
+  fontScale?: FontScale
 }
 
 export interface ThemeDefinition {
@@ -40,8 +44,8 @@ export const THEME_DEFINITIONS: readonly ThemeDefinition[] = [
   {
     id: 'ember',
     label: 'Ember',
-    description: 'Signature Obsidian & Warm Parchment palettes with Dark / Light modes.',
-    modes: ['dark', 'light'],
+    description: 'Signature Obsidian & Warm Parchment palettes with Dark, Light, or System modes.',
+    modes: ['dark', 'light', 'system'],
     defaultMode: 'dark',
     themeColor: { dark: '#0e0e11', light: '#faf7f2' },
     swatches: {
@@ -109,6 +113,31 @@ const VALID_ACCENTS = new Set<AccentId>(ACCENT_DEFINITIONS.map((a) => a.id))
 
 let memoryFallbackPref: ThemePreference = { ...DEFAULT_THEME_PREF }
 
+export function getSystemPolarity(): ResolvedThemeMode {
+  try {
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
+    }
+  } catch {
+    // Ignore matchMedia errors in constrained environments.
+  }
+  return 'dark'
+}
+
+export function resolveEffectiveMode(
+  pref: Pick<ThemePreference, 'theme' | 'mode'>,
+): ResolvedThemeMode {
+  const def = THEME_MAP.get(pref.theme) ?? THEME_MAP.get('ember')!
+  const fallback: ResolvedThemeMode = def.defaultMode === 'light' ? 'light' : 'dark'
+  if (pref.mode === 'system') {
+    return (def.modes as readonly string[]).includes('system') ? getSystemPolarity() : fallback
+  }
+  if (pref.mode === 'light' || pref.mode === 'dark') {
+    return (def.modes as readonly string[]).includes(pref.mode) ? pref.mode : fallback
+  }
+  return fallback
+}
+
 /**
  * Normalizes a persisted string, plain legacy theme ID (`'ink'`), or partial object into a
  * valid `ThemePreference`, clamping mode to modes supported by the selected theme.
@@ -150,7 +179,14 @@ export function normalizeThemePreference(raw: unknown): ThemePreference {
 
   const rawTheme = typeof obj.theme === 'string' ? obj.theme.trim() : ''
   const def = THEME_MAP.get(rawTheme as ThemeId) ?? THEME_MAP.get('ember')!
-  const rawMode = obj.mode === 'light' ? 'light' : obj.mode === 'dark' ? 'dark' : def.defaultMode
+  const rawMode =
+    obj.mode === 'light'
+      ? 'light'
+      : obj.mode === 'dark'
+        ? 'dark'
+        : obj.mode === 'system'
+          ? 'system'
+          : def.defaultMode
   const mode: ThemeMode = (def.modes as readonly string[]).includes(rawMode)
     ? rawMode
     : def.defaultMode
@@ -158,18 +194,28 @@ export function normalizeThemePreference(raw: unknown): ThemePreference {
   const accent: AccentId = VALID_ACCENTS.has(rawAccent as AccentId)
     ? (rawAccent as AccentId)
     : 'ember'
+  const oledBlack = obj.oledBlack === true && def.id !== 'ink'
+  const rawScale = typeof obj.fontScale === 'string' ? obj.fontScale.trim() : ''
+  const fontScale: FontScale | undefined =
+    rawScale === 'compact' || rawScale === 'large' ? rawScale : undefined
 
   return {
     theme: def.id,
     mode,
     accent,
+    ...(oledBlack ? { oledBlack: true } : {}),
+    ...(fontScale ? { fontScale } : {}),
   }
 }
 
 export function resolveThemeColor(pref: ThemePreference): string {
   const normalized = normalizeThemePreference(pref)
   const def = THEME_MAP.get(normalized.theme) ?? THEME_MAP.get('ember')!
-  return normalized.mode === 'light' ? def.themeColor.light : def.themeColor.dark
+  const effectiveMode = resolveEffectiveMode(normalized)
+  if (effectiveMode === 'dark' && normalized.oledBlack) {
+    return '#000000'
+  }
+  return effectiveMode === 'light' ? def.themeColor.light : def.themeColor.dark
 }
 
 export function getThemeDefinition(id: ThemeId): ThemeDefinition {
@@ -215,6 +261,7 @@ export function applyThemeToDocument(
   const normalized = normalizeThemePreference(pref)
   if (!doc) return normalized
 
+  const effectiveMode = resolveEffectiveMode(normalized)
   const root = doc.documentElement
   if (root) {
     root.dataset.fwTheme = normalized.theme
@@ -223,10 +270,20 @@ export function applyThemeToDocument(
     } else {
       root.removeAttribute('data-accent')
     }
+    if (effectiveMode === 'dark' && normalized.oledBlack) {
+      root.dataset.fwOled = 'true'
+    } else {
+      root.removeAttribute('data-fw-oled')
+    }
+    if (normalized.fontScale === 'compact' || normalized.fontScale === 'large') {
+      root.dataset.fwFontScale = normalized.fontScale
+    } else {
+      root.removeAttribute('data-fw-font-scale')
+    }
     root.classList.remove('dark', 'light')
-    root.classList.add(normalized.mode)
+    root.classList.add(effectiveMode)
     if (root.style) {
-      root.style.colorScheme = normalized.mode
+      root.style.colorScheme = effectiveMode
     }
   }
 
@@ -250,4 +307,22 @@ export function subscribeThemeStorageSync(onChange: (pref: ThemePreference) => v
   }
   window.addEventListener('storage', handler)
   return () => window.removeEventListener('storage', handler)
+}
+
+export function subscribeSystemThemeChange(getPref: () => ThemePreference): () => void {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return () => {}
+  }
+  const mq = window.matchMedia('(prefers-color-scheme: dark)')
+  const onChange = () => {
+    const pref = getPref()
+    if (pref.mode === 'system') {
+      applyThemeToDocument(pref)
+    }
+  }
+  if (typeof mq.addEventListener === 'function') {
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }
+  return () => {}
 }

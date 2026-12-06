@@ -702,6 +702,29 @@
 }
 
 /* ============================================================================
+ * Optional True OLED Pitch-Black Surface Override (Dark polarities only)
+ * ========================================================================== */
+:root.dark[data-fw-oled="true"] {
+  --color-surface-0: #000000;
+  --color-surface-1: #09090c;
+  --color-surface-2: #121319;
+  --color-surface-3: #181a22;
+  --color-surface-4: #1f222c;
+  --color-surface-variant: #161820;
+  --color-background: var(--color-surface-0);
+  --color-surface: var(--color-surface-1);
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 16%, var(--color-surface));
+}
+
+:root[data-fw-font-scale="compact"] {
+  font-size: 93.75%;
+}
+
+:root[data-fw-font-scale="large"] {
+  font-size: 109.375%;
+}
+
+/* ============================================================================
  * Paired Accent Overrides (Dark Modes) — specificity beats theme blocks
  * Note: accent="ember" (or unset) preserves each theme's default signature accent.
  * ========================================================================== */

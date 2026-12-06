@@ -30,7 +30,10 @@ export function SettingsSection({
         onClick={() => onToggle(id)}
         className="w-full py-3.5 flex items-center justify-between gap-3 text-left group cursor-pointer"
       >
-        <span className="font-semibold text-sm flex items-center gap-2 text-fw-text group-hover:text-fw-accent-text transition min-w-0">
+        <span
+          data-fw-section-title=""
+          className="font-semibold text-sm flex items-center gap-2 text-fw-text group-hover:text-fw-accent-text transition min-w-0"
+        >
           <Icon className="w-4 h-4 text-fw-accent-text shrink-0" />
           <span className="truncate">{title}</span>
         </span>

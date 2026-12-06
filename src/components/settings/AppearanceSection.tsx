@@ -1,10 +1,12 @@
-import { Check, Moon, Palette, RotateCcw, Sun } from 'lucide-react'
+import { Check, Monitor, Moon, Palette, RotateCcw, Sun } from 'lucide-react'
 import { useSettingsStore } from '../../lib/store/useSettingsStore'
 import {
   ACCENT_DEFINITIONS,
   DEFAULT_THEME_PREF,
   getThemeDefinition,
+  resolveEffectiveMode,
   THEME_DEFINITIONS,
+  type FontScale,
 } from '../../lib/theme'
 import { SettingsSection } from './SettingsSection'
 
@@ -13,25 +15,41 @@ interface AppearanceSectionProps {
   onToggle: (id: string) => void
 }
 
-/** Local-only 5-theme + Ember Light + paired accent selector in Settings -> Appearance. */
+const FONT_SCALE_OPTIONS: ReadonlyArray<{ id: FontScale; label: string }> = [
+  { id: 'compact', label: 'Compact' },
+  { id: 'default', label: 'Default' },
+  { id: 'large', label: 'Large' },
+]
+
+/** Local-only 5-theme + Ember Light/System + OLED Pitch Black + Font Scale selector in Settings -> Appearance. */
 export function AppearanceSection({ isOpen, onToggle }: AppearanceSectionProps) {
   const themeId = useSettingsStore((s) => s.themeId)
   const themeMode = useSettingsStore((s) => s.themeMode)
   const themeAccent = useSettingsStore((s) => s.themeAccent)
+  const themeOledBlack = useSettingsStore((s) => s.themeOledBlack)
+  const themeFontScale = useSettingsStore((s) => s.themeFontScale)
   const setThemeId = useSettingsStore((s) => s.setThemeId)
   const setThemeMode = useSettingsStore((s) => s.setThemeMode)
   const setThemeAccent = useSettingsStore((s) => s.setThemeAccent)
+  const setThemeOledBlack = useSettingsStore((s) => s.setThemeOledBlack)
+  const setThemeFontScale = useSettingsStore((s) => s.setThemeFontScale)
   const resetAppearance = useSettingsStore((s) => s.resetAppearance)
 
   const activeTheme = getThemeDefinition(themeId)
+  const effectiveMode = resolveEffectiveMode({ theme: themeId, mode: themeMode })
+  const supportsOled = effectiveMode === 'dark'
   const isDefault =
     themeId === DEFAULT_THEME_PREF.theme &&
     themeMode === DEFAULT_THEME_PREF.mode &&
-    themeAccent === DEFAULT_THEME_PREF.accent
+    themeAccent === DEFAULT_THEME_PREF.accent &&
+    !themeOledBlack &&
+    themeFontScale === 'default'
 
+  const modeBadgeLabel =
+    themeMode === 'system' ? 'System' : themeMode === 'light' ? 'Light' : 'Dark'
   const badgeText =
     activeTheme.modes.length > 1
-      ? `${activeTheme.label} · ${themeMode === 'light' ? 'Light' : 'Dark'}`
+      ? `${activeTheme.label} · ${modeBadgeLabel}`
       : activeTheme.label
 
   return (
@@ -67,13 +85,13 @@ export function AppearanceSection({ isOpen, onToggle }: AppearanceSectionProps) 
               const selected = themeId === t.id
               const previewSwatches =
                 t.id === 'ember'
-                  ? themeMode === 'light'
+                  ? effectiveMode === 'light'
                     ? t.swatches.light!
                     : t.swatches.dark!
-                  : t.swatches[t.defaultMode]!
+                  : t.swatches[t.defaultMode === 'light' ? 'light' : 'dark']!
               const modeTag =
                 t.modes.length > 1
-                  ? 'Dark / Light'
+                  ? 'Dark / Light / Auto'
                   : t.defaultMode === 'light'
                     ? 'Light'
                     : 'Dark'
@@ -117,13 +135,13 @@ export function AppearanceSection({ isOpen, onToggle }: AppearanceSectionProps) 
           </div>
         </div>
 
-        {/* Ember Dark / Light mode toggle */}
+        {/* Ember Dark / Light / System mode toggle */}
         <div className="p-3 rounded-xl bg-fw-surface-2 border border-fw-outline-variant flex flex-wrap items-center justify-between gap-2">
           <div>
             <div className="text-xs font-semibold text-fw-text">Color Mode</div>
             <div className="text-[11px] text-fw-muted">
               {activeTheme.id === 'ember'
-                ? 'Switch between Ember Dark and Ember Light.'
+                ? 'Choose Ember Dark, Ember Light, or follow your OS System polarity.'
                 : `${activeTheme.label} uses a fixed ${
                     activeTheme.defaultMode === 'light' ? 'Light' : 'Dark'
                   } polarity.`}
@@ -158,6 +176,19 @@ export function AppearanceSection({ isOpen, onToggle }: AppearanceSectionProps) 
                 <Sun className="w-3.5 h-3.5" />
                 Light
               </button>
+              <button
+                type="button"
+                aria-pressed={themeMode === 'system'}
+                onClick={() => setThemeMode('system')}
+                className={`px-2.5 py-1 rounded-md text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer ${
+                  themeMode === 'system'
+                    ? 'bg-fw-primary text-fw-on-primary shadow-sm'
+                    : 'text-fw-text-secondary hover:text-fw-text'
+                }`}
+              >
+                <Monitor className="w-3.5 h-3.5" />
+                System
+              </button>
             </div>
           ) : (
             <span className="px-2.5 py-1 rounded-lg bg-fw-surface-3 border border-fw-outline-variant text-[11px] font-medium text-fw-text-secondary inline-flex items-center gap-1.5">
@@ -176,6 +207,60 @@ export function AppearanceSection({ isOpen, onToggle }: AppearanceSectionProps) 
           )}
         </div>
 
+        {/* True OLED Pitch-Black & Reader Font Scale */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div className="p-3 rounded-xl bg-fw-surface-2 border border-fw-outline-variant flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="text-xs font-semibold text-fw-text">OLED Pitch Black</div>
+              <div className="text-[11px] text-fw-muted">
+                {supportsOled
+                  ? 'True #000000 canvas for dark OLED screens.'
+                  : 'Available in Dark modes only.'}
+              </div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={supportsOled && themeOledBlack}
+              disabled={!supportsOled}
+              onClick={() => setThemeOledBlack(!themeOledBlack)}
+              className={`px-2.5 py-1 rounded-lg border text-xs font-semibold shrink-0 transition ${
+                !supportsOled
+                  ? 'bg-fw-surface-3 border-fw-outline-variant text-fw-muted opacity-50 cursor-not-allowed'
+                  : themeOledBlack
+                    ? 'bg-fw-primary border-fw-primary text-fw-on-primary cursor-pointer'
+                    : 'bg-fw-surface-3 border-fw-outline-variant text-fw-text-secondary hover:text-fw-text cursor-pointer'
+              }`}
+            >
+              {supportsOled && themeOledBlack ? 'On' : 'Off'}
+            </button>
+          </div>
+
+          <div className="p-3 rounded-xl bg-fw-surface-2 border border-fw-outline-variant flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-xs font-semibold text-fw-text">Text Size</div>
+              <div className="text-[11px] text-fw-muted">Adjust reading density across feeds &amp; threads.</div>
+            </div>
+            <div className="inline-flex rounded-lg bg-fw-surface-3 p-0.5 border border-fw-outline-variant">
+              {FONT_SCALE_OPTIONS.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={themeFontScale === opt.id}
+                  onClick={() => setThemeFontScale(opt.id)}
+                  className={`px-2 py-1 rounded-md text-[11px] font-medium transition cursor-pointer ${
+                    themeFontScale === opt.id
+                      ? 'bg-fw-primary text-fw-on-primary shadow-sm'
+                      : 'text-fw-text-secondary hover:text-fw-text'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
         {/* Paired Accent selector (6 accents) */}
         <div className="space-y-2">
           <div className="text-xs font-semibold text-fw-text">Accent Color</div>
@@ -184,8 +269,8 @@ export function AppearanceSection({ isOpen, onToggle }: AppearanceSectionProps) 
               const selected = themeAccent === acc.id
               const dotHex =
                 acc.id === 'ember' && activeTheme.id !== 'ember'
-                  ? (activeTheme.swatches[activeTheme.defaultMode]?.[2] ?? acc.swatchDark)
-                  : themeMode === 'light'
+                  ? (activeTheme.swatches[activeTheme.defaultMode === 'light' ? 'light' : 'dark']?.[2] ?? acc.swatchDark)
+                  : effectiveMode === 'light'
                     ? acc.swatchLight
                     : acc.swatchDark
               return (

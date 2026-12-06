@@ -22,6 +22,7 @@ import {
   readStoredThemePreference,
   writeStoredThemePreference,
   type AccentId,
+  type FontScale,
   type ThemeId,
   type ThemeMode,
   type ThemePreference,
@@ -281,10 +282,14 @@ export interface SettingsState {
   themeId: ThemeId
   themeMode: ThemeMode
   themeAccent: AccentId
+  themeOledBlack: boolean
+  themeFontScale: FontScale
 
   setThemeId: (theme: ThemeId) => void
   setThemeMode: (mode: ThemeMode) => void
   setThemeAccent: (accent: AccentId) => void
+  setThemeOledBlack: (oledBlack: boolean) => void
+  setThemeFontScale: (fontScale: FontScale) => void
   resetAppearance: () => void
   syncAppearanceFromStorage: (pref: ThemePreference) => void
 
@@ -780,6 +785,8 @@ const initial = {
   themeId: initialAppearance.theme,
   themeMode: initialAppearance.mode,
   themeAccent: initialAppearance.accent,
+  themeOledBlack: Boolean(initialAppearance.oledBlack),
+  themeFontScale: initialAppearance.fontScale ?? 'default',
 }
 
 export const useSettingsStore = create<SettingsState>((set, get) => ({
@@ -792,6 +799,8 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
           theme,
           mode: get().themeMode,
           accent: get().themeAccent,
+          oledBlack: get().themeOledBlack,
+          fontScale: get().themeFontScale,
         }),
       ),
     )
@@ -799,6 +808,8 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       themeId: next.theme,
       themeMode: next.mode,
       themeAccent: next.accent,
+      themeOledBlack: Boolean(next.oledBlack),
+      themeFontScale: next.fontScale ?? 'default',
     })
   },
 
@@ -809,6 +820,8 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
           theme: get().themeId,
           mode,
           accent: get().themeAccent,
+          oledBlack: get().themeOledBlack,
+          fontScale: get().themeFontScale,
         }),
       ),
     )
@@ -816,6 +829,8 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       themeId: next.theme,
       themeMode: next.mode,
       themeAccent: next.accent,
+      themeOledBlack: Boolean(next.oledBlack),
+      themeFontScale: next.fontScale ?? 'default',
     })
   },
 
@@ -826,6 +841,8 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
           theme: get().themeId,
           mode: get().themeMode,
           accent,
+          oledBlack: get().themeOledBlack,
+          fontScale: get().themeFontScale,
         }),
       ),
     )
@@ -833,6 +850,50 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       themeId: next.theme,
       themeMode: next.mode,
       themeAccent: next.accent,
+      themeOledBlack: Boolean(next.oledBlack),
+      themeFontScale: next.fontScale ?? 'default',
+    })
+  },
+
+  setThemeOledBlack: (oledBlack) => {
+    const next = applyThemeToDocument(
+      writeStoredThemePreference(
+        normalizeThemePreference({
+          theme: get().themeId,
+          mode: get().themeMode,
+          accent: get().themeAccent,
+          oledBlack,
+          fontScale: get().themeFontScale,
+        }),
+      ),
+    )
+    set({
+      themeId: next.theme,
+      themeMode: next.mode,
+      themeAccent: next.accent,
+      themeOledBlack: Boolean(next.oledBlack),
+      themeFontScale: next.fontScale ?? 'default',
+    })
+  },
+
+  setThemeFontScale: (fontScale) => {
+    const next = applyThemeToDocument(
+      writeStoredThemePreference(
+        normalizeThemePreference({
+          theme: get().themeId,
+          mode: get().themeMode,
+          accent: get().themeAccent,
+          oledBlack: get().themeOledBlack,
+          fontScale,
+        }),
+      ),
+    )
+    set({
+      themeId: next.theme,
+      themeMode: next.mode,
+      themeAccent: next.accent,
+      themeOledBlack: Boolean(next.oledBlack),
+      themeFontScale: next.fontScale ?? 'default',
     })
   },
 
@@ -842,6 +903,8 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       themeId: next.theme,
       themeMode: next.mode,
       themeAccent: next.accent,
+      themeOledBlack: false,
+      themeFontScale: 'default',
     })
   },
 
@@ -851,6 +914,8 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       themeId: normalized.theme,
       themeMode: normalized.mode,
       themeAccent: normalized.accent,
+      themeOledBlack: Boolean(normalized.oledBlack),
+      themeFontScale: normalized.fontScale ?? 'default',
     })
   },
 

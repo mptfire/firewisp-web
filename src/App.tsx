@@ -10,6 +10,7 @@ import { useListsStore } from './lib/store/useListsStore'
 import { useLiveStore } from './lib/store/useLiveStore'
 import { useNostrStore } from './lib/store/useNostrStore'
 import { useSettingsStore } from './lib/store/useSettingsStore'
+import { subscribeSystemThemeChange } from './lib/theme'
 import { useWotStore } from './lib/store/useWotStore'
 import { Layout } from './components/Layout'
 import { FeedPage } from './pages/FeedPage'
@@ -159,7 +160,18 @@ export function App() {
     const unsubPool = initPoolListener()
     const unsubLive = subscribeLiveDiscovery()
     const unsubLiveness = useNostrStore.getState().startLivenessWatcher()
+    const unsubSystemTheme = subscribeSystemThemeChange(() => {
+      const s = useSettingsStore.getState()
+      return {
+        theme: s.themeId,
+        mode: s.themeMode,
+        accent: s.themeAccent,
+        ...(s.themeOledBlack ? { oledBlack: true } : {}),
+        ...(s.themeFontScale !== 'default' ? { fontScale: s.themeFontScale } : {}),
+      }
+    })
     return () => {
+      unsubSystemTheme()
       unsubLiveness()
       unsubPool()
       unsubLive()

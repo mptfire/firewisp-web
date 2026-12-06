@@ -305,7 +305,7 @@ export function NotificationsPage() {
             <div
               key={ev.id}
               className={`flex items-start gap-2.5 px-4 py-3 border-b border-fw-outline-variant hover:bg-fw-surface-2/60 transition ${
-                isUnread ? 'bg-emerald-500/[0.06] border-l-2 border-l-emerald-400' : ''
+                isUnread ? 'bg-fw-primary-container/65 border-l-2 border-l-fw-primary' : ''
               }`}
             >
               <div

@@ -473,7 +473,7 @@ export function ThreadPage() {
                 </button>
               </div>
             )}
-          <div className="bg-fw-surface-1">
+          <div className="bg-fw-primary-container/45 border-l-2 border-l-fw-primary">
             <NoteCard event={focusEvent} hideParentPreview={Boolean(parentEvent || rootEvent)} />
           </div>
           <Composer

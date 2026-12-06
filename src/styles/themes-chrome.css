@@ -4,42 +4,42 @@
 @font-face {
   font-family: "Silkscreen";
   font-style: normal;
-  font-weight: 400;
+  font-weight: 400 500;
   font-display: swap;
   src: url("/fonts/silkscreen-400.woff2") format("woff2");
 }
 @font-face {
   font-family: "Silkscreen";
   font-style: normal;
-  font-weight: 700;
+  font-weight: 600 800;
   font-display: swap;
   src: url("/fonts/silkscreen-700.woff2") format("woff2");
 }
 @font-face {
   font-family: "Orbitron";
   font-style: normal;
-  font-weight: 700;
+  font-weight: 400 800;
   font-display: swap;
   src: url("/fonts/orbitron-700.woff2") format("woff2");
 }
 @font-face {
   font-family: "JetBrains Mono";
   font-style: normal;
-  font-weight: 400;
+  font-weight: 400 500;
   font-display: swap;
   src: url("/fonts/jetbrains-mono-400.woff2") format("woff2");
 }
 @font-face {
   font-family: "JetBrains Mono";
   font-style: normal;
-  font-weight: 600;
+  font-weight: 600 800;
   font-display: swap;
   src: url("/fonts/jetbrains-mono-600.woff2") format("woff2");
 }
 @font-face {
   font-family: "Shippori Mincho";
   font-style: normal;
-  font-weight: 600;
+  font-weight: 400 800;
   font-display: swap;
   src: url("/fonts/shippori-mincho-600.woff2") format("woff2");
 }
@@ -57,7 +57,14 @@
 
 :root[data-fw-theme="ink"] [data-fw-brand],
 :root[data-fw-theme="ink"] h1,
-:root[data-fw-theme="ink"] h2 {
+:root[data-fw-theme="ink"] h2,
+:root[data-fw-theme="ink"] h3,
+:root[data-fw-theme="ink"] [data-fw-section-title],
+:root[data-fw-theme="ink"] nav[data-fw-nav] a,
+:root[data-fw-theme="ink"] [data-fw-feed-tabs] button,
+:root[data-fw-theme="ink"] .ember-gradient,
+:root[data-fw-theme="ink"] [data-fw-shell] button.bg-fw-primary,
+:root[data-fw-theme="ink"] [data-fw-primary-preview] {
   font-family: var(--fw-theme-display-font);
   letter-spacing: -0.015em;
 }
@@ -104,9 +111,34 @@
 
 :root[data-fw-theme="cyberpunk"] [data-fw-brand],
 :root[data-fw-theme="cyberpunk"] h1,
-:root[data-fw-theme="cyberpunk"] h2 {
+:root[data-fw-theme="cyberpunk"] h2,
+:root[data-fw-theme="cyberpunk"] h3,
+:root[data-fw-theme="cyberpunk"] [data-fw-section-title] {
   font-family: var(--fw-theme-display-font);
   letter-spacing: 0.03em;
+}
+
+:root[data-fw-theme="cyberpunk"] nav[data-fw-nav] a {
+  font-family: var(--fw-theme-display-font);
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+:root[data-fw-theme="cyberpunk"] [data-fw-feed-tabs] button {
+  font-family: var(--fw-theme-display-font);
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+:root[data-fw-theme="cyberpunk"] [data-fw-shell] button.bg-fw-primary,
+:root[data-fw-theme="cyberpunk"] [data-fw-primary-preview],
+:root[data-fw-theme="cyberpunk"] .ember-gradient {
+  font-family: var(--fw-theme-display-font);
+  font-size: 0.76rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
 }
 
 :root[data-fw-theme="cyberpunk"] [data-fw-shell] aside,
@@ -184,14 +216,27 @@
 
 :root[data-fw-theme="retro"] [data-fw-brand],
 :root[data-fw-theme="retro"] h1,
-:root[data-fw-theme="retro"] h2 {
+:root[data-fw-theme="retro"] h2,
+:root[data-fw-theme="retro"] h3 {
   font-family: var(--fw-theme-display-font);
+  letter-spacing: -0.02em;
+}
+
+:root[data-fw-theme="retro"] [data-fw-section-title] {
+  font-family: var(--fw-theme-display-font);
+  font-size: 0.78rem;
   letter-spacing: -0.02em;
 }
 
 :root[data-fw-theme="retro"] nav[data-fw-nav] a {
   font-family: var(--fw-theme-display-font);
   font-size: 0.72rem;
+  letter-spacing: -0.02em;
+}
+
+:root[data-fw-theme="retro"] [data-fw-feed-tabs] button {
+  font-family: var(--fw-theme-display-font);
+  font-size: 0.7rem;
   letter-spacing: -0.02em;
 }
 
@@ -308,9 +353,17 @@
 
 :root[data-fw-theme="telemetry"] [data-fw-brand],
 :root[data-fw-theme="telemetry"] h1,
-:root[data-fw-theme="telemetry"] h2 {
+:root[data-fw-theme="telemetry"] h2,
+:root[data-fw-theme="telemetry"] h3 {
   font-family: var(--fw-theme-display-font);
   letter-spacing: -0.02em;
+}
+
+:root[data-fw-theme="telemetry"] [data-fw-section-title] {
+  font-family: var(--fw-theme-ui-font);
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 
 :root[data-fw-theme="telemetry"] [data-fw-shell] aside,
@@ -351,4 +404,10 @@
   text-transform: uppercase;
   letter-spacing: 0.05em;
   font-size: 0.75rem;
+}
+
+/* True OLED pitch-black canvas override across all dark themes */
+:root.dark[data-fw-oled="true"] body {
+  background-color: var(--color-surface-0);
+  background-image: none;
 }
