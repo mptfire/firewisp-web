@@ -1,0 +1,406 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import {
+  ACCENT_DEFINITIONS,
+  applyThemeToDocument,
+  DEFAULT_THEME_PREF,
+  normalizeThemePreference,
+  readStoredThemePreference,
+  resolveThemeColor,
+  THEME_DEFINITIONS,
+  THEME_STORAGE_KEY,
+  writeStoredThemePreference,
+} from '../theme'
+import { useSettingsStore } from '../store/useSettingsStore'
+
+const ROOT_DIR = resolve(__dirname, '..', '..', '..')
+const TOKENS_CSS = readFileSync(resolve(ROOT_DIR, 'src/styles/tokens.css'), 'utf8')
+const COMPONENTS_CSS = readFileSync(resolve(ROOT_DIR, 'src/styles/components.css'), 'utf8')
+const MOTION_CSS = readFileSync(resolve(ROOT_DIR, 'src/styles/motion.css'), 'utf8')
+const INDEX_CSS = readFileSync(resolve(ROOT_DIR, 'src/index.css'), 'utf8')
+
+function createMemoryStorage(): Storage {
+  const map = new Map<string, string>()
+  return {
+    get length() {
+      return map.size
+    },
+    clear: () => map.clear(),
+    getItem: (k: string) => map.get(k) ?? null,
+    key: (i: number) => [...map.keys()][i] ?? null,
+    removeItem: (k: string) => {
+      map.delete(k)
+    },
+    setItem: (k: string, v: string) => {
+      map.set(k, v)
+    },
+  }
+}
+
+function relativeLuminance(hex: string): number {
+  const clean = hex.trim().replace(/^#/, '')
+  const full =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : clean.slice(0, 6)
+  const r = parseInt(full.slice(0, 2), 16) / 255
+  const g = parseInt(full.slice(2, 4), 16) / 255
+  const b = parseInt(full.slice(4, 6), 16) / 255
+  const lin = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
+  return 0.05 + 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+}
+
+function contrastRatio(hexA: string, hexB: string): number {
+  const la = relativeLuminance(hexA)
+  const lb = relativeLuminance(hexB)
+  return Math.max(la, lb) / Math.min(la, lb)
+}
+
+function parseCssBlocks(css: string): Array<{ selector: string; vars: Record<string, string> }> {
+  const stripped = css.replace(/\/\*[\s\S]*?\*\//g, '')
+  const blocks: Array<{ selector: string; vars: Record<string, string> }> = []
+  const re = /([^{}]+)\{([^{}]*)\}/g
+  let match: RegExpExecArray | null
+  while ((match = re.exec(stripped)) !== null) {
+    const selector = match[1].replace(/\s+/g, ' ').trim()
+    const body = match[2]
+    const vars: Record<string, string> = {}
+    for (const line of body.split(';')) {
+      const idx = line.indexOf(':')
+      if (idx <= 0) continue
+      const key = line.slice(0, idx).trim()
+      const val = line.slice(idx + 1).trim()
+      if (key.startsWith('--')) vars[key] = val
+    }
+    blocks.push({ selector, vars })
+  }
+  return blocks
+}
+
+function resolveColorVar(
+  name: string,
+  vars: Record<string, string>,
+  depth = 0,
+): string | null {
+  if (depth > 8) return null
+  const val = vars[name]
+  if (!val) return null
+  if (/^#[0-9a-fA-F]{3,6}$/.test(val)) return val
+  const varMatch = /^var\((--[a-zA-Z0-9-]+)\)$/.exec(val)
+  if (varMatch) return resolveColorVar(varMatch[1], vars, depth + 1)
+  return null
+}
+
+describe('Step 7 Stage A: Canonical Theme System, Pre-Paint Boot & WCAG Contrast', () => {
+  const origLs = (globalThis as { localStorage?: Storage }).localStorage
+
+  beforeEach(() => {
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: createMemoryStorage(),
+    })
+  })
+
+  afterEach(() => {
+    useSettingsStore.getState().resetAppearance()
+    if (origLs === undefined) {
+      delete (globalThis as { localStorage?: Storage }).localStorage
+    } else {
+      Object.defineProperty(globalThis, 'localStorage', {
+        configurable: true,
+        value: origLs,
+      })
+    }
+  })
+
+  it('normalizes JSON strings, legacy theme IDs, invalid values, and mode constraints', () => {
+    expect(normalizeThemePreference(null)).toEqual(DEFAULT_THEME_PREF)
+    expect(normalizeThemePreference('')).toEqual(DEFAULT_THEME_PREF)
+    expect(normalizeThemePreference('{invalid json')).toEqual(DEFAULT_THEME_PREF)
+    expect(normalizeThemePreference('unknown-theme')).toEqual(DEFAULT_THEME_PREF)
+
+    expect(normalizeThemePreference('ink')).toEqual({
+      theme: 'ink',
+      mode: 'light',
+      accent: 'ember',
+    })
+    expect(normalizeThemePreference('retro')).toEqual({
+      theme: 'retro',
+      mode: 'dark',
+      accent: 'ember',
+    })
+
+    // Clamps unsupported modes per palette
+    expect(
+      normalizeThemePreference({ theme: 'ink', mode: 'dark', accent: 'royal' }),
+    ).toEqual({
+      theme: 'ink',
+      mode: 'light',
+      accent: 'royal',
+    })
+    expect(
+      normalizeThemePreference({ theme: 'cyberpunk', mode: 'light', accent: 'teal' }),
+    ).toEqual({
+      theme: 'cyberpunk',
+      mode: 'dark',
+      accent: 'teal',
+    })
+    expect(
+      normalizeThemePreference(
+        JSON.stringify({ theme: 'ember', mode: 'light', accent: 'amethyst' }),
+      ),
+    ).toEqual({
+      theme: 'ember',
+      mode: 'light',
+      accent: 'amethyst',
+    })
+
+    // Unknown accent resets to 'ember'
+    expect(
+      normalizeThemePreference({ theme: 'telemetry', mode: 'dark', accent: 'neon-pink' }),
+    ).toEqual({
+      theme: 'telemetry',
+      mode: 'dark',
+      accent: 'ember',
+    })
+  })
+
+  it('reads/writes localStorage and falls back cleanly in memory when storage throws', () => {
+    const saved = writeStoredThemePreference({
+      theme: 'ember',
+      mode: 'light',
+      accent: 'magenta',
+    })
+    expect(saved).toEqual({ theme: 'ember', mode: 'light', accent: 'magenta' })
+    expect(JSON.parse(localStorage.getItem(THEME_STORAGE_KEY)!)).toEqual(saved)
+    expect(readStoredThemePreference()).toEqual(saved)
+
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: () => {
+          throw new Error('SecurityError')
+        },
+        setItem: () => {
+          throw new Error('QuotaExceededError')
+        },
+      },
+    })
+
+    expect(() =>
+      writeStoredThemePreference({ theme: 'retro', mode: 'dark', accent: 'teal' }),
+    ).not.toThrow()
+    expect(readStoredThemePreference()).toEqual({
+      theme: 'retro',
+      mode: 'dark',
+      accent: 'teal',
+    })
+  })
+
+  it('applies dataset attributes, .dark/.light classes, colorScheme, and theme-color meta tag', () => {
+    const classes = new Set<string>(['dark'])
+    const attrs: Record<string, string> = {}
+    let metaColor = '#0e0e11'
+    const fakeDoc = {
+      documentElement: {
+        dataset: {} as Record<string, string>,
+        style: { colorScheme: 'dark' } as CSSStyleDeclaration,
+        classList: {
+          remove: (...tokens: string[]) => tokens.forEach((t) => classes.delete(t)),
+          add: (...tokens: string[]) => tokens.forEach((t) => classes.add(t)),
+        },
+        removeAttribute: (name: string) => {
+          if (name === 'data-accent') {
+            delete fakeDoc.documentElement.dataset.accent
+          }
+          delete attrs[name]
+        },
+      } as unknown as HTMLElement,
+      querySelector: (sel: string) =>
+        sel === 'meta[name="theme-color"]'
+          ? ({
+              setAttribute: (_k: string, val: string) => {
+                metaColor = val
+              },
+            } as unknown as Element)
+          : null,
+    }
+
+    applyThemeToDocument({ theme: 'ink', mode: 'light', accent: 'royal' }, fakeDoc)
+    expect(fakeDoc.documentElement.dataset.fwTheme).toBe('ink')
+    expect(fakeDoc.documentElement.dataset.accent).toBe('royal')
+    expect(classes.has('light')).toBe(true)
+    expect(classes.has('dark')).toBe(false)
+    expect(fakeDoc.documentElement.style.colorScheme).toBe('light')
+    expect(metaColor).toBe(resolveThemeColor({ theme: 'ink', mode: 'light', accent: 'royal' }))
+
+    // Accent "ember" removes data-accent attribute so theme defaults apply cleanly
+    applyThemeToDocument({ theme: 'cyberpunk', mode: 'dark', accent: 'ember' }, fakeDoc)
+    expect(fakeDoc.documentElement.dataset.fwTheme).toBe('cyberpunk')
+    expect(fakeDoc.documentElement.dataset.accent).toBeUndefined()
+    expect(classes.has('dark')).toBe(true)
+    expect(classes.has('light')).toBe(false)
+    expect(metaColor).toBe('#080e15')
+  })
+
+  it('keeps local appearance preferences separate from Nostr account switches', () => {
+    const store = useSettingsStore.getState()
+    store.setThemeId('ember')
+    store.setThemeMode('light')
+    store.setThemeAccent('bitcoin')
+
+    expect(useSettingsStore.getState().themeId).toBe('ember')
+    expect(useSettingsStore.getState().themeMode).toBe('light')
+    expect(useSettingsStore.getState().themeAccent).toBe('bitcoin')
+
+    // Switching Nostr accounts must never wipe or reset browser appearance preference
+    store.switchSettingsAccount('a'.repeat(64))
+    expect(useSettingsStore.getState().themeId).toBe('ember')
+    expect(useSettingsStore.getState().themeMode).toBe('light')
+    expect(useSettingsStore.getState().themeAccent).toBe('bitcoin')
+  })
+
+  it('enforces token hygiene: no hexes outside tokens.css, no --fw-line: 1px collision, and no deleted animations', () => {
+    expect(TOKENS_CSS).toContain('--fw-hairline: 1px')
+    expect(TOKENS_CSS).not.toMatch(/--fw-line:\s*1px/)
+    expect(TOKENS_CSS).toContain('--fw-line: var(--color-outline-variant)')
+
+    for (const css of [COMPONENTS_CSS, MOTION_CSS, INDEX_CSS]) {
+      expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
+      expect(css).not.toContain('.nav-kitt-sweep')
+      expect(css).not.toContain('.fw-roam-')
+      expect(css).not.toContain('fw-notif-wisp-flicker')
+    }
+
+    expect(THEME_DEFINITIONS.map((t) => t.id)).toEqual([
+      'ember',
+      'ink',
+      'cyberpunk',
+      'retro',
+      'telemetry',
+    ])
+    expect(ACCENT_DEFINITIONS.map((a) => a.id)).toEqual([
+      'ember',
+      'bitcoin',
+      'royal',
+      'amethyst',
+      'teal',
+      'magenta',
+    ])
+  })
+
+  it('meets WCAG 2.1 AA contrast across all 6 theme/mode bases, all 6 surfaces, and all 6 paired accents', () => {
+    const blocks = parseCssBlocks(TOKENS_CSS)
+
+    const themeBlocks: Array<{ name: string; mode: 'dark' | 'light'; selectorMatch: string }> = [
+      { name: 'ember-dark', mode: 'dark', selectorMatch: ':root[data-fw-theme="ember"].dark' },
+      { name: 'ember-light', mode: 'light', selectorMatch: ':root[data-fw-theme="ember"].light' },
+      { name: 'ink', mode: 'light', selectorMatch: ':root[data-fw-theme="ink"]' },
+      { name: 'cyberpunk', mode: 'dark', selectorMatch: ':root[data-fw-theme="cyberpunk"]' },
+      { name: 'retro', mode: 'dark', selectorMatch: ':root[data-fw-theme="retro"]' },
+      { name: 'telemetry', mode: 'dark', selectorMatch: ':root[data-fw-theme="telemetry"]' },
+    ]
+
+    const textTokens = [
+      '--color-text',
+      '--color-text-secondary',
+      '--color-muted',
+      '--color-accent-text',
+      '--color-liked-text',
+      '--color-reposted-text',
+      '--color-verified-text',
+      '--color-zap-text',
+      '--color-following-text',
+      '--color-warning-text',
+      '--color-error-text',
+      '--color-success-text',
+    ]
+    const uiTokens = ['--color-outline', '--color-focus']
+    const surfaces = [
+      '--color-surface-0',
+      '--color-surface-1',
+      '--color-surface-2',
+      '--color-surface-3',
+      '--color-surface-4',
+      '--color-surface-variant',
+    ]
+
+    const errors: string[] = []
+
+    for (const tb of themeBlocks) {
+      const block = blocks.find((b) => b.selector.includes(tb.selectorMatch))
+      expect(block, `Missing token block for ${tb.name}`).toBeTruthy()
+      const vars = block!.vars
+
+      for (const sKey of surfaces) {
+        const bg = resolveColorVar(sKey, vars)
+        expect(bg, `Missing surface ${sKey} in ${tb.name}`).toBeTruthy()
+
+        for (const fgKey of textTokens) {
+          const fg = resolveColorVar(fgKey, vars)
+          expect(fg, `Missing ${fgKey} in ${tb.name}`).toBeTruthy()
+          const ratio = contrastRatio(fg!, bg!)
+          if (ratio < 4.5) {
+            errors.push(`${tb.name}: ${fgKey} (${fg}) on ${sKey} (${bg}) = ${ratio.toFixed(2)} < 4.5`)
+          }
+        }
+
+        for (const uiKey of uiTokens) {
+          const fg = resolveColorVar(uiKey, vars)
+          expect(fg, `Missing ${uiKey} in ${tb.name}`).toBeTruthy()
+          const ratio = contrastRatio(fg!, bg!)
+          if (ratio < 3.0) {
+            errors.push(`${tb.name}: ${uiKey} (${fg}) on ${sKey} (${bg}) = ${ratio.toFixed(2)} < 3.0`)
+          }
+        }
+      }
+
+      const primary = resolveColorVar('--color-primary', vars)!
+      const onPrimary = resolveColorVar('--color-on-primary', vars)!
+      const primaryHover = resolveColorVar('--color-primary-hover', vars)!
+      const onPrimaryHover = resolveColorVar('--color-on-primary-hover', vars)!
+      if (contrastRatio(onPrimary, primary) < 4.5) {
+        errors.push(`${tb.name}: on-primary on primary < 4.5`)
+      }
+      if (contrastRatio(onPrimaryHover, primaryHover) < 4.5) {
+        errors.push(`${tb.name}: on-primary-hover on primary-hover < 4.5`)
+      }
+
+      // Check every explicit accent override on top of this theme's surfaces
+      for (const acc of ACCENT_DEFINITIONS) {
+        if (acc.id === 'ember') continue
+        const accSelector =
+          tb.mode === 'light'
+            ? `:root.light[data-accent="${acc.id}"]`
+            : `:root[data-accent="${acc.id}"]`
+        const accBlock = blocks.find((b) => b.selector.includes(accSelector))
+        expect(accBlock, `Missing accent block ${accSelector}`).toBeTruthy()
+        const merged = { ...vars, ...accBlock!.vars }
+        const accPrimary = resolveColorVar('--color-primary', merged)!
+        const accOnPrimary = resolveColorVar('--color-on-primary', merged)!
+        const accHover = resolveColorVar('--color-primary-hover', merged)!
+        const accOnHover = resolveColorVar('--color-on-primary-hover', merged)!
+        const accText = resolveColorVar('--color-accent-text', merged)!
+        if (contrastRatio(accOnPrimary, accPrimary) < 4.5) {
+          errors.push(`${tb.name}+${acc.id}: on-primary on primary < 4.5`)
+        }
+        if (contrastRatio(accOnHover, accHover) < 4.5) {
+          errors.push(`${tb.name}+${acc.id}: on-primary-hover on primary-hover < 4.5`)
+        }
+        for (const sKey of surfaces) {
+          const bg = resolveColorVar(sKey, merged)!
+          const ratio = contrastRatio(accText, bg)
+          if (ratio < 4.5) {
+            errors.push(`${tb.name}+${acc.id}: accent-text on ${sKey} = ${ratio.toFixed(2)} < 4.5`)
+          }
+        }
+      }
+    }
+
+    expect(errors).toEqual([])
+  })
+})

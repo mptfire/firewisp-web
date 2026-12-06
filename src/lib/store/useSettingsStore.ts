@@ -15,6 +15,17 @@ import {
   type InterestFeedKey,
   type RelaySetFeedKey,
 } from '../nostr/nip51Sets'
+import {
+  applyThemeToDocument,
+  DEFAULT_THEME_PREF,
+  normalizeThemePreference,
+  readStoredThemePreference,
+  writeStoredThemePreference,
+  type AccentId,
+  type ThemeId,
+  type ThemeMode,
+  type ThemePreference,
+} from '../theme'
 
 const STORAGE_KEY = 'firewisp_settings_v1'
 const NWC_STORAGE_KEY = 'firewisp_nwc_v1'
@@ -267,6 +278,15 @@ export interface SettingsState {
   nwcUri: string
   nwcRememberDevice: boolean
   activeAccountPubkey: string | null
+  themeId: ThemeId
+  themeMode: ThemeMode
+  themeAccent: AccentId
+
+  setThemeId: (theme: ThemeId) => void
+  setThemeMode: (mode: ThemeMode) => void
+  setThemeAccent: (accent: AccentId) => void
+  resetAppearance: () => void
+  syncAppearanceFromStorage: (pref: ThemePreference) => void
 
   switchSettingsAccount: (nextPubkey: string | null) => void
   clearAccountNwc: (pubkey?: string | null) => void
@@ -753,10 +773,86 @@ function persist(state: SettingsState) {
   }
 }
 
-const initial = { ...loadInitial(), activeAccountPubkey: null as string | null }
+const initialAppearance = readStoredThemePreference()
+const initial = {
+  ...loadInitial(),
+  activeAccountPubkey: null as string | null,
+  themeId: initialAppearance.theme,
+  themeMode: initialAppearance.mode,
+  themeAccent: initialAppearance.accent,
+}
 
 export const useSettingsStore = create<SettingsState>((set, get) => ({
   ...initial,
+
+  setThemeId: (theme) => {
+    const next = applyThemeToDocument(
+      writeStoredThemePreference(
+        normalizeThemePreference({
+          theme,
+          mode: get().themeMode,
+          accent: get().themeAccent,
+        }),
+      ),
+    )
+    set({
+      themeId: next.theme,
+      themeMode: next.mode,
+      themeAccent: next.accent,
+    })
+  },
+
+  setThemeMode: (mode) => {
+    const next = applyThemeToDocument(
+      writeStoredThemePreference(
+        normalizeThemePreference({
+          theme: get().themeId,
+          mode,
+          accent: get().themeAccent,
+        }),
+      ),
+    )
+    set({
+      themeId: next.theme,
+      themeMode: next.mode,
+      themeAccent: next.accent,
+    })
+  },
+
+  setThemeAccent: (accent) => {
+    const next = applyThemeToDocument(
+      writeStoredThemePreference(
+        normalizeThemePreference({
+          theme: get().themeId,
+          mode: get().themeMode,
+          accent,
+        }),
+      ),
+    )
+    set({
+      themeId: next.theme,
+      themeMode: next.mode,
+      themeAccent: next.accent,
+    })
+  },
+
+  resetAppearance: () => {
+    const next = applyThemeToDocument(writeStoredThemePreference(DEFAULT_THEME_PREF))
+    set({
+      themeId: next.theme,
+      themeMode: next.mode,
+      themeAccent: next.accent,
+    })
+  },
+
+  syncAppearanceFromStorage: (pref) => {
+    const normalized = normalizeThemePreference(pref)
+    set({
+      themeId: normalized.theme,
+      themeMode: normalized.mode,
+      themeAccent: normalized.accent,
+    })
+  },
 
   switchSettingsAccount: (nextPubkey) => {
     const cleanNext = nextPubkey?.trim().toLowerCase()

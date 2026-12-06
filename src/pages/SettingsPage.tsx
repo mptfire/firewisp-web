@@ -26,6 +26,7 @@ import {
 } from 'lucide-react'
 import { AboutSection } from '../components/settings/AboutSection'
 import { AndroidSection } from '../components/settings/AndroidSection'
+import { AppearanceSection } from '../components/settings/AppearanceSection'
 import { BlossomSection } from '../components/settings/BlossomSection'
 import { PowSection } from '../components/settings/PowSection'
 import { SettingsSection } from '../components/settings/SettingsSection'
@@ -539,6 +540,12 @@ export function SettingsPage() {
           </Link>
         )}
       </div>
+
+      {/* Appearance (5 themes + Ember Light + 6 paired accents) */}
+      <AppearanceSection
+        isOpen={Boolean(openSections['appearance'])}
+        onToggle={toggleSection}
+      />
 
       {/* Optional Feed Tabs */}
       <SettingsSection

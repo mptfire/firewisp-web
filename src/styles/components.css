@@ -1,0 +1,300 @@
+/* Component primitive classes bound to semantic CSS variables. */
+.fw-note,
+.fw-panel,
+.fw-composer,
+.fw-menu,
+.fw-dialog,
+.fw-wheel,
+.fw-clock,
+.fw-live,
+.fw-zaps,
+.fw-chat,
+.fw-field,
+.fw-control {
+  font-family: var(--fw-font);
+  color: var(--color-text);
+  background-color: var(--color-surface);
+  border-color: var(--color-outline-variant);
+}
+
+.fw-note,
+.fw-live,
+.fw-zaps,
+.fw-panel {
+  border-radius: var(--fw-card-radius);
+  box-shadow: var(--fw-elevation-1);
+}
+
+.fw-composer,
+.fw-field {
+  background: var(--color-surface-2);
+  border: var(--fw-hairline) solid var(--color-outline);
+  border-radius: var(--fw-radius-md);
+  caret-color: var(--color-accent-text);
+}
+
+.fw-field::placeholder {
+  color: var(--color-muted);
+  opacity: 1;
+}
+
+.fw-menu,
+.fw-dialog,
+.fw-wheel {
+  background: var(--color-surface-2);
+  border: var(--fw-outline);
+  border-radius: var(--fw-radius-lg);
+  box-shadow: var(--fw-elevation-3);
+}
+
+.fw-overlay {
+  background: var(--fw-scrim);
+}
+
+.fw-nav,
+.fw-meta {
+  color: var(--color-muted);
+}
+
+.fw-nav svg,
+.fw-emote {
+  vertical-align: middle;
+}
+
+.fw-avatar {
+  border-radius: var(--fw-radius-full);
+}
+
+.fw-avatar[data-verified="true"] {
+  box-shadow: var(--fw-verified-ring);
+}
+
+.fw-verified {
+  color: var(--color-verified-text);
+}
+
+.fw-clock,
+.fw-wheel,
+.fw-zaps {
+  font-variant-numeric: var(--fw-tabular);
+}
+
+.fw-clock {
+  background: var(--color-surface-3);
+  color: var(--color-text);
+  border-radius: var(--fw-radius-xs);
+}
+
+.fw-wheel svg {
+  color: var(--color-accent-text);
+}
+
+.fw-prose {
+  font: var(--fw-body-large);
+  line-height: var(--fw-body-leading);
+}
+
+.fw-prose p + p {
+  margin-block-start: var(--fw-paragraph);
+}
+
+.fw-prose a {
+  color: var(--color-accent-text);
+  text-decoration: underline;
+}
+
+.fw-control {
+  border-radius: var(--fw-radius-sm);
+  cursor: pointer;
+  background: transparent;
+  transition: background-color var(--fw-duration) var(--fw-ease);
+}
+
+.fw-control:hover,
+.fw-field:hover {
+  background-color: var(--color-surface-3);
+}
+
+.fw-control:is(:active, [aria-pressed="true"], [aria-current="page"], [aria-selected="true"]) {
+  background-color: var(--fw-press);
+  box-shadow: var(--fw-selected);
+  color: var(--color-accent-text);
+}
+
+.fw-control.fw-primary {
+  color: var(--color-on-primary);
+  background: var(--color-primary);
+  transition-property: transform, background-color, color;
+}
+
+.fw-control.fw-primary:hover {
+  color: var(--color-on-primary-hover);
+  background: var(--color-primary-hover);
+}
+
+.fw-control.fw-primary:active {
+  color: var(--color-on-primary-container);
+  background: var(--color-primary-container);
+}
+
+.fw-control[data-action="like"][aria-pressed="true"] {
+  color: var(--color-liked-text);
+}
+
+.fw-control[data-action="repost"][aria-pressed="true"] {
+  color: var(--color-reposted-text);
+}
+
+.fw-zap,
+.fw-control[data-action="zap"],
+.fw-zaps strong {
+  color: var(--color-zap-text);
+}
+
+.fw-zap-mark {
+  fill: var(--color-zap);
+  stroke: var(--color-zap-text);
+}
+
+.fw-relay {
+  color: var(--color-text);
+  --dot: var(--color-relay-unknown);
+}
+
+.fw-relay[data-state="connected"] {
+  --dot: var(--color-relay-connected);
+}
+
+.fw-relay[data-state="connecting"] {
+  --dot: var(--color-relay-connecting);
+}
+
+.fw-relay[data-state="disconnected"] {
+  --dot: var(--color-relay-disconnected);
+}
+
+.fw-relay::before {
+  content: "● ";
+  color: var(--dot);
+}
+
+/* Media frames stay dark across all themes */
+.fw-player,
+.fw-lightbox,
+.fw-video-bar,
+.fw-player .fw-control,
+.fw-lightbox .fw-control,
+.fw-video-bar .fw-control {
+  background-color: var(--fw-media);
+  color: var(--fw-on-media);
+}
+
+:is(.fw-player, .fw-video-bar, .fw-lightbox) .fw-control:is(:hover, :active, [aria-pressed="true"]) {
+  color: var(--fw-media-focus);
+  box-shadow: inset 0 -2px currentColor;
+}
+
+.fw-vol-slider {
+  appearance: none;
+  height: var(--fw-track-height);
+  background: var(--fw-track);
+  border-radius: var(--fw-radius-full);
+  accent-color: var(--color-primary);
+}
+
+.fw-vol-slider[data-boosted="true"] {
+  background: var(--fw-boost);
+}
+
+.fw-vol-slider:active {
+  outline: var(--fw-ring);
+}
+
+.fw-vol-slider:disabled {
+  pointer-events: none;
+}
+
+:is(.fw-control, .fw-vol-slider, .fw-field, .fw-nav a, .fw-prose a):focus-visible {
+  outline: var(--fw-ring);
+  outline-offset: var(--fw-gap);
+}
+
+:is(.fw-player, .fw-video-bar, .fw-lightbox) :focus-visible {
+  outline-color: var(--fw-media-focus);
+}
+
+.fw-field:focus-visible {
+  border-color: var(--color-focus);
+}
+
+:is(.fw-control, .fw-field, .fw-vol-slider):is(:disabled, [aria-disabled="true"]) {
+  color: var(--color-muted) !important;
+  background: var(--color-surface-2) !important;
+  cursor: not-allowed;
+  box-shadow: none !important;
+  text-decoration: line-through;
+}
+
+.fw-control:is(:hover, :active):disabled {
+  transform: none;
+}
+
+.fw-control[data-action="zap"]:is(:active, [aria-pressed="true"]) {
+  color: var(--color-zap-text);
+}
+
+.fw-control:is([aria-disabled="true"], :disabled):focus-visible {
+  outline: var(--fw-ring);
+}
+
+/* Amethyst chat bubble system */
+.fw-chat {
+  padding: var(--fw-chat-padding);
+  gap: var(--fw-chat-gap);
+}
+
+.fw-chat .fw-avatar {
+  inline-size: var(--fw-avatar);
+  block-size: var(--fw-avatar);
+}
+
+.fw-reactions {
+  block-size: var(--fw-reaction);
+}
+
+.fw-bubble {
+  padding: var(--fw-bubble-padding);
+  background: var(--color-surface-3);
+  color: var(--color-text);
+  border-radius: var(--fw-bubble-them);
+}
+
+.fw-bubble[data-author="me"] {
+  background: var(--color-primary-container);
+  color: var(--color-on-primary-container);
+  border-radius: var(--fw-bubble-me);
+}
+
+.fw-bubble[data-author="me"][data-run="top"] {
+  border-radius: var(--fw-bubble-me-top);
+}
+
+.fw-bubble[data-author="me"][data-run="middle"] {
+  border-radius: var(--fw-bubble-me-middle);
+}
+
+.fw-bubble[data-author="me"][data-run="bottom"] {
+  border-radius: var(--fw-bubble-me-bottom);
+}
+
+.fw-bubble[data-author="them"][data-run="top"] {
+  border-radius: var(--fw-bubble-them-top);
+}
+
+.fw-bubble[data-author="them"][data-run="middle"] {
+  border-radius: var(--fw-bubble-them-middle);
+}
+
+.fw-bubble[data-author="them"][data-run="bottom"] {
+  border-radius: var(--fw-bubble-them-bottom);
+}

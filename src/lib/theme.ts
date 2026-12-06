@@ -1,0 +1,253 @@
+export const THEME_STORAGE_KEY = 'firewisp.web.theme.v1'
+
+export type ThemeId = 'ember' | 'ink' | 'cyberpunk' | 'retro' | 'telemetry'
+export type ThemeMode = 'dark' | 'light'
+export type AccentId = 'ember' | 'bitcoin' | 'royal' | 'amethyst' | 'teal' | 'magenta'
+
+export interface ThemePreference {
+  theme: ThemeId
+  mode: ThemeMode
+  accent: AccentId
+}
+
+export interface ThemeDefinition {
+  id: ThemeId
+  label: string
+  description: string
+  modes: readonly ThemeMode[]
+  defaultMode: ThemeMode
+  themeColor: { dark: string; light: string }
+  swatches: {
+    dark?: readonly [string, string, string, string]
+    light?: readonly [string, string, string, string]
+  }
+}
+
+export interface AccentDefinition {
+  id: AccentId
+  label: string
+  swatchDark: string
+  swatchLight: string
+}
+
+export const DEFAULT_THEME_PREF: ThemePreference = {
+  theme: 'ember',
+  mode: 'dark',
+  accent: 'ember',
+}
+
+export const THEME_DEFINITIONS: readonly ThemeDefinition[] = [
+  {
+    id: 'ember',
+    label: 'Ember',
+    description: 'Signature Obsidian & Warm Parchment palettes with Dark / Light modes.',
+    modes: ['dark', 'light'],
+    defaultMode: 'dark',
+    themeColor: { dark: '#0e0e11', light: '#faf7f2' },
+    swatches: {
+      dark: ['#0e0e11', '#15161c', '#e8590c', '#f4f1ea'],
+      light: ['#faf7f2', '#fffdf9', '#e65100', '#201e1c'],
+    },
+  },
+  {
+    id: 'ink',
+    label: 'Japanese Ink',
+    description: 'Warm washi paper, sumi ink typography, and vermilion stamp accents.',
+    modes: ['light'],
+    defaultMode: 'light',
+    themeColor: { dark: '#f6eddc', light: '#f6eddc' },
+    swatches: {
+      light: ['#f6eddc', '#fff9ed', '#a12b17', '#231f1b'],
+    },
+  },
+  {
+    id: 'cyberpunk',
+    label: 'Cyberpunk',
+    description: 'Deep marine night surfaces lit with amber telemetry and neon cyan focus.',
+    modes: ['dark'],
+    defaultMode: 'dark',
+    themeColor: { dark: '#080e15', light: '#080e15' },
+    swatches: {
+      dark: ['#080e15', '#101d28', '#ffb13c', '#effaff'],
+    },
+  },
+  {
+    id: 'retro',
+    label: 'Retro Gaming',
+    description: 'Synth indigo arcade cabinets paired with crisp phosphor mint.',
+    modes: ['dark'],
+    defaultMode: 'dark',
+    themeColor: { dark: '#100e29', light: '#100e29' },
+    swatches: {
+      dark: ['#100e29', '#1d183b', '#4feacf', '#fff7df'],
+    },
+  },
+  {
+    id: 'telemetry',
+    label: 'Bitcoin Telemetry',
+    description: 'Neutral matte graphite instrumentation with Bitcoin orange highlights.',
+    modes: ['dark'],
+    defaultMode: 'dark',
+    themeColor: { dark: '#141414', light: '#141414' },
+    swatches: {
+      dark: ['#141414', '#1d1d1d', '#f7931a', '#e4e4e4'],
+    },
+  },
+] as const
+
+export const ACCENT_DEFINITIONS: readonly AccentDefinition[] = [
+  { id: 'ember', label: 'Theme Default', swatchDark: '#e8590c', swatchLight: '#e65100' },
+  { id: 'bitcoin', label: 'Bitcoin Orange', swatchDark: '#f7931a', swatchLight: '#b66605' },
+  { id: 'royal', label: 'Royal Blue', swatchDark: '#82b1ff', swatchLight: '#4169e1' },
+  { id: 'amethyst', label: 'Amethyst Purple', swatchDark: '#9a82db', swatchLight: '#6200ee' },
+  { id: 'teal', label: 'Teal', swatchDark: '#80cbc4', swatchLight: '#00796b' },
+  { id: 'magenta', label: 'Magenta', swatchDark: '#f48fb1', swatchLight: '#ad1457' },
+] as const
+
+const THEME_MAP = new Map<ThemeId, ThemeDefinition>(THEME_DEFINITIONS.map((t) => [t.id, t]))
+const VALID_ACCENTS = new Set<AccentId>(ACCENT_DEFINITIONS.map((a) => a.id))
+
+let memoryFallbackPref: ThemePreference = { ...DEFAULT_THEME_PREF }
+
+/**
+ * Normalizes a persisted string, plain legacy theme ID (`'ink'`), or partial object into a
+ * valid `ThemePreference`, clamping mode to modes supported by the selected theme.
+ */
+export function normalizeThemePreference(raw: unknown): ThemePreference {
+  let obj: Record<string, unknown> | null = null
+
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim()
+    if (!trimmed) return { ...DEFAULT_THEME_PREF }
+    if (THEME_MAP.has(trimmed as ThemeId)) {
+      const def = THEME_MAP.get(trimmed as ThemeId)!
+      return {
+        theme: def.id,
+        mode: def.defaultMode,
+        accent: 'ember',
+      }
+    }
+    try {
+      const parsed: unknown = JSON.parse(trimmed)
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        obj = parsed as Record<string, unknown>
+      } else if (typeof parsed === 'string' && THEME_MAP.has(parsed as ThemeId)) {
+        const def = THEME_MAP.get(parsed as ThemeId)!
+        return {
+          theme: def.id,
+          mode: def.defaultMode,
+          accent: 'ember',
+        }
+      }
+    } catch {
+      return { ...DEFAULT_THEME_PREF }
+    }
+  } else if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    obj = raw as Record<string, unknown>
+  }
+
+  if (!obj) return { ...DEFAULT_THEME_PREF }
+
+  const rawTheme = typeof obj.theme === 'string' ? obj.theme.trim() : ''
+  const def = THEME_MAP.get(rawTheme as ThemeId) ?? THEME_MAP.get('ember')!
+  const rawMode = obj.mode === 'light' ? 'light' : obj.mode === 'dark' ? 'dark' : def.defaultMode
+  const mode: ThemeMode = (def.modes as readonly string[]).includes(rawMode)
+    ? rawMode
+    : def.defaultMode
+  const rawAccent = typeof obj.accent === 'string' ? obj.accent.trim() : ''
+  const accent: AccentId = VALID_ACCENTS.has(rawAccent as AccentId)
+    ? (rawAccent as AccentId)
+    : 'ember'
+
+  return {
+    theme: def.id,
+    mode,
+    accent,
+  }
+}
+
+export function resolveThemeColor(pref: ThemePreference): string {
+  const normalized = normalizeThemePreference(pref)
+  const def = THEME_MAP.get(normalized.theme) ?? THEME_MAP.get('ember')!
+  return normalized.mode === 'light' ? def.themeColor.light : def.themeColor.dark
+}
+
+export function getThemeDefinition(id: ThemeId): ThemeDefinition {
+  return THEME_MAP.get(id) ?? THEME_MAP.get('ember')!
+}
+
+export function readStoredThemePreference(): ThemePreference {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(THEME_STORAGE_KEY)
+      if (raw !== null) {
+        const normalized = normalizeThemePreference(raw)
+        memoryFallbackPref = normalized
+        return normalized
+      }
+    }
+  } catch {
+    // Fall back to memory copy when localStorage is unavailable or throws.
+  }
+  return { ...memoryFallbackPref }
+}
+
+export function writeStoredThemePreference(pref: ThemePreference): ThemePreference {
+  const normalized = normalizeThemePreference(pref)
+  memoryFallbackPref = normalized
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(THEME_STORAGE_KEY, JSON.stringify(normalized))
+    }
+  } catch {
+    // Keep memoryFallbackPref if storage quota/privacy blocks writes.
+  }
+  return normalized
+}
+
+export function applyThemeToDocument(
+  pref: ThemePreference,
+  doc: Pick<Document, 'documentElement' | 'querySelector'> | undefined = typeof document !==
+  'undefined'
+    ? document
+    : undefined,
+): ThemePreference {
+  const normalized = normalizeThemePreference(pref)
+  if (!doc) return normalized
+
+  const root = doc.documentElement
+  if (root) {
+    root.dataset.fwTheme = normalized.theme
+    if (normalized.accent !== 'ember') {
+      root.dataset.accent = normalized.accent
+    } else {
+      root.removeAttribute('data-accent')
+    }
+    root.classList.remove('dark', 'light')
+    root.classList.add(normalized.mode)
+    if (root.style) {
+      root.style.colorScheme = normalized.mode
+    }
+  }
+
+  const meta = doc.querySelector('meta[name="theme-color"]')
+  if (meta) {
+    meta.setAttribute('content', resolveThemeColor(normalized))
+  }
+
+  return normalized
+}
+
+export function subscribeThemeStorageSync(onChange: (pref: ThemePreference) => void): () => void {
+  if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
+    return () => {}
+  }
+  const handler = (e: StorageEvent) => {
+    if (e.key !== THEME_STORAGE_KEY && e.key !== null) return
+    const next = applyThemeToDocument(normalizeThemePreference(e.newValue))
+    memoryFallbackPref = next
+    onChange(next)
+  }
+  window.addEventListener('storage', handler)
+  return () => window.removeEventListener('storage', handler)
+}

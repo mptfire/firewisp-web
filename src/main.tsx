@@ -2,6 +2,17 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import { App } from './App'
+import {
+  applyThemeToDocument,
+  readStoredThemePreference,
+  subscribeThemeStorageSync,
+} from './lib/theme'
+import { useSettingsStore } from './lib/store/useSettingsStore'
+
+applyThemeToDocument(readStoredThemePreference())
+subscribeThemeStorageSync((pref) => {
+  useSettingsStore.getState().syncAppearanceFromStorage(pref)
+})
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

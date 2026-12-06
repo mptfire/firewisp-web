@@ -1,14 +1,115 @@
 @import "tailwindcss";
+@import "./styles/tokens.css";
+@import "./styles/components.css";
+@import "./styles/motion.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --color-fw-accent-text: var(--color-accent-text);
+  --color-fw-amethyst-blue: var(--color-amethyst-blue);
+  --color-fw-background: var(--color-background);
+  --color-fw-bitcoin: var(--color-bitcoin);
+  --color-fw-bitcoin-light: var(--color-bitcoin-light);
+  --color-fw-error: var(--color-error);
+  --color-fw-error-container: var(--color-error-container);
+  --color-fw-error-text: var(--color-error-text);
+  --color-fw-focus: var(--color-focus);
+  --color-fw-following: var(--color-following);
+  --color-fw-following-text: var(--color-following-text);
+  --color-fw-fundraiser: var(--color-fundraiser);
+  --color-fw-liked: var(--color-liked);
+  --color-fw-liked-text: var(--color-liked-text);
+  --color-fw-muted: var(--color-muted);
+  --color-fw-nip05: var(--color-nip05);
+  --color-fw-on-background: var(--color-on-background);
+  --color-fw-on-error: var(--color-on-error);
+  --color-fw-on-error-container: var(--color-on-error-container);
+  --color-fw-on-primary: var(--color-on-primary);
+  --color-fw-on-primary-container: var(--color-on-primary-container);
+  --color-fw-on-primary-hover: var(--color-on-primary-hover);
+  --color-fw-on-secondary: var(--color-on-secondary);
+  --color-fw-on-secondary-container: var(--color-on-secondary-container);
+  --color-fw-on-surface: var(--color-on-surface);
+  --color-fw-on-surface-variant: var(--color-on-surface-variant);
+  --color-fw-on-tertiary: var(--color-on-tertiary);
+  --color-fw-on-tertiary-container: var(--color-on-tertiary-container);
+  --color-fw-outline: var(--color-outline);
+  --color-fw-outline-variant: var(--color-outline-variant);
+  --color-fw-primary: var(--color-primary);
+  --color-fw-primary-container: var(--color-primary-container);
+  --color-fw-primary-hover: var(--color-primary-hover);
+  --color-fw-relay-connected: var(--color-relay-connected);
+  --color-fw-relay-connecting: var(--color-relay-connecting);
+  --color-fw-relay-disconnected: var(--color-relay-disconnected);
+  --color-fw-relay-unknown: var(--color-relay-unknown);
+  --color-fw-reposted: var(--color-reposted);
+  --color-fw-reposted-text: var(--color-reposted-text);
+  --color-fw-royal-blue: var(--color-royal-blue);
+  --color-fw-scroll: var(--color-scroll);
+  --color-fw-scroll-hover: var(--color-scroll-hover);
+  --color-fw-secondary: var(--color-secondary);
+  --color-fw-secondary-container: var(--color-secondary-container);
+  --color-fw-status-amber: var(--color-status-amber);
+  --color-fw-status-blue: var(--color-status-blue);
+  --color-fw-status-green: var(--color-status-green);
+  --color-fw-status-red: var(--color-status-red);
+  --color-fw-success: var(--color-success);
+  --color-fw-success-text: var(--color-success-text);
+  --color-fw-surface: var(--color-surface);
+  --color-fw-surface-0: var(--color-surface-0);
+  --color-fw-surface-1: var(--color-surface-1);
+  --color-fw-surface-2: var(--color-surface-2);
+  --color-fw-surface-3: var(--color-surface-3);
+  --color-fw-surface-4: var(--color-surface-4);
+  --color-fw-surface-variant: var(--color-surface-variant);
+  --color-fw-tertiary: var(--color-tertiary);
+  --color-fw-tertiary-container: var(--color-tertiary-container);
+  --color-fw-text: var(--color-text);
+  --color-fw-text-secondary: var(--color-text-secondary);
+  --color-fw-verified: var(--color-verified);
+  --color-fw-verified-text: var(--color-verified-text);
+  --color-fw-warning: var(--color-warning);
+  --color-fw-warning-secondary: var(--color-warning-secondary);
+  --color-fw-warning-text: var(--color-warning-text);
+  --color-fw-zap: var(--color-zap);
+  --color-fw-zap-text: var(--color-zap-text);
+  --font-fw: var(--fw-font);
+  --text-fw-4: var(--fw-size-4);
+  --text-fw-6: var(--fw-size-6);
+  --text-fw-8: var(--fw-size-8);
+  --text-fw-10: var(--fw-size-10);
+  --text-fw-12: var(--fw-size-12);
+  --text-fw-14: var(--fw-size-14);
+  --text-fw-16: var(--fw-size-16);
+  --text-fw-17: var(--fw-size-17);
+  --text-fw-18: var(--fw-size-18);
+  --text-fw-20: var(--fw-size-20);
+  --text-fw-22: var(--fw-size-22);
+  --text-fw-24: var(--fw-size-24);
+  --text-fw-28: var(--fw-size-28);
+  --text-fw-32: var(--fw-size-32);
+  --text-fw-36: var(--fw-size-36);
+  --text-fw-45: var(--fw-size-45);
+  --text-fw-57: var(--fw-size-57);
+  --radius-fw-none: var(--fw-radius-none);
+  --radius-fw-xs: var(--fw-radius-xs);
+  --radius-fw-sm: var(--fw-radius-sm);
+  --radius-fw-md: var(--fw-radius-md);
+  --radius-fw-lg: var(--fw-radius-lg);
+  --radius-fw-xl: var(--fw-radius-xl);
+  --radius-fw-full: var(--fw-radius-full);
+}
 
 @layer base {
   :root {
-    color-scheme: dark;
+    font-family: var(--fw-font);
   }
 
   body {
-    background-color: #0e0e11;
-    color: #f4f1ea;
-    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background-color: var(--color-background);
+    color: var(--color-on-background);
+    font: var(--fw-body-large);
   }
 
   ::-webkit-scrollbar {
@@ -16,14 +117,14 @@
     height: 8px;
   }
   ::-webkit-scrollbar-track {
-    background: #0e0e11;
+    background: var(--color-background);
   }
   ::-webkit-scrollbar-thumb {
-    background: #272730;
+    background: var(--color-scroll);
     border-radius: 4px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: #3a3a46;
+    background: var(--color-scroll-hover);
   }
 }
 
@@ -33,58 +134,58 @@
 }
 
 .ember-gradient {
-  background: linear-gradient(135deg, #e8590c 0%, #f59f00 100%);
+  background: var(--fw-gradient);
 }
 
 /* Custom Fire Wisp video audio slider thumb */
 .fw-vol-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 11px;
-  height: 11px;
+  width: var(--fw-thumb);
+  height: var(--fw-thumb);
   border-radius: 9999px;
-  background: #fff9db;
-  border: 1.5px solid #e8590c;
-  box-shadow: 0 0 6px rgba(232, 89, 12, 0.7);
+  background: var(--ember-50);
+  border: var(--fw-thumb-edge) solid var(--color-primary);
+  box-shadow: 0 0 6px var(--fw-effect-11);
   cursor: pointer;
-  transition: transform 120ms ease;
+  transition: transform var(--fw-duration) var(--fw-ease);
 }
 .fw-vol-slider:hover::-webkit-slider-thumb {
-  transform: scale(1.18);
+  transform: scale(var(--fw-thumb-scale));
 }
 .fw-vol-slider::-moz-range-thumb {
-  width: 11px;
-  height: 11px;
+  width: var(--fw-thumb);
+  height: var(--fw-thumb);
   border-radius: 9999px;
-  background: #fff9db;
-  border: 1.5px solid #e8590c;
-  box-shadow: 0 0 6px rgba(232, 89, 12, 0.7);
+  background: var(--ember-50);
+  border: var(--fw-thumb-edge) solid var(--color-primary);
+  box-shadow: 0 0 6px var(--fw-effect-11);
   cursor: pointer;
-  transition: transform 120ms ease;
+  transition: transform var(--fw-duration) var(--fw-ease);
 }
 .fw-vol-slider:hover::-moz-range-thumb {
-  transform: scale(1.18);
+  transform: scale(var(--fw-thumb-scale));
 }
 
 /* Bigger, high-contrast horizontal scrollbar for the Live Now stream strip */
 .live-scroll {
   scrollbar-width: auto;
-  scrollbar-color: #e8590c #181a24;
+  scrollbar-color: var(--color-primary) var(--color-surface-1);
 }
 .live-scroll::-webkit-scrollbar {
   height: 12px;
 }
 .live-scroll::-webkit-scrollbar-track {
-  background: #181a24;
+  background: var(--color-surface-1);
   border-radius: 9999px;
 }
 .live-scroll::-webkit-scrollbar-thumb {
-  background: #4e536b;
+  background: var(--color-outline);
   border-radius: 9999px;
-  border: 2px solid #181a24;
+  border: 2px solid var(--color-surface-1);
 }
 .live-scroll::-webkit-scrollbar-thumb:hover {
-  background: #e8590c;
+  background: var(--color-primary);
 }
 
 /* Orbiting animated glow border keyframes */
@@ -102,7 +203,7 @@
   isolation: isolate;
   overflow: hidden;
   border-radius: var(--fw-circuit-radius);
-  background: rgba(245, 159, 0, 0.25);
+  background: var(--fw-effect-12);
   padding: var(--fw-circuit-thickness);
   transition: box-shadow 300ms ease;
 }
@@ -119,18 +220,18 @@
   opacity: 0;
   background: conic-gradient(
     from 0deg,
-    rgba(245, 159, 0, 0.22) 0deg 175deg,
-    #f59f00 245deg,
-    #ffe066 315deg,
-    #fff9db 346deg,
-    rgba(245, 159, 0, 0.22) 360deg
+    var(--fw-effect-13) 0deg 175deg,
+    var(--fw-effect-10) 245deg,
+    var(--fw-effect-14) 315deg,
+    var(--ember-50) 346deg,
+    var(--fw-effect-13) 360deg
   );
   transform: translate(-50%, -50%) rotate(0deg);
   transition: opacity 250ms ease;
 }
 
 .fw-zap-circuit.fw-zap-circuit-active {
-  box-shadow: 0 0 18px -2px rgba(255, 212, 59, 0.6);
+  box-shadow: 0 0 18px -2px var(--fw-effect-15);
 }
 
 .fw-zap-circuit.fw-zap-circuit-active::before {
@@ -142,7 +243,7 @@
   position: relative;
   z-index: 1;
   border-radius: calc(var(--fw-circuit-radius) - var(--fw-circuit-thickness));
-  background: #15161c;
+  background: var(--fw-effect-16);
 }
 
 /* Full-screen gold perimeter circuit when a live zap > 100 sats arrives */
@@ -156,12 +257,12 @@
   opacity: 0;
   transition: opacity 320ms ease;
   -webkit-mask:
-    linear-gradient(#fff 0 0) content-box,
-    linear-gradient(#fff 0 0);
+    linear-gradient(var(--fw-effect-17) 0 0) content-box,
+    linear-gradient(var(--fw-effect-17) 0 0);
   -webkit-mask-composite: xor;
   mask:
-    linear-gradient(#fff 0 0) content-box,
-    linear-gradient(#fff 0 0);
+    linear-gradient(var(--fw-effect-17) 0 0) content-box,
+    linear-gradient(var(--fw-effect-17) 0 0);
   mask-composite: exclude;
 }
 
@@ -175,15 +276,15 @@
   pointer-events: none;
   background: conic-gradient(
     from 0deg,
-    rgba(245, 159, 0, 0.28) 0deg,
-    #f59f00 35deg,
-    #ffd43b 65deg,
-    #fff9db 82deg,
-    rgba(245, 159, 0, 0.22) 100deg 180deg,
-    #f59f00 215deg,
-    #ffd43b 245deg,
-    #fff9db 262deg,
-    rgba(245, 159, 0, 0.28) 280deg 360deg
+    var(--fw-effect-18) 0deg,
+    var(--fw-effect-10) 35deg,
+    var(--honey) 65deg,
+    var(--ember-50) 82deg,
+    var(--fw-effect-13) 100deg 180deg,
+    var(--fw-effect-10) 215deg,
+    var(--honey) 245deg,
+    var(--ember-50) 262deg,
+    var(--fw-effect-18) 280deg 360deg
   );
   transform: translate(-50%, -50%) rotate(0deg);
 }
@@ -207,8 +308,8 @@
   pointer-events: none;
   opacity: 0;
   box-shadow:
-    inset 0 0 26px 2px rgba(245, 159, 0, 0.35),
-    inset 0 0 8px 1px rgba(255, 224, 102, 0.55);
+    inset 0 0 26px 2px var(--fw-effect-19),
+    inset 0 0 8px 1px var(--fw-effect-20);
   transition: opacity 320ms ease;
 }
 
@@ -218,8 +319,8 @@
 
 .fw-screen-gold-glow.fw-screen-gold-mega {
   box-shadow:
-    inset 0 0 42px 4px rgba(245, 159, 0, 0.48),
-    inset 0 0 12px 2px rgba(255, 232, 102, 0.72);
+    inset 0 0 42px 4px var(--fw-effect-21),
+    inset 0 0 12px 2px var(--fw-effect-22);
 }
 
 /* Fire Wisp brand box hover styling */
@@ -243,7 +344,7 @@
 }
 
 .fw-flame-box:hover .fw-flame-box-inner {
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--fw-effect-23);
 }
 
 .fw-tab-hidden .fw-audio-marquee-track {
@@ -262,8 +363,20 @@
 
 .fw-audio-marquee {
   display: block;
-  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 7%, #000 93%, transparent 100%);
-  mask-image: linear-gradient(90deg, transparent 0%, #000 7%, #000 93%, transparent 100%);
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--fw-effect-39) 7%,
+    var(--fw-effect-39) 93%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--fw-effect-39) 7%,
+    var(--fw-effect-39) 93%,
+    transparent 100%
+  );
 }
 
 .fw-audio-marquee-track {
@@ -310,15 +423,13 @@
   }
 }
 
-/* BLOCKCLOCK mini (desktop sidebar brand box): split-flap style tile turn when the Bitcoin block height increments.
-   Changed tiles fold away with the old digit (out), then snap back with the new one (in); per-tile stagger
-   comes from an inline animation-delay set by the component. */
+/* BLOCKCLOCK mini (desktop sidebar brand box): split-flap style tile turn when the Bitcoin block height increments. */
 .fw-tile-turning {
-  color: #ffd43b;
-  border-color: rgba(232, 89, 12, 0.5);
+  color: var(--honey);
+  border-color: var(--fw-effect-56);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.05),
-    0 0 8px rgba(232, 89, 12, 0.4);
+    inset 0 1px 0 var(--fw-effect-57),
+    0 0 8px var(--fw-effect-58);
 }
 
 @keyframes fw-tile-turn-out {
@@ -340,11 +451,11 @@
 }
 
 .fw-tile-turn-out {
-  animation: fw-tile-turn-out 200ms cubic-bezier(0.55, 0.06, 0.68, 0.19) both;
+  animation: fw-tile-turn-out var(--fw-turn-out) cubic-bezier(0.55, 0.06, 0.68, 0.19) both;
 }
 
 .fw-tile-turn-in {
-  animation: fw-tile-turn-in 260ms cubic-bezier(0.18, 0.67, 0.4, 1.14) both;
+  animation: fw-tile-turn-in var(--fw-turn-in) cubic-bezier(0.18, 0.67, 0.4, 1.14) both;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1,0 +1,795 @@
+:root {
+  /* Ember palette primitives */
+  --ember-50: #fff9db;
+  --ember-100: #ffedca;
+  --ember-200: #ffd39e;
+  --ember-300: #ffaf63;
+  --ember-400: #ff922b;
+  --ember-500: #ff8a3d;
+  --ember-600: #e8590c;
+  --ember-700: #d9480f;
+  --ember-800: #b23b09;
+  --ember-900: #802e0f;
+  --ember-950: #401704;
+  --cream: #f4f1ea;
+  --ink: #0e0e11;
+  --gold: #f59f00;
+  --honey: #ffd43b;
+  --warm-100: #ece9e1;
+  --warm-200: #d4d2cb;
+  --warm-400: #9a9890;
+  --warm-500: #8c8a82;
+  --warm-600: #7c7a72;
+  --warm-700: #6f6d66;
+
+  /* Typography, elevation & geometry tokens */
+  --fw-font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --fw-scrim: rgb(5 6 9 / 0.82);
+  --fw-elevation-0: none;
+  --fw-elevation-1: 0 1px 3px rgb(0 0 0 / 0.16);
+  --fw-elevation-2: 0 6px 20px rgb(0 0 0 / 0.2);
+  --fw-elevation-3: 0 12px 36px rgb(0 0 0 / 0.26);
+  --fw-duration: 120ms;
+  --fw-ease: cubic-bezier(0.2, 0, 0, 1);
+  --fw-focus-width: 2px;
+  --fw-gap: 3px;
+  --fw-hairline: 1px;
+  --fw-thumb: 0.6875rem;
+  --fw-thumb-scale: 1.18;
+  --fw-body-leading: 1.5;
+  --fw-paragraph: 1.25rem;
+  --fw-bubble-padding: 0.4375rem 0.625rem 0.375rem;
+  --fw-avatar: 1.25rem;
+  --fw-reaction: 1.25rem;
+  --fw-chat-padding: 0.625rem;
+  --fw-chat-gap: 0.3125rem;
+  --fw-chat-half: 0.1875rem;
+  --fw-chat-large: 2.125rem;
+  --fw-size-4: 0.25rem;
+  --fw-size-6: 0.375rem;
+  --fw-size-8: 0.5rem;
+  --fw-size-10: 0.625rem;
+  --fw-size-12: 0.75rem;
+  --fw-size-14: 0.875rem;
+  --fw-size-16: 1rem;
+  --fw-size-17: 1.0625rem;
+  --fw-size-18: 1.125rem;
+  --fw-size-20: 1.25rem;
+  --fw-size-22: 1.375rem;
+  --fw-size-24: 1.5rem;
+  --fw-size-28: 1.75rem;
+  --fw-size-32: 2rem;
+  --fw-size-36: 2.25rem;
+  --fw-size-45: 2.8125rem;
+  --fw-size-57: 3.5625rem;
+  --fw-radius-none: 0rem;
+  --fw-radius-xs: 0.25rem;
+  --fw-radius-sm: 0.5rem;
+  --fw-radius-md: 0.75rem;
+  --fw-radius-lg: 1rem;
+  --fw-radius-xl: 1.75rem;
+  --fw-radius-full: 624.938rem;
+  --fw-card-radius: var(--fw-radius-lg);
+
+  --fw-display-large: 400 var(--fw-size-57) / var(--fw-body-leading) var(--fw-font);
+  --fw-display-medium: 400 var(--fw-size-45) / var(--fw-body-leading) var(--fw-font);
+  --fw-display-small: 400 var(--fw-size-36) / var(--fw-body-leading) var(--fw-font);
+  --fw-headline-large: 400 var(--fw-size-32) / var(--fw-body-leading) var(--fw-font);
+  --fw-headline-medium: 400 var(--fw-size-28) / var(--fw-body-leading) var(--fw-font);
+  --fw-headline-small: 400 var(--fw-size-24) / var(--fw-body-leading) var(--fw-font);
+  --fw-title-large: 500 var(--fw-size-22) / var(--fw-body-leading) var(--fw-font);
+  --fw-title-medium: 500 var(--fw-size-16) / var(--fw-body-leading) var(--fw-font);
+  --fw-title-small: 500 var(--fw-size-14) / var(--fw-body-leading) var(--fw-font);
+  --fw-body-large: 400 var(--fw-size-16) / var(--fw-body-leading) var(--fw-font);
+  --fw-body-medium: 400 var(--fw-size-14) / var(--fw-body-leading) var(--fw-font);
+  --fw-body-small: 400 var(--fw-size-12) / var(--fw-body-leading) var(--fw-font);
+  --fw-label-large: 500 var(--fw-size-14) / var(--fw-body-leading) var(--fw-font);
+  --fw-label-medium: 500 var(--fw-size-12) / var(--fw-body-leading) var(--fw-font);
+  --fw-label-small: 500 var(--fw-size-10) / var(--fw-body-leading) var(--fw-font);
+
+  /* Amethyst-inspired chat bubble corner runs */
+  --fw-bubble-me: 1.125rem 1.125rem 0.25rem 1.125rem;
+  --fw-bubble-me-top: 1.125rem 1.125rem 0.375rem 0.375rem;
+  --fw-bubble-me-middle: 0.375rem 0.375rem 0.375rem 0.375rem;
+  --fw-bubble-me-bottom: 0.375rem 0.375rem 0.25rem 1.125rem;
+  --fw-bubble-them: 0.25rem 1.125rem 1.125rem 1.125rem;
+  --fw-bubble-them-top: 0.25rem 1.125rem 0.375rem 0.375rem;
+  --fw-bubble-them-middle: 0.375rem 0.375rem 0.375rem 0.375rem;
+  --fw-bubble-them-bottom: 0.375rem 0.375rem 1.125rem 1.125rem;
+
+  /* Effects & perimeter tokens */
+  --fw-effect-10: #f59f00;
+  --fw-effect-11: rgba(232, 89, 12, 0.7);
+  --fw-effect-12: rgba(245, 159, 0, 0.25);
+  --fw-effect-13: rgba(245, 159, 0, 0.22);
+  --fw-effect-14: #ffe066;
+  --fw-effect-15: rgba(255, 212, 59, 0.6);
+  --fw-effect-16: var(--color-surface);
+  --fw-effect-17: #ffffff;
+  --fw-effect-18: rgba(245, 159, 0, 0.28);
+  --fw-effect-19: rgba(245, 159, 0, 0.35);
+  --fw-effect-20: rgba(255, 224, 102, 0.55);
+  --fw-effect-21: rgba(245, 159, 0, 0.48);
+  --fw-effect-22: rgba(255, 232, 102, 0.72);
+  --fw-effect-23: color-mix(in srgb, var(--color-text) 5%, transparent);
+  --fw-effect-39: #000000;
+  --fw-effect-56: rgba(232, 89, 12, 0.5);
+  --fw-effect-57: rgba(255, 255, 255, 0.05);
+  --fw-effect-58: rgba(232, 89, 12, 0.4);
+
+  /* Media player stays dark-framed across all themes */
+  --fw-media: var(--ink);
+  --fw-on-media: var(--cream);
+  --fw-media-focus: var(--honey);
+  --fw-control-track: #797983;
+  --fw-press: var(--color-surface-4);
+  --fw-outline: var(--fw-hairline) solid var(--color-outline-variant);
+  --fw-ring: var(--fw-focus-width) solid var(--color-focus);
+  --fw-gradient: linear-gradient(135deg, var(--color-primary) 0%, var(--color-primary-hover) 100%);
+  --fw-track: linear-gradient(
+    90deg,
+    var(--color-primary) 0%,
+    var(--color-primary-hover) var(--fw-fill, 0%),
+    var(--fw-control-track) var(--fw-fill, 0%)
+  );
+  --fw-boost: linear-gradient(
+    90deg,
+    var(--ember-600),
+    var(--gold) 50%,
+    var(--honey) var(--fw-fill, 100%),
+    var(--fw-control-track) var(--fw-fill, 100%)
+  );
+  --fw-tabular: tabular-nums;
+  --fw-selected: inset 0 -2px var(--color-accent-text);
+  --fw-verified-ring: 0 0 0 2px var(--color-surface), 0 0 0 4px var(--color-verified-text);
+  --fw-underline: 2px;
+  --fw-thumb-edge: 1.5px;
+  --fw-track-height: 0.375rem;
+
+  /* Timing */
+  --fw-idle: 4200ms;
+  --fw-burst: 280ms;
+  --fw-live: 2200ms;
+  --fw-breathe: 1.035;
+  --fw-pop: 1.14;
+  --fw-dim: 0.68;
+  --fw-soft-ease: ease-in-out;
+  --fw-turn-out: 200ms;
+  --fw-turn-in: 260ms;
+
+  /* Bridge aliases matching FireWisp-Web/starter/themes.css */
+  --fw-canvas: var(--color-surface-0);
+  --fw-panel: var(--color-surface-1);
+  --fw-line: var(--color-outline-variant);
+  --fw-text: var(--color-text);
+  --fw-muted: var(--color-muted);
+  --fw-accent: var(--color-primary);
+  --fw-on-accent: var(--color-on-primary);
+  --fw-focus: var(--color-focus);
+  --fw-success: var(--color-success-text);
+  --fw-danger: var(--color-error-text);
+  --fw-control: var(--color-outline);
+  --fw-radius: var(--fw-card-radius);
+}
+
+/* ============================================================================
+ * Theme 1 (Default): Ember Dark
+ * ========================================================================== */
+:root,
+:root.dark,
+:root[data-fw-theme="ember"].dark {
+  color-scheme: dark;
+  --color-scheme: dark;
+  --color-surface-0: #0e0e11;
+  --color-surface-1: #15161c;
+  --color-surface-2: #20222c;
+  --color-surface-3: #232530;
+  --color-surface-4: #2a2d3a;
+  --color-surface-variant: #262938;
+  --color-text: #f4f1ea;
+  --color-text-secondary: #d4d2cb;
+  --color-muted: #bbb8b1;
+  --color-outline: #9999a4;
+  --color-outline-variant: #444753;
+  --color-scroll: #272730;
+  --color-scroll-hover: #3a3a46;
+
+  --color-primary: #e8590c;
+  --color-primary-hover: #ff922b;
+  --color-on-primary: #090807;
+  --color-on-primary-hover: #090807;
+  --color-accent-text: #ffb16d;
+  --color-focus: var(--color-accent-text);
+
+  --color-secondary: #ffd43b;
+  --color-on-secondary: #201507;
+  --color-secondary-container: #433214;
+  --color-tertiary: #80cbc4;
+  --color-on-tertiary: #071917;
+  --color-tertiary-container: #173836;
+  --color-error: #f34747;
+  --color-on-error: #090607;
+  --color-error-container: #4b2129;
+  --color-warning: #f8de22;
+  --color-warning-secondary: #e1c419;
+  --color-success: #99cc33;
+  --color-fundraiser: #61a229;
+  --color-status-green: #81c784;
+  --color-status-red: #ef9a9a;
+  --color-status-amber: #ffd54f;
+  --color-status-blue: #2196f3;
+  --color-relay-unknown: #9a9890;
+  --color-verified: #6e5490;
+
+  --color-warning-text: #fde16a;
+  --color-error-text: #ff9999;
+  --color-success-text: #b1e67e;
+  --color-liked-text: #ff91ac;
+  --color-reposted-text: #86df96;
+  --color-zap-text: #ffa940;
+  --color-verified-text: #d0bcff;
+  --color-following-text: #80e8d9;
+
+  --color-liked: #ca395f;
+  --color-reposted: #59bc6d;
+  --color-following: #03dac5;
+  --color-zap: #f7931a;
+  --color-nip05: #b198ec;
+  --color-bitcoin-light: #b66605;
+  --color-royal-blue: #4169e1;
+  --color-amethyst-blue: #4db8ff;
+
+  --color-background: var(--color-surface-0);
+  --color-surface: var(--color-surface-1);
+  --color-on-background: var(--color-text);
+  --color-on-surface: var(--color-text);
+  --color-on-surface-variant: var(--color-text-secondary);
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-on-primary-container: var(--color-text);
+  --color-on-secondary-container: var(--color-text);
+  --color-on-tertiary-container: var(--color-text);
+  --color-on-error-container: var(--color-text);
+  --color-relay-connected: var(--color-status-green);
+  --color-relay-connecting: var(--color-warning);
+  --color-relay-disconnected: var(--color-status-red);
+  --color-bitcoin: var(--color-zap);
+  --fw-card-radius: var(--fw-radius-lg);
+}
+
+/* ============================================================================
+ * Theme 1b: Ember Light
+ * ========================================================================== */
+:root.light,
+:root[data-fw-theme="ember"].light {
+  color-scheme: light;
+  --color-scheme: light;
+  --color-surface-0: #faf7f2;
+  --color-surface-1: #fffdf9;
+  --color-surface-2: #f4f1ea;
+  --color-surface-3: #f0ece4;
+  --color-surface-4: #eae6de;
+  --color-surface-variant: #eeeae3;
+  --color-text: #201e1c;
+  --color-text-secondary: #413e38;
+  --color-muted: #58544f;
+  --color-outline: #726e67;
+  --color-outline-variant: #d3cec5;
+  --color-scroll: #b7b2a9;
+  --color-scroll-hover: #918c82;
+
+  --color-primary: #e65100;
+  --color-primary-hover: #b63f08;
+  --color-on-primary: #090807;
+  --color-on-primary-hover: #fff9db;
+  --color-accent-text: #913208;
+  --color-focus: var(--color-accent-text);
+
+  --color-secondary: #785100;
+  --color-on-secondary: #fff9db;
+  --color-secondary-container: #ffe6aa;
+  --color-tertiary: #00675c;
+  --color-on-tertiary: #fff9db;
+  --color-tertiary-container: #c2eee4;
+  --color-error: #c62828;
+  --color-on-error: #fff9db;
+  --color-error-container: #ffdfdc;
+  --color-warning: #ffcc00;
+  --color-warning-secondary: #c09b14;
+  --color-success: #339900;
+  --color-fundraiser: #3db601;
+  --color-status-green: #4caf50;
+  --color-status-red: #f44336;
+  --color-status-amber: #ffb300;
+  --color-status-blue: #2196f3;
+  --color-relay-unknown: #7c7a72;
+  --color-verified: #a770f3;
+
+  --color-warning-text: #745000;
+  --color-error-text: #a51a26;
+  --color-success-text: #315e0a;
+  --color-liked-text: #a61744;
+  --color-reposted-text: #236332;
+  --color-zap-text: #824000;
+  --color-verified-text: #613791;
+  --color-following-text: #005c51;
+
+  --color-liked: #ca395f;
+  --color-reposted: #59bc6d;
+  --color-following: #03dac5;
+  --color-zap: #f7931a;
+  --color-nip05: #b198ec;
+  --color-bitcoin-light: #b66605;
+  --color-royal-blue: #4169e1;
+  --color-amethyst-blue: #0096ff;
+
+  --color-background: var(--color-surface-0);
+  --color-surface: var(--color-surface-1);
+  --color-on-background: var(--color-text);
+  --color-on-surface: var(--color-text);
+  --color-on-surface-variant: var(--color-text-secondary);
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-on-primary-container: var(--color-text);
+  --color-on-secondary-container: var(--color-text);
+  --color-on-tertiary-container: var(--color-text);
+  --color-on-error-container: var(--color-text);
+  --color-relay-connected: var(--color-status-green);
+  --color-relay-connecting: var(--color-warning);
+  --color-relay-disconnected: var(--color-status-red);
+  --color-bitcoin: var(--color-zap);
+  --fw-card-radius: var(--fw-radius-lg);
+}
+
+/* ============================================================================
+ * Theme 2: Japanese Ink (Light washi)
+ * ========================================================================== */
+:root[data-fw-theme="ink"] {
+  color-scheme: light;
+  --color-scheme: light;
+  --color-surface-0: #f6eddc;
+  --color-surface-1: #fff9ed;
+  --color-surface-2: #efe4cf;
+  --color-surface-3: #e8dcc4;
+  --color-surface-4: #dfd1b5;
+  --color-surface-variant: #ece0c9;
+  --color-text: #231f1b;
+  --color-text-secondary: #3f3830;
+  --color-muted: #574d40;
+  --color-outline: #625647;
+  --color-outline-variant: #d5c6ad;
+  --color-scroll: #c5b49a;
+  --color-scroll-hover: #9c8c74;
+
+  --color-primary: #a12b17;
+  --color-primary-hover: #831f0f;
+  --color-on-primary: #ffffff;
+  --color-on-primary-hover: #ffffff;
+  --color-accent-text: #8c2311;
+  --color-focus: #204977;
+
+  --color-secondary: #785100;
+  --color-on-secondary: #fff9db;
+  --color-secondary-container: #ffe6aa;
+  --color-tertiary: #00675c;
+  --color-on-tertiary: #fff9db;
+  --color-tertiary-container: #c2eee4;
+  --color-error: #c62828;
+  --color-on-error: #fff9db;
+  --color-error-container: #ffdfdc;
+  --color-warning: #ffcc00;
+  --color-warning-secondary: #c09b14;
+  --color-success: #236343;
+  --color-fundraiser: #3db601;
+  --color-status-green: #4caf50;
+  --color-status-red: #f44336;
+  --color-status-amber: #ffb300;
+  --color-status-blue: #2196f3;
+  --color-relay-unknown: #7c7a72;
+  --color-verified: #7d4cc2;
+
+  --color-warning-text: #664500;
+  --color-error-text: #8e1630;
+  --color-success-text: #1f593b;
+  --color-liked-text: #97143d;
+  --color-reposted-text: #1e592b;
+  --color-zap-text: #753900;
+  --color-verified-text: #562f85;
+  --color-following-text: #005248;
+
+  --color-liked: #ca395f;
+  --color-reposted: #59bc6d;
+  --color-following: #03dac5;
+  --color-zap: #f7931a;
+  --color-nip05: #b198ec;
+  --color-bitcoin-light: #b66605;
+  --color-royal-blue: #4169e1;
+  --color-amethyst-blue: #0096ff;
+
+  --color-background: var(--color-surface-0);
+  --color-surface: var(--color-surface-1);
+  --color-on-background: var(--color-text);
+  --color-on-surface: var(--color-text);
+  --color-on-surface-variant: var(--color-text-secondary);
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-on-primary-container: var(--color-text);
+  --color-on-secondary-container: var(--color-text);
+  --color-on-tertiary-container: var(--color-text);
+  --color-on-error-container: var(--color-text);
+  --color-relay-connected: var(--color-status-green);
+  --color-relay-connecting: var(--color-warning);
+  --color-relay-disconnected: var(--color-status-red);
+  --color-bitcoin: var(--color-zap);
+  --fw-card-radius: 0.5rem;
+}
+
+/* ============================================================================
+ * Theme 3: Cyberpunk (Deep navy & neon amber/cyan)
+ * ========================================================================== */
+:root[data-fw-theme="cyberpunk"] {
+  color-scheme: dark;
+  --color-scheme: dark;
+  --color-surface-0: #080e15;
+  --color-surface-1: #101d28;
+  --color-surface-2: #162836;
+  --color-surface-3: #1b3142;
+  --color-surface-4: #213b4f;
+  --color-surface-variant: #182d3d;
+  --color-text: #effaff;
+  --color-text-secondary: #cde7f2;
+  --color-muted: #a5c8d6;
+  --color-outline: #7ba9bc;
+  --color-outline-variant: #244151;
+  --color-scroll: #1c3647;
+  --color-scroll-hover: #2c5269;
+
+  --color-primary: #ffb13c;
+  --color-primary-hover: #ffc56b;
+  --color-on-primary: #141019;
+  --color-on-primary-hover: #141019;
+  --color-accent-text: #ffc266;
+  --color-focus: #38eaff;
+
+  --color-secondary: #38eaff;
+  --color-on-secondary: #06181c;
+  --color-secondary-container: #0c3540;
+  --color-tertiary: #56edb5;
+  --color-on-tertiary: #061b13;
+  --color-tertiary-container: #123c2f;
+  --color-error: #ff5c8a;
+  --color-on-error: #090607;
+  --color-error-container: #4b1d2e;
+  --color-warning: #f8de22;
+  --color-warning-secondary: #e1c419;
+  --color-success: #56edb5;
+  --color-fundraiser: #61a229;
+  --color-status-green: #56edb5;
+  --color-status-red: #ff86b9;
+  --color-status-amber: #ffb13c;
+  --color-status-blue: #38eaff;
+  --color-relay-unknown: #7ba9bc;
+  --color-verified: #7d64b8;
+
+  --color-warning-text: #ffe46e;
+  --color-error-text: #ff9ec7;
+  --color-success-text: #72f4c4;
+  --color-liked-text: #ff9cba;
+  --color-reposted-text: #78f0a4;
+  --color-zap-text: #ffb954;
+  --color-verified-text: #d7c7ff;
+  --color-following-text: #6ef0ff;
+
+  --color-liked: #ca395f;
+  --color-reposted: #59bc6d;
+  --color-following: #03dac5;
+  --color-zap: #f7931a;
+  --color-nip05: #b198ec;
+  --color-bitcoin-light: #b66605;
+  --color-royal-blue: #4169e1;
+  --color-amethyst-blue: #4db8ff;
+
+  --color-background: var(--color-surface-0);
+  --color-surface: var(--color-surface-1);
+  --color-on-background: var(--color-text);
+  --color-on-surface: var(--color-text);
+  --color-on-surface-variant: var(--color-text-secondary);
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-on-primary-container: var(--color-text);
+  --color-on-secondary-container: var(--color-text);
+  --color-on-tertiary-container: var(--color-text);
+  --color-on-error-container: var(--color-text);
+  --color-relay-connected: var(--color-status-green);
+  --color-relay-connecting: var(--color-warning);
+  --color-relay-disconnected: var(--color-status-red);
+  --color-bitcoin: var(--color-zap);
+  --fw-card-radius: 0.5rem;
+}
+
+/* ============================================================================
+ * Theme 4: Retro Gaming (Synth indigo & phosphor mint)
+ * ========================================================================== */
+:root[data-fw-theme="retro"] {
+  color-scheme: dark;
+  --color-scheme: dark;
+  --color-surface-0: #100e29;
+  --color-surface-1: #1d183b;
+  --color-surface-2: #26204c;
+  --color-surface-3: #2d2659;
+  --color-surface-4: #352d68;
+  --color-surface-variant: #292252;
+  --color-text: #fff7df;
+  --color-text-secondary: #e2daf2;
+  --color-muted: #c9c1e6;
+  --color-outline: #a69bd1;
+  --color-outline-variant: #514775;
+  --color-scroll: #362e63;
+  --color-scroll-hover: #4e438a;
+
+  --color-primary: #4feacf;
+  --color-primary-hover: #7cf3de;
+  --color-on-primary: #100e29;
+  --color-on-primary-hover: #100e29;
+  --color-accent-text: #7ef7e1;
+  --color-focus: #ffd768;
+
+  --color-secondary: #ffd768;
+  --color-on-secondary: #1e1605;
+  --color-secondary-container: #4a3916;
+  --color-tertiary: #ff919f;
+  --color-on-tertiary: #230910;
+  --color-tertiary-container: #472133;
+  --color-error: #ff6b7f;
+  --color-on-error: #10090d;
+  --color-error-container: #4b2030;
+  --color-warning: #ffd768;
+  --color-warning-secondary: #e1c419;
+  --color-success: #85ef96;
+  --color-fundraiser: #61a229;
+  --color-status-green: #85ef96;
+  --color-status-red: #ff919f;
+  --color-status-amber: #ffd768;
+  --color-status-blue: #7cc4ff;
+  --color-relay-unknown: #988bc6;
+  --color-verified: #7d64b8;
+
+  --color-warning-text: #ffe588;
+  --color-error-text: #ffb0bb;
+  --color-success-text: #a1f7b0;
+  --color-liked-text: #ffa8bf;
+  --color-reposted-text: #9bf5ac;
+  --color-zap-text: #ffbe66;
+  --color-verified-text: #e0d1ff;
+  --color-following-text: #7ef7e1;
+
+  --color-liked: #ca395f;
+  --color-reposted: #59bc6d;
+  --color-following: #03dac5;
+  --color-zap: #f7931a;
+  --color-nip05: #b198ec;
+  --color-bitcoin-light: #b66605;
+  --color-royal-blue: #4169e1;
+  --color-amethyst-blue: #4db8ff;
+
+  --color-background: var(--color-surface-0);
+  --color-surface: var(--color-surface-1);
+  --color-on-background: var(--color-text);
+  --color-on-surface: var(--color-text);
+  --color-on-surface-variant: var(--color-text-secondary);
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-on-primary-container: var(--color-text);
+  --color-on-secondary-container: var(--color-text);
+  --color-on-tertiary-container: var(--color-text);
+  --color-on-error-container: var(--color-text);
+  --color-relay-connected: var(--color-status-green);
+  --color-relay-connecting: var(--color-warning);
+  --color-relay-disconnected: var(--color-status-red);
+  --color-bitcoin: var(--color-zap);
+  --fw-card-radius: 0.25rem;
+}
+
+/* ============================================================================
+ * Theme 5: Bitcoin Telemetry (Neutral slate & Bitcoin orange)
+ * ========================================================================== */
+:root[data-fw-theme="telemetry"] {
+  color-scheme: dark;
+  --color-scheme: dark;
+  --color-surface-0: #141414;
+  --color-surface-1: #1d1d1d;
+  --color-surface-2: #242424;
+  --color-surface-3: #2b2b2b;
+  --color-surface-4: #333333;
+  --color-surface-variant: #272727;
+  --color-text: #e4e4e4;
+  --color-text-secondary: #cccccc;
+  --color-muted: #bbbbbb;
+  --color-outline: #9e9e9e;
+  --color-outline-variant: #383838;
+  --color-scroll: #2e2e2e;
+  --color-scroll-hover: #474747;
+
+  --color-primary: #f7931a;
+  --color-primary-hover: #ffb357;
+  --color-on-primary: #141414;
+  --color-on-primary-hover: #141414;
+  --color-accent-text: #ffb761;
+  --color-focus: #ffc376;
+
+  --color-secondary: #ffd43b;
+  --color-on-secondary: #1e1607;
+  --color-secondary-container: #433214;
+  --color-tertiary: #8cdfad;
+  --color-on-tertiary: #081c11;
+  --color-tertiary-container: #183625;
+  --color-error: #f34747;
+  --color-on-error: #090607;
+  --color-error-container: #4b2129;
+  --color-warning: #f8de22;
+  --color-warning-secondary: #e1c419;
+  --color-success: #8cdfad;
+  --color-fundraiser: #61a229;
+  --color-status-green: #8cdfad;
+  --color-status-red: #ff9393;
+  --color-status-amber: #ffd54f;
+  --color-status-blue: #4db8ff;
+  --color-relay-unknown: #9e9e9e;
+  --color-verified: #6e5490;
+
+  --color-warning-text: #fde16a;
+  --color-error-text: #ffa3a3;
+  --color-success-text: #8cdfad;
+  --color-liked-text: #ff99b3;
+  --color-reposted-text: #8fe39f;
+  --color-zap-text: #ffb357;
+  --color-verified-text: #d7c7ff;
+  --color-following-text: #84ebe0;
+
+  --color-liked: #ca395f;
+  --color-reposted: #59bc6d;
+  --color-following: #03dac5;
+  --color-zap: #f7931a;
+  --color-nip05: #b198ec;
+  --color-bitcoin-light: #b66605;
+  --color-royal-blue: #4169e1;
+  --color-amethyst-blue: #4db8ff;
+
+  --color-background: var(--color-surface-0);
+  --color-surface: var(--color-surface-1);
+  --color-on-background: var(--color-text);
+  --color-on-surface: var(--color-text);
+  --color-on-surface-variant: var(--color-text-secondary);
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-on-primary-container: var(--color-text);
+  --color-on-secondary-container: var(--color-text);
+  --color-on-tertiary-container: var(--color-text);
+  --color-on-error-container: var(--color-text);
+  --color-relay-connected: var(--color-status-green);
+  --color-relay-connecting: var(--color-warning);
+  --color-relay-disconnected: var(--color-status-red);
+  --color-bitcoin: var(--color-zap);
+  --fw-card-radius: 0.25rem;
+}
+
+/* ============================================================================
+ * Paired Accent Overrides (Dark Modes) — specificity beats theme blocks
+ * Note: accent="ember" (or unset) preserves each theme's default signature accent.
+ * ========================================================================== */
+:root[data-fw-theme][data-accent="bitcoin"],
+:root[data-accent="bitcoin"] {
+  --color-primary: #f7931a;
+  --color-primary-hover: #ffb657;
+  --color-on-primary: #090807;
+  --color-on-primary-hover: #090807;
+  --color-accent-text: #ffc06e;
+  --color-focus: var(--color-accent-text);
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-on-primary-container: var(--color-text);
+}
+
+:root[data-fw-theme][data-accent="royal"],
+:root[data-accent="royal"] {
+  --color-primary: #82b1ff;
+  --color-primary-hover: #a3c6ff;
+  --color-on-primary: #090807;
+  --color-on-primary-hover: #090807;
+  --color-accent-text: #b3d5ff;
+  --color-focus: var(--color-accent-text);
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-on-primary-container: var(--color-text);
+}
+
+:root[data-fw-theme][data-accent="amethyst"],
+:root[data-accent="amethyst"] {
+  --color-primary: #9a82db;
+  --color-primary-hover: #b69df8;
+  --color-on-primary: #090807;
+  --color-on-primary-hover: #090807;
+  --color-accent-text: #d8c7ff;
+  --color-focus: var(--color-accent-text);
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-on-primary-container: var(--color-text);
+}
+
+:root[data-fw-theme][data-accent="teal"],
+:root[data-accent="teal"] {
+  --color-primary: #80cbc4;
+  --color-primary-hover: #9de6dd;
+  --color-on-primary: #090807;
+  --color-on-primary-hover: #090807;
+  --color-accent-text: #9eece4;
+  --color-focus: var(--color-accent-text);
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-on-primary-container: var(--color-text);
+}
+
+:root[data-fw-theme][data-accent="magenta"],
+:root[data-accent="magenta"] {
+  --color-primary: #f48fb1;
+  --color-primary-hover: #ffb0cd;
+  --color-on-primary: #090807;
+  --color-on-primary-hover: #090807;
+  --color-accent-text: #ffb8d2;
+  --color-focus: var(--color-accent-text);
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-on-primary-container: var(--color-text);
+}
+
+/* ============================================================================
+ * Paired Accent Overrides (Light Modes: Ember Light & Japanese Ink)
+ * ========================================================================== */
+:root.light[data-fw-theme][data-accent="bitcoin"],
+:root.light[data-accent="bitcoin"] {
+  --color-primary: #b66605;
+  --color-primary-hover: #955009;
+  --color-on-primary: #090807;
+  --color-on-primary-hover: #fff9db;
+  --color-accent-text: #733900;
+  --color-focus: var(--color-accent-text);
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-on-primary-container: var(--color-text);
+}
+
+:root.light[data-fw-theme][data-accent="royal"],
+:root.light[data-accent="royal"] {
+  --color-primary: #4169e1;
+  --color-primary-hover: #3152bc;
+  --color-on-primary: #fff9db;
+  --color-on-primary-hover: #fff9db;
+  --color-accent-text: #1e3e9e;
+  --color-focus: var(--color-accent-text);
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-on-primary-container: var(--color-text);
+}
+
+:root.light[data-fw-theme][data-accent="amethyst"],
+:root.light[data-accent="amethyst"] {
+  --color-primary: #6200ee;
+  --color-primary-hover: #5200c8;
+  --color-on-primary: #fff9db;
+  --color-on-primary-hover: #fff9db;
+  --color-accent-text: #4f1fa1;
+  --color-focus: var(--color-accent-text);
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-on-primary-container: var(--color-text);
+}
+
+:root.light[data-fw-theme][data-accent="teal"],
+:root.light[data-accent="teal"] {
+  --color-primary: #00796b;
+  --color-primary-hover: #006558;
+  --color-on-primary: #fff9db;
+  --color-on-primary-hover: #fff9db;
+  --color-accent-text: #005249;
+  --color-focus: var(--color-accent-text);
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-on-primary-container: var(--color-text);
+}
+
+:root.light[data-fw-theme][data-accent="magenta"],
+:root.light[data-accent="magenta"] {
+  --color-primary: #ad1457;
+  --color-primary-hover: #900d45;
+  --color-on-primary: #fff9db;
+  --color-on-primary-hover: #fff9db;
+  --color-accent-text: #850d40;
+  --color-focus: var(--color-accent-text);
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-on-primary-container: var(--color-text);
+}
