@@ -6,7 +6,7 @@ import { PROFILE_INDEXER_RELAYS } from '../lib/constants'
 import { nostrPool } from '../lib/nostr/pool'
 import { extractReplyRefs } from '../lib/nostr/content'
 import { parseNip65RelayListEvent, type CachedRelayList } from '../lib/nostr/relayHealth'
-import { evaluateNoteSpam } from '../lib/nostr/spamFilter'
+import { evaluateNoteSpam, isFastReplyBot } from '../lib/nostr/spamFilter'
 import {
   collectThreadFallbackRelays,
   getBroadSweepRelays,
@@ -56,6 +56,8 @@ export function ThreadPage() {
   const privateMutedWords = useSettingsStore((s) => s.privateMutedWords)
   const relays = useSettingsStore((s) => s.relays)
   const spamFilterEnabled = useSettingsStore((s) => s.spamFilterEnabled)
+  const replyBotFilterEnabled = useSettingsStore((s) => s.replyBotFilterEnabled)
+  const replyBotMaxSeconds = useSettingsStore((s) => s.replyBotMaxSeconds)
   const wotPrioritizeReplies = useSettingsStore((s) => s.wotPrioritizeReplies)
   const setWotPrioritizeReplies = useSettingsStore((s) => s.setWotPrioritizeReplies)
   const wotMinVouches = useSettingsStore((s) => s.wotMinVouches)
@@ -373,9 +375,35 @@ export function ThreadPage() {
   const followSet = useMemo(() => new Set(follows.map((f) => f.toLowerCase())), [follows])
 
   const visibleReplies = useMemo(() => {
+    const eventsMap = useNostrStore.getState().events
     const filtered = replies.filter((r) => {
       if (isEventDeleted(r) || isEventMuted(r)) return false
-      if (spamFilterEnabled && evaluateNoteSpam(r, { myPubkey, follows: followSet }).isSpam) {
+      const refs = extractReplyRefs(r)
+      const directParentId = refs.replyId || refs.rootId
+      const parentCreatedAt =
+        (directParentId ? eventsMap[directParentId]?.created_at : undefined) ??
+        focusEvent?.created_at
+      if (
+        spamFilterEnabled &&
+        evaluateNoteSpam(r, {
+          myPubkey,
+          follows: followSet,
+          parentCreatedAt,
+          replyBotMaxSeconds: replyBotFilterEnabled ? replyBotMaxSeconds : 0,
+        }).isSpam
+      ) {
+        return false
+      }
+      if (
+        !spamFilterEnabled &&
+        replyBotFilterEnabled &&
+        replyBotMaxSeconds > 0 &&
+        isFastReplyBot(r, parentCreatedAt, {
+          myPubkey,
+          follows: followSet,
+          maxSeconds: replyBotMaxSeconds,
+        })
+      ) {
         return false
       }
       return true
@@ -408,6 +436,9 @@ export function ThreadPage() {
     privateMutedHashtags,
     privateMutedWords,
     spamFilterEnabled,
+    replyBotFilterEnabled,
+    replyBotMaxSeconds,
+    focusEvent?.created_at,
     wotPrioritizeReplies,
     wotEntries,
     wotMinVouches,

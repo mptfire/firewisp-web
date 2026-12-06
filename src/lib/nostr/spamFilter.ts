@@ -66,6 +66,9 @@ const PURE_HEX_RE = /^[0-9a-f]{32,}$/i
 const BASE64_BLOB_RE = /^[A-Za-z0-9+/=_-]{60,}$/
 const LONG_ENCODED_TOKEN_RE = /[A-Za-z0-9+/=._-]{48,}/
 
+export const DEFAULT_REPLY_BOT_MAX_SECONDS = 5
+export const MAX_REPLY_BOT_SECONDS = 60
+
 export interface SpamCheckContext {
   myPubkey?: string | null
   follows?: Set<string> | string[]
@@ -75,6 +78,40 @@ export interface SpamCheckContext {
   authorCounts?: Map<string, number>
   maxPerAuthor?: number
   requirePowBits?: number
+  /** Parent note timestamp (unix seconds) for fast reply-bot timing detection */
+  parentCreatedAt?: number | null
+  /** Maximum reply delay in seconds to treat unfollowed replies as bots (0 disables) */
+  replyBotMaxSeconds?: number
+}
+
+export function isFastReplyBot(
+  event: Pick<Event, 'kind' | 'pubkey' | 'tags'> & { created_at?: number },
+  parentCreatedAt: number | null | undefined,
+  ctx: {
+    myPubkey?: string | null
+    follows?: Set<string> | string[]
+    maxSeconds?: number
+  } = {},
+): boolean {
+  const maxSeconds = ctx.maxSeconds ?? DEFAULT_REPLY_BOT_MAX_SECONDS
+  if (!Number.isFinite(maxSeconds) || maxSeconds <= 0) return false
+  if (parentCreatedAt == null || !Number.isFinite(parentCreatedAt)) return false
+  if (typeof event.created_at !== 'number' || !Number.isFinite(event.created_at)) return false
+  if (event.kind !== 1 && event.kind !== 1111) return false
+
+  const pk = event.pubkey.toLowerCase()
+  if (ctx.myPubkey && pk === ctx.myPubkey.toLowerCase()) return false
+  if (ctx.follows) {
+    const isFollowed =
+      ctx.follows instanceof Set ? ctx.follows.has(pk) : ctx.follows.includes(pk)
+    if (isFollowed) return false
+  }
+
+  const refs = extractReplyRefs(event)
+  if (!refs.replyId && !refs.rootId) return false
+
+  const delta = event.created_at - parentCreatedAt
+  return delta >= 0 && delta <= maxSeconds
 }
 
 export interface SpamCheckResult {
@@ -104,7 +141,7 @@ export function isTopLevelNote(event: Pick<Event, 'tags'>): boolean {
  * Never flags the signed-in user or accounts they follow.
  */
 export function evaluateNoteSpam(
-  event: Pick<Event, 'id' | 'pubkey' | 'kind' | 'content' | 'tags'>,
+  event: Pick<Event, 'id' | 'pubkey' | 'kind' | 'content' | 'tags'> & { created_at?: number },
   ctx: SpamCheckContext = {},
 ): SpamCheckResult {
   const pk = event.pubkey.toLowerCase()
@@ -115,6 +152,22 @@ export function evaluateNoteSpam(
     const isFollowed =
       ctx.follows instanceof Set ? ctx.follows.has(pk) : ctx.follows.includes(pk)
     if (isFollowed) return { isSpam: false, score: 0, reasons: [] }
+  }
+
+  if (
+    ctx.replyBotMaxSeconds &&
+    ctx.replyBotMaxSeconds > 0 &&
+    isFastReplyBot(event, ctx.parentCreatedAt, {
+      myPubkey: ctx.myPubkey,
+      follows: ctx.follows,
+      maxSeconds: ctx.replyBotMaxSeconds,
+    })
+  ) {
+    return {
+      isSpam: true,
+      score: 100,
+      reasons: ['fast reply bot'],
+    }
   }
 
   const powBits = verifyEventPow(event.id, event.tags)

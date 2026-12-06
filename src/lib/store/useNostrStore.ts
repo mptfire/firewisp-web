@@ -314,6 +314,7 @@ export interface NostrState {
   toggleLike: (target: Event, emoji?: string, customEmojiUrl?: string) => Promise<void>
   toggleRepost: (target: Event) => Promise<void>
   toggleFollow: (targetPubkey: string) => Promise<void>
+  followMany: (targetPubkeys: readonly string[]) => Promise<number>
   toggleBookmark: (eventId: string) => Promise<void>
   blockPubkey: (targetPubkey: string, displayName?: string) => Promise<{
     synced: boolean
@@ -350,10 +351,14 @@ export interface NostrState {
     okCount: number
     totalRelays: number
   }>
-  publishRelayList: (relays: RelayEntry[]) => Promise<{
+  publishRelayList: (
+    relays: RelayEntry[],
+    opts?: { force?: boolean },
+  ) => Promise<{
     okCount: number
     totalRelays: number
     publishedCount: number
+    skipped?: boolean
   }>
   publishBlossomList: (servers: string[]) => Promise<{
     okCount: number
@@ -531,6 +536,7 @@ let lastMutedHashtagsRef: string[] | null = null
 let lastPrivateMutedHashtagsRef: string[] | null = null
 let lastMutedWordsRef: string[] | null = null
 let lastPrivateMutedWordsRef: string[] | null = null
+let lastSubscribedWordListsRef: unknown = null
 let cachedMutedPubkeys = new Set<string>()
 let cachedMutedHashtags = new Set<string>()
 let cachedMutedWords: string[] = []
@@ -543,7 +549,8 @@ function getCompiledMuteSets() {
     st.mutedHashtags !== lastMutedHashtagsRef ||
     st.privateMutedHashtags !== lastPrivateMutedHashtagsRef ||
     st.mutedWords !== lastMutedWordsRef ||
-    st.privateMutedWords !== lastPrivateMutedWordsRef
+    st.privateMutedWords !== lastPrivateMutedWordsRef ||
+    st.subscribedWordLists !== lastSubscribedWordListsRef
   ) {
     lastMutedPubkeysRef = st.mutedPubkeys
     lastPrivateMutedPubkeysRef = st.privateMutedPubkeys
@@ -551,10 +558,16 @@ function getCompiledMuteSets() {
     lastPrivateMutedHashtagsRef = st.privateMutedHashtags
     lastMutedWordsRef = st.mutedWords
     lastPrivateMutedWordsRef = st.privateMutedWords
+    lastSubscribedWordListsRef = st.subscribedWordLists
     cachedMutedPubkeys = new Set([...st.mutedPubkeys, ...st.privateMutedPubkeys])
     cachedMutedHashtags = new Set([...st.mutedHashtags, ...st.privateMutedHashtags])
+    const subscribedWords = (st.subscribedWordLists ?? []).flatMap((l) => l.words)
     cachedMutedWords = [
-      ...new Set([...st.mutedWords, ...st.privateMutedWords].filter((w) => w.length >= 2)),
+      ...new Set(
+        [...st.mutedWords, ...st.privateMutedWords, ...subscribedWords].filter(
+          (w) => w.length >= 2,
+        ),
+      ),
     ]
   }
   return {
@@ -4534,6 +4547,19 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       content: unsigned.content,
     })
 
+    // Optimistic UI: surface the signed event immediately before waiting on slow relays
+    get().ingestEvent(signed)
+    set((s) => {
+      const eventsMap = { ...s.events, [signed.id]: signed }
+      return {
+        events: eventsMap,
+        forYouFeedIds: insertSortedUnique(s.forYouFeedIds, signed, eventsMap),
+        firewispFeedIds: insertSortedUnique(s.firewispFeedIds, signed, eventsMap),
+        followingFeedIds: insertSortedUnique(s.followingFeedIds, signed, eventsMap),
+        globalFeedIds: insertSortedUnique(s.globalFeedIds, signed, eventsMap),
+      }
+    })
+
     const writeRelays = [...new Set([...settings.getWriteRelays(), ...get().userWriteRelays])]
     const hasRecipientP = signed.tags.some((t) => t[0] === 'p' && t[1])
     let okCount = 0
@@ -4555,22 +4581,13 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       okCount = results.filter((r) => r.ok).length
     }
 
-    get().ingestEvent(signed)
-    set((s) => {
-      const eventsMap = { ...s.events, [signed.id]: signed }
-      return {
-        events: eventsMap,
-        forYouFeedIds: insertSortedUnique(s.forYouFeedIds, signed, eventsMap),
-        firewispFeedIds: insertSortedUnique(s.firewispFeedIds, signed, eventsMap),
-        followingFeedIds: insertSortedUnique(s.followingFeedIds, signed, eventsMap),
-        globalFeedIds: insertSortedUnique(s.globalFeedIds, signed, eventsMap),
-        toastMessage:
-          okCount > 0
-            ? settings.outboxRoutingEnabled && hasRecipientP
-              ? `Published (outbox fan-out to ${targetCount} relays)`
-              : `Published to ${okCount}/${writeRelays.length} relays`
-            : 'Warning: relays did not confirm publish',
-      }
+    set({
+      toastMessage:
+        okCount > 0
+          ? settings.outboxRoutingEnabled && hasRecipientP
+            ? `Published (outbox fan-out to ${targetCount} relays)`
+            : `Published to ${okCount}/${writeRelays.length} relays`
+          : 'Warning: relays did not confirm publish',
     })
     return signed
   },
@@ -4775,6 +4792,100 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       set({
         toastMessage: err instanceof Error ? err.message : 'Failed to update follow list',
       })
+    }
+  },
+
+  followMany: async (targetPubkeys) => {
+    const signer = useAuthStore.getState().signer
+    if (!signer?.canSign) {
+      useAuthStore.getState().openAuthModal()
+      return 0
+    }
+    const ownPk = signer.pubkey.toLowerCase()
+    const wanted = [
+      ...new Set(
+        targetPubkeys
+          .map((pk) => pk.trim().toLowerCase())
+          .filter((pk) => isValidHex64(pk) && pk !== ownPk),
+      ),
+    ]
+    if (wanted.length === 0) return 0
+
+    try {
+      let baseEvent = get().rawFollowsEvent
+      if (!baseEvent) {
+        const readRelays = [
+          ...new Set([...useSettingsStore.getState().getReadRelays(), ...get().userReadRelays]),
+        ].slice(0, 10)
+        const latest = await nostrPool.query(
+          readRelays,
+          { kinds: [3], authors: [signer.pubkey], limit: 3 },
+          4000,
+        )
+        if (latest.length > 0) {
+          baseEvent = [...latest].sort((a, b) => b.created_at - a.created_at)[0]
+          const syncedFollows = [
+            ...new Set(
+              baseEvent.tags
+                .filter((t) => t[0] === 'p' && t[1] && isValidHex64(t[1]))
+                .map((t) => t[1].toLowerCase()),
+            ),
+          ]
+          set({ rawFollowsEvent: baseEvent, follows: syncedFollows, followsLoaded: true })
+        }
+      }
+
+      const existingTags = baseEvent
+        ? baseEvent.tags.map((t) => [...t])
+        : get().follows.map((p) => ['p', p])
+      const existingSet = new Set(
+        existingTags
+          .filter((t) => t[0] === 'p' && t[1] && isValidHex64(t[1]))
+          .map((t) => t[1].toLowerCase()),
+      )
+      const toAdd = wanted.filter((pk) => !existingSet.has(pk))
+      if (toAdd.length === 0) {
+        set({ toastMessage: 'Already following everyone in this list' })
+        return 0
+      }
+
+      const nextTags = [...existingTags, ...toAdd.map((pk) => ['p', pk])]
+      const nextFollows = [
+        ...new Set(
+          nextTags
+            .filter((t) => t[0] === 'p' && t[1] && isValidHex64(t[1]))
+            .map((t) => t[1].toLowerCase()),
+        ),
+      ]
+
+      const followWarning = checkReplaceableOverwrite(signer.pubkey, 3, nextFollows.length, {
+        baselineCount: get().follows.length,
+      })
+      if (!confirmReplaceableOverwrite(followWarning)) {
+        return 0
+      }
+
+      const ev = await signer.signEvent({
+        kind: 3,
+        created_at: computeNextReplaceableCreatedAt(baseEvent),
+        tags: nextTags,
+        content: baseEvent?.content || '',
+      })
+      recordReplaceableBaseline(signer.pubkey, 3, nextFollows.length)
+      set({ follows: nextFollows, rawFollowsEvent: ev, followsLoaded: true })
+      const writeRelays = [
+        ...new Set([...useSettingsStore.getState().getWriteRelays(), ...get().userWriteRelays]),
+      ]
+      await nostrPool.publish(writeRelays, ev)
+      set({
+        toastMessage: `Followed ${toAdd.length} ${toAdd.length === 1 ? 'account' : 'accounts'}`,
+      })
+      return toAdd.length
+    } catch (err) {
+      set({
+        toastMessage: err instanceof Error ? err.message : 'Failed to update follow list',
+      })
+      return 0
     }
   },
 
@@ -5070,7 +5181,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     throw new Error('Relays did not confirm your updated kind-10000 mute list — try again')
   },
 
-  publishRelayList: async (relays) => {
+  publishRelayList: async (relays, opts) => {
     const signer = useAuthStore.getState().signer
     if (!signer?.canSign) {
       useAuthStore.getState().openAuthModal()
@@ -5080,16 +5191,30 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     if (tags.length === 0) {
       throw new Error('Add at least one public wss:// relay with Read or Write enabled')
     }
+    const prevReads = get().userReadRelays
+    const prevWrites = get().userWriteRelays
+    if (
+      !opts?.force &&
+      (prevReads.length > 0 || prevWrites.length > 0) &&
+      areStringSetsEqual(readRelays, prevReads) &&
+      areStringSetsEqual(writeRelays, prevWrites)
+    ) {
+      set({ toastMessage: 'Relay list already up to date' })
+      return { okCount: 0, totalRelays: 0, publishedCount: tags.length, skipped: true }
+    }
     const signed = await signer.signEvent({
       kind: KIND_RELAY_LIST,
       created_at: computeNextReplaceableCreatedAt(null),
       tags,
       content: '',
     })
+    const prevWriteSet = new Set(prevWrites)
+    const newlyAddedWrites = writeRelays.filter((r) => !prevWriteSet.has(r))
     const targets = [
       ...new Set([
+        ...newlyAddedWrites,
         ...writeRelays,
-        ...get().userWriteRelays,
+        ...prevWrites,
         ...useSettingsStore.getState().getWriteRelays(),
         ...DEFAULT_RELAYS.map((r) => r.url),
       ]),
@@ -5104,7 +5229,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       userWriteRelays: writeRelays,
       toastMessage: `Published ${tags.length} relays (NIP-65) to ${okCount}/${targets.length} relays`,
     })
-    return { okCount, totalRelays: targets.length, publishedCount: tags.length }
+    return { okCount, totalRelays: targets.length, publishedCount: tags.length, skipped: false }
   },
 
   publishBlossomList: async (servers) => {

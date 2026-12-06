@@ -21,8 +21,9 @@ import {
   SmilePlus,
   UserMinus,
   UserPlus,
+  FileCode2,
 } from 'lucide-react'
-import { formatRelativeTime } from '../lib/format'
+import { formatByteSize, formatRelativeTime } from '../lib/format'
 import { extractEventBlockHeight } from '../lib/blockClock'
 import {
   encodeNpubCached,
@@ -55,6 +56,7 @@ import { useNostrStore } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { Avatar } from './Avatar'
 import { BlossomBlobMedia } from './BlossomBlobMedia'
+import { BlossomImage } from './BlossomImage'
 import { FireWispVideoPlayer } from './FireWispVideoPlayer'
 import { HlsVideoPlayer } from './HlsVideoPlayer'
 import { LiveHoverPreview, type HoverPreviewStatus } from './LiveHoverPreview'
@@ -77,6 +79,9 @@ const SaveToBookmarkSetMenu = lazy(() =>
 )
 const QuoteNoteModal = lazy(() =>
   import('./QuoteNoteModal').then((m) => ({ default: m.QuoteNoteModal })),
+)
+const EventInspectorModal = lazy(() =>
+  import('./EventInspectorModal').then((m) => ({ default: m.EventInspectorModal })),
 )
 
 const requestedQuotes = new Set<string>()
@@ -866,6 +871,8 @@ export const NoteCard = memo(function NoteCard({
     const pk = event.pubkey.toLowerCase()
     return s.mutedPubkeys.includes(pk) || s.privateMutedPubkeys.includes(pk)
   })
+  const inlineMediaPlayback = useSettingsStore((s) => s.inlineMediaPlayback)
+  const mobileDataSaving = useSettingsStore((s) => s.mobileDataSaving)
   const isMyNote = Boolean(myPubkey && myPubkey.toLowerCase() === event.pubkey.toLowerCase())
 
   const [lightboxMedia, setLightboxMedia] = useState<MediaAttachment | null>(null)
@@ -874,6 +881,8 @@ export const NoteCard = memo(function NoteCard({
   const [muteWordOpen, setMuteWordOpen] = useState(false)
   const [saveSetOpen, setSaveSetOpen] = useState(false)
   const [quoteOpen, setQuoteOpen] = useState(false)
+  const [inspectorOpen, setInspectorOpen] = useState(false)
+  const [revealedMediaUrls, setRevealedMediaUrls] = useState<Record<string, true>>({})
   const [menuOpen, setMenuOpen] = useState(false)
   const [repostMenuOpen, setRepostMenuOpen] = useState(false)
   const [reactPickerOpen, setReactPickerOpen] = useState(false)
@@ -1261,6 +1270,17 @@ export const NoteCard = memo(function NoteCard({
                       <ExternalLink className="w-3.5 h-3.5" />
                       Copy note ID
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setInspectorOpen(true)
+                        setMenuOpen(false)
+                      }}
+                      className="w-full px-3 py-2 text-left text-fw-text-secondary hover:bg-fw-surface-3 flex items-center gap-2 cursor-pointer"
+                    >
+                      <FileCode2 className="w-3.5 h-3.5" />
+                      Inspect raw event
+                    </button>
                     {!isMyNote && (
                       <>
                         <div className="my-1 border-t border-fw-outline-variant" />
@@ -1326,6 +1346,7 @@ export const NoteCard = memo(function NoteCard({
                           display={seg.display}
                           onOpenLightbox={setLightboxMedia}
                           variant="note"
+                          authorPubkey={event.pubkey}
                         />
                       )
                     }
@@ -1423,62 +1444,90 @@ export const NoteCard = memo(function NoteCard({
                 parsed.media.length === 1 ? 'grid-cols-1' : 'grid-cols-2'
               }`}
             >
-              {parsed.media.map((m) => (
-                <div
-                  key={m.url}
-                  className="relative rounded-xl overflow-hidden border border-fw-outline-variant bg-black flex items-center justify-center"
-                >
-                  {m.kind === 'image' && (
-                    <img
-                      src={m.url}
-                      alt={m.alt || 'Note image'}
-                      loading="lazy"
-                      decoding="async"
-                      width={m.width}
-                      height={m.height}
-                      style={
-                        m.width && m.height ? { aspectRatio: `${m.width} / ${m.height}` } : undefined
-                      }
-                      referrerPolicy="no-referrer"
-                      onClick={() => setLightboxMedia(m)}
-                      className={`${
-                        parsed.media.length === 1
-                          ? 'max-h-[620px] max-w-full w-auto h-auto'
-                          : 'max-h-80 w-full'
-                      } object-contain cursor-zoom-in`}
-                    />
-                  )}
-                  {m.kind === 'video' && (
-                    <FireWispVideoPlayer
-                      src={m.url}
-                      poster={m.poster}
-                      sourceLabel={formatAudioSourceLabel(
-                        displayName,
-                        m.alt || 'Video note',
-                        m.url,
-                      )}
-                      videoClassName="w-full max-h-[560px] object-contain bg-black"
-                    />
-                  )}
-                  {m.kind === 'audio' && (
-                    <audio src={m.url} controls preload="none" className="w-full p-2" />
-                  )}
-                  {m.alt && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation()
-                        setAltPreview(altPreview === m.alt ? null : m.alt || null)
-                      }}
-                      className="absolute bottom-2 left-2 px-1.5 py-0.5 rounded bg-black/80 text-[10px] font-bold tracking-wide text-fw-zap-text border border-white/15 hover:bg-black cursor-pointer"
-                      title="Show image alt text"
-                      aria-label="Show image alt text"
+              {parsed.media.map((m) => {
+                const holdBackAutoLoad =
+                  (!inlineMediaPlayback || mobileDataSaving) && !revealedMediaUrls[m.url]
+                if (holdBackAutoLoad) {
+                  const kindLabel =
+                    m.kind === 'video' ? 'Video' : m.kind === 'audio' ? 'Audio' : 'Image'
+                  const sizeLabel = m.size ? formatByteSize(m.size) : ''
+                  return (
+                    <div
+                      key={m.url}
+                      onClick={(e) => e.stopPropagation()}
+                      className="relative rounded-xl border border-fw-outline-variant bg-fw-surface-1 px-3.5 py-3 flex items-center justify-between gap-2 text-xs"
                     >
-                      ALT
-                    </button>
-                  )}
-                </div>
-              ))}
+                      <span className="text-fw-text-secondary font-medium truncate">
+                        {sizeLabel ? `${kindLabel} · ${sizeLabel}` : kindLabel}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setRevealedMediaUrls((prev) => ({ ...prev, [m.url]: true }))
+                        }
+                        className="px-2.5 py-1 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant text-fw-accent-text font-semibold shrink-0 cursor-pointer"
+                      >
+                        Load {kindLabel.toLowerCase()}
+                      </button>
+                    </div>
+                  )
+                }
+                return (
+                  <div
+                    key={m.url}
+                    className="relative rounded-xl overflow-hidden border border-fw-outline-variant bg-black flex items-center justify-center"
+                  >
+                    {m.kind === 'image' && (
+                      <BlossomImage
+                        src={m.url}
+                        sha256={m.sha256}
+                        authorPubkey={event.pubkey}
+                        alt={m.alt || 'Note image'}
+                        width={m.width}
+                        height={m.height}
+                        style={
+                          m.width && m.height ? { aspectRatio: `${m.width} / ${m.height}` } : undefined
+                        }
+                        onClick={() => setLightboxMedia(m)}
+                        className={`${
+                          parsed.media.length === 1
+                            ? 'max-h-[620px] max-w-full w-auto h-auto'
+                            : 'max-h-80 w-full'
+                        } object-contain cursor-zoom-in`}
+                      />
+                    )}
+                    {m.kind === 'video' && (
+                      <FireWispVideoPlayer
+                        src={m.url}
+                        poster={m.poster}
+                        sourceLabel={formatAudioSourceLabel(
+                          displayName,
+                          m.alt || 'Video note',
+                          m.url,
+                        )}
+                        videoClassName="w-full max-h-[560px] object-contain bg-black"
+                      />
+                    )}
+                    {m.kind === 'audio' && (
+                      <audio src={m.url} controls preload="none" className="w-full p-2" />
+                    )}
+                    {m.alt && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setAltPreview(altPreview === m.alt ? null : m.alt || null)
+                        }}
+                        className="absolute bottom-2 left-2 px-1.5 py-0.5 rounded bg-black/80 text-[10px] font-bold tracking-wide text-fw-zap-text border border-white/15 hover:bg-black cursor-pointer"
+                        title="Show image alt text"
+                        aria-label="Show image alt text"
+                      >
+                        ALT
+                      </button>
+                    )}
+                  </div>
+                )
+              })}
             </div>
           )}
 
@@ -1833,6 +1882,11 @@ export const NoteCard = memo(function NoteCard({
       {quoteOpen && (
         <Suspense fallback={null}>
           <QuoteNoteModal target={event} onClose={() => setQuoteOpen(false)} />
+        </Suspense>
+      )}
+      {inspectorOpen && (
+        <Suspense fallback={null}>
+          <EventInspectorModal event={event} onClose={() => setInspectorOpen(false)} />
         </Suspense>
       )}
     </article>

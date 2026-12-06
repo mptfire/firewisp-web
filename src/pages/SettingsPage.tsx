@@ -44,6 +44,11 @@ import {
   type ParsedBackupSummary,
 } from '../lib/nostr/backup'
 import { extractMuteItemsFromTags } from '../lib/nostr/lists'
+import {
+  fetchHiddenWordsList,
+  parseHiddenWordsListRef,
+} from '../lib/nostr/hiddenWordsLists'
+import { MAX_REPLY_BOT_SECONDS } from '../lib/nostr/spamFilter'
 import { nostrPool } from '../lib/nostr/pool'
 import { Nip07Signer } from '../lib/nostr/signer'
 import { getWotAuthorsForThreshold } from '../lib/nostr/wot'
@@ -92,6 +97,9 @@ export function SettingsPage() {
   const [newRelay, setNewRelay] = useState('')
   const [newMuteTag, setNewMuteTag] = useState('')
   const [newMuteWord, setNewMuteWord] = useState('')
+  const [wordListInput, setWordListInput] = useState('')
+  const [wordListBusy, setWordListBusy] = useState(false)
+  const [wordListStatus, setWordListStatus] = useState<{ ok: boolean; text: string } | null>(null)
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({ appearance: true })
   const toggleSection = (id: string) =>
     setOpenSections((prev) => ({ ...prev, [id]: !prev[id] }))
@@ -1836,7 +1844,9 @@ export function SettingsPage() {
                   const res = await publishRelayList(settings.relays)
                   setRelayPublishStatus({
                     ok: true,
-                    text: `Published ${res.publishedCount} relays (kind 10002) to ${res.okCount}/${res.totalRelays} relays.`,
+                    text: res.skipped
+                      ? 'Relay list already matches Nostr (no changes to publish).'
+                      : `Published ${res.publishedCount} relays (kind 10002) to ${res.okCount}/${res.totalRelays} relays.`,
                   })
                 } catch (err) {
                   setRelayPublishStatus({
@@ -2319,6 +2329,132 @@ export function SettingsPage() {
             </div>
           </div>
         )}
+
+        <div className="rounded-xl bg-fw-surface-1 border border-fw-outline-variant p-3 space-y-2.5 text-xs">
+          <div>
+            <div className="font-medium text-fw-text">Subscribed Hidden Words Lists</div>
+            <p className="text-fw-muted mt-0.5">
+              Subscribe to shared Nostr mute lists (<code>naddr1…</code> or{' '}
+              <code>kind:pubkey:dTag</code>) to filter unwanted words and domains live.
+            </p>
+          </div>
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={wordListInput}
+              onChange={(e) => {
+                setWordListInput(e.target.value)
+                setWordListStatus(null)
+              }}
+              placeholder="naddr1… or 30001:<pubkey>:<d>"
+              className="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-fw-surface-0 border border-fw-outline-variant text-xs font-mono focus:outline-none focus:border-fw-primary"
+            />
+            <button
+              type="button"
+              disabled={!wordListInput.trim() || wordListBusy}
+              onClick={async () => {
+                const parsedRef = parseHiddenWordsListRef(wordListInput)
+                if (!parsedRef) {
+                  setWordListStatus({
+                    ok: false,
+                    text: 'Enter a valid naddr1… or kind:pubkey:dTag list reference',
+                  })
+                  return
+                }
+                setWordListBusy(true)
+                setWordListStatus(null)
+                try {
+                  const list = await fetchHiddenWordsList(parsedRef, getBackupSourceRelays())
+                  if (!list) {
+                    setWordListStatus({
+                      ok: false,
+                      text: 'List event not found on your configured relays',
+                    })
+                    return
+                  }
+                  settings.upsertSubscribedWordList(list)
+                  setWordListInput('')
+                  setWordListStatus({
+                    ok: true,
+                    text: `Subscribed to "${list.title}" (${list.words.length} entries)`,
+                  })
+                } catch (err) {
+                  setWordListStatus({
+                    ok: false,
+                    text: err instanceof Error ? err.message : 'Failed to fetch list',
+                  })
+                } finally {
+                  setWordListBusy(false)
+                }
+              }}
+              className="px-3 py-1.5 rounded-lg bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-45 text-fw-on-primary font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
+            >
+              {wordListBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
+              Subscribe
+            </button>
+          </div>
+          {wordListStatus && (
+            <p className={wordListStatus.ok ? 'text-fw-success-text' : 'text-fw-error-text'}>
+              {wordListStatus.text}
+            </p>
+          )}
+          {settings.subscribedWordLists.length > 0 && (
+            <div className="space-y-1.5 pt-1">
+              {settings.subscribedWordLists.map((sub) => (
+                <div
+                  key={sub.coordinate}
+                  className="px-2.5 py-2 rounded-lg bg-fw-surface-0 border border-fw-outline-variant flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <div className="font-medium text-fw-text truncate">{sub.title}</div>
+                    <div className="text-[11px] text-fw-muted">
+                      {sub.words.length} {sub.words.length === 1 ? 'entry' : 'entries'} ·{' '}
+                      {formatRelativeTime(sub.updatedAt)} ago
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={wordListBusy}
+                      onClick={async () => {
+                        const parsedRef = parseHiddenWordsListRef(sub.coordinate)
+                        if (!parsedRef) return
+                        setWordListBusy(true)
+                        try {
+                          const refreshed = await fetchHiddenWordsList(
+                            parsedRef,
+                            getBackupSourceRelays(),
+                          )
+                          if (refreshed) {
+                            settings.upsertSubscribedWordList(refreshed)
+                            setWordListStatus({
+                              ok: true,
+                              text: `Refreshed "${refreshed.title}" (${refreshed.words.length} entries)`,
+                            })
+                          }
+                        } finally {
+                          setWordListBusy(false)
+                        }
+                      }}
+                      title="Refresh list from relays"
+                      className="p-1.5 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 text-fw-text-secondary cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => settings.removeSubscribedWordList(sub.coordinate)}
+                      title="Unsubscribe"
+                      className="p-1.5 rounded-lg bg-fw-surface-2 hover:bg-red-500/20 text-fw-error-text cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       </SettingsSection>
 
       <SettingsSection
@@ -2350,6 +2486,44 @@ export function SettingsPage() {
             className="accent-fw-primary"
           />
         </label>
+
+        <div className="text-xs p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant space-y-2">
+          <label className="flex items-center justify-between gap-3 cursor-pointer">
+            <div>
+              <div className="font-medium text-fw-text">Hide reply bots</div>
+              <div className="text-fw-muted">
+                Hides replies from unfollowed accounts arriving within {settings.replyBotMaxSeconds}s of
+                the parent note. Follows, your own replies, and DMs are never hidden.
+              </div>
+            </div>
+            <input
+              id="fw-setting-reply-bot-filter"
+              name="setting-reply-bot-filter"
+              type="checkbox"
+              checked={settings.replyBotFilterEnabled}
+              onChange={(e) => settings.setReplyBotFilterEnabled(e.target.checked)}
+              className="accent-fw-primary"
+            />
+          </label>
+          {settings.replyBotFilterEnabled && (
+            <div className="flex items-center justify-between gap-3 pt-1 border-t border-fw-outline-variant">
+              <span className="text-[11px] text-fw-muted">Reply delay threshold (0–60s)</span>
+              <div className="flex items-center gap-2">
+                <input
+                  type="range"
+                  min={0}
+                  max={MAX_REPLY_BOT_SECONDS}
+                  value={settings.replyBotMaxSeconds}
+                  onChange={(e) => settings.setReplyBotMaxSeconds(Number(e.target.value))}
+                  className="accent-fw-primary w-28"
+                />
+                <span className="font-mono text-[11px] text-fw-text w-8 text-right tabular-nums">
+                  {settings.replyBotMaxSeconds}s
+                </span>
+              </div>
+            </div>
+          )}
+        </div>
 
         <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
           <div>

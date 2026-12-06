@@ -9,7 +9,8 @@ import { buildEmojiMapFromRecord, extractNip30EmojiMap } from '../lib/emotes/nip
 import { EmoteText } from '../components/emotes/EmoteText'
 import { isQuoteNotification, stripTrailingQuoteUris } from '../lib/nostr/quote'
 import { normalizeReactionEmoji, parseZapReceiptInfo, useNostrStore } from '../lib/store/useNostrStore'
-import { evaluateNoteSpam } from '../lib/nostr/spamFilter'
+import { extractReplyRefs } from '../lib/nostr/content'
+import { evaluateNoteSpam, isFastReplyBot } from '../lib/nostr/spamFilter'
 import { evaluateWotStatus } from '../lib/nostr/wot'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { useWotStore } from '../lib/store/useWotStore'
@@ -43,6 +44,8 @@ export function NotificationsPage() {
   const privateMutedHashtags = useSettingsStore((s) => s.privateMutedHashtags)
   const privateMutedWords = useSettingsStore((s) => s.privateMutedWords)
   const spamFilterEnabled = useSettingsStore((s) => s.spamFilterEnabled)
+  const replyBotFilterEnabled = useSettingsStore((s) => s.replyBotFilterEnabled)
+  const replyBotMaxSeconds = useSettingsStore((s) => s.replyBotMaxSeconds)
   const wotFilterNotifications = useSettingsStore((s) => s.wotFilterNotifications)
   const setWotFilterNotifications = useSettingsStore((s) => s.setWotFilterNotifications)
   const wotMinVouches = useSettingsStore((s) => s.wotMinVouches)
@@ -72,12 +75,33 @@ export function NotificationsPage() {
       const actorPk =
         ev.kind === 9735 ? parseZapReceiptInfo(ev).senderPubkey.toLowerCase() : ev.pubkey.toLowerCase()
       if (allMutedPks.includes(actorPk)) return false
-      if (
-        spamFilterEnabled &&
-        (ev.kind === 1 || ev.kind === 1111) &&
-        evaluateNoteSpam(ev, { myPubkey: pubkey, follows: followSet }).isSpam
-      ) {
-        return false
+      if (ev.kind === 1 || ev.kind === 1111) {
+        const refs = extractReplyRefs(ev)
+        const directParentId = refs.replyId || refs.rootId
+        const parentCreatedAt = directParentId ? events[directParentId]?.created_at : undefined
+        if (
+          spamFilterEnabled &&
+          evaluateNoteSpam(ev, {
+            myPubkey: pubkey,
+            follows: followSet,
+            parentCreatedAt,
+            replyBotMaxSeconds: replyBotFilterEnabled ? replyBotMaxSeconds : 0,
+          }).isSpam
+        ) {
+          return false
+        }
+        if (
+          !spamFilterEnabled &&
+          replyBotFilterEnabled &&
+          replyBotMaxSeconds > 0 &&
+          isFastReplyBot(ev, parentCreatedAt, {
+            myPubkey: pubkey,
+            follows: followSet,
+            maxSeconds: replyBotMaxSeconds,
+          })
+        ) {
+          return false
+        }
       }
       if (wotFilterNotifications && pubkey) {
         const wot = evaluateWotStatus({
@@ -110,6 +134,8 @@ export function NotificationsPage() {
     privateMutedHashtags,
     privateMutedWords,
     spamFilterEnabled,
+    replyBotFilterEnabled,
+    replyBotMaxSeconds,
     wotFilterNotifications,
     wotEntries,
     wotMinVouches,

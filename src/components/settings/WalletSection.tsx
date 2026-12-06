@@ -1,6 +1,14 @@
 import { useEffect, useState } from 'react'
-import { Wallet } from 'lucide-react'
+import { CloudDownload, CloudUpload, Loader2, Shield, Wallet } from 'lucide-react'
+import { formatRelativeTime } from '../../lib/format'
 import { parseNwcUri } from '../../lib/nostr/nip57'
+import {
+  fetchNwcBackup,
+  publishNwcBackup,
+  type RestoredNwcBackup,
+} from '../../lib/nostr/nwcBackup'
+import { useAuthStore } from '../../lib/store/useAuthStore'
+import { useNostrStore } from '../../lib/store/useNostrStore'
 import { useSettingsStore } from '../../lib/store/useSettingsStore'
 import { SettingsSection } from './SettingsSection'
 
@@ -15,13 +23,28 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
   const setNwcUri = useSettingsStore((s) => s.setNwcUri)
   const nwcRememberDevice = useSettingsStore((s) => s.nwcRememberDevice)
   const setNwcRememberDevice = useSettingsStore((s) => s.setNwcRememberDevice)
+  const relays = useSettingsStore((s) => s.relays)
+  const userReadRelays = useNostrStore((s) => s.userReadRelays)
+  const userWriteRelays = useNostrStore((s) => s.userWriteRelays)
+  const signer = useAuthStore((s) => s.signer)
 
   const [nwcInput, setNwcInput] = useState(nwcUri)
   const [nwcStatus, setNwcStatus] = useState<string | null>(null)
+  const [backupBusy, setBackupBusy] = useState<'publish' | 'restore' | null>(null)
+  const [foundBackup, setFoundBackup] = useState<RestoredNwcBackup | null>(null)
 
   useEffect(() => {
     setNwcInput(nwcUri)
   }, [nwcUri])
+
+  const writeRelays = [
+    ...new Set([...relays.filter((r) => r.write).map((r) => r.url), ...userWriteRelays]),
+  ]
+  const readRelays = [
+    ...new Set([...relays.filter((r) => r.read).map((r) => r.url), ...userReadRelays]),
+  ]
+  const canEncryptBackup = Boolean(signer?.canSign && signer?.canEncrypt)
+  const hasValidNwc = Boolean(parseNwcUri(nwcUri))
 
   return (
     <SettingsSection
@@ -110,6 +133,118 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
           className="accent-fw-primary"
         />
       </label>
+      {canEncryptBackup && (
+        <div className="p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant space-y-2.5 text-xs">
+          <div className="flex items-start gap-2">
+            <Shield className="w-4 h-4 text-fw-accent-text shrink-0 mt-0.5" />
+            <div>
+              <div className="font-medium text-fw-text">Encrypted Relay Backup (NIP-44)</div>
+              <p className="text-fw-muted mt-0.5">
+                Opt-in NIP-78 backup encrypted to your own Nostr key. Compatible with Fire Wisp
+                Android, Amethyst, zap.cooking, and Sidecar.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={!hasValidNwc || backupBusy !== null}
+              onClick={async () => {
+                if (!signer || !hasValidNwc) return
+                setBackupBusy('publish')
+                setNwcStatus(null)
+                try {
+                  const res = await publishNwcBackup(signer, nwcUri, writeRelays)
+                  setNwcStatus(
+                    `Encrypted NWC backup saved to ${res.okCount}/${res.totalRelays} relays`,
+                  )
+                } catch (err) {
+                  setNwcStatus(err instanceof Error ? err.message : 'Failed to back up NWC wallet')
+                } finally {
+                  setBackupBusy(null)
+                }
+              }}
+              className="px-3 py-1.5 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 disabled:opacity-45 border border-fw-outline-variant text-fw-text font-medium inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              {backupBusy === 'publish' ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-fw-accent-text" />
+              ) : (
+                <CloudUpload className="w-3.5 h-3.5 text-fw-accent-text" />
+              )}
+              Back up encrypted to relays
+            </button>
+
+            <button
+              type="button"
+              disabled={backupBusy !== null}
+              onClick={async () => {
+                if (!signer) return
+                setBackupBusy('restore')
+                setNwcStatus(null)
+                setFoundBackup(null)
+                try {
+                  const backup = await fetchNwcBackup(signer, readRelays)
+                  if (!backup) {
+                    setNwcStatus('No encrypted NWC backup found on your read relays')
+                  } else {
+                    setFoundBackup(backup)
+                  }
+                } catch (err) {
+                  setNwcStatus(err instanceof Error ? err.message : 'Failed to check NWC backup')
+                } finally {
+                  setBackupBusy(null)
+                }
+              }}
+              className="px-3 py-1.5 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 disabled:opacity-45 border border-fw-outline-variant text-fw-text font-medium inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              {backupBusy === 'restore' ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-fw-accent-text" />
+              ) : (
+                <CloudDownload className="w-3.5 h-3.5 text-fw-accent-text" />
+              )}
+              Restore from relays
+            </button>
+          </div>
+
+          {foundBackup && (
+            <div className="p-2.5 rounded-lg bg-fw-surface-0 border border-fw-primary/40 flex items-center justify-between gap-2 flex-wrap">
+              <div>
+                <div className="font-semibold text-fw-text">
+                  Encrypted backup found ({foundBackup.clientTag || 'Nostr'})
+                </div>
+                <div className="text-[11px] text-fw-muted">
+                  Saved {formatRelativeTime(foundBackup.createdAt)} ago
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNwcUri(foundBackup.uri, nwcRememberDevice)
+                    setFoundBackup(null)
+                    setNwcStatus(
+                      nwcRememberDevice
+                        ? 'Restored NWC wallet from encrypted relay backup (saved on device)'
+                        : 'Restored NWC wallet from encrypted relay backup (session only)',
+                    )
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary font-semibold cursor-pointer"
+                >
+                  Restore wallet
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFoundBackup(null)}
+                  className="px-2 py-1 rounded-lg bg-fw-surface-2 text-fw-muted hover:text-fw-text cursor-pointer"
+                >
+                  Dismiss
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
       {nwcStatus && <p className="text-xs text-fw-accent-text">{nwcStatus}</p>}
     </SettingsSection>
   )

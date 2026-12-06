@@ -13,7 +13,9 @@ import {
   Radio,
   BarChart3,
   Plus,
+  RotateCcw,
 } from 'lucide-react'
+import { MAX_BLOSSOM_UPLOAD_BYTES } from '../lib/constants'
 import { useEmoteInput } from '../hooks/useEmoteInput'
 import { useMentionInput } from '../hooks/useMentionInput'
 import { EmoteAutocomplete } from './emotes/EmoteAutocomplete'
@@ -39,9 +41,15 @@ import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { Avatar } from './Avatar'
 import { YouTubeCard } from './YouTubeCard'
 
-interface UploadedDraft {
-  upload: BlossomUploadResult
+interface StagedAttachment {
+  id: string
+  file: File
+  previewUrl: string
+  mimeType: string
   alt: string
+  status: 'pending' | 'uploading' | 'uploaded' | 'failed'
+  upload?: BlossomUploadResult
+  error?: string
 }
 
 interface ComposerProps {
@@ -64,7 +72,7 @@ const ComposerPreview = memo(function ComposerPreview({
   pollPreview,
 }: {
   text: string
-  attachments: UploadedDraft[]
+  attachments: StagedAttachment[]
   pubkey: string | null
   displayName: string
   nip05?: string
@@ -81,11 +89,30 @@ const ComposerPreview = memo(function ComposerPreview({
   const liveStreams = useLiveStore((s) => s.liveStreams)
 
   const parsedPreview = useMemo(() => {
-    const mediaUrls = attachments.map((a) => a.upload.url).join('\n')
+    const uploaded = attachments.filter((a): a is StagedAttachment & { upload: BlossomUploadResult } =>
+      Boolean(a.upload),
+    )
+    const mediaUrls = uploaded.map((a) => a.upload.url).join('\n')
     const fullContent = [text.trim(), mediaUrls].filter(Boolean).join('\n\n')
-    const imetaTags = attachments.map((a) => buildImetaTag(a.upload, a.alt))
+    const imetaTags = uploaded.map((a) => buildImetaTag(a.upload, a.alt))
     return parseNoteContent({ content: fullContent, tags: imetaTags })
   }, [text, attachments])
+
+  const stagedLocalMedia = useMemo(
+    () =>
+      attachments
+        .filter((a) => !a.upload)
+        .map((a) => ({
+          url: a.previewUrl,
+          kind: a.mimeType.startsWith('video/')
+            ? ('video' as const)
+            : a.mimeType.startsWith('audio/')
+              ? ('audio' as const)
+              : ('image' as const),
+          alt: a.alt,
+        })),
+    [attachments],
+  )
 
   // Lazily fetch uncached mentioned profiles & quoted notes when previewing
   useEffect(() => {
@@ -214,13 +241,15 @@ const ComposerPreview = memo(function ComposerPreview({
         </div>
       )}
 
-      {parsedPreview.media.length > 0 && (
+      {(parsedPreview.media.length > 0 || stagedLocalMedia.length > 0) && (
         <div
           className={`grid gap-2 ${
-            parsedPreview.media.length === 1 ? 'grid-cols-1' : 'grid-cols-2'
+            parsedPreview.media.length + stagedLocalMedia.length === 1
+              ? 'grid-cols-1'
+              : 'grid-cols-2'
           }`}
         >
-          {parsedPreview.media.map((m) =>
+          {[...parsedPreview.media, ...stagedLocalMedia].map((m) =>
             m.kind === 'image' ? (
               <div
                 key={m.url}
@@ -231,7 +260,7 @@ const ComposerPreview = memo(function ComposerPreview({
                   alt={m.alt || 'Note image preview'}
                   referrerPolicy="no-referrer"
                   className={
-                    parsedPreview.media.length === 1
+                    parsedPreview.media.length + stagedLocalMedia.length === 1
                       ? 'max-h-[480px] max-w-full w-auto h-auto object-contain'
                       : 'max-h-64 max-w-full w-auto h-auto object-contain'
                   }
@@ -245,8 +274,8 @@ const ComposerPreview = memo(function ComposerPreview({
             ) : m.kind === 'video' ? (
               <video
                 key={m.url}
-                src={m.poster ? m.url : withVideoPreviewFragment(m.url)}
-                poster={m.poster}
+                src={m.url.startsWith('blob:') ? m.url : ('poster' in m && m.poster ? m.url : withVideoPreviewFragment(m.url))}
+                poster={'poster' in m ? m.poster : undefined}
                 controls
                 playsInline
                 preload="metadata"
@@ -323,8 +352,8 @@ export function Composer({
   const asciiEmoticonsEnabled = useSettingsStore((s) => s.asciiEmoticonsEnabled)
 
   const [text, setText] = useState('')
-  const [attachments, setAttachments] = useState<UploadedDraft[]>([])
-  const [editingAltUrl, setEditingAltUrl] = useState<string | null>(null)
+  const [attachments, setAttachments] = useState<StagedAttachment[]>([])
+  const [editingAltId, setEditingAltId] = useState<string | null>(null)
   const [previewMode, setPreviewMode] = useState(false)
   const [pollMode, setPollMode] = useState(false)
   const [pollOptions, setPollOptions] = useState<string[]>(['', ''])
@@ -340,6 +369,8 @@ export function Composer({
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const pickerBtnRef = useRef<HTMLButtonElement>(null)
   const handlePublishRef = useRef<() => Promise<void>>(async () => {})
+  const attachmentsRef = useRef<StagedAttachment[]>([])
+  attachmentsRef.current = attachments
 
   const mentions = useMentionInput({
     value: text,
@@ -380,8 +411,8 @@ export function Composer({
   const hasDraft = Boolean(text.trim() || attachments.length > 0)
 
   const editingAttachment = useMemo(
-    () => (editingAltUrl ? attachments.find((a) => a.upload.url === editingAltUrl) ?? null : null),
-    [editingAltUrl, attachments],
+    () => (editingAltId ? attachments.find((a) => a.id === editingAltId) ?? null : null),
+    [editingAltId, attachments],
   )
 
   useEffect(() => {
@@ -389,8 +420,16 @@ export function Composer({
   }, [hasDraft, previewMode])
 
   useEffect(() => {
-    if (editingAltUrl && !editingAttachment) setEditingAltUrl(null)
-  }, [editingAltUrl, editingAttachment])
+    if (editingAltId && !editingAttachment) setEditingAltId(null)
+  }, [editingAltId, editingAttachment])
+
+  useEffect(() => {
+    return () => {
+      for (const att of attachmentsRef.current) {
+        URL.revokeObjectURL(att.previewUrl)
+      }
+    }
+  }, [])
 
   // Consume incoming Android / OS Web Share Target content once signed in (only top-level composer)
   useEffect(() => {
@@ -410,6 +449,44 @@ export function Composer({
     requestAnimationFrame(() => textareaRef.current?.focus())
   }, [replyTo, pendingShareText, signer?.canSign, setPendingShareText])
 
+  const uploadSingleAttachment = async (
+    att: StagedAttachment,
+  ): Promise<BlossomUploadResult | null> => {
+    if (!signer?.canSign) return null
+    setAttachments((prev) =>
+      prev.map((a) =>
+        a.id === att.id ? { ...a, status: 'uploading', error: undefined } : a,
+      ),
+    )
+    try {
+      const res = await uploadToBlossom(
+        att.file,
+        att.mimeType,
+        signer,
+        blossomServers,
+        fetch,
+        ({ host }) => setUploadingHost(host),
+      )
+      setAttachments((prev) =>
+        prev.map((a) =>
+          a.id === att.id
+            ? { ...a, status: 'uploaded', upload: res, error: undefined }
+            : a,
+        ),
+      )
+      useNostrStore.getState().setToast(`Uploaded to ${formatBlossomHost(res.server)}`)
+      return res
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      setAttachments((prev) =>
+        prev.map((a) =>
+          a.id === att.id ? { ...a, status: 'failed', error: msg } : a,
+        ),
+      )
+      return null
+    }
+  }
+
   const handleFiles = async (files: FileList | File[] | null) => {
     if (!files || files.length === 0) return
     if (!signer?.canSign) {
@@ -417,30 +494,49 @@ export function Composer({
       return
     }
     setError(null)
+    const staged: StagedAttachment[] = []
+    for (const file of Array.from(files)) {
+      if (file.size === 0) {
+        setError(`${file.name || 'File'} is empty`)
+        continue
+      }
+      if (file.size > MAX_BLOSSOM_UPLOAD_BYTES) {
+        setError(`${file.name || 'File'} exceeds the 10 MB upload limit`)
+        continue
+      }
+      const dedupeId = `${file.name}:${file.size}:${file.lastModified}`
+      const alreadyStaged =
+        attachments.some((a) => a.id === dedupeId) || staged.some((a) => a.id === dedupeId)
+      if (alreadyStaged) continue
+      staged.push({
+        id: dedupeId,
+        file,
+        previewUrl: URL.createObjectURL(file),
+        mimeType: file.type || 'application/octet-stream',
+        alt: '',
+        status: 'pending',
+      })
+    }
+    if (staged.length > 0) {
+      setAttachments((prev) => [...prev, ...staged])
+    }
+    if (fileRef.current) fileRef.current.value = ''
+  }
+
+  const handleRetryAttachment = async (att: StagedAttachment) => {
+    if (!signer?.canSign) {
+      openAuthModal()
+      return
+    }
+    if (uploading || publishing) return
+    setError(null)
     setUploading(true)
     try {
-      for (const file of Array.from(files)) {
-        const res = await uploadToBlossom(
-          file,
-          file.type || 'application/octet-stream',
-          signer,
-          blossomServers,
-          fetch,
-          ({ host }) => setUploadingHost(host),
-        )
-        setAttachments((prev) =>
-          prev.some((a) => a.upload.url === res.url || a.upload.sha256 === res.sha256)
-            ? prev
-            : [...prev, { upload: res, alt: '' }],
-        )
-        useNostrStore.getState().setToast(`Uploaded to ${formatBlossomHost(res.server)}`)
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      const res = await uploadSingleAttachment(att)
+      if (!res) setError(`Failed to upload ${att.file.name || 'file'}`)
     } finally {
       setUploading(false)
       setUploadingHost(null)
-      if (fileRef.current) fileRef.current.value = ''
     }
   }
 
@@ -479,9 +575,41 @@ export function Composer({
     setError(null)
     setPublishing(true)
     try {
-      const mediaUrls = attachments.map((a) => a.upload.url).join('\n')
+      const resolvedUploads = new Map<string, BlossomUploadResult>()
+      for (const att of attachments) {
+        if (att.status === 'uploaded' && att.upload) {
+          resolvedUploads.set(att.id, att.upload)
+        }
+      }
+
+      const pendingAttachments = attachments.filter(
+        (a) => a.status !== 'uploaded' || !a.upload,
+      )
+      if (pendingAttachments.length > 0) {
+        setUploading(true)
+        try {
+          for (const att of pendingAttachments) {
+            const res = await uploadSingleAttachment(att)
+            if (res) resolvedUploads.set(att.id, res)
+          }
+        } finally {
+          setUploading(false)
+          setUploadingHost(null)
+        }
+      }
+
+      if (resolvedUploads.size < attachments.length) {
+        setError('Some media files failed to upload — retry or remove them before posting')
+        return
+      }
+
+      const orderedUploads = attachments.map((att) => ({
+        upload: resolvedUploads.get(att.id)!,
+        alt: att.alt,
+      }))
+      const mediaUrls = orderedUploads.map((a) => a.upload.url).join('\n')
       const fullContent = [cleanText, mediaUrls].filter(Boolean).join('\n\n')
-      const imetaTags = attachments.map((a) => buildImetaTag(a.upload, a.alt))
+      const imetaTags = orderedUploads.map((a) => buildImetaTag(a.upload, a.alt))
       const pollTags = isPollActive
         ? buildZapPollTags({
             options: trimmedPollOptions,
@@ -501,9 +629,12 @@ export function Composer({
         extraTags: [...imetaTags, ...pollTags],
         replyTo,
       })
+      for (const att of attachments) {
+        URL.revokeObjectURL(att.previewUrl)
+      }
       setText('')
       setAttachments([])
-      setEditingAltUrl(null)
+      setEditingAltId(null)
       setPreviewMode(false)
       setPollMode(false)
       setPollOptions(['', ''])
@@ -874,27 +1005,61 @@ export function Composer({
                 <div className="flex flex-wrap gap-2 mt-2">
                   {attachments.map((att) => (
                     <div
-                      key={att.upload.url}
-                      title={`Hosted on ${formatBlossomHost(att.upload.server)}`}
-                      className="relative group rounded-xl overflow-hidden border border-fw-outline-variant bg-fw-surface-0"
+                      key={att.id}
+                      title={
+                        att.error
+                          ? att.error
+                          : att.upload
+                            ? `Hosted on ${formatBlossomHost(att.upload.server)}`
+                            : 'Queued — uploads when you post (EXIF stripped client-side)'
+                      }
+                      className={`relative group rounded-xl overflow-hidden border bg-fw-surface-0 ${
+                        att.status === 'failed'
+                          ? 'border-red-500/60'
+                          : att.status === 'uploaded'
+                            ? 'border-emerald-500/40'
+                            : 'border-fw-outline-variant'
+                      }`}
                     >
-                      {att.upload.type.startsWith('image/') ? (
+                      {att.mimeType.startsWith('image/') ? (
                         <img
-                          src={att.upload.url}
+                          src={att.upload?.url ?? att.previewUrl}
                           alt={att.alt || 'Upload preview'}
                           referrerPolicy="no-referrer"
                           className="w-24 h-24 object-cover"
                         />
                       ) : (
                         <div className="w-24 h-24 flex items-center justify-center text-xs text-fw-muted p-2 text-center">
-                          {att.upload.type}
+                          {att.mimeType}
                         </div>
+                      )}
+                      {att.status === 'uploading' && (
+                        <div className="absolute inset-0 bg-black/55 flex items-center justify-center">
+                          <Loader2 className="w-5 h-5 animate-spin text-white" />
+                        </div>
+                      )}
+                      {att.status === 'failed' && (
+                        <button
+                          type="button"
+                          onClick={() => void handleRetryAttachment(att)}
+                          title={att.error || 'Retry upload'}
+                          className="absolute inset-x-1 bottom-7 py-0.5 rounded bg-red-600/90 hover:bg-red-500 text-white text-[10px] font-semibold flex items-center justify-center gap-1 cursor-pointer"
+                        >
+                          <RotateCcw className="w-2.5 h-2.5" />
+                          Retry
+                        </button>
+                      )}
+                      {att.status === 'pending' && (
+                        <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-black/75 text-[9px] font-semibold text-fw-muted">
+                          Queued
+                        </span>
                       )}
                       <button
                         type="button"
                         onClick={() => {
-                          setAttachments((p) => p.filter((a) => a.upload.url !== att.upload.url))
-                          if (editingAltUrl === att.upload.url) setEditingAltUrl(null)
+                          URL.revokeObjectURL(att.previewUrl)
+                          setAttachments((p) => p.filter((a) => a.id !== att.id))
+                          if (editingAltId === att.id) setEditingAltId(null)
                         }}
                         className="absolute top-1 right-1 p-1 rounded-full bg-black/75 text-white hover:bg-red-600 cursor-pointer"
                         aria-label="Remove attachment"
@@ -903,7 +1068,7 @@ export function Composer({
                       </button>
                       <button
                         type="button"
-                        onClick={() => setEditingAltUrl(att.upload.url)}
+                        onClick={() => setEditingAltId(att.id)}
                         className={`absolute bottom-1 left-1 px-1.5 py-0.5 rounded text-[10px] font-semibold flex items-center gap-0.5 cursor-pointer ${
                           att.alt
                             ? 'bg-emerald-600/90 text-white'
@@ -929,7 +1094,7 @@ export function Composer({
                       const val = e.target.value
                       setAttachments((prev) =>
                         prev.map((a) =>
-                          a.upload.url === editingAttachment.upload.url ? { ...a, alt: val } : a,
+                          a.id === editingAttachment.id ? { ...a, alt: val } : a,
                         ),
                       )
                     }}
@@ -939,7 +1104,7 @@ export function Composer({
                   />
                   <button
                     type="button"
-                    onClick={() => setEditingAltUrl(null)}
+                    onClick={() => setEditingAltId(null)}
                     className="px-2.5 py-1 rounded-lg bg-fw-primary text-fw-on-primary text-xs font-medium cursor-pointer"
                   >
                     Save

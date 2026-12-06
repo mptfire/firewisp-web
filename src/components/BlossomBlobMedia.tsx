@@ -1,5 +1,10 @@
 import { useEffect, useState } from 'react'
+import { ExternalLink, ImageOff, Loader2, RotateCcw } from 'lucide-react'
+import { formatBlossomHost } from '../lib/nostr/blossom'
+import { resolveBlossomFailover } from '../lib/nostr/blossomFailover'
 import { withVideoPreviewFragment, type MediaAttachment } from '../lib/nostr/content'
+import { useNostrStore } from '../lib/store/useNostrStore'
+import { useSettingsStore } from '../lib/store/useSettingsStore'
 
 export type BlossomProbeKind = 'image' | 'video' | 'audio' | 'unknown'
 
@@ -96,21 +101,34 @@ export interface BlossomBlobMediaProps {
   display: string
   onOpenLightbox: (media: MediaAttachment) => void
   variant?: 'chat' | 'mini' | 'note'
+  authorPubkey?: string
 }
 
 /**
  * Renders an extensionless Blossom SHA-256 blob URL using BUD-01 HEAD `Content-Type`
- * probing, with graceful fallback (`<img>` -> `<video>` -> `<a>` link) if CORS blocks HEAD.
+ * probing, with SHA-256-verified BUD-03 server failover and graceful fallback (`<img>` -> `<video>` -> error card).
  */
 export function BlossomBlobMedia({
   url,
   display,
   onOpenLightbox,
   variant = 'chat',
+  authorPubkey,
 }: BlossomBlobMediaProps) {
   const [mode, setMode] = useState<RenderMode>(() => initialModeForUrl(url))
+  const [resolvedUrl, setResolvedUrl] = useState(url)
+  const [recovering, setRecovering] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const [objectUrl, setObjectUrl] = useState<string | null>(null)
 
   useEffect(() => {
+    setResolvedUrl(url)
+    setRecovering(false)
+    setFailed(false)
+    setObjectUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev)
+      return null
+    })
     const cached = probeCache.get(url.trim())
     if (cached !== undefined) {
       setMode(modeFromProbe(cached))
@@ -126,6 +144,46 @@ export function BlossomBlobMedia({
     return () => ctrl.abort()
   }, [url])
 
+  useEffect(() => {
+    return () => {
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+    }
+  }, [objectUrl])
+
+  const attemptFailover = async (nextModeOnGiveUp: RenderMode) => {
+    if (recovering || objectUrl) {
+      if (nextModeOnGiveUp === 'link') setFailed(true)
+      else setMode(nextModeOnGiveUp)
+      return
+    }
+    setRecovering(true)
+    const settings = useSettingsStore.getState()
+    const readRelays = [
+      ...new Set([...settings.getReadRelays(), ...useNostrStore.getState().userReadRelays]),
+    ]
+    const recovered = await resolveBlossomFailover({
+      failedUrl: url,
+      authorPubkey,
+      userServers: settings.blossomServers,
+      readRelays,
+    })
+    setRecovering(false)
+    if (recovered) {
+      const nextObjUrl = URL.createObjectURL(recovered.blob)
+      setObjectUrl(nextObjUrl)
+      setResolvedUrl(nextObjUrl)
+      if (recovered.blob.type.startsWith('video/')) setMode('video')
+      else if (recovered.blob.type.startsWith('audio/')) setMode('audio')
+      else setMode('img')
+      return
+    }
+    if (nextModeOnGiveUp === 'link') {
+      setFailed(true)
+    } else {
+      setMode(nextModeOnGiveUp)
+    }
+  }
+
   const maxHClass =
     variant === 'mini' ? 'max-h-24' : variant === 'note' ? 'max-h-[480px]' : 'max-h-44'
   const spacingClass = variant === 'mini' ? 'mt-1' : variant === 'note' ? 'my-2' : 'mt-1.5'
@@ -136,6 +194,58 @@ export function BlossomBlobMedia({
         ? 'rounded-xl border-fw-outline-variant'
         : 'rounded-lg border-fw-outline-variant'
   const imgBgClass = variant === 'chat' ? 'bg-fw-surface-0' : 'bg-fw-surface-0'
+
+  if (recovering) {
+    return (
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className={`relative z-[6] ${spacingClass} px-3 py-4 ${radiusClass} border border-fw-outline-variant bg-fw-surface-1 flex items-center gap-2 text-xs text-fw-muted`}
+      >
+        <Loader2 className="w-4 h-4 animate-spin text-fw-accent-text" />
+        <span>Trying mirror Blossom servers…</span>
+      </div>
+    )
+  }
+
+  if (failed) {
+    const host = formatBlossomHost(url) || 'media host'
+    return (
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className={`relative z-[6] ${spacingClass} p-3 ${radiusClass} border border-fw-outline-variant bg-fw-surface-1 flex items-center justify-between gap-2 text-xs text-fw-muted flex-wrap`}
+      >
+        <span className="inline-flex items-center gap-1.5 text-fw-text-secondary">
+          <ImageOff className="w-4 h-4 text-fw-muted shrink-0" />
+          <span>
+            <span className="font-mono">{host}</span> doesn&apos;t have this file anymore
+          </span>
+        </span>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              setFailed(false)
+              setResolvedUrl(url)
+              setMode('img')
+            }}
+            className="px-2 py-1 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant text-fw-text flex items-center gap-1 cursor-pointer"
+          >
+            <RotateCcw className="w-3 h-3" />
+            Retry
+          </button>
+          <a
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="px-2 py-1 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant text-fw-accent-text flex items-center gap-1"
+          >
+            <ExternalLink className="w-3 h-3" />
+            Open
+          </a>
+        </div>
+      </div>
+    )
+  }
 
   if (mode === 'probing' || mode === 'link') {
     return (
@@ -154,11 +264,11 @@ export function BlossomBlobMedia({
   if (mode === 'audio') {
     return (
       <audio
-        src={url}
+        src={resolvedUrl}
         controls
         preload="metadata"
         onClick={(e) => e.stopPropagation()}
-        onError={() => setMode('link')}
+        onError={() => void attemptFailover('link')}
         className={`relative z-[6] block ${spacingClass} w-full max-w-md`}
       />
     )
@@ -167,12 +277,12 @@ export function BlossomBlobMedia({
   if (mode === 'video' || mode === 'fallback-video') {
     return (
       <video
-        src={withVideoPreviewFragment(url)}
+        src={objectUrl ? resolvedUrl : withVideoPreviewFragment(resolvedUrl)}
         controls
         playsInline
         preload="metadata"
         onClick={(e) => e.stopPropagation()}
-        onError={() => setMode('link')}
+        onError={() => void attemptFailover('link')}
         className={`relative z-[6] block ${spacingClass} ${maxHClass} ${
           variant === 'note' ? 'w-full' : 'max-w-full'
         } ${radiusClass} border bg-black`}
@@ -187,17 +297,21 @@ export function BlossomBlobMedia({
       type="button"
       onClick={(e) => {
         e.stopPropagation()
-        onOpenLightbox({ url, kind: 'image', alt: variant === 'note' ? 'Note media' : 'Chat media' })
+        onOpenLightbox({
+          url: resolvedUrl,
+          kind: 'image',
+          alt: variant === 'note' ? 'Note media' : 'Chat media',
+        })
       }}
       className={`relative z-[6] block ${spacingClass} ${radiusClass} overflow-hidden border ${imgBgClass} hover:border-fw-primary/60 transition cursor-zoom-in`}
     >
       <img
-        src={url}
+        src={resolvedUrl}
         alt={variant === 'note' ? 'Note media' : 'Chat media'}
         loading="lazy"
         decoding="async"
         referrerPolicy="no-referrer"
-        onError={() => setMode(nextOnImgError)}
+        onError={() => void attemptFailover(nextOnImgError)}
         className={`${maxHClass} max-w-full object-contain`}
       />
     </button>

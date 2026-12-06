@@ -71,3 +71,16 @@ export function formatClock(sec: number): string {
   }
   return `${m}:${ss}`
 }
+
+export function formatByteSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return ''
+  if (bytes < 1024) return `${Math.round(bytes)} B`
+  if (bytes < 1024 * 1024) {
+    const kb = bytes / 1024
+    return `${kb >= 100 ? Math.round(kb) : kb.toFixed(1).replace(/\.0$/, '')} KB`
+  }
+  const mb = bytes / (1024 * 1024)
+  if (mb < 1024) return `${mb.toFixed(1).replace(/\.0$/, '')} MB`
+  const gb = mb / 1024
+  return `${gb.toFixed(2).replace(/\.00$/, '')} GB`
+}

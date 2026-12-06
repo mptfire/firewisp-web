@@ -2,9 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import QRCode from 'qrcode'
 import { Zap, X, Copy, Check, Wallet } from 'lucide-react'
 import {
+  fetchLnurlPayMetadata,
   payInvoiceWithNwc,
   payInvoiceWithWebln,
   requestZapInvoice,
+  type LnurlPayMetadata,
 } from '../lib/nostr/nip57'
 import { stripTrackingParamsInText } from '../lib/nostr/urlClean'
 import { useAuthStore } from '../lib/store/useAuthStore'
@@ -71,14 +73,28 @@ export function ZapModal({
     [relays],
   )
 
-  const effectiveMin = minSats != null && minSats > 0 ? minSats : 1
-  const effectiveMax = maxSats != null && maxSats > 0 ? maxSats : null
+  const [lnurlMeta, setLnurlMeta] = useState<LnurlPayMetadata | null>(null)
+  const lnurlMinSats = lnurlMeta ? Math.max(1, Math.ceil(lnurlMeta.minSendable / 1000)) : 1
+  const lnurlMaxSats = lnurlMeta ? Math.floor(lnurlMeta.maxSendable / 1000) : null
+
+  const effectiveMin = Math.max(minSats != null && minSats > 0 ? minSats : 1, lnurlMinSats)
+  const effectiveMax =
+    maxSats != null && maxSats > 0 && lnurlMaxSats != null
+      ? Math.min(maxSats, lnurlMaxSats)
+      : maxSats != null && maxSats > 0
+        ? maxSats
+        : lnurlMaxSats
   const initialAmount = Math.min(Math.max(21, effectiveMin), effectiveMax ?? Infinity)
-  const presets = useMemo(() => computeBoundsPresets(minSats, maxSats), [minSats, maxSats])
+  const presets = useMemo(
+    () => computeBoundsPresets(effectiveMin, effectiveMax),
+    [effectiveMin, effectiveMax],
+  )
 
   const [amountInput, setAmountInput] = useState(String(initialAmount))
   const parsedAmt = parseInt(amountInput, 10)
   const amount = Number.isFinite(parsedAmt) && parsedAmt >= 1 ? parsedAmt : 0
+  const outOfSendableRange =
+    amount >= 1 && (amount < effectiveMin || (effectiveMax !== null && amount > effectiveMax))
   const [comment, setComment] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -90,6 +106,21 @@ export function ZapModal({
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const hasWebln = typeof window !== 'undefined' && Boolean(window.webln)
   const canCastPollVote = !pollOption || Boolean(signer?.canSign)
+
+  useEffect(() => {
+    let active = true
+    setLnurlMeta(null)
+    void fetchLnurlPayMetadata(lud16)
+      .then((meta) => {
+        if (active) setLnurlMeta(meta)
+      })
+      .catch(() => {
+        // Ignore pre-check failures; requestZapInvoice surfaces full error on submit
+      })
+    return () => {
+      active = false
+    }
+  }, [lud16])
 
   const handleModalClose = () => {
     if (pollOption && invoice && !paid) {
@@ -231,7 +262,15 @@ export function ZapModal({
           </button>
         </div>
 
-        <p className="text-xs text-fw-muted mb-3 truncate">{lud16}</p>
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <p className="text-xs text-fw-muted truncate">{lud16}</p>
+          {lnurlMeta && (
+            <span className="text-[11px] text-fw-muted tabular-nums shrink-0">
+              Accepts {effectiveMin.toLocaleString()}
+              {effectiveMax !== null ? ` – ${effectiveMax.toLocaleString()}` : '+'} sats
+            </span>
+          )}
+        </div>
 
         {pollOption && (
           <div className="mb-3 p-2.5 rounded-xl bg-fw-primary/10 border border-fw-primary/30 text-xs">
@@ -341,6 +380,13 @@ export function ZapModal({
               />
             </div>
 
+            {outOfSendableRange && (
+              <div className="mb-3 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-fw-warning-text">
+                Amount must be between {effectiveMin.toLocaleString()} and{' '}
+                {effectiveMax !== null ? effectiveMax.toLocaleString() : '∞'} sats for this recipient.
+              </div>
+            )}
+
             {error && (
               <div className="mb-3 p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-fw-error-text">
                 {error}
@@ -366,7 +412,7 @@ export function ZapModal({
             <div className="flex flex-col gap-2">
               {nwcUri && (
                 <button
-                  disabled={busy || amount < 1 || !canCastPollVote}
+                  disabled={busy || amount < 1 || outOfSendableRange || !canCastPollVote}
                   onClick={() => handleGenerateOrPay('nwc')}
                   className="w-full py-2.5 rounded-xl bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-50 text-fw-on-primary font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
                 >
@@ -376,7 +422,7 @@ export function ZapModal({
               )}
               {hasWebln && (
                 <button
-                  disabled={busy || amount < 1 || !canCastPollVote}
+                  disabled={busy || amount < 1 || outOfSendableRange || !canCastPollVote}
                   onClick={() => handleGenerateOrPay('webln')}
                   className="w-full py-2.5 rounded-xl bg-fw-zap hover:bg-fw-zap text-black disabled:opacity-50 font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
                 >
@@ -385,7 +431,7 @@ export function ZapModal({
                 </button>
               )}
               <button
-                disabled={busy || amount < 1 || !canCastPollVote}
+                disabled={busy || amount < 1 || outOfSendableRange || !canCastPollVote}
                 onClick={() => handleGenerateOrPay('qr')}
                 className="w-full py-2.5 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant disabled:opacity-50 font-medium text-sm cursor-pointer"
               >

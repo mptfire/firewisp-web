@@ -22,7 +22,7 @@ import {
 } from 'lucide-react'
 import type { Event } from 'nostr-tools/pure'
 import { extractEventBlockHeight } from '../lib/blockClock'
-import { extractEventHashtags } from '../lib/nostr/content'
+import { extractEventHashtags, extractReplyRefs } from '../lib/nostr/content'
 import { evaluateWotStatus } from '../lib/nostr/wot'
 import { getListFeedDTag, makeListFeedKey } from '../lib/nostr/followSets'
 import {
@@ -36,7 +36,7 @@ import {
   makeInterestFeedKey,
   makeRelaySetFeedKey,
 } from '../lib/nostr/nip51Sets'
-import { evaluateNoteSpam, isTopLevelNote } from '../lib/nostr/spamFilter'
+import { evaluateNoteSpam, isFastReplyBot, isTopLevelNote } from '../lib/nostr/spamFilter'
 import { useAuthStore } from '../lib/store/useAuthStore'
 import { useListsStore } from '../lib/store/useListsStore'
 import { useNostrStore, type FeedTab } from '../lib/store/useNostrStore'
@@ -115,6 +115,8 @@ export function FeedPage() {
   const isEventDeleted = useNostrStore((s) => s.isEventDeleted)
   const deletedByAuthor = useNostrStore((s) => s.deletedByAuthor)
   const spamFilterEnabled = useSettingsStore((s) => s.spamFilterEnabled)
+  const replyBotFilterEnabled = useSettingsStore((s) => s.replyBotFilterEnabled)
+  const replyBotMaxSeconds = useSettingsStore((s) => s.replyBotMaxSeconds)
   const hideRepliesInExplore = useSettingsStore((s) => s.hideRepliesInExplore)
   const requirePowInExplore = useSettingsStore((s) => s.requirePowInExplore)
   const showFireWispTab = useSettingsStore((s) => s.showFireWispTab)
@@ -411,6 +413,10 @@ export function FeedPage() {
         return null
       }
 
+      const refs = extractReplyRefs(targetEv)
+      const directParentId = refs.replyId || refs.rootId
+      const parentCreatedAt = directParentId ? events[directParentId]?.created_at : undefined
+
       if (shouldSpamFilter) {
         const verdict = evaluateNoteSpam(targetEv, {
           myPubkey: pubkey,
@@ -419,11 +425,24 @@ export function FeedPage() {
           authorCounts: spamAuthorCounts,
           maxPerAuthor: tab === 'foryou' ? 3 : 2,
           requirePowBits: tab === 'global' && requirePowInExplore ? 12 : 0,
+          parentCreatedAt,
+          replyBotMaxSeconds: replyBotFilterEnabled ? replyBotMaxSeconds : 0,
         })
         if (verdict.isSpam) {
           if (trackSpamBlock) blocked++
           return null
         }
+      } else if (
+        replyBotFilterEnabled &&
+        replyBotMaxSeconds > 0 &&
+        isFastReplyBot(targetEv, parentCreatedAt, {
+          myPubkey: pubkey,
+          follows: followSet,
+          maxSeconds: replyBotMaxSeconds,
+        })
+      ) {
+        if (trackSpamBlock) blocked++
+        return null
       }
 
       return { event: targetEv, repostedBy, repostBlockHeight }
@@ -462,6 +481,8 @@ export function FeedPage() {
     tab,
     showRepliesInFollows,
     spamFilterEnabled,
+    replyBotFilterEnabled,
+    replyBotMaxSeconds,
     hideRepliesInExplore,
     requirePowInExplore,
     mutedPubkeys,

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import * as nip19 from 'nostr-tools/nip19'
-import { ArrowLeft, Check, Eye, EyeOff, Loader2, Lock, Pencil, Pin, Plus, Rss, Search, Trash2, UserMinus } from 'lucide-react'
+import { ArrowLeft, Check, Eye, EyeOff, Loader2, Lock, Pencil, Pin, Plus, Rss, Search, Trash2, UserMinus, UserPlus } from 'lucide-react'
 import { makeListFeedKey } from '../lib/nostr/followSets'
 import { searchProfiles, type ProfileSearchHit } from '../lib/nostr/profileSearch'
 import { useAuthStore } from '../lib/store/useAuthStore'
@@ -28,6 +28,8 @@ export function ListDetailPage() {
   const addMember = useListsStore((s) => s.addMember)
   const removeMember = useListsStore((s) => s.removeMember)
   const profiles = useNostrStore((s) => s.profiles)
+  const follows = useNostrStore((s) => s.follows)
+  const followMany = useNostrStore((s) => s.followMany)
   const fetchProfiles = useNostrStore((s) => s.fetchProfiles)
   const setActiveFeedTab = useNostrStore((s) => s.setActiveFeedTab)
   const userReadRelays = useNostrStore((s) => s.userReadRelays)
@@ -55,6 +57,17 @@ export function ListDetailPage() {
   const [searching, setSearching] = useState(false)
   const [searchHits, setSearchHits] = useState<ProfileSearchHit[]>([])
   const [confirmDel, setConfirmDel] = useState(false)
+  const [followPackBusy, setFollowPackBusy] = useState(false)
+
+  const unfollowedMembers = useMemo(() => {
+    if (!list) return []
+    const followSet = new Set(follows.map((f) => f.toLowerCase()))
+    const own = pubkey?.toLowerCase()
+    return list.members.filter((pk) => {
+      const clean = pk.toLowerCase()
+      return clean !== own && !followSet.has(clean)
+    })
+  }, [list, follows, pubkey])
 
   useEffect(() => {
     if (list) setTitleInput(list.name)
@@ -345,8 +358,31 @@ export function ListDetailPage() {
 
       {/* Member list */}
       <div>
-        <div className="px-4 py-2 text-xs font-semibold uppercase tracking-wider text-fw-muted border-b border-fw-outline-variant">
-          Members ({list.members.length})
+        <div className="px-4 py-2 text-xs font-semibold uppercase tracking-wider text-fw-muted border-b border-fw-outline-variant flex items-center justify-between gap-2">
+          <span>Members ({list.members.length})</span>
+          {unfollowedMembers.length > 0 && (
+            <button
+              type="button"
+              disabled={followPackBusy}
+              onClick={async () => {
+                if (followPackBusy) return
+                setFollowPackBusy(true)
+                try {
+                  await followMany(unfollowedMembers)
+                } finally {
+                  setFollowPackBusy(false)
+                }
+              }}
+              className="normal-case tracking-normal px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-[11px] font-semibold text-fw-following-text inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+            >
+              {followPackBusy ? (
+                <Loader2 className="w-3 h-3 animate-spin" />
+              ) : (
+                <UserPlus className="w-3 h-3" />
+              )}
+              Follow pack (+{unfollowedMembers.length})
+            </button>
+          )}
         </div>
         {list.members.length === 0 ? (
           <div className="p-10 text-center text-xs text-fw-muted">

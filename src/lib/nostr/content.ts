@@ -13,6 +13,8 @@ export interface MediaAttachment {
   poster?: string
   width?: number
   height?: number
+  size?: number
+  sha256?: string
 }
 
 const NPUB_LRU_MAX = 1000
@@ -188,6 +190,7 @@ export interface ImetaEntry {
   poster?: string
   width?: number
   height?: number
+  size?: number
   sha256?: string
 }
 
@@ -207,6 +210,7 @@ export function extractImetaMap(tags: string[][]): Map<string, ImetaEntry> {
     let poster: string | undefined
     let width: number | undefined
     let height: number | undefined
+    let size: number | undefined
     let sha256: string | undefined
     for (let i = 1; i < tag.length; i++) {
       const part = tag[i]
@@ -218,7 +222,10 @@ export function extractImetaMap(tags: string[][]): Map<string, ImetaEntry> {
       else if (key === 'alt') alt = val
       else if (key === 'm') mime = val
       else if (key === 'x' && /^[0-9a-f]{64}$/i.test(val)) sha256 = val.toLowerCase()
-      else if (key === 'dim') {
+      else if (key === 'size' && /^\d+$/.test(val)) {
+        const parsedSize = Number.parseInt(val, 10)
+        if (Number.isSafeInteger(parsedSize) && parsedSize > 0) size = parsedSize
+      } else if (key === 'dim') {
         const dims = parseImetaDimensions(val)
         if (dims) {
           width = dims.width
@@ -237,6 +244,7 @@ export function extractImetaMap(tags: string[][]): Map<string, ImetaEntry> {
         poster,
         width,
         height,
+        size,
         sha256: sha256 ?? extractBlossomSha256(safe) ?? undefined,
       })
     }
@@ -414,6 +422,8 @@ export function parseNoteContent(
                 poster: meta?.poster,
                 width: meta?.width,
                 height: meta?.height,
+                size: meta?.size,
+                sha256: meta?.sha256 ?? extractBlossomSha256(safePublicMedia) ?? undefined,
               })
             }
           } else {
@@ -494,6 +504,8 @@ export function parseNoteContent(
         poster: meta.poster,
         width: meta.width,
         height: meta.height,
+        size: meta.size,
+        sha256: meta.sha256 ?? extractBlossomSha256(url) ?? undefined,
       })
     }
   }

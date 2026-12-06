@@ -16,6 +16,14 @@ import {
   type RelaySetFeedKey,
 } from '../nostr/nip51Sets'
 import {
+  MAX_SUBSCRIBED_WORD_LISTS,
+  type SubscribedWordList,
+} from '../nostr/hiddenWordsLists'
+import {
+  DEFAULT_REPLY_BOT_MAX_SECONDS,
+  MAX_REPLY_BOT_SECONDS,
+} from '../nostr/spamFilter'
+import {
   applyThemeToDocument,
   DEFAULT_THEME_PREF,
   normalizeThemePreference,
@@ -238,6 +246,9 @@ export interface SettingsState {
   blockHeightTagEnabled: boolean
   outboxRoutingEnabled: boolean
   spamFilterEnabled: boolean
+  replyBotFilterEnabled: boolean
+  replyBotMaxSeconds: number
+  subscribedWordLists: SubscribedWordList[]
   hideRepliesInExplore: boolean
   requirePowInExplore: boolean
   showFireWispTab: boolean
@@ -333,6 +344,10 @@ export interface SettingsState {
   setBlockHeightTagEnabled: (enabled: boolean) => void
   setOutboxRoutingEnabled: (enabled: boolean) => void
   setSpamFilterEnabled: (enabled: boolean) => void
+  setReplyBotFilterEnabled: (enabled: boolean) => void
+  setReplyBotMaxSeconds: (seconds: number) => void
+  upsertSubscribedWordList: (list: SubscribedWordList) => void
+  removeSubscribedWordList: (coordinate: string) => void
   setHideRepliesInExplore: (enabled: boolean) => void
   setRequirePowInExplore: (enabled: boolean) => void
   setShowFireWispTab: (enabled: boolean) => void
@@ -398,6 +413,9 @@ interface PersistedSettings {
   blockHeightTagEnabled: boolean
   outboxRoutingEnabled: boolean
   spamFilterEnabled: boolean
+  replyBotFilterEnabled: boolean
+  replyBotMaxSeconds: number
+  subscribedWordLists: SubscribedWordList[]
   hideRepliesInExplore: boolean
   requirePowInExplore: boolean
   showFireWispTab: boolean
@@ -491,6 +509,9 @@ function loadInitial(): PersistedSettings & {
     blockHeightTagEnabled: true,
     outboxRoutingEnabled: true,
     spamFilterEnabled: true,
+    replyBotFilterEnabled: true,
+    replyBotMaxSeconds: DEFAULT_REPLY_BOT_MAX_SECONDS,
+    subscribedWordLists: [],
     hideRepliesInExplore: true,
     requirePowInExplore: false,
     showFireWispTab: false,
@@ -666,6 +687,43 @@ function loadInitial(): PersistedSettings & {
       typeof parsed.forYouIncludeExtended === 'boolean'
         ? parsed.forYouIncludeExtended
         : defaults.forYouIncludeExtended
+    const replyBotFilterEnabled =
+      typeof parsed.replyBotFilterEnabled === 'boolean'
+        ? parsed.replyBotFilterEnabled
+        : defaults.replyBotFilterEnabled
+    const replyBotMaxSeconds =
+      typeof parsed.replyBotMaxSeconds === 'number' && Number.isFinite(parsed.replyBotMaxSeconds)
+        ? Math.min(MAX_REPLY_BOT_SECONDS, Math.max(0, Math.round(parsed.replyBotMaxSeconds)))
+        : defaults.replyBotMaxSeconds
+    const subscribedWordLists: SubscribedWordList[] = Array.isArray(parsed.subscribedWordLists)
+      ? parsed.subscribedWordLists
+          .filter(
+            (item): item is SubscribedWordList =>
+              Boolean(item) &&
+              typeof item === 'object' &&
+              typeof item.coordinate === 'string' &&
+              typeof item.kind === 'number' &&
+              typeof item.pubkey === 'string' &&
+              isValidHex64(item.pubkey) &&
+              typeof item.dTag === 'string' &&
+              typeof item.title === 'string' &&
+              Array.isArray(item.words) &&
+              typeof item.updatedAt === 'number',
+          )
+          .slice(0, MAX_SUBSCRIBED_WORD_LISTS)
+          .map((item) => ({
+            ...item,
+            pubkey: item.pubkey.toLowerCase(),
+            words: [
+              ...new Set(
+                item.words
+                  .filter((w): w is string => typeof w === 'string')
+                  .map((w) => w.trim().toLowerCase())
+                  .filter((w) => w.length >= 2),
+              ),
+            ],
+          }))
+      : []
 
     const merged = {
       ...defaults,
@@ -682,6 +740,9 @@ function loadInitial(): PersistedSettings & {
       blockHeightTagEnabled,
       forYouIncludeFollows,
       forYouIncludeExtended,
+      replyBotFilterEnabled,
+      replyBotMaxSeconds,
+      subscribedWordLists,
       mediaVolume,
       mediaMuted,
       wotMinVouches,
@@ -732,6 +793,9 @@ function persist(state: SettingsState) {
     blockHeightTagEnabled: state.blockHeightTagEnabled,
     outboxRoutingEnabled: state.outboxRoutingEnabled,
     spamFilterEnabled: state.spamFilterEnabled,
+    replyBotFilterEnabled: state.replyBotFilterEnabled,
+    replyBotMaxSeconds: state.replyBotMaxSeconds,
+    subscribedWordLists: state.subscribedWordLists,
     hideRepliesInExplore: state.hideRepliesInExplore,
     requirePowInExplore: state.requirePowInExplore,
     showFireWispTab: state.showFireWispTab,
@@ -1309,6 +1373,32 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   },
   setSpamFilterEnabled: (spamFilterEnabled) => {
     set({ spamFilterEnabled })
+    persist(get())
+  },
+  setReplyBotFilterEnabled: (replyBotFilterEnabled) => {
+    set({ replyBotFilterEnabled })
+    persist(get())
+  },
+  setReplyBotMaxSeconds: (seconds) => {
+    const clean = Number.isFinite(seconds)
+      ? Math.min(MAX_REPLY_BOT_SECONDS, Math.max(0, Math.round(seconds)))
+      : DEFAULT_REPLY_BOT_MAX_SECONDS
+    set({ replyBotMaxSeconds: clean })
+    persist(get())
+  },
+  upsertSubscribedWordList: (list) => {
+    set((s) => {
+      const rest = s.subscribedWordLists.filter((l) => l.coordinate !== list.coordinate)
+      return {
+        subscribedWordLists: [list, ...rest].slice(0, MAX_SUBSCRIBED_WORD_LISTS),
+      }
+    })
+    persist(get())
+  },
+  removeSubscribedWordList: (coordinate) => {
+    set((s) => ({
+      subscribedWordLists: s.subscribedWordLists.filter((l) => l.coordinate !== coordinate),
+    }))
     persist(get())
   },
   setHideRepliesInExplore: (hideRepliesInExplore) => {
