@@ -30,11 +30,15 @@ import {
   Zap,
 } from 'lucide-react'
 import { extractEventBlockHeight } from '../lib/blockClock'
+import { PROFILE_INDEXER_RELAYS } from '../lib/constants'
 import { sanitizeRelayUrl } from '../lib/sanitize'
 import { evaluateWotStatus } from '../lib/nostr/wot'
+import { isRelayListFresh } from '../lib/nostr/outboxFetcher'
 import { nostrPool } from '../lib/nostr/pool'
+import { parseNip65RelayListEvent } from '../lib/nostr/relayHealth'
 import { parseNip05Handle } from '../lib/nostr/nip05'
 import { encodeLiveNaddr, parseLiveActivity, type LiveActivity } from '../lib/nostr/nip53'
+import { selectLatestReplaceableEvent } from '../lib/nostr/profileView'
 import {
   buildArchiveExportFilename,
   clearArchiveCache,
@@ -44,6 +48,7 @@ import {
   fetchArchiveEngagement,
   filterAndSortArchiveItems,
   getCachedArchive,
+  mergeAuthorArchiveRelays,
   parseBlockHeightFilter,
   scanAuthorArchive,
   setCachedArchive,
@@ -227,6 +232,7 @@ export function SearchPage() {
   const [archiveLoadedAuthorPk, setArchiveLoadedAuthorPk] = useState<string | null>(null)
   const [archiveScanDepthPages, setArchiveScanDepthPages] = useState(60)
   const [archiveLastAddedCount, setArchiveLastAddedCount] = useState<number | null>(null)
+  const [archiveAuthorOutboxRelays, setArchiveAuthorOutboxRelays] = useState<string[]>([])
   const [archiveRelayChoice, setArchiveRelayChoice] = useState<string>('all')
   const [archiveCustomRelay, setArchiveCustomRelay] = useState('')
   const [archiveEvents, setArchiveEvents] = useState<Event[]>([])
@@ -352,6 +358,34 @@ export function SearchPage() {
     resolveArchiveRelays,
   ])
 
+  const resolveAuthorWriteRelays = useCallback(
+    async (authorPk: string, signal?: AbortSignal): Promise<string[]> => {
+      if (strictRelayOnly) return []
+      const cached = useNostrStore.getState().relayLists[authorPk]
+      if (isRelayListFresh(cached) && cached.write.length > 0) {
+        return cached.write
+      }
+      const queryRelays = [...new Set([...PROFILE_INDEXER_RELAYS, ...readRelays])].slice(0, 10)
+      if (queryRelays.length === 0) return cached?.write ?? []
+      try {
+        const evs = await nostrPool.queryFast(
+          queryRelays,
+          { kinds: [10002], authors: [authorPk], limit: 3 },
+          { maxWaitMs: 2500, eoseGraceMs: 250, signal },
+        )
+        const latest = selectLatestReplaceableEvent(evs as Event[], authorPk, 10002)
+        if (latest) {
+          const parsed = parseNip65RelayListEvent(latest)
+          if (parsed?.write.length) return parsed.write
+        }
+      } catch {
+        // ignore relay list discovery timeouts
+      }
+      return cached?.write ?? []
+    },
+    [strictRelayOnly, readRelays],
+  )
+
   const handleStopArchiveScan = useCallback(() => {
     archiveAbortRef.current?.abort()
   }, [])
@@ -430,9 +464,25 @@ export function SearchPage() {
       void fetchProfiles([authorPk])
 
       try {
+        let scanRelays = targetRelays
+        if (archiveRelayChoice === 'all') {
+          const authorWriteRelays = await resolveAuthorWriteRelays(authorPk, ctrl.signal)
+          if (ctrl.signal.aborted) return
+          const merged = mergeAuthorArchiveRelays({
+            configuredRelays: targetRelays,
+            authorWriteRelays,
+            includePublicArchives: forceRescan,
+            strictRelayOnly,
+          })
+          scanRelays = merged.relays
+          setArchiveAuthorOutboxRelays(merged.addedAuthorRelays)
+        } else {
+          setArchiveAuthorOutboxRelays([])
+        }
+
         const result = await scanAuthorArchive({
           authorPubkey: authorPk,
-          relays: targetRelays,
+          relays: scanRelays,
           ...(isSameAuthorAdditive
             ? {
                 initialEvents: archiveEvents,
@@ -481,8 +531,11 @@ export function SearchPage() {
       archiveScanDepthPages,
       archiveProgress?.oldestCreatedAt,
       archiveEngagement,
+      archiveRelayChoice,
+      strictRelayOnly,
       resolveArchiveAuthor,
       resolveArchiveRelays,
+      resolveAuthorWriteRelays,
       myPubkey,
       fetchProfiles,
     ],
@@ -573,9 +626,25 @@ export function SearchPage() {
     setArchiveEngagement(null)
     setArchiveStatsProgress(null)
     try {
+      let scanRelays = targetRelays
+      if (archiveRelayChoice === 'all') {
+        const authorWriteRelays = await resolveAuthorWriteRelays(authorPk, ctrl.signal)
+        if (ctrl.signal.aborted) return
+        const merged = mergeAuthorArchiveRelays({
+          configuredRelays: targetRelays,
+          authorWriteRelays,
+          includePublicArchives: true,
+          strictRelayOnly,
+        })
+        scanRelays = merged.relays
+        setArchiveAuthorOutboxRelays(merged.addedAuthorRelays)
+      } else {
+        setArchiveAuthorOutboxRelays([])
+      }
+
       const result = await scanAuthorArchive({
         authorPubkey: authorPk,
-        relays: targetRelays,
+        relays: scanRelays,
         initialEvents: archiveEvents,
         startUntil: minCreatedAt - 1,
         signal: ctrl.signal,
@@ -611,8 +680,11 @@ export function SearchPage() {
     archiveReachedEnd,
     archiveEvents,
     archiveProgress?.oldestCreatedAt,
+    archiveRelayChoice,
+    strictRelayOnly,
     resolveArchiveAuthor,
     resolveArchiveRelays,
+    resolveAuthorWriteRelays,
   ])
 
   useEffect(() => {
@@ -1471,6 +1543,7 @@ export function SearchPage() {
                     setArchiveLoadedAuthorPk(null)
                     setArchiveScanDepthPages(60)
                     setArchiveLastAddedCount(null)
+                    setArchiveAuthorOutboxRelays([])
                     setArchiveEngagement(null)
                     setArchiveStatsProgress(null)
                     setArchiveProgress(null)
@@ -1491,11 +1564,19 @@ export function SearchPage() {
                 <select
                   aria-label="Archival relay source"
                   value={archiveRelayChoice}
-                  onChange={(e) => setArchiveRelayChoice(e.target.value)}
+                  onChange={(e) => {
+                    const next = e.target.value
+                    setArchiveRelayChoice(next)
+                    if (next !== 'all') setArchiveAuthorOutboxRelays([])
+                  }}
                   disabled={archiveScanning}
                   className="w-full px-2.5 py-2 rounded-xl bg-[#15161c] border border-[#2a2d3a] text-xs text-[#e4e1d8] focus:outline-none focus:border-[#e8590c] cursor-pointer"
                 >
-                  <option value="all">All configured relays ({archiveRelayOptions.length})</option>
+                  <option value="all">
+                    {strictRelayOnly
+                      ? `All configured relays (${archiveRelayOptions.length})`
+                      : `All configured + author NIP-65 relays (${archiveRelayOptions.length}+)`}
+                  </option>
                   {archiveRelayOptions.map((url) => (
                     <option key={url} value={url}>
                       {url.replace(/^wss?:\/\//, '')}
@@ -1592,6 +1673,14 @@ export function SearchPage() {
                 ? 'Defaults to your own archive. Leave Account to Scan blank for your notes, or type a username, NIP-05, or npub1… to scan someone else.'
                 : 'Sign in to scan your own archive by default, or enter any username, NIP-05, or npub1…'}
             </p>
+            {archiveRelayChoice === 'all' && archiveAuthorOutboxRelays.length > 0 && (
+              <p className="text-[11px] text-[#9a9890]">
+                Author&apos;s NIP-65 outbox relays included ({archiveAuthorOutboxRelays.length}):{' '}
+                <span className="font-mono text-[#d4d2cb]">
+                  {archiveAuthorOutboxRelays.map((u) => u.replace(/^wss?:\/\//, '')).join(', ')}
+                </span>
+              </p>
+            )}
 
             {archiveRelayChoice === 'custom' && (
               <input

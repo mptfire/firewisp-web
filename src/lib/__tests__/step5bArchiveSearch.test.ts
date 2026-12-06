@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import * as nip19 from 'nostr-tools/nip19'
 import { finalizeEvent, generateSecretKey, getPublicKey, type Event } from 'nostr-tools/pure'
 import {
+  ARCHIVE_HISTORY_RELAYS,
   ARCHIVE_SEARCH_KINDS,
   buildArchiveExportFilename,
   clearArchiveCache,
@@ -13,6 +14,7 @@ import {
   filterAndSortArchiveItems,
   getCachedArchive,
   matchArchiveNotes,
+  mergeAuthorArchiveRelays,
   parseBlockHeightFilter,
   resolveArchiveDisplayEvent,
   scanAuthorArchive,
@@ -672,5 +674,46 @@ describe('Step 5b: Deep Archive Search', () => {
       expect.any(Number),
     )
     expect(res.events.map((e) => e.id)).toEqual([newerEv.id, existingEv.id, olderEv.id])
+  })
+
+  it('merges sanitized author NIP-65 outbox relays and historical archives while enforcing strictRelayOnly', () => {
+    const merged = mergeAuthorArchiveRelays({
+      configuredRelays: ['ws://127.0.0.1:4869', 'wss://relay.firewisp.de'],
+      authorWriteRelays: [
+        'wss://author.archive.example',
+        'ws://127.0.0.1:8080',
+        'wss://192.168.1.5:4869',
+        'wss://purplepag.es',
+      ],
+      includePublicArchives: false,
+      strictRelayOnly: false,
+    })
+
+    expect(merged.addedAuthorRelays).toEqual(['wss://author.archive.example'])
+    expect(merged.addedPublicArchives).toEqual([])
+    expect(merged.relays).toEqual([
+      'wss://author.archive.example',
+      'ws://127.0.0.1:4869',
+      'wss://relay.firewisp.de',
+    ])
+
+    const deepMerged = mergeAuthorArchiveRelays({
+      configuredRelays: ['wss://relay.firewisp.de'],
+      authorWriteRelays: ['wss://author.archive.example'],
+      includePublicArchives: true,
+      strictRelayOnly: false,
+    })
+    expect(deepMerged.addedPublicArchives).toEqual([...ARCHIVE_HISTORY_RELAYS])
+    expect(deepMerged.relays).toContain('wss://nostr.wine')
+
+    const strictMerged = mergeAuthorArchiveRelays({
+      configuredRelays: ['ws://127.0.0.1:4869', 'wss://relay.firewisp.de'],
+      authorWriteRelays: ['wss://author.archive.example'],
+      includePublicArchives: true,
+      strictRelayOnly: true,
+    })
+    expect(strictMerged.addedAuthorRelays).toEqual([])
+    expect(strictMerged.addedPublicArchives).toEqual([])
+    expect(strictMerged.relays).toEqual(['ws://127.0.0.1:4869', 'wss://relay.firewisp.de'])
   })
 })

@@ -5,15 +5,102 @@ import { isValidHex64, sanitizeRelayUrl } from '../sanitize'
 import { parseZapReceiptInfo } from '../store/nostrStoreHelpers'
 import { BLOSSOM_HEX_URL_RE, parseNoteContent } from './content'
 import { extractMentionPubkeysFromContent } from './mentions'
+import { isFeedContentRelay } from './outboxRouter'
 import { nostrPool } from './pool'
 import { normalizeSearchText, resolveDirectPubkey } from './profileSearch'
+import { sanitizeOutboxRelayUrl } from './relayHealth'
 
 export const ARCHIVE_SEARCH_KINDS = [1, 6, 16, 20, 21, 22, 1111, 6969] as const
+export const ARCHIVE_HISTORY_RELAYS = [
+  'wss://nostr.wine',
+  'wss://relay.nostr.band',
+  'wss://relay.damus.io',
+  'wss://nos.lol',
+  'wss://relay.primal.net',
+] as const
 export const DEFAULT_ARCHIVE_PAGE_LIMIT = 300
 export const DEFAULT_ARCHIVE_MAX_PAGES = 60
 const MAX_CACHED_ARCHIVES = 4
 const HEX_64_RE = /^[0-9a-f]{64}$/i
 const ARCHIVE_RELAY_CONCURRENCY = 3
+
+/**
+ * Merges the target author's NIP-65 write/outbox relays (and optional historical public archive
+ * relays) ahead of the user's configured relays, strictly honoring `strictRelayOnly`.
+ */
+export function mergeAuthorArchiveRelays(options: {
+  configuredRelays: readonly string[]
+  authorWriteRelays?: readonly string[]
+  includePublicArchives?: boolean
+  strictRelayOnly?: boolean
+  maxTotal?: number
+}): {
+  relays: string[]
+  addedAuthorRelays: string[]
+  addedPublicArchives: string[]
+} {
+  const cleanConfigured: string[] = []
+  const configuredSeen = new Set<string>()
+  for (const raw of options.configuredRelays) {
+    const safe = sanitizeRelayUrl(raw)
+    if (!safe || configuredSeen.has(safe)) continue
+    configuredSeen.add(safe)
+    cleanConfigured.push(safe)
+  }
+
+  if (options.strictRelayOnly) {
+    return {
+      relays: cleanConfigured,
+      addedAuthorRelays: [],
+      addedPublicArchives: [],
+    }
+  }
+
+  const maxTotal = Math.max(1, options.maxTotal ?? 18)
+  const sanitizedAuthor: string[] = []
+  const authorSeen = new Set<string>()
+  for (const raw of options.authorWriteRelays ?? []) {
+    const safe = sanitizeOutboxRelayUrl(raw)
+    if (!safe || !isFeedContentRelay(safe) || authorSeen.has(safe)) continue
+    authorSeen.add(safe)
+    sanitizedAuthor.push(safe)
+    if (sanitizedAuthor.length >= 6) break
+  }
+
+  const relays: string[] = []
+  const seen = new Set<string>()
+  const addedAuthorRelays: string[] = []
+  const addedPublicArchives: string[] = []
+
+  const tryAdd = (url: string): boolean => {
+    if (seen.has(url) || relays.length >= maxTotal) return false
+    seen.add(url)
+    relays.push(url)
+    return true
+  }
+
+  for (const url of sanitizedAuthor) {
+    if (tryAdd(url)) {
+      addedAuthorRelays.push(url)
+    }
+  }
+
+  for (const url of cleanConfigured) {
+    tryAdd(url)
+  }
+
+  if (options.includePublicArchives) {
+    for (const raw of ARCHIVE_HISTORY_RELAYS) {
+      const safe = sanitizeOutboxRelayUrl(raw)
+      if (!safe) continue
+      if (tryAdd(safe)) {
+        addedPublicArchives.push(safe)
+      }
+    }
+  }
+
+  return { relays, addedAuthorRelays, addedPublicArchives }
+}
 
 export type ArchiveSortMode = 'newest' | 'oldest' | 'popular' | 'most_zapped'
 export type ArchiveMediaFilter = 'all' | 'photos' | 'videos' | 'media' | 'links'
