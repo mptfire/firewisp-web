@@ -610,7 +610,11 @@ export function SearchPage() {
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search notes, #hashtags, people, npub1…, or note1…"
+              placeholder={
+                searchScope === 'people'
+                  ? 'Search people by name, NIP-05 (user@domain), or npub1…'
+                  : 'Search notes, #hashtags, people, user@domain, npub1…, or note1…'
+              }
               className="w-full pl-10 pr-3 py-2 rounded-xl bg-[#15161c] border border-[#2a2d3a] text-sm focus:outline-none focus:border-[#e8590c]"
             />
           </div>
@@ -791,6 +795,18 @@ export function SearchPage() {
                 </button>
               )}
             </div>
+          </div>
+        )}
+
+        {searchScope === 'people' && (
+          <div className="flex items-start gap-2 px-3 py-2 rounded-xl bg-[#14161f] border border-[#262938] text-[11px] text-[#b5b3ab]">
+            <BadgeCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
+            <span>
+              <strong className="text-[#f4f1ea]">NIP-05 lookup:</strong> enter an address like{' '}
+              <code className="text-[#ff922b]">user@domain</code> (e.g.{' '}
+              <code className="text-[#f59f00]">steve@firewisp.de</code>) or paste an{' '}
+              <code className="text-[#d4d2cb]">npub1…</code> to resolve a profile directly.
+            </span>
           </div>
         )}
 
