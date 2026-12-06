@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import * as nip19 from 'nostr-tools/nip19'
-import { Search, UserMinus, UserPlus, Users, X } from 'lucide-react'
+import { Loader2, Search, UserMinus, UserPlus, Users, X } from 'lucide-react'
 import { buildEmojiMapFromRecord } from '../lib/emotes/nip30'
+import { normalizeSearchText } from '../lib/nostr/profileSearch'
 import { useAuthStore } from '../lib/store/useAuthStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
 import { Avatar } from './Avatar'
@@ -12,9 +13,15 @@ import { WotBadge } from './WotBadge'
 interface FollowingListModalProps {
   displayName: string
   followingPubkeys: string[]
+  followerPubkeys?: string[]
   mutualPubkeys: string[]
-  initialTab: 'all' | 'mutuals'
+  initialTab: 'all' | 'followers' | 'mutuals'
   isMe: boolean
+  followersLoading?: boolean
+  followersTotalCount?: number | null
+  hasMoreFollowers?: boolean
+  onRequestFollowers?: () => void
+  onLoadMoreFollowers?: () => void
   onClose: () => void
 }
 
@@ -23,9 +30,15 @@ const PAGE_SIZE = 50
 export function FollowingListModal({
   displayName,
   followingPubkeys,
+  followerPubkeys = [],
   mutualPubkeys,
   initialTab,
   isMe,
+  followersLoading = false,
+  followersTotalCount = null,
+  hasMoreFollowers = false,
+  onRequestFollowers,
+  onLoadMoreFollowers,
   onClose,
 }: FollowingListModalProps) {
   const myPubkey = useAuthStore((s) => s.pubkey)
@@ -36,8 +49,8 @@ export function FollowingListModal({
   const toggleFollow = useNostrStore((s) => s.toggleFollow)
 
   const canShowMutuals = !isMe && mutualPubkeys.length > 0
-  const [activeTab, setActiveTab] = useState<'all' | 'mutuals'>(
-    initialTab === 'mutuals' && canShowMutuals ? 'mutuals' : 'all',
+  const [activeTab, setActiveTab] = useState<'all' | 'followers' | 'mutuals'>(
+    initialTab === 'mutuals' && !canShowMutuals ? 'all' : initialTab,
   )
   const [query, setQuery] = useState('')
   const [visibleLimit, setVisibleLimit] = useState(PAGE_SIZE)
@@ -54,23 +67,34 @@ export function FollowingListModal({
     setVisibleLimit(PAGE_SIZE)
   }, [activeTab, query])
 
+  useEffect(() => {
+    if (activeTab === 'followers') {
+      onRequestFollowers?.()
+    }
+  }, [activeTab, onRequestFollowers])
+
   const followSet = useMemo(() => new Set(follows.map((p) => p.toLowerCase())), [follows])
 
   const sourceList = useMemo(
-    () => (activeTab === 'mutuals' && canShowMutuals ? mutualPubkeys : followingPubkeys),
-    [activeTab, canShowMutuals, mutualPubkeys, followingPubkeys],
+    () =>
+      activeTab === 'followers'
+        ? followerPubkeys
+        : activeTab === 'mutuals' && canShowMutuals
+          ? mutualPubkeys
+          : followingPubkeys,
+    [activeTab, canShowMutuals, followerPubkeys, mutualPubkeys, followingPubkeys],
   )
 
   const filteredPubkeys = useMemo(() => {
-    const q = query.trim().toLowerCase()
+    const q = normalizeSearchText(query)
     if (!q) return sourceList
     return sourceList.filter((pk) => {
       if (pk.toLowerCase().includes(q)) return true
       const p = profiles[pk]
       if (p) {
-        if (p.display_name?.toLowerCase().includes(q)) return true
-        if (p.name?.toLowerCase().includes(q)) return true
-        if (p.nip05?.toLowerCase().includes(q)) return true
+        if (normalizeSearchText(p.display_name || '').includes(q)) return true
+        if (normalizeSearchText(p.name || '').includes(q)) return true
+        if (normalizeSearchText(p.nip05 || '').includes(q)) return true
       }
       try {
         return nip19.npubEncode(pk).toLowerCase().includes(q)
@@ -142,6 +166,22 @@ export function FollowingListModal({
           >
             Following ({followingPubkeys.length.toLocaleString()})
           </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('followers')}
+            className={`flex-1 py-2.5 border-b-2 transition cursor-pointer ${
+              activeTab === 'followers'
+                ? 'border-[#e8590c] text-white'
+                : 'border-transparent text-[#8c8a82] hover:text-white'
+            }`}
+          >
+            {(() => {
+              const count = Math.max(followerPubkeys.length, followersTotalCount ?? 0)
+              return count > 0 || followersTotalCount !== null
+                ? `Followers (${count.toLocaleString()})`
+                : 'Followers'
+            })()}
+          </button>
           {canShowMutuals && (
             <button
               type="button"
@@ -173,7 +213,12 @@ export function FollowingListModal({
 
         {/* List */}
         <div className="flex-1 overflow-y-auto divide-y divide-[#20222c]">
-          {visiblePubkeys.length === 0 ? (
+          {activeTab === 'followers' && followersLoading && followerPubkeys.length === 0 ? (
+            <div className="py-12 px-4 flex flex-col items-center gap-2 text-xs text-[#8c8a82]">
+              <Loader2 className="w-5 h-5 animate-spin text-[#e8590c]" />
+              <span>Loading followers from relays…</span>
+            </div>
+          ) : visiblePubkeys.length === 0 ? (
             <div className="py-10 px-4 text-center text-xs text-[#8c8a82]">
               {query.trim() ? 'No matching accounts.' : 'No accounts found.'}
             </div>
@@ -242,15 +287,29 @@ export function FollowingListModal({
             })
           )}
 
-          {filteredPubkeys.length > visibleLimit && (
-            <div className="py-3 flex justify-center">
-              <button
-                type="button"
-                onClick={() => setVisibleLimit((n) => n + PAGE_SIZE)}
-                className="px-4 py-1.5 rounded-xl bg-[#181a24] hover:bg-[#222534] border border-[#2a2d3a] text-xs font-medium text-[#d4d2cb] cursor-pointer"
-              >
-                Show more ({(filteredPubkeys.length - visibleLimit).toLocaleString()} remaining)
-              </button>
+          {(filteredPubkeys.length > visibleLimit ||
+            (activeTab === 'followers' && hasMoreFollowers && !query.trim())) && (
+            <div className="py-3 px-3 flex flex-wrap justify-center gap-2">
+              {filteredPubkeys.length > visibleLimit && (
+                <button
+                  type="button"
+                  onClick={() => setVisibleLimit((n) => n + PAGE_SIZE)}
+                  className="px-4 py-1.5 rounded-xl bg-[#181a24] hover:bg-[#222534] border border-[#2a2d3a] text-xs font-medium text-[#d4d2cb] cursor-pointer"
+                >
+                  Show more ({(filteredPubkeys.length - visibleLimit).toLocaleString()} remaining)
+                </button>
+              )}
+              {activeTab === 'followers' && hasMoreFollowers && !query.trim() && onLoadMoreFollowers && (
+                <button
+                  type="button"
+                  disabled={followersLoading}
+                  onClick={onLoadMoreFollowers}
+                  className="px-4 py-1.5 rounded-xl bg-[#181a24] hover:bg-[#222534] border border-[#e8590c]/40 text-xs font-medium text-[#ff922b] disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  {followersLoading && <Loader2 className="w-3 h-3 animate-spin" />}
+                  {followersLoading ? 'Loading…' : 'Load more followers from relays'}
+                </button>
+              )}
             </div>
           )}
         </div>

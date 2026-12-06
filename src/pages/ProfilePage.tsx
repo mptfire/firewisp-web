@@ -7,9 +7,11 @@ import {
   ArrowLeft,
   ArrowUpRight,
   Ban,
+  Bookmark,
   Check,
   Copy,
   ExternalLink,
+  Heart,
   ImageOff,
   Layers,
   Loader2,
@@ -32,6 +34,7 @@ import { formatRelativeTime } from '../lib/format'
 import { extractEventBlockHeight } from '../lib/blockClock'
 import { nostrPool } from '../lib/nostr/pool'
 import { type MediaAttachment } from '../lib/nostr/content'
+import { encodeLiveNaddr } from '../lib/nostr/nip53'
 import { isRelayListFresh } from '../lib/nostr/outboxFetcher'
 import { parseNip65RelayListEvent, type CachedRelayList } from '../lib/nostr/relayHealth'
 import {
@@ -41,10 +44,14 @@ import {
   buildProfileRelayRows,
   buildUpdatedPinListEvent,
   computeFollowOverlap,
+  extractBookmarkNoteIds,
+  extractFollowerPubkeys,
   extractFollowingPubkeys,
   extractPinnedNoteIds,
+  extractProfileLikedEntries,
   extractProfileMediaGridItems,
   filterProfileNotesByQuery,
+  findProfileLiveStreams,
   hydrateCachedProfileEvents,
   parseBioSegments,
   resolveProfileHexPubkey,
@@ -58,6 +65,7 @@ import { sanitizePublicHttpsUrl } from '../lib/sanitize'
 import { buildEmojiMapFromRecord } from '../lib/emotes/nip30'
 import { EmoteText } from '../components/emotes/EmoteText'
 import { useAuthStore } from '../lib/store/useAuthStore'
+import { useLiveStore } from '../lib/store/useLiveStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
 import { useProfileHoverStore } from '../lib/store/useProfileHoverStore'
 import { useProfileViewStore } from '../lib/store/useProfileViewStore'
@@ -82,7 +90,7 @@ const ProfileQrModal = lazy(() =>
   import('../components/ProfileQrModal').then((m) => ({ default: m.ProfileQrModal })),
 )
 
-type ProfileTab = 'notes' | 'feed' | 'replies' | 'media' | 'zaps'
+type ProfileTab = 'notes' | 'feed' | 'replies' | 'media' | 'zaps' | 'streams' | 'likes' | 'bookmarks'
 
 function stripReactionSnippet(raw: string): string {
   return raw
@@ -364,6 +372,11 @@ export function ProfilePage() {
 
   const hexPubkey = useMemo(() => resolveProfileHexPubkey(rawId), [rawId])
 
+  const liveStreams = useLiveStore((s) => s.liveStreams)
+  const streamerFollowerCounts = useLiveStore((s) => s.streamerFollowerCounts)
+  const fetchStreamerFollowerCounts = useLiveStore((s) => s.fetchStreamerFollowerCounts)
+  const myBookmarks = useNostrStore((s) => s.bookmarks)
+
   const profile = useNostrStore((s) => (hexPubkey ? s.profiles[hexPubkey] : undefined))
   const profiles = useNostrStore((s) => s.profiles)
   const eventsMap = useNostrStore((s) => s.events)
@@ -406,6 +419,18 @@ export function ProfilePage() {
   const [resolvedRelayList, setResolvedRelayList] = useState<CachedRelayList | null>(null)
   const [followingPubkeys, setFollowingPubkeys] = useState<string[]>([])
   const [followingLoaded, setFollowingLoaded] = useState(false)
+  const [followerContactEvents, setFollowerContactEvents] = useState<Event[]>([])
+  const [followersLoaded, setFollowersLoaded] = useState(false)
+  const [followersLoading, setFollowersLoading] = useState(false)
+  const [noMoreOlderFollowers, setNoMoreOlderFollowers] = useState(false)
+  const [profileStreamEvents, setProfileStreamEvents] = useState<Event[]>([])
+  const [streamsLoaded, setStreamsLoaded] = useState(false)
+  const [streamsLoading, setStreamsLoading] = useState(false)
+  const [likesLoadingMore, setLikesLoadingMore] = useState(false)
+  const [noMoreOlderLikes, setNoMoreOlderLikes] = useState(false)
+  const [profileBookmarkIds, setProfileBookmarkIds] = useState<string[]>([])
+  const [bookmarksLoaded, setBookmarksLoaded] = useState(false)
+  const [bookmarksLoading, setBookmarksLoading] = useState(false)
   const [latestPinEvent, setLatestPinEvent] = useState<Event | null>(null)
   const [pinnedNoteIds, setPinnedNoteIds] = useState<string[]>([])
   const [pinBusyId, setPinBusyId] = useState<string | null>(null)
@@ -428,7 +453,7 @@ export function ProfilePage() {
   const [editOpen, setEditOpen] = useState(false)
   const [qrOpen, setQrOpen] = useState(false)
   const [relaysModalOpen, setRelaysModalOpen] = useState(false)
-  const [followModalTab, setFollowModalTab] = useState<'all' | 'mutuals' | null>(null)
+  const [followModalTab, setFollowModalTab] = useState<'all' | 'followers' | 'mutuals' | null>(null)
   const [copiedNpub, setCopiedNpub] = useState(false)
   const [bannerFailed, setBannerFailed] = useState(false)
   const [lightboxState, setLightboxState] = useState<{
@@ -533,6 +558,7 @@ export function ProfilePage() {
       if (isRefresh) {
         setRefreshing(true)
         setZapsLoaded(false)
+        setBookmarksLoaded(false)
       } else {
         const cachedEvents = hydrateCachedProfileEvents(
           useNostrStore.getState().events,
@@ -553,6 +579,18 @@ export function ProfilePage() {
         setResolvedRelayList(cachedRelayList ?? null)
         setFollowingPubkeys([])
         setFollowingLoaded(false)
+        setFollowerContactEvents([])
+        setFollowersLoaded(false)
+        setFollowersLoading(false)
+        setNoMoreOlderFollowers(false)
+        setProfileStreamEvents([])
+        setStreamsLoaded(false)
+        setStreamsLoading(false)
+        setLikesLoadingMore(false)
+        setNoMoreOlderLikes(false)
+        setProfileBookmarkIds([])
+        setBookmarksLoaded(false)
+        setBookmarksLoading(false)
         setLatestPinEvent(null)
         setPinnedNoteIds([])
         setPinBusyId(null)
@@ -771,6 +809,36 @@ export function ProfilePage() {
               if (meta.length > 0) ingestEventsBatch(meta as Event[])
             })
         }
+
+        // Background fetch NIP-53 kind-30311 streams (hosted or co-streamed)
+        setStreamsLoading(true)
+        void Promise.all([
+          nostrPool.queryFast(
+            metaRelays,
+            { kinds: [30311], authors: [hexPubkey], limit: 15 },
+            { maxWaitMs: 2800, eoseGraceMs: 250, signal },
+          ),
+          nostrPool.queryFast(
+            metaRelays,
+            { kinds: [30311], '#p': [hexPubkey], limit: 15 },
+            { maxWaitMs: 2800, eoseGraceMs: 250, signal },
+          ),
+        ])
+          .then(([byHost, byMention]) => {
+            if (signal.aborted || loadGenRef.current !== gen) return
+            const seen = new Set<string>()
+            const combined: Event[] = []
+            for (const ev of [...byHost, ...byMention]) {
+              if (!ev || seen.has(ev.id)) continue
+              seen.add(ev.id)
+              combined.push(ev as Event)
+            }
+            setProfileStreamEvents(combined)
+            setStreamsLoaded(true)
+          })
+          .finally(() => {
+            if (loadGenRef.current === gen) setStreamsLoading(false)
+          })
       } finally {
         if (loadGenRef.current === gen) {
           setLoading(false)
@@ -789,6 +857,78 @@ export function ProfilePage() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hexPubkey])
+
+  useEffect(() => {
+    if (!hexPubkey) return
+    void fetchStreamerFollowerCounts([hexPubkey])
+  }, [hexPubkey, fetchStreamerFollowerCounts])
+
+  const loadProfileFollowers = useCallback(
+    async (loadOlder = false) => {
+      if (!hexPubkey || followersLoading) return
+      const targetRelays = [
+        ...new Set([...readRelays, ...(resolvedRelayList?.read ?? []), ...profileRelays]),
+      ].slice(0, 12)
+      if (targetRelays.length === 0) {
+        setFollowersLoaded(true)
+        setNoMoreOlderFollowers(true)
+        return
+      }
+
+      const gen = loadGenRef.current
+      const signal = abortRef.current?.signal
+      let untilFilter: { until: number } | undefined
+      if (loadOlder && followerContactEvents.length > 0) {
+        const oldest = followerContactEvents.reduce(
+          (min, ev) => Math.min(min, ev.created_at),
+          Infinity,
+        )
+        if (!Number.isFinite(oldest) || oldest <= 1) {
+          setNoMoreOlderFollowers(true)
+          return
+        }
+        untilFilter = { until: oldest - 1 }
+      }
+
+      setFollowersLoading(true)
+      try {
+        const evs = await nostrPool.queryFast(
+          targetRelays,
+          { kinds: [3], '#p': [hexPubkey], limit: 250, ...(untilFilter ?? {}) },
+          { maxWaitMs: 4000, eoseGraceMs: 350, signal },
+        )
+        if (signal?.aborted || loadGenRef.current !== gen) return
+
+        const existingIds = new Set(followerContactEvents.map((e) => e.id))
+        const fresh = (evs as Event[]).filter((e) => e && !existingIds.has(e.id))
+        if (fresh.length === 0 && loadOlder) {
+          setNoMoreOlderFollowers(true)
+        } else if (fresh.length > 0) {
+          const merged = [...followerContactEvents, ...fresh]
+          setFollowerContactEvents(merged)
+          const existingProfiles = useNostrStore.getState().profiles
+          const extracted = extractFollowerPubkeys(merged, hexPubkey)
+          const missingProfiles = extracted.filter((pk) => !existingProfiles[pk]).slice(0, 40)
+          if (missingProfiles.length > 0) void fetchProfiles(missingProfiles)
+          if (evs.length < 25) setNoMoreOlderFollowers(true)
+        } else if (!loadOlder) {
+          setNoMoreOlderFollowers(true)
+        }
+        setFollowersLoaded(true)
+      } finally {
+        if (loadGenRef.current === gen) setFollowersLoading(false)
+      }
+    },
+    [
+      hexPubkey,
+      followersLoading,
+      followerContactEvents,
+      readRelays,
+      resolvedRelayList,
+      profileRelays,
+      fetchProfiles,
+    ],
+  )
 
   // Lazy-load received (#p) and sent (#P) zaps (kind: 9735) only when the Zaps tab is opened
   useEffect(() => {
@@ -998,6 +1138,186 @@ export function ProfilePage() {
     }
   }
 
+  const followerPubkeys = useMemo(
+    () => (hexPubkey ? extractFollowerPubkeys(followerContactEvents, hexPubkey) : []),
+    [followerContactEvents, hexPubkey],
+  )
+
+  const nip45FollowerCount = hexPubkey ? (streamerFollowerCounts[hexPubkey] ?? null) : null
+  const displayedFollowerCount = followersLoaded
+    ? Math.max(followerPubkeys.length, nip45FollowerCount ?? 0)
+    : nip45FollowerCount
+
+  const { activeLive, streams: profileStreams } = useMemo(
+    () =>
+      hexPubkey
+        ? findProfileLiveStreams(liveStreams, profileStreamEvents, hexPubkey)
+        : { activeLive: null, streams: [] },
+    [liveStreams, profileStreamEvents, hexPubkey],
+  )
+
+  const likedEntries = useMemo(
+    () => (hexPubkey ? extractProfileLikedEntries(reactionEvents, hexPubkey, 120) : []),
+    [reactionEvents, hexPubkey],
+  )
+
+  useEffect(() => {
+    if (tab !== 'likes' || !hexPubkey || likedEntries.length === 0) return
+    const gen = loadGenRef.current
+    const signal = abortRef.current?.signal
+    const storeEventsNow = useNostrStore.getState().events
+    const storeProfilesNow = useNostrStore.getState().profiles
+
+    const missingAuthors = [
+      ...new Set(
+        likedEntries
+          .map((e) => e.targetPubkey)
+          .filter((pk): pk is string => Boolean(pk) && !storeProfilesNow[pk!]),
+      ),
+    ]
+    if (missingAuthors.length > 0) void fetchProfiles(missingAuthors)
+
+    const missingIds = [
+      ...new Set(likedEntries.map((e) => e.targetEventId).filter((id) => !storeEventsNow[id])),
+    ].slice(0, 40)
+    if (missingIds.length === 0) return
+
+    const targetRelays = [
+      ...new Set([...readRelays, ...(resolvedRelayList?.read ?? []), ...profileRelays]),
+    ].slice(0, 12)
+    if (targetRelays.length === 0) return
+
+    void nostrPool
+      .queryFast(
+        targetRelays,
+        { kinds: [1, 20, 21, 22, 6969], ids: missingIds, limit: missingIds.length },
+        { maxWaitMs: 3200, eoseGraceMs: 300, signal },
+      )
+      .then((evs) => {
+        if (signal?.aborted || loadGenRef.current !== gen || evs.length === 0) return
+        ingestEventsBatch(evs as Event[])
+        const nowProfiles = useNostrStore.getState().profiles
+        const missingTargetAuthors = [
+          ...new Set(
+            (evs as Event[])
+              .map((ev) => ev.pubkey.toLowerCase())
+              .filter((pk) => !nowProfiles[pk]),
+          ),
+        ]
+        if (missingTargetAuthors.length > 0) void fetchProfiles(missingTargetAuthors)
+      })
+  }, [tab, hexPubkey, likedEntries, readRelays, resolvedRelayList, profileRelays, ingestEventsBatch, fetchProfiles])
+
+  useEffect(() => {
+    if (tab !== 'bookmarks' || !hexPubkey || bookmarksLoaded) return
+    const gen = loadGenRef.current
+    const signal = abortRef.current?.signal
+    const targetRelays = [
+      ...new Set([...readRelays, ...(resolvedRelayList?.read ?? []), ...profileRelays]),
+    ].slice(0, 12)
+
+    let active = true
+    const loadBookmarks = async () => {
+      setBookmarksLoading(true)
+      try {
+        let ids: string[] = []
+        if (isMe && myBookmarks.length > 0) {
+          ids = myBookmarks.map((id) => id.toLowerCase())
+        } else if (targetRelays.length > 0) {
+          const evs = await nostrPool.queryFast(
+            targetRelays,
+            { kinds: [10003], authors: [hexPubkey], limit: 3 },
+            { maxWaitMs: 3200, eoseGraceMs: 300, signal },
+          )
+          if (!active || signal?.aborted || loadGenRef.current !== gen) return
+          const latest = selectLatestReplaceableEvent(evs as Event[], hexPubkey, 10003)
+          ids = extractBookmarkNoteIds(latest)
+          if (isMe && ids.length === 0 && myBookmarks.length > 0) {
+            ids = myBookmarks.map((id) => id.toLowerCase())
+          }
+        }
+        if (!active || signal?.aborted || loadGenRef.current !== gen) return
+        setProfileBookmarkIds(ids)
+        setBookmarksLoaded(true)
+
+        const storeEventsNow = useNostrStore.getState().events
+        const missingIds = ids.filter((id) => !storeEventsNow[id]).slice(0, 60)
+        if (missingIds.length > 0 && targetRelays.length > 0) {
+          const noteEvs = await nostrPool.queryFast(
+            targetRelays,
+            { kinds: [1, 20, 21, 22, 6969], ids: missingIds, limit: missingIds.length },
+            { maxWaitMs: 3500, eoseGraceMs: 300, signal },
+          )
+          if (!active || signal?.aborted || loadGenRef.current !== gen) return
+          if (noteEvs.length > 0) {
+            ingestEventsBatch(noteEvs as Event[])
+            const nowProfiles = useNostrStore.getState().profiles
+            const missingAuthors = [
+              ...new Set(
+                (noteEvs as Event[])
+                  .map((ev) => ev.pubkey.toLowerCase())
+                  .filter((pk) => !nowProfiles[pk]),
+              ),
+            ]
+            if (missingAuthors.length > 0) void fetchProfiles(missingAuthors)
+          }
+        }
+      } finally {
+        if (active && loadGenRef.current === gen) setBookmarksLoading(false)
+      }
+    }
+
+    void loadBookmarks()
+    return () => {
+      active = false
+    }
+  }, [
+    tab,
+    hexPubkey,
+    bookmarksLoaded,
+    isMe,
+    myBookmarks,
+    readRelays,
+    resolvedRelayList,
+    profileRelays,
+    ingestEventsBatch,
+    fetchProfiles,
+  ])
+
+  const handleLoadOlderLikes = async () => {
+    if (!hexPubkey || likesLoadingMore) return
+    const oldest = reactionEvents.reduce((min, ev) => Math.min(min, ev.created_at), Infinity)
+    if (!Number.isFinite(oldest) || oldest <= 1) {
+      setNoMoreOlderLikes(true)
+      return
+    }
+    const gen = loadGenRef.current
+    const signal = abortRef.current?.signal
+    setLikesLoadingMore(true)
+    try {
+      const targetRelays = [
+        ...new Set([...readRelays, ...(resolvedRelayList?.read ?? []), ...profileRelays]),
+      ].slice(0, 12)
+      const older = await nostrPool.queryFast(
+        targetRelays,
+        { kinds: [7], authors: [hexPubkey], until: oldest - 1, limit: 60 },
+        { maxWaitMs: 3500, eoseGraceMs: 300, signal },
+      )
+      if (signal?.aborted || loadGenRef.current !== gen) return
+      const existingIds = new Set(reactionEvents.map((e) => e.id))
+      const fresh = (older as Event[]).filter((e) => e && !existingIds.has(e.id))
+      if (fresh.length === 0) {
+        setNoMoreOlderLikes(true)
+        return
+      }
+      setReactionEvents((prev) =>
+        [...prev, ...fresh].sort((a, b) => b.created_at - a.created_at),
+      )
+    } finally {
+      if (loadGenRef.current === gen) setLikesLoadingMore(false)
+    }
+  }
+
   const effectiveFollowing = useMemo(
     () => (isMe ? follows.map((p) => p.toLowerCase()) : followingPubkeys),
     [isMe, follows, followingPubkeys],
@@ -1165,6 +1485,30 @@ export function ProfilePage() {
       profile.display_name.trim().toLowerCase() !== profile.name.trim().toLowerCase(),
   )
 
+  const visibleLikedEntries = useMemo(() => {
+    const terms = profileSearchQuery
+      .trim()
+      .toLowerCase()
+      .split(/\s+/)
+      .filter(Boolean)
+    if (terms.length === 0) return likedEntries
+    return likedEntries.filter((r) => {
+      const targetNote = eventsMap[r.targetEventId]
+      const targetPk = targetNote?.pubkey.toLowerCase() ?? r.targetPubkey
+      const targetAuthor = targetPk ? formatCounterpartyName(targetPk, profiles) : ''
+      const haystack = `${r.emoji} ${targetAuthor} ${targetNote?.content || ''}`.toLowerCase()
+      return terms.every((t) => haystack.includes(t))
+    })
+  }, [likedEntries, profileSearchQuery, eventsMap, profiles])
+
+  const visibleBookmarkedEvents = useMemo(() => {
+    const base = profileBookmarkIds
+      .map((id) => eventsMap[id])
+      .filter((ev): ev is Event => Boolean(ev && !isEventDeleted(ev)))
+    if (!profileSearchQuery.trim()) return base
+    return filterProfileNotesByQuery(base, profileSearchQuery)
+  }, [profileBookmarkIds, eventsMap, deletedByAuthor, isEventDeleted, profileSearchQuery])
+
   const trimmedSearch = profileSearchQuery.trim()
   const showPinnedSection = (tab === 'feed' || tab === 'notes') && visiblePinnedEvents.length > 0
   const searchMatchCount =
@@ -1172,7 +1516,11 @@ export function ProfilePage() {
       ? mediaTiles.length
       : tab === 'feed'
         ? feedTimelineItems.length + (showPinnedSection ? visiblePinnedEvents.length : 0)
-        : displayItems.length + (showPinnedSection ? visiblePinnedEvents.length : 0)
+        : tab === 'likes'
+          ? visibleLikedEntries.length
+          : tab === 'bookmarks'
+            ? visibleBookmarkedEvents.length
+            : displayItems.length + (showPinnedSection ? visiblePinnedEvents.length : 0)
 
   if (!hexPubkey) {
     return (
@@ -1502,7 +1850,51 @@ export function ProfilePage() {
           )
         })()}
 
-        {/* Following, Mutuals & NIP-65 Relays stats */}
+        {/* Live Now Banner when host or co-streamer has an active NIP-53 stream */}
+        {activeLive && (
+          <Link
+            to={`/live/${encodeLiveNaddr(activeLive.hostPubkey, activeLive.dTag, activeLive.relayHints)}`}
+            className="mt-3 p-2.5 rounded-xl bg-gradient-to-r from-red-500/15 via-[#181a24] to-[#14151e] border border-red-500/35 hover:border-red-400/60 flex items-center justify-between gap-3 transition group"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              {activeLive.image ? (
+                <img
+                  src={activeLive.image}
+                  alt={activeLive.title || 'Live stream'}
+                  className="w-12 h-8 rounded-lg object-cover border border-red-500/30 shrink-0"
+                  loading="lazy"
+                  referrerPolicy="no-referrer"
+                />
+              ) : (
+                <div className="w-10 h-8 rounded-lg bg-red-500/20 border border-red-500/35 flex items-center justify-center shrink-0">
+                  <Radio className="w-4 h-4 text-red-400" />
+                </div>
+              )}
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-500/25 border border-red-500/45 text-[10px] font-bold uppercase tracking-wider text-red-300">
+                    <span className="w-1.5 h-1.5 rounded-full bg-red-400 animate-pulse" />
+                    Live Now
+                  </span>
+                  {typeof activeLive.currentParticipants === 'number' &&
+                    activeLive.currentParticipants > 0 && (
+                      <span className="text-[11px] text-[#c7c4bc] tabular-nums">
+                        {activeLive.currentParticipants.toLocaleString()} watching
+                      </span>
+                    )}
+                </div>
+                <div className="text-xs font-semibold text-white truncate mt-0.5">
+                  {activeLive.title || activeLive.dTag}
+                </div>
+              </div>
+            </div>
+            <span className="px-2.5 py-1 rounded-lg bg-red-600/80 group-hover:bg-red-500 text-[11px] font-semibold text-white shrink-0 transition">
+              Watch Live →
+            </span>
+          </Link>
+        )}
+
+        {/* Following, Followers, Mutuals & NIP-65 Relays stats */}
         <div className="mt-3 flex items-center gap-4 flex-wrap text-xs text-[#8c8a82]">
           <button
             type="button"
@@ -1514,6 +1906,20 @@ export function ProfilePage() {
               {displayedFollowingCount !== null ? displayedFollowingCount.toLocaleString() : '—'}
             </strong>
             <span>Following</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setFollowModalTab('followers')
+              if (!followersLoaded && !followersLoading) void loadProfileFollowers(false)
+            }}
+            className="inline-flex items-center gap-1 hover:text-white transition cursor-pointer"
+          >
+            <strong className="text-[#f4f1ea] tabular-nums">
+              {displayedFollowerCount !== null ? displayedFollowerCount.toLocaleString() : '—'}
+            </strong>
+            <span>Followers</span>
           </button>
 
           {!isMe && followOverlap.mutualPubkeys.length > 0 && (
@@ -1542,8 +1948,8 @@ export function ProfilePage() {
         </div>
       </div>
 
-      {/* Profile Tabs: Notes / Feed / Replies / Media / Zaps */}
-      <div className="grid grid-cols-5 border-b border-[#20222c] text-xs sm:text-sm font-medium bg-[#0e0e11]">
+      {/* Profile Tabs: Notes / Feed / Replies / Media / Zaps / Streams / Likes / Bookmarks */}
+      <div className="flex overflow-x-auto no-scrollbar border-b border-[#20222c] text-xs sm:text-sm font-medium bg-[#0e0e11]">
         {(
           [
             ['notes', 'Notes'],
@@ -1551,23 +1957,33 @@ export function ProfilePage() {
             ['replies', 'Replies'],
             ['media', 'Media'],
             ['zaps', 'Zaps'],
+            ['streams', 'Streams'],
+            ['likes', 'Likes'],
+            ['bookmarks', 'Bookmarks'],
           ] as [ProfileTab, string][]
         ).map(([id, label]) => (
           <button
             key={id}
             onClick={() => setTab(id)}
-            className={`py-3 border-b-2 transition cursor-pointer ${
+            className={`px-3.5 sm:flex-1 py-3 border-b-2 whitespace-nowrap inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
               tab === id
                 ? 'border-[#e8590c] text-white'
                 : 'border-transparent text-[#8c8a82] hover:text-white'
             }`}
           >
-            {label}
+            <span>{label}</span>
+            {id === 'streams' && activeLive ? (
+              <span className="w-1.5 h-1.5 rounded-full bg-red-400 animate-pulse" />
+            ) : id === 'streams' && profileStreams.length > 0 ? (
+              <span className="text-[10px] text-[#8c8a82] tabular-nums">
+                ({profileStreams.length})
+              </span>
+            ) : null}
           </button>
         ))}
       </div>
 
-      {trimmedSearch && tab !== 'zaps' && (
+      {trimmedSearch && tab !== 'zaps' && tab !== 'streams' && (
         <div className="px-4 py-2 bg-[#14151e] border-b border-[#20222c] flex items-center justify-between gap-2 text-xs">
           <span className="text-[#c7c4bc] truncate">
             Filtering by <strong className="text-[#ff922b]">"{trimmedSearch}"</strong> ·{' '}
@@ -1654,6 +2070,187 @@ export function ProfilePage() {
                 profiles={profiles}
               />
             </div>
+          </div>
+        )
+      ) : tab === 'streams' ? (
+        streamsLoading && !streamsLoaded && profileStreams.length === 0 ? (
+          <div className="py-16 flex justify-center">
+            <Loader2 className="w-6 h-6 animate-spin text-[#e8590c]" />
+          </div>
+        ) : profileStreams.length === 0 ? (
+          <div className="py-12 px-4 text-center space-y-2 text-sm text-[#8c8a82]">
+            <Radio className="w-6 h-6 mx-auto text-[#6f6d66]" />
+            <p>No NIP-53 live streams or recordings found for this profile.</p>
+          </div>
+        ) : (
+          <div className="divide-y divide-[#20222c]">
+            {profileStreams.map((act) => {
+              const naddr = encodeLiveNaddr(act.hostPubkey, act.dTag, act.relayHints)
+              const isLiveNow = act.status === 'live' && activeLive?.dTag === act.dTag
+              const statusLabel = isLiveNow
+                ? 'LIVE'
+                : (act.status || 'STREAM').toUpperCase()
+              const ts = act.starts ?? act.createdAt
+              return (
+                <Link
+                  key={`${act.hostPubkey}:${act.dTag}`}
+                  to={`/live/${naddr}`}
+                  className="px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-white/[0.02] transition"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    {act.image ? (
+                      <img
+                        src={act.image}
+                        alt={act.title || act.dTag}
+                        className="w-24 h-14 rounded-lg object-cover bg-[#0b0b0e] border border-[#242734] shrink-0"
+                        loading="lazy"
+                        referrerPolicy="no-referrer"
+                      />
+                    ) : (
+                      <div className="w-24 h-14 rounded-lg bg-[#161820] border border-[#242734] flex items-center justify-center shrink-0">
+                        <Radio className="w-5 h-5 text-[#f59f00]" />
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${
+                            isLiveNow
+                              ? 'bg-red-500/20 text-red-300 border border-red-500/40'
+                              : 'bg-[#1c1e28] text-[#9a9890] border border-[#2a2d3a]'
+                          }`}
+                        >
+                          {statusLabel}
+                        </span>
+                        {act.recordingUrl && (
+                          <span className="px-1.5 py-0.5 rounded bg-[#f59f00]/15 border border-[#f59f00]/35 text-[10px] font-medium text-[#f59f00]">
+                            Recording
+                          </span>
+                        )}
+                        {typeof act.currentParticipants === 'number' &&
+                          act.currentParticipants > 0 && (
+                            <span className="text-[11px] text-[#8c8a82] tabular-nums">
+                              {act.currentParticipants.toLocaleString()} watching
+                            </span>
+                          )}
+                      </div>
+                      <div className="text-sm font-semibold text-white truncate mt-1">
+                        {act.title || act.dTag}
+                      </div>
+                      <div className="text-[11px] text-[#7c7a72] mt-0.5">
+                        {formatRelativeTime(ts)}
+                      </div>
+                    </div>
+                  </div>
+                  <ArrowUpRight className="w-4 h-4 text-[#7c7a72] shrink-0" />
+                </Link>
+              )
+            })}
+          </div>
+        )
+      ) : tab === 'likes' ? (
+        loading && visibleLikedEntries.length === 0 ? (
+          <div className="py-16 flex justify-center">
+            <Loader2 className="w-6 h-6 animate-spin text-[#e8590c]" />
+          </div>
+        ) : visibleLikedEntries.length === 0 ? (
+          <div className="py-12 px-4 text-center space-y-2 text-sm text-[#8c8a82]">
+            <Heart className="w-6 h-6 mx-auto text-[#6f6d66]" />
+            <p>
+              {trimmedSearch
+                ? 'No liked notes match this search filter.'
+                : 'No public reactions or likes found for this profile yet.'}
+            </p>
+          </div>
+        ) : (
+          <div>
+            {visibleLikedEntries.map((r) => {
+              const targetNote = eventsMap[r.targetEventId]
+              if (targetNote && !isEventDeleted(targetNote)) {
+                return (
+                  <div key={`like-${r.id}`}>
+                    <div className="px-4 pt-2 -mb-2 flex items-center justify-between gap-2 text-[11px] text-[#9a9890]">
+                      <span className="inline-flex items-center gap-1.5">
+                        <span>{r.emoji}</span>
+                        <span>Liked by {displayName}</span>
+                      </span>
+                      <span className="tabular-nums text-[#7c7a72]">
+                        {formatRelativeTime(r.createdAt)}
+                      </span>
+                    </div>
+                    <NoteCard event={targetNote} />
+                  </div>
+                )
+              }
+              return (
+                <Link
+                  key={`like-${r.id}`}
+                  to={`/e/${r.targetEventId}`}
+                  className="px-4 py-3 border-b border-[#20222c] hover:bg-white/[0.02] flex items-center justify-between gap-3 text-xs transition"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="w-7 h-7 rounded-lg bg-[#15161c] border border-[#262938] flex items-center justify-center text-sm shrink-0">
+                      {r.emoji}
+                    </span>
+                    <span className="text-[#c2bfb7] truncate">
+                      Open reacted note {r.targetEventId.slice(0, 12)}…
+                    </span>
+                  </div>
+                  <span className="text-[11px] text-[#7c7a72] tabular-nums shrink-0">
+                    {formatRelativeTime(r.createdAt)}
+                  </span>
+                </Link>
+              )
+            })}
+            <div className="py-6 flex justify-center">
+              {noMoreOlderLikes ? (
+                <span className="text-xs text-[#6f6d66]">No older likes found on these relays</span>
+              ) : (
+                <button
+                  type="button"
+                  disabled={likesLoadingMore}
+                  onClick={() => void handleLoadOlderLikes()}
+                  className="px-5 py-2 rounded-xl bg-[#161820] hover:bg-[#1e212c] border border-[#2a2d3a] text-xs font-medium text-[#d4d2cb] disabled:opacity-50 flex items-center gap-2 transition cursor-pointer"
+                >
+                  {likesLoadingMore && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#e8590c]" />}
+                  {likesLoadingMore ? 'Loading older likes…' : 'Load older likes'}
+                </button>
+              )}
+            </div>
+          </div>
+        )
+      ) : tab === 'bookmarks' ? (
+        bookmarksLoading && !bookmarksLoaded ? (
+          <div className="py-16 flex justify-center">
+            <Loader2 className="w-6 h-6 animate-spin text-[#e8590c]" />
+          </div>
+        ) : profileBookmarkIds.length === 0 ? (
+          <div className="py-12 px-4 text-center space-y-2 text-sm text-[#8c8a82]">
+            <Bookmark className="w-6 h-6 mx-auto text-[#6f6d66]" />
+            <p>No public NIP-51 bookmarks found for this profile.</p>
+          </div>
+        ) : visibleBookmarkedEvents.length === 0 ? (
+          <div className="py-12 px-4 text-center text-sm text-[#8c8a82]">
+            {trimmedSearch
+              ? 'No bookmarked notes match this search filter.'
+              : 'Bookmarked notes could not be loaded from your current relays.'}
+          </div>
+        ) : (
+          <div>
+            <div className="px-4 py-2 bg-[#111218] border-b border-[#20222c] flex items-center justify-between gap-2 text-xs text-[#8c8a82]">
+              <span className="inline-flex items-center gap-1.5">
+                <Bookmark className="w-3.5 h-3.5 text-[#f59f00]" />
+                <span>Public NIP-51 bookmarks ({profileBookmarkIds.length})</span>
+              </span>
+              {isMe && (
+                <Link to="/bookmarks" className="text-[#ff922b] hover:underline font-medium">
+                  Manage bookmarks →
+                </Link>
+              )}
+            </div>
+            {visibleBookmarkedEvents.map((ev) => (
+              <NoteCard key={`bm-${ev.id}`} event={ev} />
+            ))}
           </div>
         )
       ) : loading &&
@@ -1996,9 +2593,17 @@ export function ProfilePage() {
           <FollowingListModal
             displayName={displayName}
             followingPubkeys={effectiveFollowing}
+            followerPubkeys={followerPubkeys}
             mutualPubkeys={followOverlap.mutualPubkeys}
             initialTab={followModalTab}
             isMe={isMe}
+            followersLoading={followersLoading}
+            followersTotalCount={nip45FollowerCount}
+            hasMoreFollowers={!noMoreOlderFollowers && followerContactEvents.length > 0}
+            onRequestFollowers={() => {
+              if (!followersLoaded && !followersLoading) void loadProfileFollowers(false)
+            }}
+            onLoadMoreFollowers={() => void loadProfileFollowers(true)}
             onClose={() => setFollowModalTab(null)}
           />
         </Suspense>

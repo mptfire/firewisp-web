@@ -3,6 +3,13 @@ import { verifyEvent, type Event } from 'nostr-tools/pure'
 import { extractEventBlockHeight, extractZapReceiptBlockHeight } from '../blockClock'
 import { isValidHex64, sanitizeHttpUrl } from '../sanitize'
 import { parseNoteContent, type MediaAttachment } from './content'
+import {
+  buildLiveATag,
+  isLiveStreamFresh,
+  parseLiveActivity,
+  shouldAcceptLiveActivityUpdate,
+  type LiveActivity,
+} from './nip53'
 import { parseBolt11AmountSats } from './nip57'
 import type { CachedRelayList } from './relayHealth'
 import { isTopLevelNote } from './spamFilter'
@@ -80,6 +87,59 @@ export function extractFollowingPubkeys(contactListEvent: Event | null): string[
   const seen = new Set<string>()
   for (const tag of contactListEvent.tags) {
     if (tag[0] !== 'p' || typeof tag[1] !== 'string') continue
+    const clean = tag[1].trim().toLowerCase()
+    if (!isValidHex64(clean) || seen.has(clean)) continue
+    seen.add(clean)
+    out.push(clean)
+  }
+  return out
+}
+
+export function extractFollowerPubkeys(
+  contactEvents: readonly Event[],
+  targetPubkey: string,
+): string[] {
+  const targetClean = targetPubkey.trim().toLowerCase()
+  if (!isValidHex64(targetClean)) return []
+
+  const latestByAuthor = new Map<string, Event>()
+  for (const ev of contactEvents) {
+    if (!ev || ev.kind !== 3) continue
+    const author = ev.pubkey.trim().toLowerCase()
+    if (!isValidHex64(author) || author === targetClean) continue
+    if (!verifyEvent(ev)) continue
+    const prev = latestByAuthor.get(author)
+    if (
+      !prev ||
+      ev.created_at > prev.created_at ||
+      (ev.created_at === prev.created_at && ev.id < prev.id)
+    ) {
+      latestByAuthor.set(author, ev)
+    }
+  }
+
+  const activeFollowers: Array<{ pubkey: string; createdAt: number }> = []
+  for (const [author, ev] of latestByAuthor.entries()) {
+    const followsTarget =
+      Array.isArray(ev.tags) &&
+      ev.tags.some(
+        (t) => t[0] === 'p' && typeof t[1] === 'string' && t[1].trim().toLowerCase() === targetClean,
+      )
+    if (followsTarget) {
+      activeFollowers.push({ pubkey: author, createdAt: ev.created_at })
+    }
+  }
+
+  activeFollowers.sort((a, b) => b.createdAt - a.createdAt || a.pubkey.localeCompare(b.pubkey))
+  return activeFollowers.map((entry) => entry.pubkey)
+}
+
+export function extractBookmarkNoteIds(bookmarkListEvent: Event | null): string[] {
+  if (!bookmarkListEvent || !Array.isArray(bookmarkListEvent.tags)) return []
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const tag of bookmarkListEvent.tags) {
+    if (tag[0] !== 'e' || typeof tag[1] !== 'string') continue
     const clean = tag[1].trim().toLowerCase()
     if (!isValidHex64(clean) || seen.has(clean)) continue
     seen.add(clean)
@@ -643,6 +703,89 @@ export function buildProfileReactionEntries(
 
   entries.sort((a, b) => b.createdAt - a.createdAt)
   return entries.slice(0, limit)
+}
+
+export function extractProfileLikedEntries(
+  reactionEvents: readonly Event[],
+  authorPubkey: string,
+  limit = 80,
+): ProfileReactionEntry[] {
+  const positiveEvents = reactionEvents.filter((ev) => (ev?.content || '').trim() !== '-')
+  const allEntries = buildProfileReactionEntries(
+    positiveEvents,
+    authorPubkey,
+    Math.max(limit * 2, positiveEvents.length),
+  )
+  const seenTargets = new Set<string>()
+  const deduped: ProfileReactionEntry[] = []
+  for (const entry of allEntries) {
+    if (seenTargets.has(entry.targetEventId)) continue
+    seenTargets.add(entry.targetEventId)
+    deduped.push(entry)
+    if (deduped.length >= limit) break
+  }
+  return deduped
+}
+
+export function findProfileLiveStreams(
+  liveStreams: Readonly<Record<string, { activity: LiveActivity; lastChatAt?: number }>>,
+  activityEvents: readonly Event[],
+  targetPubkey: string,
+  nowSec = Math.floor(Date.now() / 1000),
+): { activeLive: LiveActivity | null; streams: LiveActivity[] } {
+  const targetClean = targetPubkey.trim().toLowerCase()
+  if (!isValidHex64(targetClean)) return { activeLive: null, streams: [] }
+
+  const candidates: Array<{ activity: LiveActivity; lastChatAt?: number }> = []
+  for (const entry of Object.values(liveStreams)) {
+    if (entry?.activity) {
+      candidates.push({ activity: entry.activity, lastChatAt: entry.lastChatAt })
+    }
+  }
+  for (const ev of activityEvents) {
+    if (!ev || ev.kind !== 30311) continue
+    const parsed = parseLiveActivity(ev)
+    if (parsed) candidates.push({ activity: parsed })
+  }
+
+  const byATag = new Map<string, { activity: LiveActivity; lastChatAt?: number }>()
+  for (const cand of candidates) {
+    const act = cand.activity
+    const matchesTarget =
+      act.hostPubkey.toLowerCase() === targetClean ||
+      act.streamerPubkey?.toLowerCase() === targetClean
+    if (!matchesTarget) continue
+    const aTag = buildLiveATag(act.hostPubkey, act.dTag)
+    const prev = byATag.get(aTag)
+    if (!prev || shouldAcceptLiveActivityUpdate(prev.activity, act)) {
+      byATag.set(aTag, {
+        activity: act,
+        lastChatAt: cand.lastChatAt ?? prev?.lastChatAt,
+      })
+    } else if (cand.lastChatAt && !prev.lastChatAt) {
+      prev.lastChatAt = cand.lastChatAt
+    }
+  }
+
+  const sortedEntries = [...byATag.values()].sort((a, b) => {
+    const aLive = isLiveStreamFresh(a, nowSec) ? 1 : 0
+    const bLive = isLiveStreamFresh(b, nowSec) ? 1 : 0
+    if (bLive !== aLive) return bLive - aLive
+    if (aLive === 1) {
+      const aViewers = a.activity.currentParticipants ?? 0
+      const bViewers = b.activity.currentParticipants ?? 0
+      if (bViewers !== aViewers) return bViewers - aViewers
+    }
+    return (b.activity.starts ?? b.activity.createdAt) - (a.activity.starts ?? a.activity.createdAt)
+  })
+
+  const activeLive =
+    sortedEntries.find((entry) => isLiveStreamFresh(entry, nowSec))?.activity ?? null
+
+  return {
+    activeLive,
+    streams: sortedEntries.map((entry) => entry.activity),
+  }
 }
 
 export function buildProfileZapActivity(
