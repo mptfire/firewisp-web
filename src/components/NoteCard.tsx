@@ -5,7 +5,6 @@ import type { Event } from 'nostr-tools/pure'
 import {
   MessageCircle,
   Repeat2,
-  Heart,
   Zap,
   Bookmark,
   MoreHorizontal,
@@ -41,6 +40,7 @@ import {
 } from '../lib/nostr/customEmotes'
 import {
   NOTE_REACTION_QUICK_EMOJIS,
+  NOTE_REACTION_QUICK_TEXTS,
   searchEmotes,
   type UnicodeEmoteDef,
 } from '../lib/emotes/catalog'
@@ -1704,42 +1704,31 @@ export const NoteCard = memo(function NoteCard({
               )}
             </div>
 
-            {/* Like + More reactions popover */}
-            <div className="relative flex items-center gap-0.5" ref={reactPickerRef}>
+            {/* Reaction picker button */}
+            <div className="relative flex items-center" ref={reactPickerRef}>
               {(() => {
-                const heartCount =
-                  emojiCounts['+'] ?? (Object.keys(emojiCounts).length === 0 ? reactionCount : 0)
-                const heartActive = liked || Boolean(myReactions['+'])
+                const hasReacted = liked || Object.keys(myReactions).length > 0
                 return (
                   <button
                     type="button"
-                    onClick={() => void toggleLike(event, '+')}
-                    className={`flex items-center gap-1 text-xs transition p-1.5 rounded-lg cursor-pointer ${
-                      heartActive ? 'text-fw-liked-text' : 'hover:text-fw-liked-text'
+                    onClick={() => setReactPickerOpen((o) => !o)}
+                    title="React (mines NIP-13 PoW if enabled)"
+                    aria-label={`React${reactionCount > 0 ? ` (${reactionCount})` : ''}`}
+                    aria-expanded={reactPickerOpen}
+                    aria-haspopup="menu"
+                    className={`flex items-center gap-1.5 text-xs p-1.5 rounded-lg transition cursor-pointer ${
+                      reactPickerOpen
+                        ? 'text-fw-accent-text bg-fw-surface-2'
+                        : hasReacted
+                          ? 'text-fw-liked-text hover:bg-fw-surface-3'
+                          : 'text-fw-muted hover:text-fw-text hover:bg-fw-surface-3'
                     }`}
-                    title="Like (mines NIP-13 PoW if enabled)"
-                    aria-label={heartActive ? 'Liked' : 'Like note'}
                   >
-                    <Heart className={`w-4 h-4 ${heartActive ? 'fill-current' : ''}`} />
-                    {heartCount > 0 && <span className="tabular-nums">{heartCount}</span>}
+                    <SmilePlus className="w-4 h-4" />
+                    {reactionCount > 0 && <span className="tabular-nums">{reactionCount}</span>}
                   </button>
                 )
               })()}
-
-              <button
-                type="button"
-                onClick={() => setReactPickerOpen((o) => !o)}
-                title="More reactions"
-                aria-label="More reactions"
-                aria-expanded={reactPickerOpen}
-                className={`p-1.5 rounded-lg transition cursor-pointer ${
-                  reactPickerOpen
-                    ? 'text-fw-accent-text bg-fw-surface-2'
-                    : 'text-fw-muted hover:text-fw-text hover:bg-fw-surface-3'
-                }`}
-              >
-                <SmilePlus className="w-4 h-4" />
-              </button>
 
               {reactPickerOpen && (
                 <div
@@ -1791,7 +1780,7 @@ export const NoteCard = memo(function NoteCard({
                       </span>
                     )}
                   </div>
-                  <div className="border-t border-fw-outline-variant pt-1.5 flex items-center justify-around gap-1">
+                  <div className="border-t border-fw-outline-variant pt-1.5 flex flex-wrap items-center justify-center gap-1">
                     {CUSTOM_REACTION_EMOTES.map((em) => {
                       const cnt = emojiCounts[em.key] || 0
                       const mine = Boolean(myReactions[em.key])
@@ -1818,6 +1807,34 @@ export const NoteCard = memo(function NoteCard({
                           />
                           {cnt > 0 && (
                             <span className="text-[10px] text-fw-muted tabular-nums">{cnt}</span>
+                          )}
+                        </button>
+                      )
+                    })}
+                    {NOTE_REACTION_QUICK_TEXTS.map(({ token, label }) => {
+                      const cnt = emojiCounts[token] || 0
+                      const mine = Boolean(myReactions[token])
+                      return (
+                        <button
+                          key={token}
+                          type="button"
+                          onClick={() => {
+                            setReactPickerOpen(false)
+                            void toggleLike(event, token)
+                          }}
+                          title={`React with ${label}`}
+                          aria-label={`React with ${label}`}
+                          className={`px-2 py-1 rounded-lg text-[11px] font-bold tracking-wide flex items-center gap-1 transition cursor-pointer ${
+                            mine
+                              ? 'bg-fw-primary-container ring-1 ring-fw-primary text-fw-text'
+                              : 'bg-fw-surface-1 hover:bg-fw-surface-3 border border-fw-outline-variant text-fw-text'
+                          }`}
+                        >
+                          <span>{token}</span>
+                          {cnt > 0 && (
+                            <span className="text-[10px] text-fw-muted tabular-nums font-normal">
+                              {cnt}
+                            </span>
                           )}
                         </button>
                       )

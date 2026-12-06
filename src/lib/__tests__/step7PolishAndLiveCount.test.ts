@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
   NOTE_REACTION_QUICK_EMOJIS,
+  NOTE_REACTION_QUICK_TEXTS,
   searchEmotes,
   UNICODE_EMOTES,
 } from '../emotes/catalog'
@@ -94,8 +95,21 @@ describe('Step 7 Stage B: Unified Live Count, Expanded Emotes & Semantic Token M
     expect(new Set(shortcodes).size).toBe(shortcodes.length)
 
     const quickEmojis = NOTE_REACTION_QUICK_EMOJIS.map((q) => q.emoji)
-    expect(quickEmojis.length).toBe(16)
-    expect(new Set(quickEmojis).size).toBe(16)
+    expect(quickEmojis.length).toBe(17)
+    expect(new Set(quickEmojis).size).toBe(17)
+    expect(quickEmojis).toContain('😢')
+
+    expect(NOTE_REACTION_QUICK_TEXTS.map((q) => q.token)).toEqual([
+      'OMG',
+      'OMFG',
+      'LFG',
+      'WAGMI',
+      'NGMI',
+    ])
+
+    const noteCardSource = readFileSync(resolve(ROOT_DIR, 'src/components/NoteCard.tsx'), 'utf8')
+    expect(noteCardSource).not.toContain('<Heart')
+    expect(noteCardSource).toContain('<SmilePlus')
 
     expect(searchEmotes('popcorn')[0]?.unicode).toBe('🍿')
     expect(searchEmotes('vulcan')[0]?.unicode).toBe('🖖')

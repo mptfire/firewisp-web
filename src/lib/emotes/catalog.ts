@@ -285,6 +285,15 @@ export const NOTE_REACTION_QUICK_EMOJIS: readonly { emoji: string; label: string
   { emoji: '🤔', label: 'Thinking Face' },
   { emoji: '🤯', label: 'Exploding Head' },
   { emoji: '😱', label: 'Shocked' },
+  { emoji: '😢', label: 'Crying Face' },
+] as const
+
+export const NOTE_REACTION_QUICK_TEXTS: readonly { token: string; label: string }[] = [
+  { token: 'OMG', label: 'OMG' },
+  { token: 'OMFG', label: 'OMFG' },
+  { token: 'LFG', label: 'LFG' },
+  { token: 'WAGMI', label: 'WAGMI' },
+  { token: 'NGMI', label: 'NGMI' },
 ] as const
 
 export const UNICODE_EMOTES: readonly UnicodeEmoteDef[] = RAW_UNICODE_TUPLES.map(

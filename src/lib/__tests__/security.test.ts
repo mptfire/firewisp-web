@@ -2259,6 +2259,12 @@ describe('Full code-audit regression & security hardening', () => {
     expect(normalizeReactionEmoji('-')).toBeNull()
     expect(normalizeReactionEmoji('😂')).toBe('😂')
     expect(normalizeReactionEmoji('🚀')).toBe('🚀')
+    expect(normalizeReactionEmoji('😢')).toBe('😢')
+    expect(normalizeReactionEmoji('OMG')).toBe('OMG')
+    expect(normalizeReactionEmoji('OMFG')).toBe('OMFG')
+    expect(normalizeReactionEmoji('LFG')).toBe('LFG')
+    expect(normalizeReactionEmoji('WAGMI')).toBe('WAGMI')
+    expect(normalizeReactionEmoji('NGMI')).toBe('NGMI')
 
     const prevAuth = useAuthStore.getState()
     const prevSettings = useSettingsStore.getState()
