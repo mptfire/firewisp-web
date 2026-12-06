@@ -49,9 +49,9 @@ export function Nip05Badge({ nip05, pubkey, compact = false, className = '' }: N
     return (
       <span
         title="NIP-05 verified"
-        className={`inline-flex items-center gap-1 text-emerald-400 font-medium ${textSize} ${className}`}
+        className={`inline-flex items-center gap-1 text-fw-success-text font-medium ${textSize} ${className}`}
       >
-        <BadgeCheck className={`${iconSize} shrink-0 text-emerald-400`} />
+        <BadgeCheck className={`${iconSize} shrink-0 text-fw-success-text`} />
         <span className="truncate">{label}</span>
       </span>
     )
@@ -63,7 +63,7 @@ export function Nip05Badge({ nip05, pubkey, compact = false, className = '' }: N
         title="NIP-05 handle did not match this pubkey"
         className={`inline-flex items-center gap-1 text-fw-muted line-through ${textSize} ${className}`}
       >
-        <AlertCircle className={`${iconSize} shrink-0 text-amber-400/80`} />
+        <AlertCircle className={`${iconSize} shrink-0 text-fw-warning-text/80`} />
         <span className="truncate">{label}</span>
       </span>
     )

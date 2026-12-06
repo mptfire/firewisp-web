@@ -48,7 +48,7 @@ export function BlossomSection({ isOpen, onToggle }: BlossomSectionProps) {
             <div className="flex items-center gap-2 min-w-0">
               <span className="font-mono truncate">{url}</span>
               {idx === 0 && (
-                <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold uppercase bg-emerald-500/15 text-emerald-300 shrink-0">
+                <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold uppercase bg-emerald-500/15 text-fw-success-text shrink-0">
                   Primary
                 </span>
               )}
@@ -70,7 +70,7 @@ export function BlossomSection({ isOpen, onToggle }: BlossomSectionProps) {
                 onClick={() => removeBlossomServer(url)}
                 title="Remove Blossom server"
                 aria-label={`Remove Blossom server ${url}`}
-                className="p-1 text-fw-muted hover:text-red-400 cursor-pointer"
+                className="p-1 text-fw-muted hover:text-fw-error-text cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
@@ -142,7 +142,7 @@ export function BlossomSection({ isOpen, onToggle }: BlossomSectionProps) {
           </button>
         </div>
         {blossomPublishStatus && (
-          <p className={`text-xs ${blossomPublishStatus.ok ? 'text-emerald-400' : 'text-red-400'}`}>
+          <p className={`text-xs ${blossomPublishStatus.ok ? 'text-fw-success-text' : 'text-fw-error-text'}`}>
             {blossomPublishStatus.text}
           </p>
         )}

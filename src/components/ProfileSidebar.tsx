@@ -422,19 +422,19 @@ export function ProfileSidebar({ pubkey: rawPubkey }: ProfileSidebarProps) {
                       )}
                       {likes > 0 && (
                         <span className="inline-flex items-center gap-0.5 tabular-nums">
-                          <Heart className="w-2.5 h-2.5 text-rose-400" />
+                          <Heart className="w-2.5 h-2.5 text-fw-liked-text" />
                           {formatCompactCount(likes)}
                         </span>
                       )}
                       {reposts > 0 && (
                         <span className="inline-flex items-center gap-0.5 tabular-nums">
-                          <Repeat2 className="w-2.5 h-2.5 text-emerald-400" />
+                          <Repeat2 className="w-2.5 h-2.5 text-fw-success-text" />
                           {formatCompactCount(reposts)}
                         </span>
                       )}
                       {replies > 0 && (
                         <span className="inline-flex items-center gap-0.5 tabular-nums">
-                          <MessageCircle className="w-2.5 h-2.5 text-sky-400" />
+                          <MessageCircle className="w-2.5 h-2.5 text-fw-sky-blue" />
                           {formatCompactCount(replies)}
                         </span>
                       )}
@@ -475,7 +475,7 @@ export function ProfileSidebar({ pubkey: rawPubkey }: ProfileSidebarProps) {
 
         {(zapActivity.receivedSats > 0 || zapActivity.sentSats > 0) && (
           <div className="flex items-center justify-between text-[11px] px-2 py-1 rounded-lg bg-fw-surface-0 border border-fw-outline-variant">
-            <span className="inline-flex items-center gap-1 text-emerald-300 tabular-nums">
+            <span className="inline-flex items-center gap-1 text-fw-success-text tabular-nums">
               <ArrowDownLeft className="w-3 h-3" />
               {formatCompactCount(zapActivity.receivedSats)} recd
             </span>
@@ -518,7 +518,7 @@ export function ProfileSidebar({ pubkey: rawPubkey }: ProfileSidebarProps) {
                       <span className="text-[11px] font-semibold text-fw-text truncate">{cpName}</span>
                       <span
                         className={`text-[10px] font-bold tabular-nums inline-flex items-center gap-0.5 shrink-0 ${
-                          z.direction === 'received' ? 'text-emerald-300' : 'text-fw-accent-text'
+                          z.direction === 'received' ? 'text-fw-success-text' : 'text-fw-accent-text'
                         }`}
                       >
                         {z.direction === 'received' ? (
@@ -551,7 +551,7 @@ export function ProfileSidebar({ pubkey: rawPubkey }: ProfileSidebarProps) {
       <section className="rounded-2xl bg-fw-surface-1 border border-fw-outline-variant p-3.5 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-fw-muted flex items-center gap-1.5">
-            <Heart className="w-3.5 h-3.5 text-rose-400" />
+            <Heart className="w-3.5 h-3.5 text-fw-liked-text" />
             <span>Recent Reactions</span>
           </span>
           {reactionRows.length > 0 && (

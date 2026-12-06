@@ -249,14 +249,14 @@ export function ZapModal({
         )}
 
         {!canCastPollVote && (
-          <div className="mb-3 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200">
+          <div className="mb-3 p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-fw-warning-text">
             Sign in with a signing method (NIP-07, Bunker, or key) to cast a verifiable Zap Poll vote.
           </div>
         )}
 
         {paid ? (
           <div className="py-8 text-center">
-            <div className="w-12 h-12 mx-auto mb-3 rounded-full bg-emerald-500/15 text-emerald-400 flex items-center justify-center">
+            <div className="w-12 h-12 mx-auto mb-3 rounded-full bg-emerald-500/15 text-fw-success-text flex items-center justify-center">
               <Check className="w-6 h-6" />
             </div>
             <p className="font-semibold text-fw-text">
@@ -271,7 +271,7 @@ export function ZapModal({
             </p>
             <button
               onClick={handleModalClose}
-              className="mt-5 px-4 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-sm font-medium cursor-pointer"
+              className="mt-5 px-4 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-sm font-medium cursor-pointer"
             >
               Done
             </button>
@@ -342,7 +342,7 @@ export function ZapModal({
             </div>
 
             {error && (
-              <div className="mb-3 p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-300">
+              <div className="mb-3 p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-fw-error-text">
                 {error}
               </div>
             )}
@@ -356,7 +356,7 @@ export function ZapModal({
                     onClick={copyInvoice}
                     className="px-2.5 py-1 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 text-xs flex items-center gap-1 cursor-pointer"
                   >
-                    {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                    {copied ? <Check className="w-3.5 h-3.5 text-fw-success-text" /> : <Copy className="w-3.5 h-3.5" />}
                     {copied ? 'Copied' : 'Copy'}
                   </button>
                 </div>
@@ -368,7 +368,7 @@ export function ZapModal({
                 <button
                   disabled={busy || amount < 1 || !canCastPollVote}
                   onClick={() => handleGenerateOrPay('nwc')}
-                  className="w-full py-2.5 rounded-xl bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-50 font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
+                  className="w-full py-2.5 rounded-xl bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-50 text-fw-on-primary font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <Wallet className="w-4 h-4" />
                   {busy ? 'Paying via NWC…' : `Pay ${amount.toLocaleString()} sats with NWC`}

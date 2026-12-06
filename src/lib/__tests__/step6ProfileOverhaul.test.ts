@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { finalizeEvent, generateSecretKey, getPublicKey, type Event } from 'nostr-tools/pure'
 import type { LiveActivity } from '../nostr/nip53'
 import {
+  chunkIds,
+  collectProfileMetadataTargetIds,
   extractBookmarkNoteIds,
   extractFollowerPubkeys,
   extractProfileLikedEntries,
@@ -153,5 +155,45 @@ describe('Step 6 Profile Overhaul helpers', () => {
     expect(resultForHost.streams.map((s) => s.dTag)).toEqual(['night-jam', 'morning-show'])
     expect(resultForHost.streams[1].status).toBe('ended')
     expect(resultForHost.activeLive?.dTag).toBe('night-jam')
+  })
+
+  it('collects profile metadata target IDs in top-level -> repost target -> reply priority order and chunks cleanly', () => {
+    const sk = generateSecretKey()
+    const targetNote = signEv(sk, 1, 'Reposted target note', [], 1_700_000_050)
+    const olderNote = signEv(sk, 1, 'Older root note', [], 1_700_000_100)
+    const newerNote = signEv(sk, 1, 'Newer root note', [], 1_700_000_300)
+    const replyNote = signEv(
+      sk,
+      1,
+      'Reply note',
+      [['e', olderNote.id, '', 'reply']],
+      1_700_000_400,
+    )
+    const repostWrapper = signEv(
+      sk,
+      6,
+      JSON.stringify(targetNote),
+      [['e', targetNote.id, '']],
+      1_700_000_250,
+    )
+    const duplicateRepost = signEv(
+      sk,
+      6,
+      JSON.stringify(newerNote),
+      [['e', newerNote.id, '']],
+      1_700_000_350,
+    )
+
+    const ids = collectProfileMetadataTargetIds(
+      [olderNote, replyNote, repostWrapper, newerNote, duplicateRepost],
+      [targetNote, newerNote],
+      20,
+    )
+    expect(ids).toEqual([newerNote.id, olderNote.id, targetNote.id, replyNote.id])
+    expect(ids).not.toContain(repostWrapper.id)
+
+    const sample = Array.from({ length: 26 }, (_, i) => i + 1)
+    const chunks = chunkIds(sample, 12)
+    expect(chunks.map((c) => c.length)).toEqual([12, 12, 2])
   })
 })

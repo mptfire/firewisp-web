@@ -92,7 +92,7 @@ export const MentionAutocomplete: React.FC<MentionAutocompleteProps> = ({
                     candidate.badge === 'Host'
                       ? 'bg-fw-primary/20 border-fw-primary/40 text-fw-accent-text'
                       : candidate.badge === 'Chatter'
-                        ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
+                        ? 'bg-emerald-500/15 border-emerald-500/35 text-fw-success-text'
                         : 'bg-fw-surface-2 border-fw-outline-variant text-fw-muted'
                   }`}
                 >

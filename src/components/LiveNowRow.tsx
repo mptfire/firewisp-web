@@ -438,7 +438,7 @@ export function LiveNowRow({
             aria-label="Expand Live Now to full stream cards"
             title="Expand to full stream cards"
             onClick={() => setLiveBarExpanded(true)}
-            className="p-1 rounded-lg bg-fw-surface-2 hover:bg-fw-primary border border-fw-outline-variant text-fw-on-primary transition cursor-pointer shrink-0"
+            className="p-1 rounded-lg bg-fw-surface-2 hover:bg-fw-primary border border-fw-outline-variant text-fw-text-secondary hover:text-fw-on-primary transition cursor-pointer shrink-0"
           >
             <ChevronDown className="w-3.5 h-3.5" />
           </button>
@@ -463,7 +463,7 @@ export function LiveNowRow({
               disabled={!canScrollLeft}
               onClick={() => scrollByAmount(-220)}
               aria-label="Scroll live streams left"
-              className="p-1 rounded-lg bg-fw-surface-2 hover:bg-fw-primary disabled:opacity-30 border border-fw-outline-variant text-fw-on-primary transition cursor-pointer disabled:cursor-default"
+              className="p-1 rounded-lg bg-fw-surface-2 hover:bg-fw-primary disabled:opacity-30 border border-fw-outline-variant text-fw-text-secondary hover:text-fw-on-primary transition cursor-pointer disabled:cursor-default"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
             </button>
@@ -472,7 +472,7 @@ export function LiveNowRow({
               disabled={!canScrollRight}
               onClick={() => scrollByAmount(220)}
               aria-label="Scroll live streams right"
-              className="p-1 rounded-lg bg-fw-surface-2 hover:bg-fw-primary disabled:opacity-30 border border-fw-outline-variant text-fw-on-primary transition cursor-pointer disabled:cursor-default"
+              className="p-1 rounded-lg bg-fw-surface-2 hover:bg-fw-primary disabled:opacity-30 border border-fw-outline-variant text-fw-text-secondary hover:text-fw-on-primary transition cursor-pointer disabled:cursor-default"
             >
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
@@ -487,7 +487,7 @@ export function LiveNowRow({
       className={
         forceShow
           ? 'bg-fw-surface-0 px-3 pt-2.5 pb-2 space-y-2'
-          : 'mx-2.5 my-2.5 rounded-2xl bg-fw-surface-0 border-2 border-fw-outline-variant shadow-[0_0_0_1px_#232635,inset_0_2px_10px_rgba(0,0,0,0.75)] px-3 pt-2.5 pb-2 space-y-2'
+          : 'mx-2.5 my-2.5 rounded-2xl bg-fw-surface-0 border border-fw-outline-variant shadow-sm dark:shadow-[inset_0_2px_10px_rgba(0,0,0,0.55)] px-3 pt-2.5 pb-2 space-y-2'
       }
     >
       {/* Header Row: LIVE NOW count + compact toggle + scroll arrows */}
@@ -509,7 +509,7 @@ export function LiveNowRow({
               aria-label="Collapse Live Now to compact bar"
               title="Collapse to compact bar"
               onClick={() => setLiveBarExpanded(false)}
-              className="p-1 rounded-lg bg-fw-surface-2 hover:bg-fw-primary border border-fw-outline-variant text-fw-on-primary transition cursor-pointer shrink-0"
+              className="p-1 rounded-lg bg-fw-surface-2 hover:bg-fw-primary border border-fw-outline-variant text-fw-text-secondary hover:text-fw-on-primary transition cursor-pointer shrink-0"
             >
               <ChevronUp className="w-3.5 h-3.5" />
             </button>
@@ -531,7 +531,7 @@ export function LiveNowRow({
               disabled={!canScrollLeft}
               onClick={() => scrollByAmount(-240)}
               aria-label="Scroll live streams left"
-              className="p-1 rounded-lg bg-fw-surface-2 hover:bg-fw-primary disabled:opacity-30 border border-fw-outline-variant text-fw-on-primary transition cursor-pointer disabled:cursor-default"
+              className="p-1 rounded-lg bg-fw-surface-2 hover:bg-fw-primary disabled:opacity-30 border border-fw-outline-variant text-fw-text-secondary hover:text-fw-on-primary transition cursor-pointer disabled:cursor-default"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -540,7 +540,7 @@ export function LiveNowRow({
               disabled={!canScrollRight}
               onClick={() => scrollByAmount(240)}
               aria-label="Scroll live streams right"
-              className="p-1 rounded-lg bg-fw-surface-2 hover:bg-fw-primary disabled:opacity-30 border border-fw-outline-variant text-fw-on-primary transition cursor-pointer disabled:cursor-default"
+              className="p-1 rounded-lg bg-fw-surface-2 hover:bg-fw-primary disabled:opacity-30 border border-fw-outline-variant text-fw-text-secondary hover:text-fw-on-primary transition cursor-pointer disabled:cursor-default"
             >
               <ChevronRight className="w-4 h-4" />
             </button>

@@ -3,19 +3,27 @@ import { create } from 'zustand'
 import { nostrPool } from '../nostr/pool'
 import {
   buildWotGraphFromContactLists,
+  countWotAuthorsForThreshold,
+  deleteWotHistoryFromDb,
   deleteWotSnapshotFromDb,
+  formatUtcDayKey,
   getWotAuthorsForThreshold,
   KIND_NIP85_USER_ASSERTION,
   loadNip85CacheFromDb,
+  loadWotHistoryFromDb,
   loadWotSnapshotFromDb,
   parseNip85AssertionEvent,
   parseWotSnapshotJson,
+  sanitizeWotStatsHistory,
   saveNip85CacheToDb,
+  saveWotHistoryToDb,
   saveWotSnapshotToDb,
   serializeWotSnapshot,
+  upsertWotStatsPoint,
   type Nip85TrustScore,
   type WotEntry,
   type WotGraphSnapshot,
+  type WotStatsPoint,
 } from '../nostr/wot'
 import { isValidHex64 } from '../sanitize'
 import { useAuthStore } from './useAuthStore'
@@ -41,11 +49,14 @@ export interface WotState {
   hydrated: boolean
   crawling: boolean
   crawlProgress: number
+  history: WotStatsPoint[]
   nip85Scores: Record<string, Nip85TrustScore>
   nip85CacheKey: string
   nip85Loading: boolean
 
   hydrateForUser: (ownerPubkey: string) => Promise<void>
+  recordDailySnapshot: (ownerPubkey: string, followsCount: number) => Promise<void>
+  clearHistory: (ownerPubkey: string) => Promise<void>
   refreshWotGraph: (params: {
     ownerPubkey: string
     follows: readonly string[]
@@ -84,6 +95,7 @@ export const useWotStore = create<WotState>((set, get) => ({
   hydrated: false,
   crawling: false,
   crawlProgress: 0,
+  history: [],
   nip85Scores: {},
   nip85CacheKey: '',
   nip85Loading: false,
@@ -91,16 +103,38 @@ export const useWotStore = create<WotState>((set, get) => ({
   hydrateForUser: async (ownerPubkey) => {
     const cleanPk = ownerPubkey.trim().toLowerCase()
     if (!isValidHex64(cleanPk)) return
-    const snap = await loadWotSnapshotFromDb(cleanPk)
+    const [snap, loadedHistory] = await Promise.all([
+      loadWotSnapshotFromDb(cleanPk),
+      loadWotHistoryFromDb(cleanPk),
+    ])
     if (useAuthStore.getState().pubkey?.toLowerCase() !== cleanPk) return
 
+    let nextHistory = loadedHistory
     if (snap) {
+      const nowSec = Math.floor(Date.now() / 1000)
+      const todayKey = formatUtcDayKey(nowSec)
+      const hasToday = nextHistory.some((p) => p.day === todayKey)
+      if (!hasToday) {
+        const minVouches = useSettingsStore.getState().wotMinVouches
+        nextHistory = upsertWotStatsPoint(nextHistory, {
+          day: todayKey,
+          recordedAt: nowSec,
+          follows: snap.totalFollows,
+          trusted2Hop: countWotAuthorsForThreshold(snap.entries, minVouches),
+          total2Hop: Object.keys(snap.entries).length,
+          followsCrawled: snap.followsCrawled,
+        })
+        await saveWotHistoryToDb(cleanPk, nextHistory)
+        if (useAuthStore.getState().pubkey?.toLowerCase() !== cleanPk) return
+      }
+
       set({
         ownerPubkey: cleanPk,
         entries: snap.entries,
         updatedAt: snap.updatedAt,
         followsCrawled: snap.followsCrawled,
         totalFollows: snap.totalFollows,
+        history: nextHistory,
         hydrated: true,
       })
     } else {
@@ -110,6 +144,7 @@ export const useWotStore = create<WotState>((set, get) => ({
         updatedAt: 0,
         followsCrawled: 0,
         totalFollows: 0,
+        history: nextHistory,
         hydrated: true,
       })
     }
@@ -207,6 +242,17 @@ export const useWotStore = create<WotState>((set, get) => ({
         })
         await saveWotSnapshotToDb(snapshot)
 
+        const minVouches = useSettingsStore.getState().wotMinVouches
+        const nextHistory = upsertWotStatsPoint(get().history, {
+          day: formatUtcDayKey(snapshot.updatedAt),
+          recordedAt: snapshot.updatedAt,
+          follows: snapshot.totalFollows,
+          trusted2Hop: countWotAuthorsForThreshold(snapshot.entries, minVouches),
+          total2Hop: Object.keys(snapshot.entries).length,
+          followsCrawled: snapshot.followsCrawled,
+        })
+        await saveWotHistoryToDb(cleanOwner, nextHistory)
+
         if (useAuthStore.getState().pubkey?.toLowerCase() !== cleanOwner) {
           return []
         }
@@ -217,14 +263,11 @@ export const useWotStore = create<WotState>((set, get) => ({
           updatedAt: snapshot.updatedAt,
           followsCrawled: snapshot.followsCrawled,
           totalFollows: snapshot.totalFollows,
+          history: nextHistory,
           hydrated: true,
         })
 
-        return getWotAuthorsForThreshold(
-          snapshot.entries,
-          useSettingsStore.getState().wotMinVouches,
-          250,
-        )
+        return getWotAuthorsForThreshold(snapshot.entries, minVouches, 250)
       } finally {
         activeRefreshPromise = null
         set({ crawling: false, crawlProgress: 0 })
@@ -246,12 +289,26 @@ export const useWotStore = create<WotState>((set, get) => ({
       }
     }
     await saveWotSnapshotToDb(parsed)
+    const minVouches = useSettingsStore.getState().wotMinVouches
+    let nextHistory = sanitizeWotStatsHistory([...get().history, ...(parsed.history ?? [])])
+    const snapTs = parsed.updatedAt > 0 ? parsed.updatedAt : Math.floor(Date.now() / 1000)
+    nextHistory = upsertWotStatsPoint(nextHistory, {
+      day: formatUtcDayKey(snapTs),
+      recordedAt: snapTs,
+      follows: parsed.totalFollows,
+      trusted2Hop: countWotAuthorsForThreshold(parsed.entries, minVouches),
+      total2Hop: Object.keys(parsed.entries).length,
+      followsCrawled: parsed.followsCrawled,
+    })
+    await saveWotHistoryToDb(cleanOwner, nextHistory)
+
     set({
       ownerPubkey: cleanOwner,
       entries: parsed.entries,
       updatedAt: parsed.updatedAt,
       followsCrawled: parsed.followsCrawled,
       totalFollows: parsed.totalFollows,
+      history: nextHistory,
       hydrated: true,
     })
     return { ok: true, count: Object.keys(parsed.entries).length }
@@ -267,8 +324,52 @@ export const useWotStore = create<WotState>((set, get) => ({
       followsCrawled: s.followsCrawled,
       totalFollows: s.totalFollows,
       entries: s.entries,
+      ...(s.history.length > 0 ? { history: s.history } : {}),
     }
     return serializeWotSnapshot(snap)
+  },
+
+  recordDailySnapshot: async (ownerPubkey, followsCount) => {
+    const cleanPk = ownerPubkey.trim().toLowerCase()
+    if (!isValidHex64(cleanPk)) return
+    const state = get()
+    if (!state.hydrated || (state.ownerPubkey && state.ownerPubkey !== cleanPk)) return
+    const activePk = useAuthStore.getState().pubkey?.toLowerCase()
+    if (activePk && activePk !== cleanPk) return
+
+    const nowSec = Math.floor(Date.now() / 1000)
+    const dayKey = formatUtcDayKey(nowSec)
+    const minVouches = useSettingsStore.getState().wotMinVouches
+    const nextPoint: WotStatsPoint = {
+      day: dayKey,
+      recordedAt: nowSec,
+      follows: Math.max(0, Math.floor(followsCount)),
+      trusted2Hop: countWotAuthorsForThreshold(state.entries, minVouches),
+      total2Hop: Object.keys(state.entries).length,
+      followsCrawled: state.followsCrawled,
+    }
+
+    const existingToday = state.history.find((p) => p.day === dayKey)
+    if (
+      existingToday &&
+      existingToday.follows === nextPoint.follows &&
+      existingToday.trusted2Hop === nextPoint.trusted2Hop &&
+      existingToday.total2Hop === nextPoint.total2Hop &&
+      existingToday.followsCrawled === nextPoint.followsCrawled
+    ) {
+      return
+    }
+
+    const nextHistory = upsertWotStatsPoint(state.history, nextPoint)
+    set({ history: nextHistory })
+    await saveWotHistoryToDb(cleanPk, nextHistory)
+  },
+
+  clearHistory: async (ownerPubkey) => {
+    const cleanPk = ownerPubkey.trim().toLowerCase()
+    if (!isValidHex64(cleanPk)) return
+    await deleteWotHistoryFromDb(cleanPk)
+    set({ history: [] })
   },
 
   clearLocalCache: async (ownerPubkey) => {
@@ -370,6 +471,7 @@ export const useWotStore = create<WotState>((set, get) => ({
       updatedAt: 0,
       followsCrawled: 0,
       totalFollows: 0,
+      history: [],
       hydrated: false,
       crawling: false,
       crawlProgress: 0,

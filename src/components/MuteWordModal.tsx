@@ -115,7 +115,7 @@ export function MuteWordModal({ noteContent, onClose }: MuteWordModalProps) {
             className="w-full px-3 py-2 rounded-xl bg-fw-surface-0 border border-fw-outline-variant text-sm text-fw-text placeholder-fw-muted focus:outline-none focus:border-fw-primary"
           />
 
-          <div className="flex items-center gap-1.5 text-[11px] text-emerald-400/90">
+          <div className="flex items-center gap-1.5 text-[11px] text-fw-success-text/90">
             <Shield className="w-3.5 h-3.5 shrink-0" />
             <span>
               {signer?.canSign

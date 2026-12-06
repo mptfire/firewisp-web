@@ -920,3 +920,57 @@ export function buildProfileReceivedAndSentZaps(
 
   return { received, sent, receivedSats, sentSats }
 }
+
+/** Collect unique note IDs for Profile reaction/reply/repost/zap lookups in display priority order. */
+export function collectProfileMetadataTargetIds(
+  events: readonly Event[],
+  repostTargets: readonly Event[] = [],
+  maxIds = 120,
+): string[] {
+  const sorted = [...events].sort((a, b) => b.created_at - a.created_at)
+  const repostTargetById = new Map<string, Event>()
+  for (const rt of repostTargets) {
+    if (rt?.id) repostTargetById.set(rt.id.toLowerCase(), rt)
+  }
+
+  const topLevelIds: string[] = []
+  const repostIds: string[] = []
+  const replyIds: string[] = []
+
+  for (const ev of sorted) {
+    if (!ev?.id) continue
+    if (ev.kind === 6) {
+      const targetTagId = ev.tags.find((t) => t[0] === 'e' && t[1])?.[1]?.trim().toLowerCase()
+      const matchedTarget = targetTagId ? repostTargetById.get(targetTagId) : undefined
+      const resolvedId = (matchedTarget?.id ?? targetTagId)?.trim().toLowerCase()
+      if (resolvedId && isValidHex64(resolvedId)) repostIds.push(resolvedId)
+    } else if (ev.kind === 1 && !isTopLevelNote(ev)) {
+      const id = ev.id.trim().toLowerCase()
+      if (isValidHex64(id)) replyIds.push(id)
+    } else {
+      const id = ev.id.trim().toLowerCase()
+      if (isValidHex64(id)) topLevelIds.push(id)
+    }
+  }
+
+  const out: string[] = []
+  const seen = new Set<string>()
+  const cap = Math.max(1, Math.floor(maxIds))
+  for (const id of [...topLevelIds, ...repostIds, ...replyIds]) {
+    if (seen.has(id)) continue
+    seen.add(id)
+    out.push(id)
+    if (out.length >= cap) break
+  }
+  return out
+}
+
+/** Split a flat list into fixed-size chunks for bounded Nostr relay `#e` queries. */
+export function chunkIds<T>(items: readonly T[], chunkSize = 12): T[][] {
+  const size = Math.max(1, Math.floor(chunkSize))
+  const chunks: T[][] = []
+  for (let i = 0; i < items.length; i += size) {
+    chunks.push(items.slice(i, i + size))
+  }
+  return chunks
+}

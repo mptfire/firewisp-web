@@ -545,7 +545,7 @@ export function ThreadPage() {
             title="Show Web of Trust replies before unknown accounts"
             className={`px-2 py-0.5 rounded-full text-[10px] font-semibold normal-case tracking-normal border inline-flex items-center gap-1 transition cursor-pointer ${
               wotPrioritizeReplies
-                ? 'bg-emerald-500/20 border-emerald-500/45 text-emerald-300'
+                ? 'bg-emerald-500/20 border-emerald-500/45 text-fw-success-text'
                 : 'bg-fw-surface-0 border-fw-outline-variant text-fw-muted hover:text-fw-text-secondary'
             }`}
           >

@@ -133,7 +133,7 @@ export function SaveToBookmarkSetMenu({ noteId, onClose }: SaveToBookmarkSetMenu
                     <div className="flex items-center gap-1.5">
                       <span className="text-xs font-medium text-fw-text truncate">{setObj.name}</span>
                       {setObj.isPrivate && (
-                        <Lock className="w-3 h-3 text-emerald-400 shrink-0" />
+                        <Lock className="w-3 h-3 text-fw-success-text shrink-0" />
                       )}
                     </div>
                     <div className="text-[11px] text-fw-muted">
@@ -189,7 +189,7 @@ export function SaveToBookmarkSetMenu({ noteId, onClose }: SaveToBookmarkSetMenu
                 onChange={(e) => setIsPrivate(e.target.checked)}
                 className="accent-purple-500"
               />
-              <Lock className="w-3 h-3 text-emerald-400" />
+              <Lock className="w-3 h-3 text-fw-success-text" />
               <span>Private encrypted</span>
             </label>
             <Link

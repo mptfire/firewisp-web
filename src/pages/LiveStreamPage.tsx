@@ -267,7 +267,7 @@ const ChatBubble = memo(function ChatBubble({
             </Link>
             <span className="shrink-0">zapped {(msg.zapAmountSats || 0).toLocaleString()} sats</span>
             {isMutedMsg && (
-              <span className="px-1.5 py-0.5 rounded bg-red-500/15 border border-red-500/30 text-[9px] font-semibold text-red-300 shrink-0">
+              <span className="px-1.5 py-0.5 rounded bg-red-500/15 border border-red-500/30 text-[9px] font-semibold text-fw-error-text shrink-0">
                 Muted
               </span>
             )}
@@ -300,7 +300,7 @@ const ChatBubble = memo(function ChatBubble({
                   onClick={() => onBlock(msg.senderPubkey, name)}
                   title={`Block ${name}`}
                   aria-label={`Block ${name}`}
-                  className="p-1 rounded text-red-400 hover:bg-red-500/15 cursor-pointer"
+                  className="p-1 rounded text-fw-error-text hover:bg-red-500/15 cursor-pointer"
                 >
                   <Ban className="w-3 h-3" />
                 </button>
@@ -364,7 +364,7 @@ const ChatBubble = memo(function ChatBubble({
                 </>
               )}
               {isMutedMsg && (
-                <span className="px-1.5 py-0.5 rounded bg-red-500/15 border border-red-500/30 text-[9px] font-semibold text-red-300 shrink-0">
+                <span className="px-1.5 py-0.5 rounded bg-red-500/15 border border-red-500/30 text-[9px] font-semibold text-fw-error-text shrink-0">
                   Muted
                 </span>
               )}
@@ -387,7 +387,7 @@ const ChatBubble = memo(function ChatBubble({
                     onClick={() => onBlock(msg.senderPubkey, name)}
                     title={`Block ${name}`}
                     aria-label={`Block ${name}`}
-                    className="p-1 rounded text-red-400 hover:bg-red-500/15 cursor-pointer"
+                    className="p-1 rounded text-fw-error-text hover:bg-red-500/15 cursor-pointer"
                   >
                     <Ban className="w-3 h-3" />
                   </button>
@@ -701,7 +701,7 @@ export function LiveStreamPage() {
         <p className="text-sm text-fw-muted">Invalid live stream link.</p>
         <button
           onClick={() => navigate('/')}
-          className="px-4 py-2 rounded-xl bg-fw-primary text-xs font-semibold cursor-pointer"
+          className="px-4 py-2 rounded-xl bg-fw-primary text-fw-on-primary text-xs font-semibold cursor-pointer"
         >
           Back to Feed
         </button>
@@ -1181,7 +1181,7 @@ export function LiveStreamPage() {
                       }}
                       title="Close second stream"
                       aria-label="Close second stream"
-                      className="p-1 rounded-lg text-fw-muted hover:text-red-400 hover:bg-fw-surface-3 cursor-pointer"
+                      className="p-1 rounded-lg text-fw-muted hover:text-fw-error-text hover:bg-fw-surface-3 cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -1281,7 +1281,7 @@ export function LiveStreamPage() {
                         title="Toggle visibility of messages hidden by your mute list"
                         className={`px-1.5 py-0.5 rounded-md border text-[10px] font-medium transition cursor-pointer ${
                           showMutedChat
-                            ? 'bg-red-500/20 border-red-500/45 text-red-200'
+                            ? 'bg-red-500/20 border-red-500/45 text-fw-error-text'
                             : 'bg-fw-surface-2 border-fw-outline-variant text-fw-muted hover:text-fw-text'
                         }`}
                       >
@@ -1662,8 +1662,8 @@ export function LiveStreamPage() {
                     aria-label={isFollowing ? `Unfollow ${hostName}` : `Follow ${hostName}`}
                     className={`px-2 py-1.5 rounded-lg border text-[11px] font-medium flex items-center gap-1 transition cursor-pointer whitespace-nowrap ${
                       isFollowing
-                        ? 'bg-fw-surface-2 hover:bg-amber-500/15 border-fw-outline-variant hover:border-amber-500/45 text-fw-text-secondary hover:text-amber-300'
-                        : 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/35 hover:border-emerald-400 text-emerald-300'
+                        ? 'bg-fw-surface-2 hover:bg-amber-500/15 border-fw-outline-variant hover:border-amber-500/45 text-fw-text-secondary hover:text-fw-warning-text'
+                        : 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/35 hover:border-emerald-400 text-fw-success-text'
                     }`}
                   >
                     {isFollowing ? (
@@ -1691,7 +1691,7 @@ export function LiveStreamPage() {
                     className={`p-1.5 rounded-lg border transition cursor-pointer ${
                       isHostMuted
                         ? 'bg-red-600/30 border-red-500/60 text-red-200 hover:bg-red-600/40'
-                        : 'bg-red-500/10 border-red-500/25 text-red-400 hover:bg-red-500/25 hover:border-red-500/50 hover:text-red-300'
+                        : 'bg-red-500/10 border-red-500/25 text-fw-error-text hover:bg-red-500/25 hover:border-red-500/50 hover:text-fw-error-text'
                     }`}
                   >
                     <Ban className="w-3.5 h-3.5" />

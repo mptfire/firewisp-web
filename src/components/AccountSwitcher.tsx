@@ -210,7 +210,7 @@ export function AccountSwitcher() {
                           onClick={() => removeSavedAccount(acc.pubkey)}
                           title="Remove saved account from this device"
                           aria-label={`Remove ${label}`}
-                          className="p-1 text-fw-muted hover:text-red-400 cursor-pointer shrink-0"
+                          className="p-1 text-fw-muted hover:text-fw-error-text cursor-pointer shrink-0"
                         >
                           <Trash2 className="w-3 h-3" />
                         </button>
@@ -248,7 +248,7 @@ export function AccountSwitcher() {
               })}
             </div>
 
-            {error && <p className="px-2 text-[11px] text-red-400">{error}</p>}
+            {error && <p className="px-2 text-[11px] text-fw-error-text">{error}</p>}
 
             <button
               type="button"

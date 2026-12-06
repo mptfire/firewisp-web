@@ -7,7 +7,7 @@
 
 @theme inline {
   --color-fw-accent-text: var(--color-accent-text);
-  --color-fw-amethyst-blue: var(--color-amethyst-blue);
+  --color-fw-sky-blue: var(--color-sky-blue);
   --color-fw-background: var(--color-background);
   --color-fw-bitcoin: var(--color-bitcoin);
   --color-fw-bitcoin-light: var(--color-bitcoin-light);
@@ -110,6 +110,12 @@
     background-color: var(--color-background);
     color: var(--color-on-background);
     font: var(--fw-body-large);
+  }
+
+  select option,
+  select optgroup {
+    background-color: var(--color-surface-1);
+    color: var(--color-text);
   }
 
   ::-webkit-scrollbar {

@@ -8,7 +8,7 @@
     retro: { modes: ['dark'], def: 'dark', dark: '#100e29', light: '#100e29' },
     telemetry: { modes: ['dark'], def: 'dark', dark: '#141414', light: '#141414' },
   }
-  const ACCENTS = { ember: 1, bitcoin: 1, royal: 1, amethyst: 1, teal: 1, magenta: 1 }
+  const ACCENTS = { ember: 1, bitcoin: 1, royal: 1, purple: 1, teal: 1, magenta: 1 }
 
   function resolve(raw) {
     const fallback = { theme: 'ember', mode: 'dark', accent: 'ember' }

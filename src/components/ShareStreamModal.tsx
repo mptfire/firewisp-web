@@ -195,7 +195,7 @@ export function ShareStreamModal({
         <div className="p-4 space-y-3.5 overflow-y-auto">
           {publishedId ? (
             <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 p-4 text-center space-y-3">
-              <div className="w-10 h-10 rounded-full bg-emerald-500/20 text-emerald-300 flex items-center justify-center mx-auto">
+              <div className="w-10 h-10 rounded-full bg-emerald-500/20 text-fw-success-text flex items-center justify-center mx-auto">
                 <Check className="w-5 h-5" />
               </div>
               <div className="space-y-1">
@@ -332,7 +332,7 @@ export function ShareStreamModal({
               </div>
 
               {error && (
-                <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl px-3 py-2">
+                <p className="text-xs text-fw-error-text bg-red-500/10 border border-red-500/20 rounded-xl px-3 py-2">
                   {error}
                 </p>
               )}
@@ -351,8 +351,8 @@ export function ShareStreamModal({
             >
               {copiedMode === 'link' ? (
                 <>
-                  <Check className="w-3.5 h-3.5 text-emerald-400" />
-                  <span className="text-emerald-300">Link copied</span>
+                  <Check className="w-3.5 h-3.5 text-fw-success-text" />
+                  <span className="text-fw-success-text">Link copied</span>
                 </>
               ) : (
                 <>
@@ -370,8 +370,8 @@ export function ShareStreamModal({
             >
               {copiedMode === 'naddr' ? (
                 <>
-                  <Check className="w-3.5 h-3.5 text-emerald-400" />
-                  <span className="text-emerald-300">naddr copied</span>
+                  <Check className="w-3.5 h-3.5 text-fw-success-text" />
+                  <span className="text-fw-success-text">naddr copied</span>
                 </>
               ) : (
                 <>

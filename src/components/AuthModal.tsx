@@ -162,7 +162,7 @@ export function AuthModal() {
           >
             {copiedText === 'mnemonic' ? (
               <>
-                <Check className="w-3.5 h-3.5 text-emerald-400" /> Copied 12-word phrase
+                <Check className="w-3.5 h-3.5 text-fw-success-text" /> Copied 12-word phrase
               </>
             ) : (
               <>
@@ -200,7 +200,7 @@ export function AuthModal() {
                     setBusy(false)
                   }
                 }}
-                className="px-3 py-2 rounded-lg bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-50 text-xs font-semibold cursor-pointer"
+                className="px-3 py-2 rounded-lg bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-50 text-fw-on-primary text-xs font-semibold cursor-pointer"
               >
                 {busy ? 'Encrypting…' : 'Encrypt'}
               </button>
@@ -216,7 +216,7 @@ export function AuthModal() {
             </label>
             {exportedNcryptsec && (
               <div className="mt-2.5 flex items-center gap-2">
-                <code className="flex-1 text-[11px] text-emerald-300 truncate bg-fw-surface-1 px-2 py-1 rounded">
+                <code className="flex-1 text-[11px] text-fw-success-text truncate bg-fw-surface-1 px-2 py-1 rounded">
                   {exportedNcryptsec}
                 </code>
                 <button
@@ -229,7 +229,7 @@ export function AuthModal() {
             )}
           </div>
 
-          {error && <p className="text-xs text-red-400 mb-3">{error}</p>}
+          {error && <p className="text-xs text-fw-error-text mb-3">{error}</p>}
 
           <label className="flex items-start gap-2.5 text-xs text-fw-text-secondary mb-4 cursor-pointer">
             <input
@@ -247,7 +247,7 @@ export function AuthModal() {
           <button
             disabled={!backupChecked}
             onClick={() => confirmAccountBackup()}
-            className="w-full py-2.5 rounded-xl bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-40 font-semibold text-sm cursor-pointer"
+            className="w-full py-2.5 rounded-xl bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-40 text-fw-on-primary font-semibold text-sm cursor-pointer"
           >
             Continue to Fire Wisp
           </button>
@@ -320,7 +320,7 @@ export function AuthModal() {
                     setBusy(false)
                   }
                 }}
-                className="px-3 py-1.5 rounded-lg bg-fw-primary hover:bg-fw-primary-hover text-xs font-semibold cursor-pointer"
+                className="px-3 py-1.5 rounded-lg bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-xs font-semibold cursor-pointer"
               >
                 Unlock
               </button>
@@ -356,7 +356,7 @@ export function AuthModal() {
         </div>
 
         {error && (
-          <div className="mb-3 p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-300 flex items-start gap-2">
+          <div className="mb-3 p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-fw-error-text flex items-start gap-2">
             <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{error}</span>
           </div>
@@ -381,7 +381,7 @@ export function AuthModal() {
                   setBusy(false)
                 }
               }}
-              className="w-full py-2.5 rounded-xl bg-fw-primary hover:bg-fw-primary-hover font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full py-2.5 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
             >
               {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <ShieldCheck className="w-4 h-4" />}
               Connect Browser Extension (NIP-07)
@@ -416,7 +416,7 @@ export function AuthModal() {
                     setBusy(false)
                   }
                 }}
-                className="px-3.5 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-40 text-xs font-semibold cursor-pointer"
+                className="px-3.5 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-40 text-fw-on-primary text-xs font-semibold cursor-pointer"
               >
                 {busy ? '…' : 'Connect'}
               </button>
@@ -537,7 +537,7 @@ export function AuthModal() {
                   setBusy(false)
                 }
               }}
-              className="w-full py-2.5 rounded-xl bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-40 font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full py-2.5 rounded-xl bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-40 text-fw-on-primary font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
             >
               {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <KeyRound className="w-4 h-4" />}
               Sign In

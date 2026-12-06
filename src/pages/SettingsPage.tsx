@@ -31,6 +31,7 @@ import { BlossomSection } from '../components/settings/BlossomSection'
 import { PowSection } from '../components/settings/PowSection'
 import { SettingsSection } from '../components/settings/SettingsSection'
 import { WalletSection } from '../components/settings/WalletSection'
+import { WotStatsCard } from '../components/settings/WotStatsCard'
 import { formatRelativeTime } from '../lib/format'
 import {
   broadcastBackupEvents,
@@ -110,6 +111,8 @@ export function SettingsPage() {
   const wotImportJson = useWotStore((s) => s.importSnapshotJson)
   const wotExportJson = useWotStore((s) => s.exportSnapshotJson)
   const wotClearCache = useWotStore((s) => s.clearLocalCache)
+  const wotHistory = useWotStore((s) => s.history)
+  const wotClearHistory = useWotStore((s) => s.clearHistory)
   const [wotStatusMsg, setWotStatusMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [nip85ProviderInput, setNip85ProviderInput] = useState(settings.nip85ProviderPubkey)
   const [nip85RelayInput, setNip85RelayInput] = useState(settings.nip85RelayUrl)
@@ -533,7 +536,7 @@ export function SettingsPage() {
         {pubkey && (
           <Link
             to="/lists"
-            className="px-3 py-1.5 rounded-xl bg-purple-500/15 hover:bg-purple-500/25 border border-purple-500/35 text-xs font-semibold text-purple-200 flex items-center gap-1.5 shrink-0 transition"
+            className="px-3 py-1.5 rounded-xl bg-purple-500/15 hover:bg-purple-500/25 border border-purple-500/35 text-xs font-semibold text-fw-verified-text flex items-center gap-1.5 shrink-0 transition"
           >
             <List className="w-3.5 h-3.5" />
             Lists
@@ -704,7 +707,7 @@ export function SettingsPage() {
             <div className="font-medium text-fw-text flex items-center gap-2 flex-wrap">
               <span>Play streams, YouTube &amp; music previews inline</span>
               {!settings.inlineMediaPlayback && (
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-semibold text-emerald-300">
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-semibold text-fw-success-text">
                   <ShieldCheck className="w-3 h-3" />
                   Privacy mode
                 </span>
@@ -727,7 +730,7 @@ export function SettingsPage() {
             <div className="font-medium text-fw-text flex items-center gap-2 flex-wrap">
               <span>Strict relay-only mode (disable Primal cache)</span>
               {settings.strictRelayOnly && (
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-semibold text-emerald-300">
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-semibold text-fw-success-text">
                   <ShieldCheck className="w-3 h-3" />
                   Relay-only
                 </span>
@@ -887,7 +890,7 @@ export function SettingsPage() {
         title="Web of Trust (WoT)"
         icon={ShieldCheck}
         badge={
-          <span className="text-[11px] text-emerald-400">
+          <span className="text-[11px] text-fw-success-text">
             {pubkey
               ? `${follows.length} follows · ${wotTrustedCount.toLocaleString()} 2-hop`
               : 'Sign in'}
@@ -958,6 +961,19 @@ export function SettingsPage() {
                 </div>
               )}
             </div>
+
+            <WotStatsCard
+              pubkey={pubkey}
+              followsCount={follows.length}
+              trusted2HopCount={wotTrustedCount}
+              total2HopCount={wotCachedCount}
+              wotMinVouches={settings.wotMinVouches}
+              history={wotHistory}
+              onClearHistory={async (pk) => {
+                await wotClearHistory(pk)
+                setWotStatusMsg({ ok: true, text: 'Cleared local WoT stats history.' })
+              }}
+            />
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
               <div className="p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant flex items-center justify-between gap-2">
@@ -1030,7 +1046,7 @@ export function SettingsPage() {
                 onClick={() => wotFileInputRef.current?.click()}
                 className="px-2.5 py-1.5 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-fw-text-secondary inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <Upload className="w-3.5 h-3.5 text-emerald-400" />
+                <Upload className="w-3.5 h-3.5 text-fw-success-text" />
                 Import JSON
               </button>
               <input
@@ -1067,7 +1083,7 @@ export function SettingsPage() {
                   useNostrStore.setState({ extendedAuthors: [] })
                   setWotStatusMsg({ ok: true, text: 'Cleared local WoT IndexedDB cache.' })
                 }}
-                className="px-2.5 py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-red-300 disabled:opacity-40 inline-flex items-center gap-1.5 cursor-pointer"
+                className="px-2.5 py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-fw-error-text disabled:opacity-40 inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 Clear cached WoT
@@ -1075,7 +1091,7 @@ export function SettingsPage() {
             </div>
 
             {wotStatusMsg && (
-              <p className={`text-[11px] ${wotStatusMsg.ok ? 'text-emerald-400' : 'text-red-400'}`}>
+              <p className={`text-[11px] ${wotStatusMsg.ok ? 'text-fw-success-text' : 'text-fw-error-text'}`}>
                 {wotStatusMsg.text}
               </p>
             )}
@@ -1222,7 +1238,7 @@ export function SettingsPage() {
               </div>
 
               {nip85Status && (
-                <p className={`text-[11px] ${nip85Status.ok ? 'text-emerald-400' : 'text-red-400'}`}>
+                <p className={`text-[11px] ${nip85Status.ok ? 'text-fw-success-text' : 'text-fw-error-text'}`}>
                   {nip85Status.text}
                 </p>
               )}
@@ -1299,7 +1315,7 @@ export function SettingsPage() {
                   onClick={handleDownloadMediaUrlsTxt}
                   className="px-3 py-1.5 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant disabled:opacity-50 text-fw-text-secondary inline-flex items-center gap-1.5 cursor-pointer"
                 >
-                  <Download className="w-3.5 h-3.5 text-fw-amethyst-blue" />
+                  <Download className="w-3.5 h-3.5 text-fw-sky-blue" />
                   Download Media URLs (.txt)
                 </button>
               </div>
@@ -1342,9 +1358,9 @@ export function SettingsPage() {
                   className="px-3 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 disabled:opacity-50 text-fw-text text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
                 >
                   {backupBusy === 'sync' ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin text-fw-amethyst-blue" />
+                    <Loader2 className="w-3.5 h-3.5 animate-spin text-fw-sky-blue" />
                   ) : (
-                    <Send className="w-3.5 h-3.5 text-fw-amethyst-blue" />
+                    <Send className="w-3.5 h-3.5 text-fw-sky-blue" />
                   )}
                   Sync My History → Relay
                 </button>
@@ -1373,7 +1389,7 @@ export function SettingsPage() {
                   </div>
                 </div>
                 {settings.archivalRelay ? (
-                  <span className="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 font-mono text-[10px] text-emerald-300">
+                  <span className="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 font-mono text-[10px] text-fw-success-text">
                     {settings.archivalRelay}
                   </span>
                 ) : (
@@ -1434,7 +1450,7 @@ export function SettingsPage() {
                 </div>
               </div>
               {archivalRelayMsg && (
-                <p className={`text-[11px] ${archivalRelayMsg.ok ? 'text-emerald-400' : 'text-red-400'}`}>
+                <p className={`text-[11px] ${archivalRelayMsg.ok ? 'text-fw-success-text' : 'text-fw-error-text'}`}>
                   {archivalRelayMsg.text}
                 </p>
               )}
@@ -1456,7 +1472,7 @@ export function SettingsPage() {
                   onClick={() => backupFileInputRef.current?.click()}
                   className="px-3 py-1.5 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant disabled:opacity-50 text-fw-text-secondary text-xs inline-flex items-center gap-1.5 cursor-pointer"
                 >
-                  <Upload className="w-3.5 h-3.5 text-emerald-400" />
+                  <Upload className="w-3.5 h-3.5 text-fw-success-text" />
                   Load Backup (.jsonl)
                 </button>
                 <input
@@ -1477,7 +1493,7 @@ export function SettingsPage() {
               {importedBackup && importedBackup.validCount > 0 && (
                 <div className="p-2.5 rounded-lg bg-fw-surface-1 border border-fw-outline-variant space-y-2 text-xs">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-fw-text-secondary">
-                    <span className="inline-flex items-center gap-1 text-emerald-400 font-medium">
+                    <span className="inline-flex items-center gap-1 text-fw-success-text font-medium">
                       <Check className="w-3.5 h-3.5" />
                       {importedBackup.validCount} verified events
                     </span>
@@ -1508,7 +1524,7 @@ export function SettingsPage() {
                       {backupBusy === 'import-sync' ? (
                         <Loader2 className="w-3 h-3 animate-spin" />
                       ) : (
-                        <Send className="w-3 h-3 text-fw-amethyst-blue" />
+                        <Send className="w-3 h-3 text-fw-sky-blue" />
                       )}
                       Rebroadcast Archive to Relay
                     </button>
@@ -1567,7 +1583,7 @@ export function SettingsPage() {
             )}
 
             {backupStatus && (
-              <p className={`text-xs ${backupStatus.ok ? 'text-emerald-400' : 'text-red-400'}`}>
+              <p className={`text-xs ${backupStatus.ok ? 'text-fw-success-text' : 'text-fw-error-text'}`}>
                 {backupStatus.text}
               </p>
             )}
@@ -1644,14 +1660,14 @@ export function SettingsPage() {
                   <button
                     onClick={() => settings.toggleRelayMode(r.url, 'write')}
                     className={`px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer ${
-                      r.write ? 'bg-emerald-500/20 text-emerald-300' : 'bg-fw-surface-2 text-fw-muted'
+                      r.write ? 'bg-emerald-500/20 text-fw-success-text' : 'bg-fw-surface-2 text-fw-muted'
                     }`}
                   >
                     W
                   </button>
                   <button
                     onClick={() => settings.removeRelay(r.url)}
-                    className="p-1 text-fw-muted hover:text-red-400 cursor-pointer"
+                    className="p-1 text-fw-muted hover:text-fw-error-text cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -1680,7 +1696,7 @@ export function SettingsPage() {
           />
           <button
             type="submit"
-            className="px-3.5 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-xs font-semibold flex items-center gap-1 cursor-pointer"
+            className="px-3.5 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-xs font-semibold flex items-center gap-1 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" /> Add
           </button>
@@ -1777,7 +1793,7 @@ export function SettingsPage() {
           </div>
 
           {confirmRelayDrop && missingNip65Relays.length > 0 && (
-            <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/35 text-xs text-amber-200 flex items-center justify-between gap-2 flex-wrap">
+            <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/35 text-xs text-fw-warning-text flex items-center justify-between gap-2 flex-wrap">
               <span>
                 Your current Nostr NIP-65 list has {missingNip65Relays.length} extra{' '}
                 {missingNip65Relays.length === 1 ? 'relay' : 'relays'} not in the editor above. Load them first or click Confirm to replace.
@@ -1795,7 +1811,7 @@ export function SettingsPage() {
                     )
                     setConfirmRelayDrop(false)
                   }}
-                  className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-100 font-semibold cursor-pointer"
+                  className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-fw-warning-text font-semibold cursor-pointer"
                 >
                   Load NIP-65 first
                 </button>
@@ -1813,7 +1829,7 @@ export function SettingsPage() {
           {relayPublishStatus && (
             <p
               className={`text-xs ${
-                relayPublishStatus.ok ? 'text-emerald-400' : 'text-red-400'
+                relayPublishStatus.ok ? 'text-fw-success-text' : 'text-fw-error-text'
               }`}
             >
               {relayPublishStatus.text}
@@ -1878,7 +1894,7 @@ export function SettingsPage() {
                       </span>
                     )}
                     {isW && (
-                      <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/15 text-emerald-300">
+                      <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/15 text-fw-success-text">
                         W
                       </span>
                     )}
@@ -1982,7 +1998,7 @@ export function SettingsPage() {
             : 'Sign in with a signing key to sync blocks, muted hashtags, and muted words globally via encrypted Nostr kind 10000.'}
         </p>
         {muteListSyncStatus === 'locked' && muteListHasRemoteEncrypted && (
-          <p className="text-xs text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-xl px-3 py-2">
+          <p className="text-xs text-fw-warning-text bg-amber-500/10 border border-amber-500/30 rounded-xl px-3 py-2">
             Your Nostr account has an encrypted private mute list (kind 10000) that hasn&apos;t been decrypted yet. Click <strong>Sync Nostr Mute List</strong> and approve decryption in your signer so new blocks merge safely without overwriting it.
           </p>
         )}
@@ -2107,7 +2123,7 @@ export function SettingsPage() {
                       <button
                         type="button"
                         onClick={() => void unblockPubkey(pk, label)}
-                        className="text-red-400 hover:text-red-300 hover:underline shrink-0 cursor-pointer"
+                        className="text-fw-error-text hover:text-fw-error-text hover:underline shrink-0 cursor-pointer"
                       >
                         Unblock
                       </button>
@@ -2126,7 +2142,7 @@ export function SettingsPage() {
               className="w-full px-3 py-2.5 flex items-center justify-between text-xs font-medium text-fw-text-secondary hover:bg-white/[0.03] cursor-pointer"
             >
               <span className="flex items-center gap-1.5">
-                <Shield className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <Shield className="w-3.5 h-3.5 text-fw-success-text shrink-0" />
                 Encrypted Private Mutes — Nostr kind-10000 ({totalPrivateMutesCount})
               </span>
               <ChevronDown
@@ -2199,7 +2215,7 @@ export function SettingsPage() {
                       <button
                         type="button"
                         onClick={() => void unblockPubkey(pk, label)}
-                        className="text-red-400 hover:text-red-300 hover:underline shrink-0 cursor-pointer"
+                        className="text-fw-error-text hover:text-fw-error-text hover:underline shrink-0 cursor-pointer"
                       >
                         Unblock
                       </button>
@@ -2362,15 +2378,15 @@ export function SettingsPage() {
                     setExportBusy(false)
                   }
                 }}
-                className="px-3 py-2 rounded-lg bg-fw-primary disabled:opacity-50 text-xs font-semibold cursor-pointer"
+                className="px-3 py-2 rounded-lg bg-fw-primary disabled:opacity-50 text-fw-on-primary text-xs font-semibold cursor-pointer"
               >
                 {exportBusy ? 'Encrypting…' : 'Encrypt'}
               </button>
             </div>
-            {exportErr && <p className="text-xs text-red-400">{exportErr}</p>}
+            {exportErr && <p className="text-xs text-fw-error-text">{exportErr}</p>}
             {exported && (
               <div className="flex items-center gap-2">
-                <code className="flex-1 text-[11px] text-emerald-300 truncate bg-fw-surface-0 px-2 py-1 rounded">
+                <code className="flex-1 text-[11px] text-fw-success-text truncate bg-fw-surface-0 px-2 py-1 rounded">
                   {exported}
                 </code>
                 <button
@@ -2389,7 +2405,7 @@ export function SettingsPage() {
                   }}
                   className="px-2.5 py-1 rounded bg-fw-surface-2 text-xs flex items-center gap-1 cursor-pointer"
                 >
-                  {copied ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                  {copied ? <Check className="w-3 h-3 text-fw-success-text" /> : <Copy className="w-3 h-3" />}
                   {copied ? 'Copied' : 'Copy'}
                 </button>
               </div>
@@ -2400,7 +2416,7 @@ export function SettingsPage() {
         {hasVault && (
           <button
             onClick={clearEncryptedVault}
-            className="text-xs text-red-300 hover:underline cursor-pointer"
+            className="text-xs text-fw-error-text hover:underline cursor-pointer"
           >
             Remove saved encrypted browser vault
           </button>
@@ -2408,7 +2424,7 @@ export function SettingsPage() {
 
         {(pubkey || savedAccountsCount > 0 || hasVault) && (
           <div className="p-3.5 rounded-xl bg-red-500/5 border border-red-500/25 space-y-2">
-            <div className="text-xs font-semibold text-red-300">
+            <div className="text-xs font-semibold text-fw-error-text">
               Hard Logout (Wipe Local Session &amp; Data)
             </div>
             <p className="text-[11px] text-fw-muted leading-relaxed">

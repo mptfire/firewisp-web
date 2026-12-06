@@ -61,8 +61,8 @@ export function AddToListButton({
 
   const baseStyle =
     inListsCount > 0
-      ? 'bg-purple-500/25 hover:bg-purple-500/35 border-purple-400/60 text-purple-200'
-      : 'bg-purple-500/10 hover:bg-purple-500/25 border-purple-500/25 hover:border-purple-500/50 text-purple-400 hover:text-purple-300'
+      ? 'bg-purple-500/25 hover:bg-purple-500/35 border-purple-400/60 text-fw-verified-text'
+      : 'bg-purple-500/10 hover:bg-purple-500/25 border-purple-500/25 hover:border-purple-500/50 text-fw-verified-text hover:text-fw-verified-text'
 
   const sizeClass =
     variant === 'profile'

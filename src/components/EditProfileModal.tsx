@@ -344,7 +344,7 @@ export function EditProfileModal({ pubkey, onClose }: EditProfileModalProps) {
                 {uploadingField === 'banner' ? (
                   <Loader2 className="w-3 h-3 animate-spin text-fw-accent-text" />
                 ) : (
-                  <ImagePlus className="w-3 h-3 text-fw-amethyst-blue" />
+                  <ImagePlus className="w-3 h-3 text-fw-sky-blue" />
                 )}
                 Upload Banner
               </button>
@@ -558,7 +558,7 @@ export function EditProfileModal({ pubkey, onClose }: EditProfileModalProps) {
           </div>
 
           {preservedCount > 0 && (
-            <div className="px-2.5 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-[11px] text-emerald-300 flex items-center gap-1.5">
+            <div className="px-2.5 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-[11px] text-fw-success-text flex items-center gap-1.5">
               <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
               <span>
                 {preservedCount} extra field{preservedCount === 1 ? '' : 's'} from your profile JSON will stay intact.
@@ -566,7 +566,7 @@ export function EditProfileModal({ pubkey, onClose }: EditProfileModalProps) {
             </div>
           )}
 
-          {error && <p className="text-xs text-red-400">{error}</p>}
+          {error && <p className="text-xs text-fw-error-text">{error}</p>}
 
           <div className="pt-2 flex items-center justify-end gap-2">
             <button

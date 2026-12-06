@@ -98,7 +98,7 @@ export function AddToListMenu({
       className="fixed z-50 rounded-xl bg-fw-surface-2 border border-fw-outline-variant shadow-2xl shadow-black/75 p-2.5 text-xs text-fw-text"
     >
       <div className="flex items-center justify-between gap-2 pb-2 mb-1.5 border-b border-fw-outline-variant">
-        <span className="font-semibold text-purple-300 truncate">
+        <span className="font-semibold text-fw-verified-text truncate">
           Lists for {displayName}
         </span>
         {hasLocked && myPubkey && (
@@ -106,7 +106,7 @@ export function AddToListMenu({
             type="button"
             disabled={syncStatus === 'syncing'}
             onClick={() => void fetchOwnLists(myPubkey)}
-            className="text-[10px] text-amber-300 hover:underline shrink-0 cursor-pointer"
+            className="text-[10px] text-fw-warning-text hover:underline shrink-0 cursor-pointer"
           >
             {syncStatus === 'syncing' ? 'Syncing…' : 'Unlock'}
           </button>
@@ -131,7 +131,7 @@ export function AddToListMenu({
                 }}
                 className={`w-full px-2 py-1.5 rounded-lg flex items-center justify-between gap-2 text-left transition cursor-pointer disabled:opacity-50 ${
                   checked
-                    ? 'bg-purple-500/20 text-purple-200'
+                    ? 'bg-purple-500/20 text-fw-verified-text'
                     : 'hover:bg-white/[0.05] text-fw-text-secondary'
                 }`}
               >
@@ -146,7 +146,7 @@ export function AddToListMenu({
                     {checked && <Check className="w-3 h-3" />}
                   </span>
                   <span className="truncate font-medium">{list.name}</span>
-                  {list.isPrivate && <Lock className="w-3 h-3 text-emerald-400 shrink-0" />}
+                  {list.isPrivate && <Lock className="w-3 h-3 text-fw-success-text shrink-0" />}
                 </span>
                 <span className="text-[10px] text-fw-muted shrink-0">
                   {list.members.length}
@@ -162,7 +162,7 @@ export function AddToListMenu({
           <button
             type="button"
             onClick={() => setShowNewForm(true)}
-            className="w-full px-2 py-1.5 rounded-lg text-purple-300 hover:bg-purple-500/15 flex items-center gap-1.5 font-medium cursor-pointer"
+            className="w-full px-2 py-1.5 rounded-lg text-fw-verified-text hover:bg-purple-500/15 flex items-center gap-1.5 font-medium cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             New list…

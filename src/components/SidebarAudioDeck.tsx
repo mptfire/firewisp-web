@@ -172,7 +172,7 @@ export function SidebarAudioDeck() {
           <VolumeIcon
             className={`w-3.5 h-3.5 shrink-0 ${
               mediaMuted || pct === 0
-                ? 'text-red-400'
+                ? 'text-fw-error-text'
                 : isBoosted
                   ? 'text-fw-zap-text'
                   : showEq
@@ -204,7 +204,7 @@ export function SidebarAudioDeck() {
         <span
           className={`shrink-0 text-[10px] font-mono font-semibold tabular-nums ${
             mediaMuted || pct === 0
-              ? 'text-red-400'
+              ? 'text-fw-error-text'
               : isBoosted
                 ? 'text-fw-zap-text'
                 : 'text-fw-text-secondary'
@@ -284,7 +284,7 @@ export function SidebarAudioDeck() {
           aria-label={mediaMuted ? 'Unmute global audio' : 'Mute global audio'}
           className={`p-1 rounded-lg border transition cursor-pointer shrink-0 ${
             mediaMuted || pct === 0
-              ? 'bg-red-500/15 border-red-500/40 text-red-400 hover:bg-red-500/25'
+              ? 'bg-red-500/15 border-red-500/40 text-fw-error-text hover:bg-red-500/25'
               : isBoosted
                 ? 'bg-fw-zap/15 border-fw-zap/40 text-fw-zap-text hover:bg-fw-zap/25'
                 : 'bg-fw-surface-0 border-fw-outline-variant text-fw-text-secondary hover:border-fw-primary/50 hover:text-fw-text'

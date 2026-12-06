@@ -73,7 +73,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { hasError: boole
           </p>
           <button
             onClick={() => window.location.assign('/')}
-            className="px-4 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-sm font-semibold cursor-pointer"
+            className="px-4 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-sm font-semibold cursor-pointer"
           >
             Back to Feed
           </button>
@@ -144,6 +144,8 @@ export function App() {
   const wotMinVouches = useSettingsStore((s) => s.wotMinVouches)
   const outboxRoutingEnabled = useSettingsStore((s) => s.outboxRoutingEnabled)
   const wotEntries = useWotStore((s) => s.entries)
+  const wotHydrated = useWotStore((s) => s.hydrated)
+  const wotUpdatedAt = useWotStore((s) => s.updatedAt)
   const forYouMixKey =
     activeFeedTab === 'foryou'
       ? `${forYouIncludeFollows}:${forYouIncludeExtended}:${forYouIncludeTopics}:${forYouIncludeWotZapped}:${forYouIncludeTrending}`
@@ -180,6 +182,11 @@ export function App() {
       .getState()
       .setExtendedAuthors(getWotAuthorsForThreshold(wotEntries, wotMinVouches, 250))
   }, [wotEntries, wotMinVouches])
+
+  useEffect(() => {
+    if (!pubkey || !followsLoaded || !wotHydrated) return
+    void useWotStore.getState().recordDailySnapshot(pubkey, follows.length)
+  }, [pubkey, followsLoaded, follows.length, wotHydrated, wotUpdatedAt, wotMinVouches])
 
   // Background stale-while-revalidate 2-hop WoT crawl after initial load settles
   useEffect(() => {

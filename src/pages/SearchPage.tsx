@@ -1469,7 +1469,7 @@ export function SearchPage() {
           </div>
           <button
             type="submit"
-            className="px-4 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-sm font-semibold cursor-pointer"
+            className="px-4 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-sm font-semibold cursor-pointer"
           >
             Go
           </button>
@@ -1559,7 +1559,7 @@ export function SearchPage() {
                     title="Restrict search results to your Web of Trust"
                     className={`px-2.5 py-1 rounded-lg border text-[11px] font-medium inline-flex items-center gap-1 transition cursor-pointer ${
                       wotFilterSearch
-                        ? 'bg-emerald-500/20 border-emerald-500/45 text-emerald-300'
+                        ? 'bg-emerald-500/20 border-emerald-500/45 text-fw-success-text'
                         : 'bg-fw-surface-1 hover:bg-fw-surface-2 border-fw-outline-variant text-fw-muted hover:text-fw-text'
                     }`}
                   >
@@ -1571,7 +1571,7 @@ export function SearchPage() {
 
               {myPubkey && (sortedLists.length > 0 || Boolean(selectedListDTag)) && (
                 <label className="inline-flex items-center gap-1.5 text-[11px] text-fw-muted max-w-full">
-                  <List className="w-3.5 h-3.5 text-purple-400 shrink-0" />
+                  <List className="w-3.5 h-3.5 text-fw-verified-text shrink-0" />
                   <span className="shrink-0">In list:</span>
                   <select
                     aria-label="Filter search by list"
@@ -1665,7 +1665,7 @@ export function SearchPage() {
 
         {searchScope === 'people' && (
           <div className="flex items-start gap-2 px-3 py-2 rounded-xl bg-fw-surface-1 border border-fw-outline-variant text-[11px] text-fw-text-secondary">
-            <BadgeCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
+            <BadgeCheck className="w-3.5 h-3.5 text-fw-success-text shrink-0 mt-0.5" />
             <span>
               <strong className="text-fw-text">NIP-05 lookup:</strong> enter an address like{' '}
               <code className="text-fw-accent-text">user@domain</code> (e.g.{' '}
@@ -1697,7 +1697,7 @@ export function SearchPage() {
                 clearSearchHistory()
                 setHistory([])
               }}
-              className="text-[11px] text-fw-muted hover:text-red-400 inline-flex items-center gap-1 cursor-pointer transition"
+              className="text-[11px] text-fw-muted hover:text-fw-error-text inline-flex items-center gap-1 cursor-pointer transition"
             >
               <Trash2 className="w-3 h-3" />
               Clear history
@@ -1727,7 +1727,7 @@ export function SearchPage() {
                   type="button"
                   aria-label={`Remove ${item} from search history`}
                   onClick={() => setHistory(removeSearchHistoryItem(item))}
-                  className="pr-2 py-1 text-fw-muted hover:text-red-400 cursor-pointer"
+                  className="pr-2 py-1 text-fw-muted hover:text-fw-error-text cursor-pointer"
                 >
                   <X className="w-3 h-3" />
                 </button>
@@ -1769,7 +1769,7 @@ export function SearchPage() {
                     setArchiveReachedEnd(false)
                     setArchiveError(null)
                   }}
-                  className="text-[11px] text-fw-muted hover:text-red-400 inline-flex items-center gap-1 cursor-pointer disabled:opacity-45"
+                  className="text-[11px] text-fw-muted hover:text-fw-error-text inline-flex items-center gap-1 cursor-pointer disabled:opacity-45"
                 >
                   <Trash2 className="w-3 h-3" />
                   Clear cache
@@ -1821,7 +1821,7 @@ export function SearchPage() {
                       title={resolvedTargetInfo.badge.text}
                       className={`text-[10px] font-mono truncate max-w-[200px] ${
                         resolvedTargetInfo.badge.tone === 'emerald'
-                          ? 'text-emerald-400'
+                          ? 'text-fw-success-text'
                           : resolvedTargetInfo.badge.tone === 'amber'
                             ? 'text-fw-accent-text'
                             : 'text-fw-muted'
@@ -1890,7 +1890,7 @@ export function SearchPage() {
                           <div className="min-w-0">
                             <div className="text-fw-text font-medium truncate">
                               {primaryLabel}{' '}
-                              {isMe && <span className="text-[10px] text-emerald-400">(You)</span>}
+                              {isMe && <span className="text-[10px] text-fw-success-text">(You)</span>}
                             </div>
                             <div className="text-[10px] text-fw-muted truncate">{secondary}</div>
                           </div>
@@ -1919,7 +1919,7 @@ export function SearchPage() {
                 <div className="flex flex-wrap items-center gap-1.5">
                   {activeArchivalRelayDisplay ? (
                     <>
-                      <span className="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 font-mono text-[10px] text-emerald-300">
+                      <span className="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 font-mono text-[10px] text-fw-success-text">
                         ✓ {activeArchivalRelayDisplay.replace(/^wss?:\/\//, '')}
                       </span>
                       {resolvedTargetInfo.isSelf ? (
@@ -1944,7 +1944,7 @@ export function SearchPage() {
                                   setArchiveRelayChoice('all')
                                 }
                               }}
-                              className="px-2 py-0.5 rounded bg-fw-surface-2 hover:bg-red-500/15 border border-fw-outline-variant text-[10px] text-fw-muted hover:text-red-300 cursor-pointer"
+                              className="px-2 py-0.5 rounded bg-fw-surface-2 hover:bg-red-500/15 border border-fw-outline-variant text-[10px] text-fw-muted hover:text-fw-error-text cursor-pointer"
                             >
                               Clear
                             </button>
@@ -2049,7 +2049,7 @@ export function SearchPage() {
                       Cancel
                     </button>
                   </div>
-                  {myArchivalError && <p className="text-[10px] text-red-400">{myArchivalError}</p>}
+                  {myArchivalError && <p className="text-[10px] text-fw-error-text">{myArchivalError}</p>}
                 </div>
               )}
             </div>
@@ -2434,7 +2434,7 @@ export function SearchPage() {
                       }`}
                     />
                     {archiveBlockInvalid && (
-                      <p className="text-[10px] text-red-400">
+                      <p className="text-[10px] text-fw-error-text">
                         Use a block number (840000) or range (840000-880000).
                       </p>
                     )}
@@ -2486,7 +2486,7 @@ export function SearchPage() {
                           {archiveLoadingStats ? (
                             <Loader2 className="w-3 h-3 animate-spin text-fw-zap-text" />
                           ) : archiveEngagement ? (
-                            <Check className="w-3 h-3 text-emerald-400" />
+                            <Check className="w-3 h-3 text-fw-success-text" />
                           ) : (
                             <Zap className="w-3 h-3 text-fw-zap-text" />
                           )}
@@ -2551,7 +2551,7 @@ export function SearchPage() {
                 </div>
               </div>
 
-            {archiveError && <p className="text-xs text-red-400">{archiveError}</p>}
+            {archiveError && <p className="text-xs text-fw-error-text">{archiveError}</p>}
           </div>
 
           {archiveEvents.length === 0 && !archiveScanning ? (
@@ -2590,13 +2590,13 @@ export function SearchPage() {
                             </span>
                           )}
                           {item.reactions > 0 && (
-                            <span className="inline-flex items-center gap-1 text-rose-400">
+                            <span className="inline-flex items-center gap-1 text-fw-liked-text">
                               <Heart className="w-3 h-3" />
                               {item.reactions}
                             </span>
                           )}
                           {item.reposts > 0 && (
-                            <span className="inline-flex items-center gap-1 text-emerald-400">
+                            <span className="inline-flex items-center gap-1 text-fw-success-text">
                               <Repeat2 className="w-3 h-3" />
                               {item.reposts}
                             </span>
@@ -2621,7 +2621,7 @@ export function SearchPage() {
                     className="px-4 py-3 border-b border-fw-outline-variant flex items-center justify-between gap-2 text-xs text-fw-muted hover:bg-white/[0.02] transition"
                   >
                     <span className="inline-flex items-center gap-2">
-                      <Repeat2 className="w-3.5 h-3.5 text-emerald-400" />
+                      <Repeat2 className="w-3.5 h-3.5 text-fw-success-text" />
                       Reposted note — click to open thread
                     </span>
                     <span className="text-[11px] text-fw-muted">
@@ -2689,7 +2689,7 @@ export function SearchPage() {
       ) : selectedList && selectedList.members.length === 0 ? (
         <div className="p-10 text-center space-y-3">
           <p className="text-sm text-fw-text-secondary font-medium flex items-center justify-center gap-1.5">
-            {selectedList.isPrivate && <Lock className="w-3.5 h-3.5 text-emerald-400" />}
+            {selectedList.isPrivate && <Lock className="w-3.5 h-3.5 text-fw-success-text" />}
             No people in &ldquo;{selectedList.name}&rdquo; yet.
           </p>
           <Link
@@ -2709,14 +2709,14 @@ export function SearchPage() {
               {selectedList ? (
                 <>
                   {' '}
-                  in <span className="text-purple-300">{selectedList.name}</span>
+                  in <span className="text-fw-verified-text">{selectedList.name}</span>
                 </>
               ) : null}
               .
             </>
           ) : selectedList ? (
             <>
-              Searching inside <span className="text-purple-300 font-medium">{selectedList.name}</span>{' '}
+              Searching inside <span className="text-fw-verified-text font-medium">{selectedList.name}</span>{' '}
               ({selectedList.members.length} {selectedList.members.length === 1 ? 'person' : 'people'}).
               Enter a keyword or <span className="text-fw-zap-text">#hashtag</span> above.
             </>
@@ -2745,7 +2745,7 @@ export function SearchPage() {
                   size="md"
                 />
                 <div className="min-w-0">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-300">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-fw-success-text">
                     <BadgeCheck className="w-3.5 h-3.5 shrink-0" />
                     <span>Direct NIP-05 Lookup Match</span>
                   </div>
@@ -2823,8 +2823,8 @@ export function SearchPage() {
                             aria-label={isFollowing ? `Unfollow ${name}` : `Follow ${name}`}
                             className={`px-2 py-1 rounded-lg border text-[11px] font-medium flex items-center gap-1 transition cursor-pointer disabled:opacity-50 ${
                               isFollowing
-                                ? 'bg-fw-surface-2 hover:bg-amber-500/15 border-fw-outline-variant hover:border-amber-500/45 text-fw-text-secondary hover:text-amber-300'
-                                : 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/35 hover:border-emerald-400 text-emerald-300'
+                                ? 'bg-fw-surface-2 hover:bg-amber-500/15 border-fw-outline-variant hover:border-amber-500/45 text-fw-text-secondary hover:text-fw-warning-text'
+                                : 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/35 hover:border-emerald-400 text-fw-success-text'
                             }`}
                           >
                             {isFollowing ? (
@@ -2850,7 +2850,7 @@ export function SearchPage() {
                             className={`p-1.5 rounded-lg border transition cursor-pointer ${
                               isMuted
                                 ? 'bg-red-600/30 border-red-500/60 text-red-200 hover:bg-red-600/40'
-                                : 'bg-red-500/10 border-red-500/25 text-red-400 hover:bg-red-500/25 hover:border-red-500/50 hover:text-red-300'
+                                : 'bg-red-500/10 border-red-500/25 text-fw-error-text hover:bg-red-500/25 hover:border-red-500/50 hover:text-fw-error-text'
                             }`}
                           >
                             <Ban className="w-3.5 h-3.5" />
@@ -2898,7 +2898,7 @@ export function SearchPage() {
           {showLiveSection && (
             <div className="border-b border-fw-outline-variant">
               <div className="px-4 py-2 bg-fw-surface-1 border-b border-fw-outline-variant flex items-center gap-1.5 text-xs font-semibold text-fw-text-secondary">
-                <Radio className="w-3.5 h-3.5 text-red-400" />
+                <Radio className="w-3.5 h-3.5 text-fw-error-text" />
                 <span>Live Streams ({visibleLiveStreams.length})</span>
               </div>
               <div className="divide-y divide-fw-outline-variant">
@@ -2933,7 +2933,7 @@ export function SearchPage() {
                           <span
                             className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${
                               isLive
-                                ? 'bg-red-500/20 text-red-300 border border-red-500/40'
+                                ? 'bg-red-500/20 text-fw-error-text border border-red-500/40'
                                 : 'bg-fw-surface-2 text-fw-muted border border-fw-outline-variant'
                             }`}
                           >

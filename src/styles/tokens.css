@@ -87,7 +87,7 @@
   --fw-label-medium: 500 var(--fw-size-12) / var(--fw-body-leading) var(--fw-font);
   --fw-label-small: 500 var(--fw-size-10) / var(--fw-body-leading) var(--fw-font);
 
-  /* Amethyst-inspired chat bubble corner runs */
+  /* Grouped chat bubble corner runs */
   --fw-bubble-me: 1.125rem 1.125rem 0.25rem 1.125rem;
   --fw-bubble-me-top: 1.125rem 1.125rem 0.375rem 0.375rem;
   --fw-bubble-me-middle: 0.375rem 0.375rem 0.375rem 0.375rem;
@@ -237,7 +237,7 @@
   --color-nip05: #b198ec;
   --color-bitcoin-light: #b66605;
   --color-royal-blue: #4169e1;
-  --color-amethyst-blue: #4db8ff;
+  --color-sky-blue: #4db8ff;
 
   --color-background: var(--color-surface-0);
   --color-surface: var(--color-surface-1);
@@ -320,7 +320,7 @@
   --color-nip05: #b198ec;
   --color-bitcoin-light: #b66605;
   --color-royal-blue: #4169e1;
-  --color-amethyst-blue: #0096ff;
+  --color-sky-blue: #0096ff;
 
   --color-background: var(--color-surface-0);
   --color-surface: var(--color-surface-1);
@@ -402,7 +402,7 @@
   --color-nip05: #b198ec;
   --color-bitcoin-light: #b66605;
   --color-royal-blue: #4169e1;
-  --color-amethyst-blue: #0096ff;
+  --color-sky-blue: #0096ff;
 
   --color-background: var(--color-surface-0);
   --color-surface: var(--color-surface-1);
@@ -419,6 +419,12 @@
   --color-relay-disconnected: var(--color-status-red);
   --color-bitcoin: var(--color-zap);
   --fw-card-radius: 0.5rem;
+  --fw-radius-sm: 0.375rem;
+  --fw-radius-md: 0.5rem;
+  --fw-radius-lg: 0.625rem;
+  --fw-elevation-1: 0 1px 3px rgb(35 31 27 / 0.1);
+  --fw-elevation-2: 0 6px 20px rgb(35 31 27 / 0.12);
+  --fw-elevation-3: 0 12px 32px rgb(35 31 27 / 0.16);
 }
 
 /* ============================================================================
@@ -484,7 +490,7 @@
   --color-nip05: #b198ec;
   --color-bitcoin-light: #b66605;
   --color-royal-blue: #4169e1;
-  --color-amethyst-blue: #4db8ff;
+  --color-sky-blue: #4db8ff;
 
   --color-background: var(--color-surface-0);
   --color-surface: var(--color-surface-1);
@@ -501,6 +507,9 @@
   --color-relay-disconnected: var(--color-status-red);
   --color-bitcoin: var(--color-zap);
   --fw-card-radius: 0.5rem;
+  --fw-ring: 2px solid var(--color-focus);
+  --fw-elevation-1: 0 1px 4px rgb(8 14 21 / 0.38);
+  --fw-elevation-2: 0 6px 20px rgb(56 234 255 / 0.08), 0 6px 20px rgb(0 0 0 / 0.32);
 }
 
 /* ============================================================================
@@ -566,7 +575,7 @@
   --color-nip05: #b198ec;
   --color-bitcoin-light: #b66605;
   --color-royal-blue: #4169e1;
-  --color-amethyst-blue: #4db8ff;
+  --color-sky-blue: #4db8ff;
 
   --color-background: var(--color-surface-0);
   --color-surface: var(--color-surface-1);
@@ -582,7 +591,12 @@
   --color-relay-connecting: var(--color-warning);
   --color-relay-disconnected: var(--color-status-red);
   --color-bitcoin: var(--color-zap);
-  --fw-card-radius: 0.25rem;
+  --fw-card-radius: 0px;
+  --fw-radius-sm: 0px;
+  --fw-radius-md: 0px;
+  --fw-radius-lg: 0px;
+  --fw-elevation-1: 2px 2px 0 rgb(16 14 41 / 0.75);
+  --fw-elevation-2: 4px 4px 0 rgb(16 14 41 / 0.85);
 }
 
 /* ============================================================================
@@ -648,7 +662,7 @@
   --color-nip05: #b198ec;
   --color-bitcoin-light: #b66605;
   --color-royal-blue: #4169e1;
-  --color-amethyst-blue: #4db8ff;
+  --color-sky-blue: #4db8ff;
 
   --color-background: var(--color-surface-0);
   --color-surface: var(--color-surface-1);
@@ -664,7 +678,11 @@
   --color-relay-connecting: var(--color-warning);
   --color-relay-disconnected: var(--color-status-red);
   --color-bitcoin: var(--color-zap);
-  --fw-card-radius: 0.25rem;
+  --fw-card-radius: 2px;
+  --fw-radius-sm: 2px;
+  --fw-radius-md: 2px;
+  --fw-radius-lg: 2px;
+  --fw-elevation-1: 0 1px 2px rgb(0 0 0 / 0.24);
 }
 
 /* ============================================================================
@@ -695,8 +713,8 @@
   --color-on-primary-container: var(--color-text);
 }
 
-:root[data-fw-theme][data-accent="amethyst"],
-:root[data-accent="amethyst"] {
+:root[data-fw-theme][data-accent="purple"],
+:root[data-accent="purple"] {
   --color-primary: #9a82db;
   --color-primary-hover: #b69df8;
   --color-on-primary: #090807;
@@ -758,8 +776,8 @@
   --color-on-primary-container: var(--color-text);
 }
 
-:root.light[data-fw-theme][data-accent="amethyst"],
-:root.light[data-accent="amethyst"] {
+:root.light[data-fw-theme][data-accent="purple"],
+:root.light[data-accent="purple"] {
   --color-primary: #6200ee;
   --color-primary-hover: #5200c8;
   --color-on-primary: #fff9db;

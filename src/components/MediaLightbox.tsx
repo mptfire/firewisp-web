@@ -87,7 +87,7 @@ export function MediaLightbox({ media, threadEventId, onClose }: MediaLightboxPr
           />
         )}
         {media.alt && (
-          <div className="bg-[#15161c] border border-[#2a2d3a] text-sm text-[#d4d2cb] px-4 py-2.5 rounded-xl max-w-2xl">
+          <div className="bg-fw-surface-1 border border-fw-outline-variant text-sm text-fw-text-secondary px-4 py-2.5 rounded-xl max-w-2xl">
             <span className="text-xs font-semibold uppercase tracking-wider text-[#f59f00] mr-2">
               ALT
             </span>

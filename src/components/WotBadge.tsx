@@ -75,7 +75,7 @@ export const WotBadge = memo(function WotBadge({
   if (status.hop === 1) {
     if (!showFollowing && status.nip85Rank === undefined) return null
     return (
-      <span className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-md bg-emerald-500/12 border border-emerald-500/30 text-emerald-300 shrink-0">
+      <span className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-md bg-emerald-500/12 border border-emerald-500/30 text-fw-success-text shrink-0">
         <ShieldCheck className="w-2.5 h-2.5 shrink-0" />
         {showFollowing ? 'Following' : `WoT ${status.nip85Rank}`}
       </span>
@@ -97,7 +97,7 @@ export const WotBadge = memo(function WotBadge({
           compact ? 'text-[10px] px-1.5 py-0.5' : 'text-[11px] px-2 py-0.5'
         } ${
           status.trusted
-            ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300/90'
+            ? 'bg-emerald-500/10 border-emerald-500/25 text-fw-success-text/90'
             : 'bg-fw-surface-2 border-fw-outline-variant text-fw-muted'
         }`}
         title={
@@ -122,7 +122,7 @@ export const WotBadge = memo(function WotBadge({
           compact ? 'text-[10px] px-1.5 py-0.5' : 'text-[11px] px-2 py-0.5'
         } ${
           status.trusted
-            ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300'
+            ? 'bg-emerald-500/10 border-emerald-500/25 text-fw-success-text'
             : 'bg-fw-surface-2 border-fw-outline-variant text-fw-muted'
         }`}
       >

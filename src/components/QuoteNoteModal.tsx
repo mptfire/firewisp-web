@@ -286,13 +286,13 @@ export function QuoteNoteModal({ target, onClose, onPublished }: QuoteNoteModalP
           )}
           {firstYoutube && (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-fw-surface-2 border border-fw-outline-variant text-[11px] text-fw-text-secondary">
-              <Youtube className="w-3 h-3 text-red-400" />
+              <Youtube className="w-3 h-3 text-fw-error-text" />
               YouTube video
             </span>
           )}
           {firstSongLink && (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-fw-surface-2 border border-fw-outline-variant text-[11px] text-fw-text-secondary">
-              <Music className="w-3 h-3 text-emerald-400" />
+              <Music className="w-3 h-3 text-fw-success-text" />
               Song link
             </span>
           )}
@@ -576,7 +576,7 @@ export function QuoteNoteModal({ target, onClose, onPublished }: QuoteNoteModalP
           )}
 
           {error && (
-            <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-xl px-3 py-2">
+            <p className="text-xs text-fw-error-text bg-red-500/10 border border-red-500/20 rounded-xl px-3 py-2">
               {error}
             </p>
           )}

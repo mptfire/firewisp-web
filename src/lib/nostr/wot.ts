@@ -8,6 +8,30 @@ export interface WotEntry {
   by: string[]
 }
 
+export type WotStatsRange = '7d' | '28d' | '6m' | '1y' | 'all'
+
+export interface WotStatsPoint {
+  day: string
+  recordedAt: number
+  follows: number
+  trusted2Hop: number
+  total2Hop: number
+  followsCrawled: number
+}
+
+export interface WotStatsSummary {
+  range: WotStatsRange
+  points: WotStatsPoint[]
+  latest: WotStatsPoint | null
+  baseline: WotStatsPoint | null
+  followsDelta: number | null
+  trusted2HopDelta: number | null
+  total2HopDelta: number | null
+  peakFollows: number
+  peakTrusted2Hop: number
+  peakTotal2Hop: number
+}
+
 export interface WotGraphSnapshot {
   version: 1
   ownerPubkey: string
@@ -15,6 +39,7 @@ export interface WotGraphSnapshot {
   followsCrawled: number
   totalFollows: number
   entries: Record<string, WotEntry>
+  history?: WotStatsPoint[]
 }
 
 export interface Nip85TrustScore {
@@ -34,11 +59,21 @@ export interface WotEvaluation {
 const MAX_SNAPSHOT_ENTRIES = 3000
 const MAX_SAMPLE_VOUCHERS = 3
 const MAX_NIP85_CACHE_ENTRIES = 5000
+const MAX_WOT_HISTORY_DAYS = 1825
+const DAY_KEY_RE = /^\d{4}-\d{2}-\d{2}$/
+
+const RANGE_DAYS: Record<Exclude<WotStatsRange, 'all'>, number> = {
+  '7d': 7,
+  '28d': 28,
+  '6m': 180,
+  '1y': 365,
+}
 
 const DB_NAME = 'firewisp_wot_v1'
-const DB_VERSION = 1
+const DB_VERSION = 2
 const GRAPH_STORE = 'graphs'
 const NIP85_STORE = 'nip85'
+const HISTORY_STORE = 'history'
 
 function openWotDb(): Promise<IDBDatabase | null> {
   if (typeof indexedDB === 'undefined') return Promise.resolve(null)
@@ -52,6 +87,9 @@ function openWotDb(): Promise<IDBDatabase | null> {
         }
         if (!db.objectStoreNames.contains(NIP85_STORE)) {
           db.createObjectStore(NIP85_STORE, { keyPath: 'cacheKey' })
+        }
+        if (!db.objectStoreNames.contains(HISTORY_STORE)) {
+          db.createObjectStore(HISTORY_STORE, { keyPath: 'ownerPubkey' })
         }
       }
       req.onsuccess = () => resolve(req.result)
@@ -152,6 +190,178 @@ export function getWotAuthorsForThreshold(
   }
   list.sort((a, b) => b[1] - a[1])
   return list.slice(0, limit).map(([pk]) => pk)
+}
+
+export function formatUtcDayKey(timestampSec: number): string {
+  const sec = Number.isFinite(timestampSec) && timestampSec >= 0 ? Math.floor(timestampSec) : 0
+  return new Date(sec * 1000).toISOString().slice(0, 10)
+}
+
+export function countWotAuthorsForThreshold(
+  entries: Record<string, WotEntry>,
+  minVouches: number,
+): number {
+  const threshold = Math.max(1, Math.floor(minVouches))
+  let count = 0
+  for (const entry of Object.values(entries)) {
+    if (entry && entry.vouches >= threshold) count += 1
+  }
+  return count
+}
+
+function normalizeWotStatsPoint(raw: unknown): WotStatsPoint | null {
+  if (!raw || typeof raw !== 'object') return null
+  const c = raw as Partial<WotStatsPoint>
+  if (typeof c.day !== 'string' || !DAY_KEY_RE.test(c.day)) return null
+  const parsedMs = Date.parse(`${c.day}T00:00:00Z`)
+  if (!Number.isFinite(parsedMs) || new Date(parsedMs).toISOString().slice(0, 10) !== c.day) {
+    return null
+  }
+  const intOrNull = (val: unknown): number | null =>
+    typeof val === 'number' && Number.isFinite(val) && val >= 0 ? Math.floor(val) : null
+
+  const recordedAt = intOrNull(c.recordedAt)
+  const follows = intOrNull(c.follows)
+  const trusted2Hop = intOrNull(c.trusted2Hop)
+  const total2Hop = intOrNull(c.total2Hop)
+  const followsCrawled = intOrNull(c.followsCrawled)
+  if (
+    recordedAt === null ||
+    follows === null ||
+    trusted2Hop === null ||
+    total2Hop === null ||
+    followsCrawled === null
+  ) {
+    return null
+  }
+  return { day: c.day, recordedAt, follows, trusted2Hop, total2Hop, followsCrawled }
+}
+
+export function upsertWotStatsPoint(
+  points: readonly WotStatsPoint[],
+  next: WotStatsPoint,
+  maxDays = MAX_WOT_HISTORY_DAYS,
+): WotStatsPoint[] {
+  const byDay = new Map<string, WotStatsPoint>()
+  for (const item of points) {
+    const clean = normalizeWotStatsPoint(item)
+    if (clean) byDay.set(clean.day, clean)
+  }
+  const cleanNext = normalizeWotStatsPoint(next)
+  if (cleanNext) {
+    byDay.set(cleanNext.day, cleanNext)
+  }
+  const sorted = [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day))
+  const cap = Math.max(1, Math.floor(maxDays))
+  return sorted.length > cap ? sorted.slice(sorted.length - cap) : sorted
+}
+
+export function sanitizeWotStatsHistory(
+  raw: unknown,
+  maxDays = MAX_WOT_HISTORY_DAYS,
+): WotStatsPoint[] {
+  if (!Array.isArray(raw)) return []
+  const byDay = new Map<string, WotStatsPoint>()
+  for (const item of raw) {
+    const clean = normalizeWotStatsPoint(item)
+    if (clean) byDay.set(clean.day, clean)
+  }
+  const sorted = [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day))
+  const cap = Math.max(1, Math.floor(maxDays))
+  return sorted.length > cap ? sorted.slice(sorted.length - cap) : sorted
+}
+
+export function computeWotStatsSummary(
+  points: readonly WotStatsPoint[],
+  range: WotStatsRange,
+  nowSec = Math.floor(Date.now() / 1000),
+): WotStatsSummary {
+  const sorted = sanitizeWotStatsHistory(points, Number.MAX_SAFE_INTEGER)
+  if (sorted.length === 0) {
+    return {
+      range,
+      points: [],
+      latest: null,
+      baseline: null,
+      followsDelta: null,
+      trusted2HopDelta: null,
+      total2HopDelta: null,
+      peakFollows: 0,
+      peakTrusted2Hop: 0,
+      peakTotal2Hop: 0,
+    }
+  }
+
+  let inWindow: WotStatsPoint[]
+  let preWindowBaseline: WotStatsPoint | null = null
+
+  if (range === 'all') {
+    inWindow = sorted
+  } else {
+    const days = RANGE_DAYS[range]
+    const todayStartSec = Math.floor(nowSec / 86400) * 86400
+    const windowStartDay = formatUtcDayKey(todayStartSec - (days - 1) * 86400)
+    inWindow = []
+    for (const p of sorted) {
+      if (p.day < windowStartDay) {
+        preWindowBaseline = p
+      } else {
+        inWindow.push(p)
+      }
+    }
+  }
+
+  if (inWindow.length === 0) {
+    return {
+      range,
+      points: [],
+      latest: null,
+      baseline: null,
+      followsDelta: null,
+      trusted2HopDelta: null,
+      total2HopDelta: null,
+      peakFollows: 0,
+      peakTrusted2Hop: 0,
+      peakTotal2Hop: 0,
+    }
+  }
+
+  const latest = inWindow[inWindow.length - 1]!
+  const baseline = preWindowBaseline ?? inWindow[0]!
+  const hasComparison = baseline.day !== latest.day
+
+  let peakFollows = 0
+  let peakTrusted2Hop = 0
+  let peakTotal2Hop = 0
+  for (const p of inWindow) {
+    if (p.follows > peakFollows) peakFollows = p.follows
+    if (p.trusted2Hop > peakTrusted2Hop) peakTrusted2Hop = p.trusted2Hop
+    if (p.total2Hop > peakTotal2Hop) peakTotal2Hop = p.total2Hop
+  }
+
+  return {
+    range,
+    points: inWindow,
+    latest,
+    baseline,
+    followsDelta: hasComparison ? latest.follows - baseline.follows : null,
+    trusted2HopDelta: hasComparison ? latest.trusted2Hop - baseline.trusted2Hop : null,
+    total2HopDelta: hasComparison ? latest.total2Hop - baseline.total2Hop : null,
+    peakFollows,
+    peakTrusted2Hop,
+    peakTotal2Hop,
+  }
+}
+
+export function formatWotHistoryCsv(points: readonly WotStatsPoint[]): string {
+  const sorted = sanitizeWotStatsHistory(points, Number.MAX_SAFE_INTEGER)
+  const lines = ['day,recorded_at,follows,trusted_2hop,total_2hop,follows_crawled']
+  for (const p of sorted) {
+    lines.push(
+      `${p.day},${p.recordedAt},${p.follows},${p.trusted2Hop},${p.total2Hop},${p.followsCrawled}`,
+    )
+  }
+  return `${lines.join('\n')}\n`
 }
 
 export function evaluateWotStatus(params: {
@@ -270,7 +480,9 @@ export function parseWotSnapshotJson(
       entries[pk] = entry
     }
 
-    return {
+    const history = sanitizeWotStatsHistory(parsed.history)
+
+    const result: WotGraphSnapshot = {
       version: 1,
       ownerPubkey: expectedPk,
       updatedAt,
@@ -278,6 +490,10 @@ export function parseWotSnapshotJson(
       totalFollows,
       entries,
     }
+    if (history.length > 0) {
+      result.history = history
+    }
+    return result
   } catch {
     return null
   }
@@ -433,6 +649,84 @@ export async function saveNip85CacheToDb(
     try {
       const tx = db.transaction(NIP85_STORE, 'readwrite')
       tx.objectStore(NIP85_STORE).put({ cacheKey, scores: trimmed })
+      tx.oncomplete = () => {
+        db.close()
+        resolve()
+      }
+      tx.onerror = () => {
+        db.close()
+        resolve()
+      }
+    } catch {
+      db.close()
+      resolve()
+    }
+  })
+}
+
+export async function loadWotHistoryFromDb(ownerPubkey: string): Promise<WotStatsPoint[]> {
+  const cleanPk = ownerPubkey.trim().toLowerCase()
+  if (!isValidHex64(cleanPk)) return []
+  const db = await openWotDb()
+  if (!db) return []
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(HISTORY_STORE, 'readonly')
+      const req = tx.objectStore(HISTORY_STORE).get(cleanPk)
+      req.onsuccess = () => {
+        const res = req.result as { ownerPubkey?: string; points?: unknown } | undefined
+        resolve(sanitizeWotStatsHistory(res?.points))
+      }
+      req.onerror = () => resolve([])
+      tx.oncomplete = () => db.close()
+    } catch {
+      db.close()
+      resolve([])
+    }
+  })
+}
+
+export async function saveWotHistoryToDb(
+  ownerPubkey: string,
+  points: readonly WotStatsPoint[],
+): Promise<void> {
+  const cleanPk = ownerPubkey.trim().toLowerCase()
+  if (!isValidHex64(cleanPk)) return
+  const db = await openWotDb()
+  if (!db) return
+  const cleanPoints = sanitizeWotStatsHistory(points)
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(HISTORY_STORE, 'readwrite')
+      tx.objectStore(HISTORY_STORE).put({ ownerPubkey: cleanPk, points: cleanPoints })
+      tx.oncomplete = () => {
+        db.close()
+        resolve()
+      }
+      tx.onerror = () => {
+        db.close()
+        resolve()
+      }
+      tx.onabort = () => {
+        db.close()
+        resolve()
+      }
+    } catch {
+      db.close()
+      resolve()
+    }
+  })
+}
+
+export async function deleteWotHistoryFromDb(ownerPubkey: string): Promise<void> {
+  const cleanPk = ownerPubkey.trim().toLowerCase()
+  if (!isValidHex64(cleanPk)) return
+  const db = await openWotDb()
+  if (!db) return
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(HISTORY_STORE, 'readwrite')
+      tx.objectStore(HISTORY_STORE).delete(cleanPk)
       tx.oncomplete = () => {
         db.close()
         resolve()

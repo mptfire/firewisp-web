@@ -149,7 +149,7 @@ export function NotificationsPage() {
         <p className="text-sm text-fw-muted">Sign in to see replies, likes, reposts, and zaps.</p>
         <button
           onClick={openAuthModal}
-          className="px-4 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-sm font-semibold cursor-pointer"
+          className="px-4 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-sm font-semibold cursor-pointer"
         >
           Sign in
         </button>
@@ -163,7 +163,7 @@ export function NotificationsPage() {
         <div className="flex items-center gap-2">
           <h1 className="font-bold text-base">Notifications</h1>
           {unreadCount > 0 && (
-            <span className="px-1.5 py-0.5 rounded-md border bg-emerald-500/20 border-emerald-500/45 text-emerald-300 text-[10px] font-bold tabular-nums leading-none">
+            <span className="px-1.5 py-0.5 rounded-md border bg-emerald-500/20 border-emerald-500/45 text-fw-success-text text-[10px] font-bold tabular-nums leading-none">
               {unreadCount} unread
             </span>
           )}
@@ -176,7 +176,7 @@ export function NotificationsPage() {
             title="Show only notifications from accounts inside your Web of Trust"
             className={`px-2.5 py-1 rounded-lg border text-[11px] font-medium flex items-center gap-1 transition cursor-pointer ${
               wotFilterNotifications
-                ? 'bg-emerald-500/20 border-emerald-500/45 text-emerald-300'
+                ? 'bg-emerald-500/20 border-emerald-500/45 text-fw-success-text'
                 : 'bg-fw-surface-1 hover:bg-fw-surface-2 border-fw-outline-variant text-fw-muted hover:text-fw-text'
             }`}
           >
@@ -192,7 +192,7 @@ export function NotificationsPage() {
               onClick={() => markNotificationsRead(pubkey, latestNotifCreatedAt)}
               className="px-2.5 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-[11px] font-medium text-fw-text-secondary hover:text-fw-text flex items-center gap-1.5 transition cursor-pointer"
             >
-              <CheckCheck className="w-3.5 h-3.5 text-emerald-400" />
+              <CheckCheck className="w-3.5 h-3.5 text-fw-success-text" />
               Mark all read
             </button>
           )}
@@ -248,9 +248,9 @@ export function NotificationsPage() {
                     : MessageCircle
           const iconColor =
             ev.kind === 7
-              ? 'text-rose-400'
+              ? 'text-fw-liked-text'
               : ev.kind === 6 || quoteInfo.isQuote
-                ? 'text-emerald-400'
+                ? 'text-fw-success-text'
                 : ev.kind === 9735
                   ? 'text-fw-zap-text'
                   : 'text-fw-accent-text'
@@ -419,8 +419,8 @@ export function NotificationsPage() {
                         aria-label={isFollowing ? `Unfollow ${name}` : `Follow ${name}`}
                         className={`px-2 py-1 rounded-lg border text-[11px] font-medium flex items-center gap-1 transition cursor-pointer disabled:opacity-50 ${
                           isFollowing
-                            ? 'bg-fw-surface-2 hover:bg-amber-500/15 border-fw-outline-variant hover:border-amber-500/45 text-fw-text-secondary hover:text-amber-300'
-                            : 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/35 hover:border-emerald-400 text-emerald-300'
+                            ? 'bg-fw-surface-2 hover:bg-amber-500/15 border-fw-outline-variant hover:border-amber-500/45 text-fw-text-secondary hover:text-fw-warning-text'
+                            : 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/35 hover:border-emerald-400 text-fw-success-text'
                         }`}
                       >
                         {isFollowing ? (
@@ -446,7 +446,7 @@ export function NotificationsPage() {
                     }}
                     title={`Block & mute ${name}`}
                     aria-label={`Block ${name}`}
-                    className="p-1.5 rounded-lg border transition cursor-pointer bg-red-500/10 hover:bg-red-500/25 border-red-500/25 hover:border-red-500/50 text-red-400 hover:text-red-300"
+                    className="p-1.5 rounded-lg border transition cursor-pointer bg-red-500/10 hover:bg-red-500/25 border-red-500/25 hover:border-red-500/50 text-fw-error-text hover:text-fw-error-text"
                   >
                     <Ban className="w-3.5 h-3.5" />
                   </button>

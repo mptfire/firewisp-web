@@ -30,7 +30,7 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
       icon={Wallet}
       badge={
         nwcUri ? (
-          <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-semibold text-emerald-300">
+          <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-semibold text-fw-success-text">
             Connected
           </span>
         ) : (
@@ -76,7 +76,7 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
                 : 'NWC wallet saved for this browser tab session',
             )
           }}
-          className="px-3.5 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-xs font-semibold cursor-pointer"
+          className="px-3.5 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-xs font-semibold cursor-pointer"
         >
           Save
         </button>
@@ -88,7 +88,7 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
               setNwcInput('')
               setNwcStatus('Removed NWC wallet')
             }}
-            className="px-3 py-2 rounded-xl bg-fw-surface-2 hover:bg-red-500/20 border border-fw-outline-variant hover:border-red-500/40 text-xs text-red-300 cursor-pointer"
+            className="px-3 py-2 rounded-xl bg-fw-surface-2 hover:bg-red-500/20 border border-fw-outline-variant hover:border-red-500/40 text-xs text-fw-error-text cursor-pointer"
           >
             Remove
           </button>

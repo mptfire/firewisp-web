@@ -223,7 +223,7 @@ export function WatchWithModal({
               </button>
             )}
           </div>
-          {error && <p className="text-xs text-red-400">{error}</p>}
+          {error && <p className="text-xs text-fw-error-text">{error}</p>}
         </div>
 
         {/* Live Stream Candidates */}
@@ -326,7 +326,7 @@ export function WatchWithModal({
                   onClearCompanion()
                   onClose()
                 }}
-                className="px-3 py-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/25 border border-red-500/35 text-xs font-semibold text-red-300 cursor-pointer"
+                className="px-3 py-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/25 border border-red-500/35 text-xs font-semibold text-fw-error-text cursor-pointer"
               >
                 Exit Split View
               </button>

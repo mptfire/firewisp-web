@@ -68,7 +68,7 @@ export function BookmarksPage() {
         </div>
         <Link
           to="/lists?tab=bookmarks"
-          className="px-2.5 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-[11px] font-medium text-purple-300 hover:text-purple-200 flex items-center gap-1.5 transition"
+          className="px-2.5 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-[11px] font-medium text-fw-verified-text hover:text-fw-verified-text flex items-center gap-1.5 transition"
         >
           <List className="w-3 h-3" />
           Bookmark Lists →

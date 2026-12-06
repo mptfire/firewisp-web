@@ -165,7 +165,7 @@ export function ListDetailPage() {
             <div className="flex items-center gap-2 min-w-0">
               <h1 className="font-bold text-base truncate">{list.name}</h1>
               {list.isPrivate && (
-                <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-semibold text-emerald-300 flex items-center gap-1 shrink-0">
+                <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-semibold text-fw-success-text flex items-center gap-1 shrink-0">
                   <Lock className="w-2.5 h-2.5" />
                   Private
                 </span>
@@ -212,7 +212,7 @@ export function ListDetailPage() {
                   window.scrollTo({ top: 0, behavior: 'smooth' })
                 }}
                 title="Open this list as a Feed"
-                className="px-2.5 py-1 rounded-lg bg-purple-500/20 hover:bg-purple-500/30 border border-purple-500/40 text-xs font-semibold text-purple-200 flex items-center gap-1 cursor-pointer"
+                className="px-2.5 py-1 rounded-lg bg-purple-500/20 hover:bg-purple-500/30 border border-purple-500/40 text-xs font-semibold text-fw-verified-text flex items-center gap-1 cursor-pointer"
               >
                 <Rss className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Use as feed</span>
@@ -237,7 +237,7 @@ export function ListDetailPage() {
                     }
                     className={`px-2 py-1 rounded-lg border text-xs font-semibold flex items-center gap-1 transition cursor-pointer ${
                       shownInDropdown
-                        ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
+                        ? 'bg-emerald-500/15 border-emerald-500/35 text-fw-success-text'
                         : 'bg-fw-surface-1 border-fw-outline-variant text-fw-muted hover:text-fw-text'
                     }`}
                   >
@@ -260,7 +260,7 @@ export function ListDetailPage() {
                 }
                 className={`px-2 py-1 rounded-lg border text-xs font-semibold flex items-center gap-1 transition cursor-pointer ${
                   pinnedListTabs.includes(list.dTag)
-                    ? 'bg-purple-500/20 border-purple-400/50 text-purple-200'
+                    ? 'bg-purple-500/20 border-purple-400/50 text-fw-verified-text'
                     : 'bg-fw-surface-1 border-fw-outline-variant text-fw-muted hover:text-fw-text'
                 }`}
               >
@@ -272,7 +272,7 @@ export function ListDetailPage() {
               <button
                 type="button"
                 onClick={() => setConfirmDel(true)}
-                className="p-1.5 rounded-lg text-fw-muted hover:text-red-400 hover:bg-red-500/10 cursor-pointer"
+                className="p-1.5 rounded-lg text-fw-muted hover:text-fw-error-text hover:bg-red-500/10 cursor-pointer"
                 title="Delete list"
               >
                 <Trash2 className="w-4 h-4" />
@@ -329,8 +329,8 @@ export function ListDetailPage() {
                     onClick={() => void addMember(list.dTag, hit.pubkey, label)}
                     className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 shrink-0 cursor-pointer ${
                       already
-                        ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 cursor-default'
-                        : 'bg-purple-500/20 hover:bg-purple-500/30 border border-purple-500/40 text-purple-200'
+                        ? 'bg-emerald-500/15 text-fw-success-text border border-emerald-500/35 cursor-default'
+                        : 'bg-purple-500/20 hover:bg-purple-500/30 border border-purple-500/40 text-fw-verified-text'
                     }`}
                   >
                     {already ? <Check className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
@@ -350,7 +350,7 @@ export function ListDetailPage() {
         </div>
         {list.members.length === 0 ? (
           <div className="p-10 text-center text-xs text-fw-muted">
-            No people in this list yet. Use the search box above or click the purple <strong className="text-purple-400">+</strong> on any note or notification.
+            No people in this list yet. Use the search box above or click the purple <strong className="text-fw-verified-text">+</strong> on any note or notification.
           </div>
         ) : (
           list.members.map((pk) => {
@@ -379,7 +379,7 @@ export function ListDetailPage() {
                 <button
                   type="button"
                   onClick={() => void removeMember(list.dTag, pk, label)}
-                  className="px-2.5 py-1 rounded-lg bg-fw-surface-2 hover:bg-red-500/20 border border-fw-outline-variant hover:border-red-500/45 text-[11px] text-fw-text-secondary hover:text-red-300 flex items-center gap-1 shrink-0 transition cursor-pointer"
+                  className="px-2.5 py-1 rounded-lg bg-fw-surface-2 hover:bg-red-500/20 border border-fw-outline-variant hover:border-red-500/45 text-[11px] text-fw-text-secondary hover:text-fw-error-text flex items-center gap-1 shrink-0 transition cursor-pointer"
                 >
                   <UserMinus className="w-3 h-3" />
                   Remove

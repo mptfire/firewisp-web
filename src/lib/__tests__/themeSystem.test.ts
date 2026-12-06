@@ -151,12 +151,12 @@ describe('Step 7 Stage A: Canonical Theme System, Pre-Paint Boot & WCAG Contrast
     })
     expect(
       normalizeThemePreference(
-        JSON.stringify({ theme: 'ember', mode: 'light', accent: 'amethyst' }),
+        JSON.stringify({ theme: 'ember', mode: 'light', accent: 'purple' }),
       ),
     ).toEqual({
       theme: 'ember',
       mode: 'light',
-      accent: 'amethyst',
+      accent: 'purple',
     })
 
     // Unknown accent resets to 'ember'
@@ -287,7 +287,7 @@ describe('Step 7 Stage A: Canonical Theme System, Pre-Paint Boot & WCAG Contrast
       'ember',
       'bitcoin',
       'royal',
-      'amethyst',
+      'purple',
       'teal',
       'magenta',
     ])

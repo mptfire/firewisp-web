@@ -178,7 +178,7 @@ export function ProfileHoverCard() {
               aria-label={`Copy ${displayName} npub`}
               className="p-1.5 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant text-fw-text-secondary hover:text-fw-text cursor-pointer transition"
             >
-              {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+              {copied ? <Check className="w-3.5 h-3.5 text-fw-success-text" /> : <Copy className="w-3.5 h-3.5" />}
             </button>
 
             {!isMe && (
@@ -188,8 +188,8 @@ export function ProfileHoverCard() {
                 onClick={() => void handleToggleFollow()}
                 className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold flex items-center gap-1 transition cursor-pointer disabled:opacity-50 ${
                   isFollowing
-                    ? 'bg-fw-surface-2 hover:bg-amber-500/15 border-fw-outline-variant hover:border-amber-500/45 text-fw-text-secondary hover:text-amber-300'
-                    : 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/35 hover:border-emerald-400 text-emerald-300'
+                    ? 'bg-fw-surface-2 hover:bg-amber-500/15 border-fw-outline-variant hover:border-amber-500/45 text-fw-text-secondary hover:text-fw-warning-text'
+                    : 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/35 hover:border-emerald-400 text-fw-success-text'
                 }`}
               >
                 {isFollowing ? (
@@ -250,7 +250,7 @@ export function ProfileHoverCard() {
             href={websiteUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="mt-1.5 inline-flex items-center gap-1 text-[11px] text-fw-amethyst-blue hover:underline max-w-full truncate"
+            className="mt-1.5 inline-flex items-center gap-1 text-[11px] text-fw-sky-blue hover:underline max-w-full truncate"
           >
             <ExternalLink className="w-3 h-3 shrink-0" />
             <span className="truncate">{websiteUrl.replace(/^https?:\/\//i, '')}</span>

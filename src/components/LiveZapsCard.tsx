@@ -96,7 +96,7 @@ function ZapCommentBody({ comment }: { comment: string }) {
           href={yt.url}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-500/15 border border-red-500/35 text-[9px] font-medium text-red-300 hover:bg-red-500/25"
+          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-500/15 border border-red-500/35 text-[9px] font-medium text-fw-error-text hover:bg-red-500/25"
         >
           YouTube · {yt.videoId}
         </a>
@@ -288,7 +288,7 @@ export function LiveZapsCard({ compact = false }: { compact?: boolean }) {
             onClick={() => setPeriodHours(h)}
             className={`flex-1 py-0.5 rounded-md border text-[10px] font-semibold tabular-nums transition cursor-pointer ${
               periodHours === h
-                ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300'
+                ? 'bg-emerald-500/20 border-emerald-500/50 text-fw-success-text'
                 : 'bg-transparent border-fw-outline-variant text-fw-muted hover:text-fw-text-secondary hover:border-fw-outline'
             }`}
           >

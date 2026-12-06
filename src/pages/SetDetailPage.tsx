@@ -163,7 +163,7 @@ export function SetDetailPage() {
     return (
       <div className="p-8 text-center text-sm text-fw-muted">
         Unknown list type.{' '}
-        <Link to="/lists" className="text-purple-400 hover:underline">
+        <Link to="/lists" className="text-fw-verified-text hover:underline">
           Back to Lists
         </Link>
       </div>
@@ -308,10 +308,10 @@ export function SetDetailPage() {
             </form>
           ) : (
             <div className="flex items-center gap-2 min-w-0">
-              <HeaderIcon className="w-4 h-4 text-purple-400 shrink-0" />
+              <HeaderIcon className="w-4 h-4 text-fw-verified-text shrink-0" />
               <h1 className="font-bold text-base truncate">{setObj.name}</h1>
               {setObj.isPrivate && (
-                <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-semibold text-emerald-300 flex items-center gap-1 shrink-0">
+                <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-semibold text-fw-success-text flex items-center gap-1 shrink-0">
                   <Lock className="w-2.5 h-2.5" />
                   Private
                 </span>
@@ -360,7 +360,7 @@ export function SetDetailPage() {
                       window.scrollTo({ top: 0, behavior: 'smooth' })
                     }}
                     title="Open this set as a Feed"
-                    className="px-2.5 py-1 rounded-lg bg-purple-500/20 hover:bg-purple-500/30 border border-purple-500/40 text-xs font-semibold text-purple-200 flex items-center gap-1 cursor-pointer"
+                    className="px-2.5 py-1 rounded-lg bg-purple-500/20 hover:bg-purple-500/30 border border-purple-500/40 text-xs font-semibold text-fw-verified-text flex items-center gap-1 cursor-pointer"
                   >
                     <Rss className="w-3.5 h-3.5" />
                     <span className="hidden sm:inline">Use as feed</span>
@@ -386,7 +386,7 @@ export function SetDetailPage() {
                         }
                         className={`px-2 py-1 rounded-lg border text-xs font-semibold flex items-center gap-1 transition cursor-pointer ${
                           shownInDropdown
-                            ? 'bg-emerald-500/15 border-emerald-500/35 text-emerald-300'
+                            ? 'bg-emerald-500/15 border-emerald-500/35 text-fw-success-text'
                             : 'bg-fw-surface-1 border-fw-outline-variant text-fw-muted hover:text-fw-text'
                         }`}
                       >
@@ -405,7 +405,7 @@ export function SetDetailPage() {
                     title={isPinned ? 'Unpin from Feed tabs' : 'Pin to Feed tabs'}
                     className={`px-2 py-1 rounded-lg border text-xs font-semibold flex items-center gap-1 transition cursor-pointer ${
                       isPinned
-                        ? 'bg-purple-500/20 border-purple-400/50 text-purple-200'
+                        ? 'bg-purple-500/20 border-purple-400/50 text-fw-verified-text'
                         : 'bg-fw-surface-1 border-fw-outline-variant text-fw-muted hover:text-fw-text'
                     }`}
                   >
@@ -417,7 +417,7 @@ export function SetDetailPage() {
               <button
                 type="button"
                 onClick={() => setConfirmDel(true)}
-                className="p-1.5 rounded-lg text-fw-muted hover:text-red-400 hover:bg-red-500/10 cursor-pointer"
+                className="p-1.5 rounded-lg text-fw-muted hover:text-fw-error-text hover:bg-red-500/10 cursor-pointer"
                 title="Delete list"
               >
                 <Trash2 className="w-4 h-4" />
@@ -512,7 +512,7 @@ export function SetDetailPage() {
                     <button
                       type="button"
                       onClick={() => void removeItemFromSet(setObj.kind, setObj.dTag, noteId, 'note')}
-                      className="px-2.5 py-1 rounded-lg bg-fw-surface-2 hover:bg-red-500/20 border border-fw-outline-variant hover:border-red-500/45 text-[11px] text-fw-text-secondary hover:text-red-300 flex items-center gap-1 transition cursor-pointer"
+                      className="px-2.5 py-1 rounded-lg bg-fw-surface-2 hover:bg-red-500/20 border border-fw-outline-variant hover:border-red-500/45 text-[11px] text-fw-text-secondary hover:text-fw-error-text flex items-center gap-1 transition cursor-pointer"
                     >
                       <X className="w-3 h-3" />
                       Remove from list
@@ -547,7 +547,7 @@ export function SetDetailPage() {
                     onClick={() => void removeItemFromSet(setObj.kind, setObj.dTag, tag, `#${tag}`)}
                     title={`Remove #${tag}`}
                     aria-label={`Remove #${tag}`}
-                    className="p-0.5 rounded text-fw-muted hover:text-red-300 cursor-pointer"
+                    className="p-0.5 rounded text-fw-muted hover:text-fw-error-text cursor-pointer"
                   >
                     <X className="w-3 h-3" />
                   </button>
@@ -592,13 +592,13 @@ export function SetDetailPage() {
                       <span className={`w-2 h-2 rounded-full shrink-0 ${dot}`} />
                       <span className="font-mono text-fw-text truncate">{url}</span>
                       {cappedOut && (
-                        <span className="text-[10px] text-amber-300 shrink-0">(over 8 cap)</span>
+                        <span className="text-[10px] text-fw-warning-text shrink-0">(over 8 cap)</span>
                       )}
                     </div>
                     <button
                       type="button"
                       onClick={() => void removeItemFromSet(setObj.kind, setObj.dTag, url, url)}
-                      className="px-2 py-1 rounded-lg bg-fw-surface-1 hover:bg-red-500/25 border border-fw-outline-variant hover:border-red-500/50 text-[11px] text-fw-text-secondary hover:text-red-300 cursor-pointer shrink-0"
+                      className="px-2 py-1 rounded-lg bg-fw-surface-1 hover:bg-red-500/25 border border-fw-outline-variant hover:border-red-500/50 text-[11px] text-fw-text-secondary hover:text-fw-error-text cursor-pointer shrink-0"
                     >
                       Remove
                     </button>

@@ -535,7 +535,7 @@ export function Composer({
         </p>
         <button
           onClick={openAuthModal}
-          className="px-4 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-sm font-semibold shrink-0 cursor-pointer"
+          className="px-4 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-sm font-semibold shrink-0 cursor-pointer"
         >
           Sign in
         </button>
@@ -734,7 +734,7 @@ export function Composer({
                   </div>
 
                   {!profile?.lud16 && (
-                    <div className="px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-200">
+                    <div className="px-2.5 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-[11px] text-fw-warning-text">
                       No Lightning Address on your profile yet — add one in Edit Profile so voters can zap your poll.
                     </div>
                   )}
@@ -763,7 +763,7 @@ export function Composer({
                               setPollOptions((prev) => prev.filter((_, i) => i !== idx))
                             }
                             aria-label={`Remove option ${idx + 1}`}
-                            className="p-1.5 rounded-lg text-fw-muted hover:text-red-400 hover:bg-fw-surface-3 cursor-pointer"
+                            className="p-1.5 rounded-lg text-fw-muted hover:text-fw-error-text hover:bg-fw-surface-3 cursor-pointer"
                           >
                             <X className="w-3.5 h-3.5" />
                           </button>
@@ -932,7 +932,7 @@ export function Composer({
                   <button
                     type="button"
                     onClick={() => setEditingAltUrl(null)}
-                    className="px-2.5 py-1 rounded-lg bg-fw-primary text-xs font-medium cursor-pointer"
+                    className="px-2.5 py-1 rounded-lg bg-fw-primary text-fw-on-primary text-xs font-medium cursor-pointer"
                   >
                     Save
                   </button>
@@ -942,7 +942,7 @@ export function Composer({
           )}
 
           {error && (
-            <p className="mt-2 text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-2.5 py-1.5">
+            <p className="mt-2 text-xs text-fw-error-text bg-red-500/10 border border-red-500/20 rounded-lg px-2.5 py-1.5">
               {error}
             </p>
           )}
@@ -1052,7 +1052,7 @@ export function Composer({
                 !canPublishPoll
               }
               onClick={() => void handlePublish()}
-              className="px-4 py-1.5 rounded-xl bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-40 text-sm font-semibold flex items-center gap-1.5 transition cursor-pointer"
+              className="px-4 py-1.5 rounded-xl bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-40 text-fw-on-primary text-sm font-semibold flex items-center gap-1.5 transition cursor-pointer"
             >
               {publishing ? (
                 <Loader2 className="w-4 h-4 animate-spin" />

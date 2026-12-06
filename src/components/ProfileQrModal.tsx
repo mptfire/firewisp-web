@@ -200,7 +200,7 @@ export function ProfileQrModal({
             >
               <span>Copy npub</span>
               {copiedKey === 'npub' ? (
-                <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <Check className="w-3.5 h-3.5 text-fw-success-text shrink-0" />
               ) : (
                 <Copy className="w-3.5 h-3.5 text-fw-muted shrink-0" />
               )}
@@ -213,7 +213,7 @@ export function ProfileQrModal({
             >
               <span>Copy nprofile (with relays)</span>
               {copiedKey === 'nprofile' ? (
-                <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <Check className="w-3.5 h-3.5 text-fw-success-text shrink-0" />
               ) : (
                 <Copy className="w-3.5 h-3.5 text-fw-muted shrink-0" />
               )}
@@ -227,7 +227,7 @@ export function ProfileQrModal({
               >
                 <span className="truncate">Copy firewisp.de link</span>
                 {copiedKey === 'link' ? (
-                  <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <Check className="w-3.5 h-3.5 text-fw-success-text shrink-0" />
                 ) : (
                   <Link2 className="w-3.5 h-3.5 text-fw-muted shrink-0" />
                 )}

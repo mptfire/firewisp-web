@@ -556,7 +556,7 @@ export function Layout({ children }: { children: ReactNode }) {
                       ) : (
                         <Play className="w-3 h-3 text-fw-zap-text shrink-0" />
                       )}
-                      <span className="truncate">Media previews</span>
+                      <span className="truncate">Media</span>
                     </span>
                     <div
                       role="group"
@@ -662,7 +662,7 @@ export function Layout({ children }: { children: ReactNode }) {
                       onClick={softLogout}
                       title="Lock / Sign out (keeps saved accounts & local cache)"
                       aria-label="Sign out"
-                      className="p-1.5 rounded-lg text-fw-muted hover:text-red-400 hover:bg-fw-surface-3 cursor-pointer"
+                      className="p-1.5 rounded-lg text-fw-muted hover:text-fw-error-text hover:bg-fw-surface-3 cursor-pointer"
                     >
                       <LogOut className="w-4 h-4" />
                     </button>

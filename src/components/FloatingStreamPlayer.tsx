@@ -1005,7 +1005,7 @@ export function FloatingStreamPlayer() {
               }}
               title="Close mini-player"
               aria-label="Close mini-player"
-              className="p-1 rounded-lg text-fw-muted hover:text-red-400 hover:bg-fw-surface-3 cursor-pointer"
+              className="p-1 rounded-lg text-fw-muted hover:text-fw-error-text hover:bg-fw-surface-3 cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>

@@ -2,7 +2,7 @@ export const THEME_STORAGE_KEY = 'firewisp.web.theme.v1'
 
 export type ThemeId = 'ember' | 'ink' | 'cyberpunk' | 'retro' | 'telemetry'
 export type ThemeMode = 'dark' | 'light'
-export type AccentId = 'ember' | 'bitcoin' | 'royal' | 'amethyst' | 'teal' | 'magenta'
+export type AccentId = 'ember' | 'bitcoin' | 'royal' | 'purple' | 'teal' | 'magenta'
 
 export interface ThemePreference {
   theme: ThemeId
@@ -99,7 +99,7 @@ export const ACCENT_DEFINITIONS: readonly AccentDefinition[] = [
   { id: 'ember', label: 'Theme Default', swatchDark: '#e8590c', swatchLight: '#e65100' },
   { id: 'bitcoin', label: 'Bitcoin Orange', swatchDark: '#f7931a', swatchLight: '#b66605' },
   { id: 'royal', label: 'Royal Blue', swatchDark: '#82b1ff', swatchLight: '#4169e1' },
-  { id: 'amethyst', label: 'Amethyst Purple', swatchDark: '#9a82db', swatchLight: '#6200ee' },
+  { id: 'purple', label: 'Purple', swatchDark: '#9a82db', swatchLight: '#6200ee' },
   { id: 'teal', label: 'Teal', swatchDark: '#80cbc4', swatchLight: '#00796b' },
   { id: 'magenta', label: 'Magenta', swatchDark: '#f48fb1', swatchLight: '#ad1457' },
 ] as const

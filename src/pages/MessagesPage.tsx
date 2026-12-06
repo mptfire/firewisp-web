@@ -173,7 +173,7 @@ function DmBubble({
                     onClick={() => onRevealMedia(safeUrl)}
                     className="w-full px-2.5 py-2 rounded-xl bg-fw-surface-0 hover:bg-fw-surface-2 border border-fw-outline-variant text-left flex items-center gap-2 text-xs text-fw-text-secondary hover:text-fw-text transition cursor-pointer"
                   >
-                    <Eye className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                    <Eye className="w-3.5 h-3.5 text-fw-success-text shrink-0" />
                     <span className="truncate">
                       Show external {m.kind} ({getHostname(safeUrl)} — reveals IP)
                     </span>
@@ -389,7 +389,7 @@ export function MessagesPage() {
   if (!signer?.canEncrypt) {
     return (
       <div className="p-10 text-center space-y-3">
-        <Lock className="w-8 h-8 mx-auto text-amber-400" />
+        <Lock className="w-8 h-8 mx-auto text-fw-warning-text" />
         <h1 className="text-lg font-bold">NIP-44 Encryption Required</h1>
         <p className="text-sm text-fw-muted max-w-md mx-auto">
           Your current session cannot encrypt or decrypt NIP-17 DMs. Sign in with a NIP-07
@@ -435,7 +435,7 @@ export function MessagesPage() {
           <div className="flex items-center gap-2 min-w-0">
             <h1 className="font-bold text-base truncate">Messages</h1>
             <span
-              className="px-1.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-semibold text-emerald-300 inline-flex items-center gap-1 shrink-0"
+              className="px-1.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-semibold text-fw-success-text inline-flex items-center gap-1 shrink-0"
               title="NIP-17 NIP-44 gift-wrapped direct messages with strict seal verification"
             >
               <ShieldCheck className="w-3 h-3" />
@@ -633,7 +633,7 @@ export function MessagesPage() {
                 </div>
               </div>
               <span
-                className="px-2 py-0.5 rounded-full bg-emerald-500/12 border border-emerald-500/30 text-[10px] font-medium text-emerald-300 inline-flex items-center gap-1 shrink-0"
+                className="px-2 py-0.5 rounded-full bg-emerald-500/12 border border-emerald-500/30 text-[10px] font-medium text-fw-success-text inline-flex items-center gap-1 shrink-0"
                 title="Messages are verified against the authenticated NIP-17 seal pubkey"
               >
                 <ShieldCheck className="w-3 h-3" />
@@ -671,12 +671,12 @@ export function MessagesPage() {
             </div>
 
             {sendError && (
-              <div className="px-3.5 py-2 bg-red-500/10 border-t border-red-500/30 text-xs text-red-300 flex items-center justify-between gap-2 shrink-0">
+              <div className="px-3.5 py-2 bg-red-500/10 border-t border-red-500/30 text-xs text-fw-error-text flex items-center justify-between gap-2 shrink-0">
                 <span className="truncate">{sendError}</span>
                 <button
                   type="button"
                   onClick={() => setSendError(null)}
-                  className="text-red-200 hover:text-fw-text cursor-pointer"
+                  className="text-fw-error-text hover:text-fw-text cursor-pointer"
                   aria-label="Dismiss send error"
                 >
                   <X className="w-3.5 h-3.5" />

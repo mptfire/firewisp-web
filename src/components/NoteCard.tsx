@@ -1068,7 +1068,7 @@ export const NoteCard = memo(function NoteCard({
     >
       {repostedByPubkey && (
         <div className="flex items-center gap-1.5 text-xs text-fw-muted mb-2 pl-12">
-          <Repeat2 className="w-3.5 h-3.5 text-emerald-400" />
+          <Repeat2 className="w-3.5 h-3.5 text-fw-success-text" />
           <span>
             Reposted by{' '}
             <Link
@@ -1355,7 +1355,7 @@ export const NoteCard = memo(function NoteCard({
                           onClick={() => void muteHashtagGlobal(seg.tag)}
                           title={`Mute #${seg.tag}`}
                           aria-label={`Mute hashtag ${seg.tag}`}
-                          className="ml-0.5 opacity-0 group-hover:opacity-100 text-fw-muted hover:text-red-400 transition cursor-pointer"
+                          className="ml-0.5 opacity-0 group-hover:opacity-100 text-fw-muted hover:text-fw-error-text transition cursor-pointer"
                         >
                           <VolumeX className="w-3 h-3" />
                         </button>

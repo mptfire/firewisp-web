@@ -43,6 +43,8 @@ import {
   buildProfileReceivedAndSentZaps,
   buildProfileRelayRows,
   buildUpdatedPinListEvent,
+  chunkIds,
+  collectProfileMetadataTargetIds,
   computeFollowOverlap,
   extractBookmarkNoteIds,
   extractFollowerPubkeys,
@@ -137,7 +139,7 @@ function ProfileZapColumn({
       <div className="px-4 py-2.5 bg-fw-surface-0 border-b border-fw-outline-variant flex items-center justify-between gap-2 text-xs">
         <span
           className={`inline-flex items-center gap-1.5 font-semibold ${
-            isReceived ? 'text-emerald-300' : 'text-fw-accent-text'
+            isReceived ? 'text-fw-success-text' : 'text-fw-accent-text'
           }`}
         >
           {isReceived ? (
@@ -150,7 +152,7 @@ function ProfileZapColumn({
         </span>
         <span
           className={`font-bold tabular-nums ${
-            isReceived ? 'text-emerald-300' : 'text-fw-accent-text'
+            isReceived ? 'text-fw-success-text' : 'text-fw-accent-text'
           }`}
         >
           {totalSats.toLocaleString()} sats
@@ -209,7 +211,7 @@ function ProfileZapColumn({
                     <span
                       className={`px-2 py-0.5 rounded-full border text-[11px] font-bold tabular-nums inline-flex items-center gap-1 shrink-0 ${
                         isReceived
-                          ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                          ? 'bg-emerald-500/10 border-emerald-500/30 text-fw-success-text'
                           : 'bg-fw-zap/15 border-fw-zap/35 text-fw-zap-text'
                       }`}
                     >
@@ -544,6 +546,37 @@ export function ProfilePage() {
     }
   }, [hexPubkey, clearProfileContext])
 
+  const fetchNoteMetadataInChunks = useCallback(
+    async (
+      targetIds: readonly string[],
+      relays: readonly string[],
+      gen: number,
+      signal?: AbortSignal,
+    ) => {
+      if (targetIds.length === 0 || relays.length === 0) return
+      const chunks = chunkIds(targetIds, 12)
+      for (let i = 0; i < chunks.length; i += 2) {
+        if (signal?.aborted || loadGenRef.current !== gen) return
+        const wave = chunks.slice(i, i + 2)
+        const waveResults = await Promise.all(
+          wave.map((chunk) =>
+            nostrPool
+              .queryFast(
+                relays as string[],
+                { kinds: [1, 5, 6, 7, 1111, 9735], '#e': chunk, limit: 250 },
+                { maxWaitMs: 3200, eoseGraceMs: 300, signal },
+              )
+              .catch(() => [] as Event[]),
+          ),
+        )
+        if (signal?.aborted || loadGenRef.current !== gen) return
+        const batch = waveResults.flat() as Event[]
+        if (batch.length > 0) ingestEventsBatch(batch)
+      }
+    },
+    [ingestEventsBatch],
+  )
+
   const loadProfileData = useCallback(
     async (isRefresh: boolean) => {
       if (!hexPubkey) return
@@ -627,13 +660,20 @@ export function ProfilePage() {
           }
         }
 
+        const chosenRelayList =
+          fetchedRelayList &&
+          (!cachedRelayList || fetchedRelayList.created_at >= cachedRelayList.created_at)
+            ? fetchedRelayList
+            : cachedRelayList
         const builtRelays = buildProfileQueryRelays(
           readRelays,
           cachedRelayList,
           fetchedRelayList,
         )
         const queryRelays = builtRelays.length > 0 ? builtRelays : readRelays
-        const metaRelays = [...new Set([...readRelays, ...queryRelays])].slice(0, 12)
+        const metaRelays = [
+          ...new Set([...readRelays, ...(chosenRelayList?.read ?? []), ...queryRelays]),
+        ].slice(0, 12)
         setProfileRelays(queryRelays)
 
         const [evs, metaProfileEvs, contactEvs, pinEvs, reactEvs] = await Promise.all([
@@ -795,20 +835,13 @@ export function ProfilePage() {
           return [...map.values()].sort((a, b) => b.created_at - a.created_at)
         })
 
-        // Background batch fetch reaction/zap/reply counts for top notes
-        const topIds = evs.slice(0, 40).map((e) => e.id)
-        if (topIds.length > 0) {
-          void nostrPool
-            .queryFast(
-              queryRelays,
-              { kinds: [1, 5, 6, 7, 1111, 9735], '#e': topIds, limit: 250 },
-              { maxWaitMs: 3000, eoseGraceMs: 300, signal },
-            )
-            .then((meta) => {
-              if (signal.aborted || loadGenRef.current !== gen) return
-              if (meta.length > 0) ingestEventsBatch(meta as Event[])
-            })
-        }
+        // Background chunked metadata fetch across read/inbox relays so reactions, replies, reposts & zaps aren't starved past ~10 notes
+        const metadataTargetIds = collectProfileMetadataTargetIds(
+          evs as Event[],
+          verifiedRepostTargets,
+          120,
+        )
+        void fetchNoteMetadataInChunks(metadataTargetIds, metaRelays, gen, signal)
 
         // Background fetch NIP-53 kind-30311 streams (hosted or co-streamed)
         setStreamsLoading(true)
@@ -1027,6 +1060,11 @@ export function ProfilePage() {
       }
       ingestEventsBatch([...fresh, ...verifiedRepostTargets])
       if (repostAuthors.size > 0) void fetchProfiles([...repostAuthors])
+      const olderMetaRelays = [
+        ...new Set([...readRelays, ...(resolvedRelayList?.read ?? []), ...targetRelays]),
+      ].slice(0, 12)
+      const olderTargetIds = collectProfileMetadataTargetIds(fresh, verifiedRepostTargets, 80)
+      void fetchNoteMetadataInChunks(olderTargetIds, olderMetaRelays, gen, signal)
       setRawEvents((prev) => [...prev, ...fresh].sort((a, b) => b.created_at - a.created_at))
     } finally {
       if (loadGenRef.current === gen) setLoadingMore(false)
@@ -1396,9 +1434,10 @@ export function ProfilePage() {
       if (tab === 'feed') {
         if (!repostedBy && pinnedIdSet.has(target.id)) continue
       } else if (tab === 'notes') {
-        if (repostedBy) continue
-        if (target.kind === 1 && !isTopLevelNote(target)) continue
-        if (pinnedIdSet.has(target.id)) continue
+        if (!repostedBy) {
+          if (target.kind === 1 && !isTopLevelNote(target)) continue
+          if (pinnedIdSet.has(target.id)) continue
+        }
       } else if (tab === 'replies') {
         if (repostedBy || target.kind !== 1 || isTopLevelNote(target)) continue
       }
@@ -1668,8 +1707,8 @@ export function ProfilePage() {
                   aria-label={isFollowing ? `Unfollow ${displayName}` : `Follow ${displayName}`}
                   className={`px-3 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
                     isFollowing
-                      ? 'bg-fw-surface-2 hover:bg-amber-500/15 border-fw-outline-variant hover:border-amber-500/45 text-fw-text-secondary hover:text-amber-300'
-                      : 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/35 hover:border-emerald-400 text-emerald-300'
+                      ? 'bg-fw-surface-2 hover:bg-amber-500/15 border-fw-outline-variant hover:border-amber-500/45 text-fw-text-secondary hover:text-fw-warning-text'
+                      : 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/35 hover:border-emerald-400 text-fw-success-text'
                   }`}
                 >
                   {isFollowing ? (
@@ -1695,7 +1734,7 @@ export function ProfilePage() {
                   className={`p-1.5 rounded-lg border transition cursor-pointer ${
                     isMuted
                       ? 'bg-red-600/30 border-red-500/60 text-red-200 hover:bg-red-600/40'
-                      : 'bg-red-500/10 border-red-500/25 text-red-400 hover:bg-red-500/25 hover:border-red-500/50 hover:text-red-300'
+                      : 'bg-red-500/10 border-red-500/25 text-fw-error-text hover:bg-red-500/25 hover:border-red-500/50 hover:text-fw-error-text'
                   }`}
                   title={isMuted ? `Unblock ${displayName}` : `Block & mute ${displayName}`}
                   aria-label={isMuted ? `Unblock ${displayName}` : `Block ${displayName}`}
@@ -1744,7 +1783,7 @@ export function ProfilePage() {
           >
             {npub.slice(0, 18)}…
             {copiedNpub ? (
-              <Check className="w-3 h-3 text-emerald-400" />
+              <Check className="w-3 h-3 text-fw-success-text" />
             ) : (
               <Copy className="w-3 h-3" />
             )}
@@ -1842,7 +1881,7 @@ export function ProfilePage() {
               href={safeWebsite}
               target="_blank"
               rel="noopener noreferrer"
-              className="mt-2 inline-flex items-center gap-1.5 text-xs text-fw-amethyst-blue hover:underline break-all"
+              className="mt-2 inline-flex items-center gap-1.5 text-xs text-fw-sky-blue hover:underline break-all"
             >
               <ExternalLink className="w-3.5 h-3.5 shrink-0" />
               <span>{safeWebsite.replace(/^https?:\/\//i, '')}</span>
@@ -1867,12 +1906,12 @@ export function ProfilePage() {
                 />
               ) : (
                 <div className="w-10 h-8 rounded-lg bg-red-500/20 border border-red-500/35 flex items-center justify-center shrink-0">
-                  <Radio className="w-4 h-4 text-red-400" />
+                  <Radio className="w-4 h-4 text-fw-error-text" />
                 </div>
               )}
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-500/25 border border-red-500/45 text-[10px] font-bold uppercase tracking-wider text-red-300">
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-500/25 border border-red-500/45 text-[10px] font-bold uppercase tracking-wider text-fw-error-text">
                     <span className="w-1.5 h-1.5 rounded-full bg-red-400 animate-pulse" />
                     Live Now
                   </span>
@@ -1928,7 +1967,7 @@ export function ProfilePage() {
               onClick={() => setFollowModalTab('mutuals')}
               className="inline-flex items-center gap-1 hover:text-fw-text transition cursor-pointer"
             >
-              <strong className="text-emerald-300 tabular-nums">
+              <strong className="text-fw-success-text tabular-nums">
                 {followOverlap.mutualPubkeys.length.toLocaleString()}
               </strong>
               <span>Mutuals</span>
@@ -2024,8 +2063,8 @@ export function ProfilePage() {
             <div className="px-4 py-3 bg-fw-surface-0 border-b border-fw-outline-variant flex items-center justify-between gap-3 flex-wrap text-xs">
               <div className="flex items-center gap-4 flex-wrap text-fw-text-secondary">
                 <span className="inline-flex items-center gap-1.5">
-                  <ArrowDownLeft className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                  <strong className="text-emerald-300 tabular-nums">
+                  <ArrowDownLeft className="w-3.5 h-3.5 text-fw-success-text shrink-0" />
+                  <strong className="text-fw-success-text tabular-nums">
                     {zapColumns.receivedSats.toLocaleString()} sats
                   </strong>
                   <span>received ({zapColumns.received.length})</span>
@@ -2116,7 +2155,7 @@ export function ProfilePage() {
                         <span
                           className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${
                             isLiveNow
-                              ? 'bg-red-500/20 text-red-300 border border-red-500/40'
+                              ? 'bg-red-500/20 text-fw-error-text border border-red-500/40'
                               : 'bg-fw-surface-2 text-fw-muted border border-fw-outline-variant'
                           }`}
                         >
@@ -2306,7 +2345,7 @@ export function ProfilePage() {
             : tab === 'replies'
               ? 'No replies loaded.'
               : tab === 'notes'
-                ? 'No original notes found.'
+                ? 'No notes or reposts found.'
                 : 'No public activity found.'}
         </div>
       ) : (
@@ -2327,7 +2366,7 @@ export function ProfilePage() {
                       type="button"
                       disabled={pinBusyId !== null}
                       onClick={() => void handleTogglePin(pinnedEv.id, false)}
-                      className="inline-flex items-center gap-1 text-[11px] text-fw-muted hover:text-amber-300 disabled:opacity-50 cursor-pointer"
+                      className="inline-flex items-center gap-1 text-[11px] text-fw-muted hover:text-fw-warning-text disabled:opacity-50 cursor-pointer"
                     >
                       <PinOff className="w-3 h-3" />
                       <span>{pinBusyId === pinnedEv.id ? 'Updating…' : 'Unpin'}</span>
@@ -2520,7 +2559,7 @@ export function ProfilePage() {
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       {row.read && (
-                        <span className="px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-500/30 text-[10px] font-semibold text-sky-300">
+                        <span className="px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-500/30 text-[10px] font-semibold text-fw-sky-blue">
                           Read
                         </span>
                       )}
@@ -2537,7 +2576,7 @@ export function ProfilePage() {
                         className="p-1.5 rounded-lg hover:bg-fw-surface-3 text-fw-muted hover:text-fw-text cursor-pointer"
                       >
                         {copiedRelayUrl === row.url ? (
-                          <Check className="w-3.5 h-3.5 text-emerald-400" />
+                          <Check className="w-3.5 h-3.5 text-fw-success-text" />
                         ) : (
                           <Copy className="w-3.5 h-3.5" />
                         )}

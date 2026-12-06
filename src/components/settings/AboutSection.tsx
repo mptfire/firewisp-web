@@ -63,14 +63,6 @@ export function AboutSection({ isOpen, onToggle }: AboutSectionProps) {
         </p>
 
         <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => setDevZapOpen(true)}
-            className="flex-1 min-w-[130px] px-3.5 py-2 rounded-xl bg-fw-zap hover:bg-fw-zap text-xs font-bold text-fw-on-primary flex items-center justify-center gap-1.5 transition cursor-pointer"
-          >
-            <Zap className="w-3.5 h-3.5" />
-            Zap {DEVELOPER_NAME}
-          </button>
           <Link
             to={`/p/${DEVELOPER_PUBKEY}`}
             className="flex-1 min-w-[130px] px-3.5 py-2 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 text-xs font-medium text-center text-fw-text-secondary flex items-center justify-center gap-1.5 transition"
@@ -84,6 +76,14 @@ export function AboutSection({ isOpen, onToggle }: AboutSectionProps) {
             <MessageSquare className="w-3.5 h-3.5 text-fw-accent-text" />
             Send Feedback
           </Link>
+          <button
+            type="button"
+            onClick={() => setDevZapOpen(true)}
+            className="flex-1 min-w-[130px] px-3.5 py-2 rounded-xl bg-fw-zap hover:bg-fw-zap text-xs font-bold text-fw-on-primary flex items-center justify-center gap-1.5 transition cursor-pointer"
+          >
+            <Zap className="w-3.5 h-3.5" />
+            Zap {DEVELOPER_NAME}
+          </button>
         </div>
 
         <div className="pt-2 border-t border-fw-outline-variant flex items-center justify-between text-[11px] text-fw-muted">

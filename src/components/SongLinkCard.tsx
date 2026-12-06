@@ -299,7 +299,7 @@ export function SongLinkCard({
           )}
 
           {playbackError && (
-            <div className="text-[11px] text-amber-400">Preview unavailable — open on {song.host}.</div>
+            <div className="text-[11px] text-fw-warning-text">Preview unavailable — open on {song.host}.</div>
           )}
 
           <div className="flex items-center justify-between gap-2 pt-0.5">

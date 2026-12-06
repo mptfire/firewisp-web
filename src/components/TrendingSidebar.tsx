@@ -214,13 +214,13 @@ const TrendingPostCard = memo(function TrendingPostCard({ eventId }: { eventId: 
             </span>
           )}
           {reposts > 0 && (
-            <span className="flex items-center gap-1 text-emerald-400/90">
+            <span className="flex items-center gap-1 text-fw-success-text/90">
               <Repeat2 className="w-3 h-3" />
               {formatCompactCount(reposts, { lowercaseK: true, stripTrailingZero: false })}
             </span>
           )}
           {likes > 0 && (
-            <span className="flex items-center gap-1 text-rose-400/90">
+            <span className="flex items-center gap-1 text-fw-liked-text/90">
               <Heart className="w-3 h-3" />
               {formatCompactCount(likes, { lowercaseK: true, stripTrailingZero: false })}
             </span>
@@ -442,11 +442,11 @@ export function TrendingSidebar() {
           <ModeIcon
             className={`w-3.5 h-3.5 shrink-0 ${
               selectedInterestDTag
-                ? 'text-amber-400'
+                ? 'text-fw-warning-text'
                 : selectedRelaySetDTag
                   ? 'text-cyan-400'
                   : selectedListDTag
-                    ? 'text-purple-400'
+                    ? 'text-fw-verified-text'
                     : 'text-fw-accent-text'
             }`}
           />
@@ -561,7 +561,7 @@ export function TrendingSidebar() {
           {isCustomSetMode && selectedCustomObj && selectedCustomCount === 0 && (
             <Link
               to={emptyManageLink}
-              className="inline-block text-[11px] text-purple-300 hover:underline font-medium"
+              className="inline-block text-[11px] text-fw-verified-text hover:underline font-medium"
             >
               {selectedInterestDTag ? 'Add hashtags →' : selectedRelaySetDTag ? 'Add relays →' : 'Add people →'}
             </Link>

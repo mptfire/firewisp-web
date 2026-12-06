@@ -520,11 +520,11 @@ export function FeedPage() {
         {visibleTabs.map(([id, label, Icon]) => {
           const isCustomTab = isAnyCustomFeedKey(id)
           const inactiveAccent = isInterestFeedKey(id)
-            ? 'text-amber-400'
+            ? 'text-fw-warning-text'
             : isRelaySetFeedKey(id)
               ? 'text-cyan-400'
               : isCustomTab
-                ? 'text-purple-400'
+                ? 'text-fw-verified-text'
                 : ''
           return (
             <button
@@ -560,7 +560,7 @@ export function FeedPage() {
           {tab === 'foryou' ? (
             <>
               <Sparkles className="w-3.5 h-3.5 text-fw-zap-text shrink-0" />
-              <span className="font-medium text-fw-text-secondary shrink-0">
+              <span className="font-medium text-fw-text-secondary min-w-0 leading-snug">
                 {pubkey
                   ? 'For You'
                   : 'For You · Curated Trending & Fire Wisp highlights (sign in to personalize)'}
@@ -577,7 +577,7 @@ export function FeedPage() {
                     title="Include direct posts and reposts from your followed accounts"
                     className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold border transition cursor-pointer ${
                       forYouIncludeFollows
-                        ? 'bg-sky-500/15 border-sky-400/50 text-sky-300'
+                        ? 'bg-sky-500/15 border-sky-400/50 text-fw-sky-blue'
                         : 'bg-fw-surface-0 border-fw-outline-variant text-fw-muted hover:text-fw-text-secondary'
                     }`}
                   >
@@ -598,7 +598,7 @@ export function FeedPage() {
                     title="Include posts from accounts endorsed by your follows (2-hop Web of Trust)"
                     className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold border transition cursor-pointer ${
                       forYouIncludeExtended
-                        ? 'bg-violet-500/15 border-violet-400/50 text-violet-300'
+                        ? 'bg-violet-500/15 border-violet-400/50 text-fw-verified-text'
                         : 'bg-fw-surface-0 border-fw-outline-variant text-fw-muted hover:text-fw-text-secondary'
                     }`}
                   >
@@ -668,7 +668,7 @@ export function FeedPage() {
                     title="Include notes matching your NIP-51 kind-10015 & kind-30015 followed hashtags"
                     className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold border transition cursor-pointer ${
                       forYouIncludeTopics
-                        ? 'bg-emerald-600/20 border-emerald-500/50 text-emerald-300'
+                        ? 'bg-emerald-600/20 border-emerald-500/50 text-fw-success-text'
                         : 'bg-fw-surface-0 border-fw-outline-variant text-fw-muted hover:text-fw-text-secondary'
                     }`}
                   >
@@ -706,9 +706,9 @@ export function FeedPage() {
             </>
           ) : activeListDTag ? (
             <>
-              <List className="w-3.5 h-3.5 text-purple-400 shrink-0" />
+              <List className="w-3.5 h-3.5 text-fw-verified-text shrink-0" />
               {activeList?.isPrivate && (
-                <Lock className="w-3 h-3 text-emerald-400 shrink-0" aria-label="Private list" />
+                <Lock className="w-3 h-3 text-fw-success-text shrink-0" aria-label="Private list" />
               )}
               <span className="truncate">
                 {activeList
@@ -720,9 +720,9 @@ export function FeedPage() {
             </>
           ) : activeInterestDTag ? (
             <>
-              <Hash className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+              <Hash className="w-3.5 h-3.5 text-fw-warning-text shrink-0" />
               {activeInterestSet?.isPrivate && (
-                <Lock className="w-3 h-3 text-emerald-400 shrink-0" aria-label="Private set" />
+                <Lock className="w-3 h-3 text-fw-success-text shrink-0" aria-label="Private set" />
               )}
               <span className="truncate">
                 {activeInterestSet
@@ -736,7 +736,7 @@ export function FeedPage() {
             <>
               <Server className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
               {activeRelaySet?.isPrivate && (
-                <Lock className="w-3 h-3 text-emerald-400 shrink-0" aria-label="Private set" />
+                <Lock className="w-3 h-3 text-fw-success-text shrink-0" aria-label="Private set" />
               )}
               <span className="truncate">
                 {activeRelaySet
@@ -758,7 +758,7 @@ export function FeedPage() {
                   title="Show only zapped posts by authors in your Web of Trust"
                   className={`ml-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border inline-flex items-center gap-1 transition cursor-pointer shrink-0 ${
                     wotFilterZapped
-                      ? 'bg-emerald-500/20 border-emerald-500/45 text-emerald-300'
+                      ? 'bg-emerald-500/20 border-emerald-500/45 text-fw-success-text'
                       : 'bg-fw-surface-0 border-fw-outline-variant text-fw-muted hover:text-fw-text-secondary'
                   }`}
                 >
@@ -775,7 +775,7 @@ export function FeedPage() {
           ) : (
             <>
               <ShieldCheck
-                className={`w-3.5 h-3.5 shrink-0 ${spamFilterEnabled ? 'text-emerald-400' : 'text-fw-muted'}`}
+                className={`w-3.5 h-3.5 shrink-0 ${spamFilterEnabled ? 'text-fw-success-text' : 'text-fw-muted'}`}
               />
               <span className="truncate">
                 {tab === 'trending'
@@ -794,7 +794,7 @@ export function FeedPage() {
                   title="Show only Explore posts from authors inside your Web of Trust"
                   className={`ml-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border inline-flex items-center gap-1 transition cursor-pointer shrink-0 ${
                     wotFilterExplore
-                      ? 'bg-emerald-500/20 border-emerald-500/45 text-emerald-300'
+                      ? 'bg-emerald-500/20 border-emerald-500/45 text-fw-success-text'
                       : 'bg-fw-surface-0 border-fw-outline-variant text-fw-muted hover:text-fw-text-secondary'
                   }`}
                 >
@@ -815,7 +815,7 @@ export function FeedPage() {
                 title={isPinnedActiveList ? 'Unpin from Feed tabs' : 'Pin to Feed tabs'}
                 className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold border transition inline-flex items-center gap-1 cursor-pointer ${
                   isPinnedActiveList
-                    ? 'bg-purple-500/20 border-purple-400/50 text-purple-200'
+                    ? 'bg-purple-500/20 border-purple-400/50 text-fw-verified-text'
                     : 'bg-fw-surface-0 border-fw-outline-variant text-fw-muted hover:text-fw-text'
                 }`}
               >
@@ -824,7 +824,7 @@ export function FeedPage() {
               </button>
               <Link
                 to={activeCustomManagePath}
-                className="text-[11px] text-purple-300 hover:underline whitespace-nowrap"
+                className="text-[11px] text-fw-verified-text hover:underline whitespace-nowrap"
               >
                 Manage
               </Link>
@@ -846,7 +846,7 @@ export function FeedPage() {
               }
               className={`md:hidden px-2 py-0.5 rounded-md text-[10px] font-semibold border transition cursor-pointer ${
                 showRepliesInFollows
-                  ? 'bg-emerald-600/25 border-emerald-500/50 text-emerald-300'
+                  ? 'bg-emerald-600/25 border-emerald-500/50 text-fw-success-text'
                   : 'bg-fw-surface-0 border-fw-outline-variant text-fw-muted hover:text-fw-text-secondary'
               }`}
             >
@@ -886,7 +886,7 @@ export function FeedPage() {
             <span className="flex items-center gap-1.5">
               <Zap className="w-3.5 h-3.5 text-fw-zap-text fill-fw-zap/40" />
               <span>Live Zaps</span>
-              <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 text-[9px] font-bold uppercase">
+              <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-fw-success-text text-[9px] font-bold uppercase">
                 LIVE
               </span>
             </span>
