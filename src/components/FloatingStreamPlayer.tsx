@@ -227,7 +227,7 @@ const MiniChatRow = memo(function MiniChatRow({
                 <Link
                   key={i}
                   to={`/search?q=${encodeURIComponent('#' + seg.tag)}`}
-                  className="text-fw-zap-text hover:underline"
+                  className="text-fw-accent-text hover:underline"
                 >
                   #{seg.tag}
                 </Link>
@@ -326,7 +326,7 @@ const MiniChatRow = memo(function MiniChatRow({
   }
 
   return (
-    <div className="group text-[11px] leading-snug break-words rounded-md px-1 py-0.5 hover:bg-white/[0.03] transition">
+    <div className="group text-[11px] leading-snug break-words rounded-md px-1 py-0.5 hover:bg-fw-surface-2/60 transition">
       {replyParent && (
         <div className="flex items-center gap-1 text-[9px] text-fw-muted mb-0.5 truncate">
           <CornerDownRight className="w-2.5 h-2.5 shrink-0" />

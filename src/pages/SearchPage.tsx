@@ -1669,7 +1669,7 @@ export function SearchPage() {
             <span>
               <strong className="text-fw-text">NIP-05 lookup:</strong> enter an address like{' '}
               <code className="text-fw-accent-text">user@domain</code> (e.g.{' '}
-              <code className="text-fw-zap-text">steve@firewisp.de</code>) or paste an{' '}
+              <code className="text-fw-accent-text">steve@firewisp.de</code>) or paste an{' '}
               <code className="text-fw-text-secondary">npub1…</code> to resolve a profile directly.
             </span>
           </div>
@@ -1688,7 +1688,7 @@ export function SearchPage() {
         <div className="px-4 py-3 border-b border-fw-outline-variant bg-fw-surface-0 space-y-2">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-fw-muted flex items-center gap-1.5">
-              <Clock className="w-3 h-3 text-fw-zap-text" />
+              <Clock className="w-3 h-3 text-fw-accent-text" />
               Recent Searches
             </span>
             <button
@@ -1743,7 +1743,7 @@ export function SearchPage() {
             <div className="flex items-start justify-between gap-2 flex-wrap">
               <div>
                 <h2 className="text-sm font-semibold text-fw-text flex items-center gap-1.5">
-                  <Archive className="w-4 h-4 text-fw-zap-text" />
+                  <Archive className="w-4 h-4 text-fw-accent-text" />
                   <span>Archival Search</span>
                 </h2>
                 <p className="text-[11px] text-fw-muted mt-0.5">
@@ -2484,7 +2484,7 @@ export function SearchPage() {
                           className="px-2.5 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-fw-text-secondary disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer transition"
                         >
                           {archiveLoadingStats ? (
-                            <Loader2 className="w-3 h-3 animate-spin text-fw-zap-text" />
+                            <Loader2 className="w-3 h-3 animate-spin text-fw-accent-text" />
                           ) : archiveEngagement ? (
                             <Check className="w-3 h-3 text-fw-success-text" />
                           ) : (
@@ -2512,7 +2512,7 @@ export function SearchPage() {
                           title="Export matching archive notes as signed Nostr .jsonl events"
                           className="px-2 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-fw-text-secondary inline-flex items-center gap-1 cursor-pointer transition"
                         >
-                          <Download className="w-3 h-3 text-fw-zap-text" />
+                          <Download className="w-3 h-3 text-fw-accent-text" />
                           Export .jsonl
                         </button>
                         <button
@@ -2618,7 +2618,7 @@ export function SearchPage() {
                   <Link
                     key={item.rawEvent.id}
                     to={`/e/${item.targetEventId}`}
-                    className="px-4 py-3 border-b border-fw-outline-variant flex items-center justify-between gap-2 text-xs text-fw-muted hover:bg-white/[0.02] transition"
+                    className="px-4 py-3 border-b border-fw-outline-variant flex items-center justify-between gap-2 text-xs text-fw-muted hover:bg-fw-surface-2/60 transition"
                   >
                     <span className="inline-flex items-center gap-2">
                       <Repeat2 className="w-3.5 h-3.5 text-fw-success-text" />
@@ -2718,13 +2718,13 @@ export function SearchPage() {
             <>
               Searching inside <span className="text-fw-verified-text font-medium">{selectedList.name}</span>{' '}
               ({selectedList.members.length} {selectedList.members.length === 1 ? 'person' : 'people'}).
-              Enter a keyword or <span className="text-fw-zap-text">#hashtag</span> above.
+              Enter a keyword or <span className="text-fw-accent-text">#hashtag</span> above.
             </>
           ) : (
             <>
-              Try searching a person name, <span className="text-fw-zap-text">user@domain</span>,{' '}
-              <span className="text-fw-zap-text">#nostr</span> or{' '}
-              <span className="text-fw-zap-text">#bitcoin</span>, or paste any <code>npub1</code> /{' '}
+              Try searching a person name, <span className="text-fw-accent-text">user@domain</span>,{' '}
+              <span className="text-fw-accent-text">#nostr</span> or{' '}
+              <span className="text-fw-accent-text">#bitcoin</span>, or paste any <code>npub1</code> /{' '}
               <code>note1</code>.
             </>
           )}
@@ -2769,7 +2769,7 @@ export function SearchPage() {
           {showPeopleSection && (
             <div className="border-b border-fw-outline-variant">
               <div className="px-4 py-2 bg-fw-surface-1 border-b border-fw-outline-variant flex items-center gap-1.5 text-xs font-semibold text-fw-text-secondary">
-                <Users className="w-3.5 h-3.5 text-fw-zap-text" />
+                <Users className="w-3.5 h-3.5 text-fw-accent-text" />
                 <span>People ({visiblePeople.length})</span>
               </div>
               <div className="divide-y divide-fw-outline-variant">
@@ -2790,7 +2790,7 @@ export function SearchPage() {
                   return (
                     <div
                       key={pk}
-                      className="px-4 py-3 flex items-center justify-between gap-2 hover:bg-white/[0.02] transition"
+                      className="px-4 py-3 flex items-center justify-between gap-2 hover:bg-fw-surface-2/60 transition"
                     >
                       <Link to={`/p/${pk}`} className="flex items-center gap-3 min-w-0 flex-1">
                         <Avatar src={hit.picture} pubkey={pk} name={name} size="md" />
@@ -2867,7 +2867,7 @@ export function SearchPage() {
           {showHashtagsSection && (
             <div className="border-b border-fw-outline-variant">
               <div className="px-4 py-2 bg-fw-surface-1 border-b border-fw-outline-variant flex items-center gap-1.5 text-xs font-semibold text-fw-text-secondary">
-                <Hash className="w-3.5 h-3.5 text-fw-zap-text" />
+                <Hash className="w-3.5 h-3.5 text-fw-accent-text" />
                 <span>Hashtags ({visibleHashtags.length})</span>
               </div>
               <div className="px-4 py-3 flex flex-wrap gap-2">
@@ -2913,7 +2913,7 @@ export function SearchPage() {
                     <Link
                       key={`${act.hostPubkey}:${act.dTag}`}
                       to={`/live/${naddr}`}
-                      className="px-4 py-3 flex items-center gap-3 hover:bg-white/[0.02] transition"
+                      className="px-4 py-3 flex items-center gap-3 hover:bg-fw-surface-2/60 transition"
                     >
                       {act.image ? (
                         <img
@@ -2925,7 +2925,7 @@ export function SearchPage() {
                         />
                       ) : (
                         <div className="w-20 h-12 rounded-lg bg-fw-surface-1 border border-fw-outline-variant flex items-center justify-center shrink-0">
-                          <Radio className="w-4 h-4 text-fw-zap-text" />
+                          <Radio className="w-4 h-4 text-fw-accent-text" />
                         </div>
                       )}
                       <div className="min-w-0 flex-1">

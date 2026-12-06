@@ -135,7 +135,7 @@ export function AuthModal() {
       <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
         <div className="w-full max-w-lg rounded-2xl bg-fw-surface-1 border border-fw-outline-variant p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
           <div className="flex items-center gap-2.5 mb-2">
-            <ShieldCheck className="w-6 h-6 text-fw-zap-text" />
+            <ShieldCheck className="w-6 h-6 text-fw-accent-text" />
             <h2 className="text-lg font-bold">Back up your Fire Wisp key</h2>
           </div>
           <p className="text-sm text-fw-muted mb-4">
@@ -428,7 +428,7 @@ export function AuthModal() {
                   onClick={() => void startBunkerQr()}
                   className="w-full py-2.5 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 text-xs font-medium flex items-center justify-center gap-2 cursor-pointer"
                 >
-                  <Smartphone className="w-4 h-4 text-fw-zap-text" />
+                  <Smartphone className="w-4 h-4 text-fw-accent-text" />
                   Scan QR with Amber / Mobile Signer
                 </button>
               ) : (

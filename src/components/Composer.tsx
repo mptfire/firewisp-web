@@ -153,7 +153,7 @@ const ComposerPreview = memo(function ComposerPreview({
             }
             if (seg.type === 'hashtag') {
               return (
-                <span key={i} className="text-fw-zap-text">
+                <span key={i} className="text-fw-accent-text">
                   #{seg.tag}
                 </span>
               )
@@ -582,7 +582,7 @@ export function Composer({
         className={`flex gap-3 ${
           compact
             ? ''
-            : 'rounded-2xl bg-fw-surface-1 border-2 border-fw-outline-variant shadow-[0_0_0_1px_#26293b,inset_0_1px_0_rgba(255,255,255,0.03)] p-3.5'
+            : 'rounded-2xl bg-fw-surface-1 border border-fw-outline-variant shadow-sm p-3.5'
         }`}
       >
         <Avatar

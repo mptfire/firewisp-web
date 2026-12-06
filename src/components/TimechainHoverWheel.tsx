@@ -76,7 +76,7 @@ export const TimechainHoverWheel = forwardRef<HTMLElement, TimechainHoverWheelPr
           className="pointer-events-none absolute inset-x-2.5 top-0 h-px"
           style={{
             background:
-              'linear-gradient(90deg, transparent, #9d5a31 37%, #654029 62%, transparent)',
+              'linear-gradient(90deg, transparent, var(--color-primary) 50%, transparent)',
           }}
         />
 
@@ -99,7 +99,7 @@ export const TimechainHoverWheel = forwardRef<HTMLElement, TimechainHoverWheelPr
           {/* Top-Left: TO HALVING */}
           <div className="absolute top-[17px] left-[3px] grid gap-[3px] font-mono leading-[1.25]">
             <span className="text-[8px] font-bold tracking-[0.07em] text-fw-muted flex items-center gap-[5px]">
-              <i className="w-[5px] h-[5px] rounded-[1px] bg-[#ff9145] inline-block" />
+              <i className="w-[5px] h-[5px] rounded-[1px] bg-fw-primary inline-block" />
               TO HALVING
             </span>
             <strong className="text-[12px] font-semibold text-fw-text tabular-nums">
@@ -111,7 +111,7 @@ export const TimechainHoverWheel = forwardRef<HTMLElement, TimechainHoverWheelPr
           {/* Top-Right: TO ADJUST */}
           <div className="absolute top-[17px] right-[3px] grid gap-[3px] font-mono leading-[1.25] text-right">
             <span className="text-[8px] font-bold tracking-[0.07em] text-fw-muted flex items-center justify-end gap-[5px]">
-              <i className="w-[5px] h-[5px] rounded-[1px] bg-[#ef4444] inline-block" />
+              <i className="w-[5px] h-[5px] rounded-[1px] bg-fw-error inline-block" />
               TO ADJUST
             </span>
             <strong className="text-[12px] font-semibold text-fw-text tabular-nums">
@@ -137,9 +137,9 @@ export const TimechainHoverWheel = forwardRef<HTMLElement, TimechainHoverWheelPr
                   x2="46"
                   y2="171"
                 >
-                  <stop stopColor="#e8590c" />
-                  <stop offset="0.54" stopColor="#ff9235" />
-                  <stop offset="1" stopColor="#ffd43b" />
+                  <stop stopColor="var(--color-primary)" />
+                  <stop offset="0.54" stopColor="var(--color-primary-hover)" />
+                  <stop offset="1" stopColor="var(--color-zap)" />
                 </linearGradient>
                 <filter
                   id={glowId}
@@ -153,8 +153,8 @@ export const TimechainHoverWheel = forwardRef<HTMLElement, TimechainHoverWheelPr
                 </filter>
               </defs>
 
-              <circle cx={CENTER} cy={CENTER} r="109" fill="none" stroke="#1b1d27" />
-              <g stroke="#656574" strokeWidth="1">
+              <circle cx={CENTER} cy={CENTER} r="109" fill="none" stroke="var(--color-outline-variant)" />
+              <g stroke="var(--color-muted)" strokeWidth="1">
                 {DIAL_TICKS.map((t) => (
                   <line
                     key={t.key}
@@ -166,15 +166,15 @@ export const TimechainHoverWheel = forwardRef<HTMLElement, TimechainHoverWheelPr
                   />
                 ))}
               </g>
-              <circle cx={CENTER} cy={CENTER} r="91" fill="none" stroke="#1c1e29" strokeWidth="10" />
-              <circle cx={CENTER} cy={CENTER} r="74.5" fill="none" stroke="#252633" />
-              <circle cx={CENTER} cy={CENTER} r="63" fill="none" stroke="#1c1e29" strokeWidth="6" />
-              <circle cx={CENTER} cy={CENTER} r="52" fill="#12131a" stroke="#20222b" />
+              <circle cx={CENTER} cy={CENTER} r="91" fill="none" stroke="var(--color-surface-2)" strokeWidth="10" />
+              <circle cx={CENTER} cy={CENTER} r="74.5" fill="none" stroke="var(--color-outline-variant)" />
+              <circle cx={CENTER} cy={CENTER} r="63" fill="none" stroke="var(--color-surface-2)" strokeWidth="6" />
+              <circle cx={CENTER} cy={CENTER} r="52" fill="var(--color-surface-1)" stroke="var(--color-outline-variant)" />
 
               <path
                 d={halvingArc.d}
                 fill="none"
-                stroke="#ff842c"
+                stroke="var(--color-primary)"
                 strokeWidth="11"
                 opacity="0.23"
                 filter={`url(#${glowId})`}
@@ -189,7 +189,7 @@ export const TimechainHoverWheel = forwardRef<HTMLElement, TimechainHoverWheelPr
               <path
                 d={difficultyArc.d}
                 fill="none"
-                stroke="#ef4444"
+                stroke="var(--color-error)"
                 strokeWidth="5.5"
                 strokeLinecap="round"
               />
@@ -197,8 +197,8 @@ export const TimechainHoverWheel = forwardRef<HTMLElement, TimechainHoverWheelPr
                 cx={halvingArc.endX}
                 cy={halvingArc.endY}
                 r="3"
-                fill="#fff3ba"
-                stroke="#ffd14f"
+                fill="var(--color-surface-1)"
+                stroke="var(--color-primary)"
                 strokeWidth="1.3"
               />
             </svg>

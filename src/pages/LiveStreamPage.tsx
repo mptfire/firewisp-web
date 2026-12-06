@@ -164,7 +164,7 @@ const ChatBubble = memo(function ChatBubble({
                 <Link
                   key={idx}
                   to={`/search?q=${encodeURIComponent('#' + seg.tag)}`}
-                  className="text-fw-zap-text hover:underline"
+                  className="text-fw-accent-text hover:underline"
                 >
                   #{seg.tag}
                 </Link>
@@ -316,7 +316,7 @@ const ChatBubble = memo(function ChatBubble({
 
   return (
     <div
-      className={`group px-2.5 py-1.5 rounded-xl hover:bg-white/[0.03] transition ${
+      className={`group px-2.5 py-1.5 rounded-xl hover:bg-fw-surface-2/60 transition ${
         isMutedMsg ? 'opacity-65' : ''
       }`}
     >
@@ -1270,7 +1270,7 @@ export function LiveStreamPage() {
               <div className="border-b border-fw-outline-variant shrink-0">
                 <div className="px-3 py-2 flex items-center justify-between gap-2 text-xs font-semibold text-fw-text-secondary">
                   <span className="flex items-center gap-1.5 min-w-0">
-                    <MessageCircle className="w-3.5 h-3.5 text-fw-zap-text shrink-0" />
+                    <MessageCircle className="w-3.5 h-3.5 text-fw-accent-text shrink-0" />
                     <span className="truncate">Live Chat</span>
                   </span>
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -1310,7 +1310,7 @@ export function LiveStreamPage() {
                       className={`px-2.5 py-2 text-[11px] font-semibold flex items-center justify-center gap-1.5 min-w-0 border-b-2 transition cursor-pointer ${
                         activeChatSlot === 'primary'
                           ? 'border-fw-primary bg-fw-surface-1 text-fw-text'
-                          : 'border-transparent text-fw-muted hover:text-fw-text hover:bg-white/[0.03]'
+                          : 'border-transparent text-fw-muted hover:text-fw-text hover:bg-fw-surface-2/60'
                       }`}
                     >
                       {activeAudioSlot === 'primary' && (
@@ -1327,7 +1327,7 @@ export function LiveStreamPage() {
                       className={`px-2.5 py-2 text-[11px] font-semibold flex items-center justify-center gap-1.5 min-w-0 border-b-2 border-l border-l-fw-outline-variant transition cursor-pointer ${
                         activeChatSlot === 'companion'
                           ? 'border-fw-primary bg-fw-surface-1 text-fw-text'
-                          : 'border-transparent text-fw-muted hover:text-fw-text hover:bg-white/[0.03]'
+                          : 'border-transparent text-fw-muted hover:text-fw-text hover:bg-fw-surface-2/60'
                       }`}
                     >
                       {activeAudioSlot === 'companion' && (

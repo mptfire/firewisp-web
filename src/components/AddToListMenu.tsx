@@ -132,7 +132,7 @@ export function AddToListMenu({
                 className={`w-full px-2 py-1.5 rounded-lg flex items-center justify-between gap-2 text-left transition cursor-pointer disabled:opacity-50 ${
                   checked
                     ? 'bg-purple-500/20 text-fw-verified-text'
-                    : 'hover:bg-white/[0.05] text-fw-text-secondary'
+                    : 'hover:bg-fw-surface-2/60 text-fw-text-secondary'
                 }`}
               >
                 <span className="flex items-center gap-2 min-w-0">

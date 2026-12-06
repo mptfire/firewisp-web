@@ -208,7 +208,7 @@ export const NostrMusicCard = memo(function NostrMusicCard({
         onClick={(e) => e.stopPropagation()}
         className="my-2 p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant flex items-center gap-3 text-xs text-fw-muted"
       >
-        <Disc3 className="w-4 h-4 text-fw-zap-text animate-spin shrink-0" />
+        <Disc3 className="w-4 h-4 text-fw-accent-text animate-spin shrink-0" />
         <span className="truncate">Loading Nostr audio ({kind === KIND_MUSIC_PLAYLIST ? 'album' : 'track'})…</span>
       </div>
     )
@@ -242,12 +242,12 @@ export const NostrMusicCard = memo(function NostrMusicCard({
           />
         ) : (
           <div className="w-16 h-16 rounded-lg bg-fw-surface-2 border border-fw-outline-variant flex items-center justify-center shrink-0">
-            <Music2 className="w-6 h-6 text-fw-zap-text" />
+            <Music2 className="w-6 h-6 text-fw-accent-text" />
           </div>
         )}
 
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-fw-zap-text">
+          <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-fw-accent-text">
             <span>{playlist ? playlist.type : 'Track'}</span>
             {tracks.length > 1 && <span>· {tracks.length} tracks</span>}
             {(playlist?.released || activeTrack.released) && (
@@ -271,7 +271,7 @@ export const NostrMusicCard = memo(function NostrMusicCard({
             onClick={() => setShowLyrics((v) => !v)}
             className={`px-2 py-1 rounded-lg border text-[11px] font-medium flex items-center gap-1 transition cursor-pointer shrink-0 ${
               showLyrics
-                ? 'bg-fw-zap/15 border-fw-zap/45 text-fw-zap-text'
+                ? 'bg-fw-primary/15 border-fw-primary/45 text-fw-accent-text'
                 : 'bg-fw-surface-2 border-fw-outline-variant text-fw-text-secondary hover:text-fw-text'
             }`}
             title="Toggle lyrics"
@@ -321,15 +321,15 @@ export const NostrMusicCard = memo(function NostrMusicCard({
                 onClick={() => selectTrack(idx, true)}
                 className={`w-full px-3 py-1.5 flex items-center gap-2.5 text-left text-xs transition cursor-pointer ${
                   active
-                    ? 'bg-fw-zap/10 text-fw-zap-text'
+                    ? 'bg-fw-primary/10 text-fw-accent-text'
                     : 'text-fw-text hover:bg-fw-surface-2'
                 }`}
               >
                 <span className="w-5 text-[11px] text-fw-muted tabular-nums shrink-0 flex items-center justify-center">
                   {active && isPlaying ? (
-                    <Pause className="w-3 h-3 text-fw-zap-text" />
+                    <Pause className="w-3 h-3 text-fw-accent-text" />
                   ) : active ? (
-                    <Play className="w-3 h-3 text-fw-zap-text" />
+                    <Play className="w-3 h-3 text-fw-accent-text" />
                   ) : (
                     tr.trackNumber ?? idx + 1
                   )}

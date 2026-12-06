@@ -241,7 +241,7 @@ export function FollowingListModal({
               const rowFollowing = followSet.has(pk.toLowerCase())
 
               return (
-                <div key={pk} className="px-3.5 py-2.5 flex items-center justify-between gap-2.5 hover:bg-white/[0.02]">
+                <div key={pk} className="px-3.5 py-2.5 flex items-center justify-between gap-2.5 hover:bg-fw-surface-2/60">
                   <Link
                     to={`/p/${pk}`}
                     onClick={onClose}

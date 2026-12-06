@@ -550,7 +550,7 @@ export function ListsPage() {
                             setObj.items.slice(0, 4).map((tag) => (
                               <span
                                 key={tag}
-                                className="px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/25 text-[10px] text-fw-zap-text"
+                                className="px-1.5 py-0.5 rounded bg-fw-primary/10 border border-fw-primary/25 text-[10px] text-fw-accent-text"
                               >
                                 #{tag}
                               </span>

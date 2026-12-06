@@ -163,7 +163,7 @@ export function SidebarAudioDeck() {
   return (
     <div
       className={`p-2.5 rounded-2xl bg-fw-surface-1 border transition space-y-2 ${
-        showEq ? 'border-fw-primary/45 shadow-[0_0_16px_-6px_rgba(232,89,12,0.45)]' : 'border-fw-outline-variant'
+        showEq ? 'border-fw-primary/50 shadow-sm' : 'border-fw-outline-variant'
       }`}
     >
       {/* Header + status */}
@@ -297,7 +297,7 @@ export function SidebarAudioDeck() {
           <span
             aria-hidden="true"
             title="100% normal volume"
-            className="absolute left-1/2 -translate-x-1/2 top-0 bottom-0 w-[1.5px] bg-white/30 pointer-events-none z-10 rounded-full"
+            className="absolute left-1/2 -translate-x-1/2 top-0 bottom-0 w-[1.5px] bg-fw-outline/60 pointer-events-none z-10 rounded-full"
           />
           <input
             type="range"
@@ -310,9 +310,9 @@ export function SidebarAudioDeck() {
             style={{
               background: `linear-gradient(90deg, ${
                 isBoosted
-                  ? '#e8590c 0%, #f59f00 50%, #ffd43b ' + fillPct + '%'
-                  : '#e8590c 0%, #ff922b ' + fillPct + '%'
-              }, rgba(255,255,255,0.18) ${fillPct}%, rgba(255,255,255,0.18) 100%)`,
+                  ? 'var(--color-primary) 0%, var(--color-zap) ' + fillPct + '%'
+                  : 'var(--color-primary) 0%, var(--color-primary-hover) ' + fillPct + '%'
+              }, var(--color-outline-variant) ${fillPct}%, var(--color-outline-variant) 100%)`,
             }}
             className="fw-vol-slider w-full h-1.5 rounded-full appearance-none cursor-pointer"
           />

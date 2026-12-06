@@ -365,7 +365,7 @@ export function ListDetailPage() {
             return (
               <div
                 key={pk}
-                className="px-4 py-2.5 border-b border-fw-outline-variant flex items-center justify-between gap-2 hover:bg-white/[0.02]"
+                className="px-4 py-2.5 border-b border-fw-outline-variant flex items-center justify-between gap-2 hover:bg-fw-surface-2/60"
               >
                 <Link to={`/p/${pk}`} className="flex items-center gap-2.5 min-w-0">
                   <Avatar src={prof?.picture} pubkey={pk} name={label} size="sm" />

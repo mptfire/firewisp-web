@@ -331,7 +331,7 @@ export function EditProfileModal({ pubkey, onClose }: EditProfileModalProps) {
                 {uploadingField === 'picture' ? (
                   <Loader2 className="w-3 h-3 animate-spin text-fw-accent-text" />
                 ) : (
-                  <ImagePlus className="w-3 h-3 text-fw-zap-text" />
+                  <ImagePlus className="w-3 h-3 text-fw-accent-text" />
                 )}
                 Upload Avatar
               </button>

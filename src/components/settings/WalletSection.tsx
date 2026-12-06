@@ -110,7 +110,7 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
           className="accent-fw-primary"
         />
       </label>
-      {nwcStatus && <p className="text-xs text-fw-zap-text">{nwcStatus}</p>}
+      {nwcStatus && <p className="text-xs text-fw-accent-text">{nwcStatus}</p>}
     </SettingsSection>
   )
 }

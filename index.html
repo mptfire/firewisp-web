@@ -17,7 +17,11 @@
     <meta name="theme-color" content="#0e0e11" />
     <script src="/theme-boot.js"></script>
     <link rel="canonical" href="https://firewisp.de/" />
+    <link rel="icon" type="image/svg+xml" href="/ember/glyph.svg" />
     <link rel="icon" type="image/png" href="/firewisp-logo.png" />
+    <link rel="icon" sizes="16x16" href="/ember/favicon-16.png" />
+    <link rel="icon" sizes="32x32" href="/ember/favicon-32.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" href="/ember/splash.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
 
@@ -30,21 +34,21 @@
       content="Sovereign, privacy-hardened Nostr client for web and Android with anti-spam PoW relay, Blossom media hosting, and Lightning zaps."
     />
     <meta property="og:url" content="https://firewisp.de/" />
-    <meta property="og:image" content="https://firewisp.de/firewisp-icon-512.png" />
+    <meta property="og:image" content="https://firewisp.de/ember/social.png" />
 
     <!-- Twitter / Social Card -->
-    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="Fire Wisp — Privacy-Focused Nostr Client" />
     <meta
       name="twitter:description"
       content="Sovereign, privacy-hardened Nostr client for web and Android. Direct APK and Zapstore downloads available."
     />
-    <meta name="twitter:image" content="https://firewisp.de/firewisp-icon-512.png" />
+    <meta name="twitter:image" content="https://firewisp.de/ember/social.png" />
   </head>
-  <body class="bg-fw-background text-fw-on-background antialiased selection:bg-fw-primary/30 selection:text-fw-text">
+  <body class="bg-fw-background text-fw-on-background antialiased selection:bg-fw-primary-container selection:text-fw-on-primary-container">
     <div id="root"></div>
     <noscript>
-      <main style="max-width:680px;margin:48px auto;padding:24px;font-family:system-ui,-apple-system,sans-serif;line-height:1.6;color:#f4f1ea;">
+      <main style="max-width:680px;margin:48px auto;padding:24px;font-family:system-ui,-apple-system,sans-serif;line-height:1.6;color:var(--color-text, CanvasText);">
         <img src="/firewisp-logo.png" alt="Fire Wisp logo" width="80" height="80" />
         <h1>Fire Wisp — Privacy-Focused Nostr Client</h1>
         <p>
@@ -55,8 +59,8 @@
         </p>
         <p>
           Enable JavaScript to use the interactive Fire Wisp web app, or download the Android app
-          directly from <a href="https://app.firewisp.de/" style="color:#ff7b29;">app.firewisp.de</a>
-          or <a href="https://zapstore.dev" style="color:#ff7b29;">Zapstore</a>.
+          directly from <a href="https://app.firewisp.de/" style="color:var(--color-accent-text, LinkText);">app.firewisp.de</a>
+          or <a href="https://zapstore.dev" style="color:var(--color-accent-text, LinkText);">Zapstore</a>.
         </p>
       </main>
     </noscript>

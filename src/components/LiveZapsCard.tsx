@@ -85,7 +85,7 @@ function ZapCommentBody({ comment }: { comment: string }) {
               </a>
             )
           }
-          if (seg.type === 'hashtag') return <span key={idx} className="text-fw-zap-text">#{seg.tag}</span>
+          if (seg.type === 'hashtag') return <span key={idx} className="text-fw-accent-text">#{seg.tag}</span>
           return null
         })}
       </div>

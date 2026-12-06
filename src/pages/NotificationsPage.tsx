@@ -144,7 +144,7 @@ export function NotificationsPage() {
   if (!pubkey) {
     return (
       <div className="p-10 text-center space-y-3">
-        <Bell className="w-8 h-8 mx-auto text-fw-zap-text" />
+        <Bell className="w-8 h-8 mx-auto text-fw-accent-text" />
         <h1 className="text-lg font-bold">Notifications</h1>
         <p className="text-sm text-fw-muted">Sign in to see replies, likes, reposts, and zaps.</p>
         <button
@@ -304,7 +304,7 @@ export function NotificationsPage() {
           return (
             <div
               key={ev.id}
-              className={`flex items-start gap-2.5 px-4 py-3 border-b border-fw-outline-variant hover:bg-white/[0.03] transition ${
+              className={`flex items-start gap-2.5 px-4 py-3 border-b border-fw-outline-variant hover:bg-fw-surface-2/60 transition ${
                 isUnread ? 'bg-emerald-500/[0.06] border-l-2 border-l-emerald-400' : ''
               }`}
             >

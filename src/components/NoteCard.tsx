@@ -432,7 +432,7 @@ const LiveStreamEmbedCard = memo(function LiveStreamEmbedCard({
 
       <Link
         to={`/live/${bech32}`}
-        className="p-3 flex items-center justify-between gap-2.5 hover:bg-white/[0.03] transition"
+        className="p-3 flex items-center justify-between gap-2.5 hover:bg-fw-surface-2/60 transition"
       >
         <div className="flex items-center gap-2.5 min-w-0">
           <Avatar src={profile?.picture} pubkey={displayPk} name={hostName} size="sm" />
@@ -1064,7 +1064,7 @@ export const NoteCard = memo(function NoteCard({
   return (
     <article
       onClick={handleCardClick}
-      className="border-b border-fw-outline-variant px-4 py-3.5 hover:bg-white/[0.02] transition cursor-pointer"
+      className="border-b border-fw-outline-variant px-4 py-3.5 hover:bg-fw-surface-2/60 transition cursor-pointer"
     >
       {repostedByPubkey && (
         <div className="flex items-center gap-1.5 text-xs text-fw-muted mb-2 pl-12">
@@ -1225,7 +1225,7 @@ export const NoteCard = memo(function NoteCard({
                       >
                         {isFollowingAuthor ? (
                           <>
-                            <UserMinus className="w-3.5 h-3.5 text-fw-zap-text" />
+                            <UserMinus className="w-3.5 h-3.5 text-fw-accent-text" />
                             <span className="truncate">Unfollow {displayName}</span>
                           </>
                         ) : (
@@ -1241,7 +1241,7 @@ export const NoteCard = memo(function NoteCard({
                         setSaveSetOpen(true)
                         setMenuOpen(false)
                       }}
-                      className="w-full px-3 py-2 text-left text-fw-zap-text hover:bg-fw-surface-3 font-medium flex items-center gap-2 cursor-pointer"
+                      className="w-full px-3 py-2 text-left text-fw-accent-text hover:bg-fw-surface-3 font-medium flex items-center gap-2 cursor-pointer"
                     >
                       <Bookmark className="w-3.5 h-3.5" />
                       Save to bookmark list…
@@ -1346,7 +1346,7 @@ export const NoteCard = memo(function NoteCard({
                       <span key={i} className="inline-flex items-center group">
                         <Link
                           to={`/search?q=${encodeURIComponent('#' + seg.tag)}`}
-                          className="text-fw-zap-text hover:underline"
+                          className="text-fw-accent-text hover:underline"
                         >
                           #{seg.tag}
                         </Link>
@@ -1513,7 +1513,7 @@ export const NoteCard = memo(function NoteCard({
               onClick={(e) => e.stopPropagation()}
               className="mt-2 p-2.5 rounded-xl bg-fw-surface-2 border border-fw-outline-variant text-xs text-fw-text-secondary"
             >
-              <span className="font-semibold text-fw-zap-text mr-1.5">ALT:</span>
+              <span className="font-semibold text-fw-accent-text mr-1.5">ALT:</span>
               {altPreview}
             </div>
           )}
@@ -1681,7 +1681,7 @@ export const NoteCard = memo(function NoteCard({
                 aria-expanded={reactPickerOpen}
                 className={`p-1.5 rounded-lg transition cursor-pointer ${
                   reactPickerOpen
-                    ? 'text-fw-zap-text bg-fw-surface-2'
+                    ? 'text-fw-accent-text bg-fw-surface-2'
                     : 'text-fw-muted hover:text-fw-text hover:bg-fw-surface-3'
                 }`}
               >

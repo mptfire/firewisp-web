@@ -99,7 +99,7 @@
 
   /* Effects & perimeter tokens */
   --fw-effect-10: #f59f00;
-  --fw-effect-11: rgba(232, 89, 12, 0.7);
+  --fw-effect-11: color-mix(in srgb, var(--color-primary) 65%, transparent);
   --fw-effect-12: rgba(245, 159, 0, 0.25);
   --fw-effect-13: rgba(245, 159, 0, 0.22);
   --fw-effect-14: #ffe066;
@@ -113,9 +113,9 @@
   --fw-effect-22: rgba(255, 232, 102, 0.72);
   --fw-effect-23: color-mix(in srgb, var(--color-text) 5%, transparent);
   --fw-effect-39: #000000;
-  --fw-effect-56: rgba(232, 89, 12, 0.5);
+  --fw-effect-56: color-mix(in srgb, var(--color-primary) 50%, transparent);
   --fw-effect-57: rgba(255, 255, 255, 0.05);
-  --fw-effect-58: rgba(232, 89, 12, 0.4);
+  --fw-effect-58: color-mix(in srgb, var(--color-primary) 40%, transparent);
 
   /* Media player stays dark-framed across all themes */
   --fw-media: var(--ink);

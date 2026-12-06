@@ -63,7 +63,7 @@ export function BookmarksPage() {
     <div>
       <div className="sticky top-[calc(52px+env(safe-area-inset-top,0px))] md:top-0 z-20 bg-fw-surface-0/90 backdrop-blur-md border-b border-fw-outline-variant px-4 py-3.5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Bookmark className="w-4 h-4 text-fw-zap-text" />
+          <Bookmark className="w-4 h-4 text-fw-accent-text" />
           <h1 className="font-bold text-base">Bookmarks ({bookmarks.length})</h1>
         </div>
         <Link

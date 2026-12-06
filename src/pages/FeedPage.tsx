@@ -545,7 +545,7 @@ export function FeedPage() {
             >
               <Icon
                 className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${
-                  tab === id ? 'text-fw-zap-text' : inactiveAccent
+                  tab === id ? 'text-fw-accent-text' : inactiveAccent
                 }`}
               />
               <span className="max-w-[140px] truncate">{label}</span>
@@ -559,7 +559,7 @@ export function FeedPage() {
         <div className="flex flex-wrap items-center gap-1.5 text-fw-muted min-w-0">
           {tab === 'foryou' ? (
             <>
-              <Sparkles className="w-3.5 h-3.5 text-fw-zap-text shrink-0" />
+              <Sparkles className="w-3.5 h-3.5 text-fw-accent-text shrink-0" />
               <span className="font-medium text-fw-text-secondary min-w-0 leading-snug">
                 {pubkey
                   ? 'For You'
@@ -686,7 +686,7 @@ export function FeedPage() {
             </>
           ) : tab === 'extended' ? (
             <>
-              <Network className="w-3.5 h-3.5 text-fw-zap-text shrink-0" />
+              <Network className="w-3.5 h-3.5 text-fw-accent-text shrink-0" />
               <span className="truncate">
                 {loadingExtendedGraph
                   ? 'Building your 2-hop Web of Trust graph…'
@@ -697,7 +697,7 @@ export function FeedPage() {
             </>
           ) : tab === 'following' ? (
             <>
-              <Users className="w-3.5 h-3.5 text-fw-zap-text shrink-0" />
+              <Users className="w-3.5 h-3.5 text-fw-accent-text shrink-0" />
               <span className="truncate">
                 {pubkey
                   ? `Following ${follows.length.toLocaleString()} accounts`
@@ -769,7 +769,7 @@ export function FeedPage() {
             </>
           ) : tab === 'firewisp' ? (
             <>
-              <Flame className="w-3.5 h-3.5 text-fw-zap-text shrink-0" />
+              <Flame className="w-3.5 h-3.5 text-fw-accent-text shrink-0" />
               <span className="truncate">Fire Wisp anti-spam relay (wss://relay.firewisp.de)</span>
             </>
           ) : (

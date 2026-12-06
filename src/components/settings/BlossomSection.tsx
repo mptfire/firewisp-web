@@ -61,7 +61,7 @@ export function BlossomSection({ isOpen, onToggle }: BlossomSectionProps) {
                   title="Move to top as primary Blossom server"
                   className="px-2 py-1 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 text-[10px] font-medium text-fw-text-secondary hover:text-fw-text flex items-center gap-1 cursor-pointer"
                 >
-                  <ArrowUp className="w-3 h-3 text-fw-zap-text" />
+                  <ArrowUp className="w-3 h-3 text-fw-accent-text" />
                   Primary
                 </button>
               )}

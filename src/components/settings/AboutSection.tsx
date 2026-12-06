@@ -38,7 +38,7 @@ export function AboutSection({ isOpen, onToggle }: AboutSectionProps) {
       id="about"
       title="About"
       icon={Info}
-      badge={<span className="text-[11px] text-fw-zap-text">v{appVersion}</span>}
+      badge={<span className="text-[11px] text-fw-accent-text">v{appVersion}</span>}
       isOpen={isOpen}
       onToggle={onToggle}
     >

@@ -48,7 +48,7 @@ export function AndroidSection({ isOpen, onToggle }: AndroidSectionProps) {
             rel="noopener noreferrer"
             className="flex-1 min-w-[140px] px-3.5 py-2 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 text-xs font-medium text-center text-fw-text-secondary flex items-center justify-center gap-1.5 transition"
           >
-            <Code2 className="w-3.5 h-3.5 text-fw-zap-text" />
+            <Code2 className="w-3.5 h-3.5 text-fw-accent-text" />
             Build from GitHub
           </a>
         </div>

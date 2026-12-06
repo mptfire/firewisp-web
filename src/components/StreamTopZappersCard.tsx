@@ -60,7 +60,7 @@ export function StreamTopZappersCard({ compact = false }: { compact?: boolean })
               idx === 0
                 ? 'bg-fw-zap/25 text-fw-zap-text border-fw-zap/45'
                 : idx === 1
-                  ? 'bg-slate-400/20 text-slate-200 border-slate-400/35'
+                  ? 'bg-fw-surface-2 text-fw-text-secondary border-fw-outline-variant'
                   : idx === 2
                     ? 'bg-fw-primary/25 text-fw-accent-text border-fw-primary/40'
                     : 'bg-fw-surface-2 text-fw-muted border-fw-outline-variant'
@@ -69,7 +69,7 @@ export function StreamTopZappersCard({ compact = false }: { compact?: boolean })
               <Link
                 key={z.pubkey}
                 to={`/p/${z.pubkey}`}
-                className="flex items-center justify-between gap-2 px-1.5 py-1 rounded-xl hover:bg-white/[0.04] transition group"
+                className="flex items-center justify-between gap-2 px-1.5 py-1 rounded-xl hover:bg-fw-surface-2/60 transition group"
                 title={`${name} · ${z.totalSats.toLocaleString()} sats (${z.zapCount} ${z.zapCount === 1 ? 'zap' : 'zaps'})`}
               >
                 <div className="flex items-center gap-1.5 min-w-0">

@@ -537,7 +537,7 @@ export function SetDetailPage() {
               {setObj.items.map((tag) => (
                 <span
                   key={tag}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-fw-surface-1 border border-fw-outline-variant text-xs font-medium text-fw-zap-text"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-fw-surface-1 border border-fw-outline-variant text-xs font-medium text-fw-accent-text"
                 >
                   <Link to={`/search?q=${encodeURIComponent('#' + tag)}`} className="hover:underline">
                     #{tag}

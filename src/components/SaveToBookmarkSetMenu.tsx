@@ -99,7 +99,7 @@ export function SaveToBookmarkSetMenu({ noteId, onClose }: SaveToBookmarkSetMenu
       >
         <div className="px-4 py-3 border-b border-fw-outline-variant flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">
-            <Bookmark className="w-4 h-4 text-fw-zap-text shrink-0" />
+            <Bookmark className="w-4 h-4 text-fw-accent-text shrink-0" />
             <h2 className="text-sm font-semibold text-fw-text truncate">Save to bookmark list</h2>
           </div>
           <button
@@ -127,7 +127,7 @@ export function SaveToBookmarkSetMenu({ noteId, onClose }: SaveToBookmarkSetMenu
                   type="button"
                   disabled={busy || setObj.isLocked}
                   onClick={() => void handleToggle(setObj.dTag, checked)}
-                  className="w-full px-4 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-white/[0.04] transition cursor-pointer disabled:opacity-50"
+                  className="w-full px-4 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-fw-surface-2/60 transition cursor-pointer disabled:opacity-50"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">

@@ -169,7 +169,7 @@ function ProfileZapColumn({
             const cp = profiles[zap.counterpartyPubkey]
             const cpName = formatCounterpartyName(zap.counterpartyPubkey, profiles)
             return (
-              <div key={`${direction}-${zap.id}`} className="px-4 py-3 flex items-start gap-2.5 hover:bg-white/[0.02]">
+              <div key={`${direction}-${zap.id}`} className="px-4 py-3 flex items-start gap-2.5 hover:bg-fw-surface-2/60">
                 <Link to={`/p/${zap.counterpartyPubkey}`} className="shrink-0 mt-0.5">
                   <Avatar
                     src={cp?.picture}
@@ -1695,7 +1695,7 @@ export function ProfilePage() {
                 onClick={() => setEditOpen(true)}
                 className="px-3 py-1.5 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-2 border border-fw-outline-variant hover:border-fw-primary text-xs font-semibold text-fw-text flex items-center gap-1.5 transition cursor-pointer"
               >
-                <Pencil className="w-3.5 h-3.5 text-fw-zap-text" />
+                <Pencil className="w-3.5 h-3.5 text-fw-accent-text" />
                 <span>Edit Profile</span>
               </button>
             ) : (
@@ -1829,7 +1829,7 @@ export function ProfilePage() {
                   <Link
                     key={i}
                     to={`/search?q=${encodeURIComponent('#' + seg.tag)}`}
-                    className="text-fw-zap-text hover:underline"
+                    className="text-fw-accent-text hover:underline"
                   >
                     #{seg.tag}
                   </Link>
@@ -2134,7 +2134,7 @@ export function ProfilePage() {
                 <Link
                   key={`${act.hostPubkey}:${act.dTag}`}
                   to={`/live/${naddr}`}
-                  className="px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-white/[0.02] transition"
+                  className="px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-fw-surface-2/60 transition"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     {act.image ? (
@@ -2147,7 +2147,7 @@ export function ProfilePage() {
                       />
                     ) : (
                       <div className="w-24 h-14 rounded-lg bg-fw-surface-1 border border-fw-outline-variant flex items-center justify-center shrink-0">
-                        <Radio className="w-5 h-5 text-fw-zap-text" />
+                        <Radio className="w-5 h-5 text-fw-accent-text" />
                       </div>
                     )}
                     <div className="min-w-0">
@@ -2162,7 +2162,7 @@ export function ProfilePage() {
                           {statusLabel}
                         </span>
                         {act.recordingUrl && (
-                          <span className="px-1.5 py-0.5 rounded bg-fw-zap/15 border border-fw-zap/35 text-[10px] font-medium text-fw-zap-text">
+                          <span className="px-1.5 py-0.5 rounded bg-fw-primary/15 border border-fw-primary/35 text-[10px] font-medium text-fw-accent-text">
                             Recording
                           </span>
                         )}
@@ -2225,7 +2225,7 @@ export function ProfilePage() {
                 <Link
                   key={`like-${r.id}`}
                   to={`/e/${r.targetEventId}`}
-                  className="px-4 py-3 border-b border-fw-outline-variant hover:bg-white/[0.02] flex items-center justify-between gap-3 text-xs transition"
+                  className="px-4 py-3 border-b border-fw-outline-variant hover:bg-fw-surface-2/60 flex items-center justify-between gap-3 text-xs transition"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <span className="w-7 h-7 rounded-lg bg-fw-surface-1 border border-fw-outline-variant flex items-center justify-center text-sm shrink-0">
@@ -2278,7 +2278,7 @@ export function ProfilePage() {
           <div>
             <div className="px-4 py-2 bg-fw-surface-0 border-b border-fw-outline-variant flex items-center justify-between gap-2 text-xs text-fw-muted">
               <span className="inline-flex items-center gap-1.5">
-                <Bookmark className="w-3.5 h-3.5 text-fw-zap-text" />
+                <Bookmark className="w-3.5 h-3.5 text-fw-accent-text" />
                 <span>Public NIP-51 bookmarks ({profileBookmarkIds.length})</span>
               </span>
               {isMe && (
@@ -2393,7 +2393,7 @@ export function ProfilePage() {
                     <Link
                       key={`react-${r.id}`}
                       to={`/e/${r.targetEventId}`}
-                      className="px-4 py-2.5 border-b border-fw-outline-variant hover:bg-white/[0.02] flex items-center justify-between gap-3 text-xs transition"
+                      className="px-4 py-2.5 border-b border-fw-outline-variant hover:bg-fw-surface-2/60 flex items-center justify-between gap-3 text-xs transition"
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <span className="w-7 h-7 rounded-lg bg-fw-surface-1 border border-fw-outline-variant flex items-center justify-center text-sm shrink-0">
@@ -2517,7 +2517,7 @@ export function ProfilePage() {
           >
             <div className="px-4 py-3 border-b border-fw-outline-variant flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
-                <Radio className="w-4 h-4 text-fw-zap-text shrink-0" />
+                <Radio className="w-4 h-4 text-fw-accent-text shrink-0" />
                 <h2 className="font-bold text-sm text-fw-text truncate">
                   {displayName}&apos;s Relays ({relayRows.length})
                 </h2>
@@ -2542,7 +2542,7 @@ export function ProfilePage() {
                 return (
                   <div
                     key={row.url}
-                    className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-white/[0.02]"
+                    className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-fw-surface-2/60"
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       <span

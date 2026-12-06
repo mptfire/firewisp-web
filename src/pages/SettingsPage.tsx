@@ -1037,7 +1037,7 @@ export function SettingsPage() {
                 }}
                 className="px-2.5 py-1.5 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-fw-text-secondary disabled:opacity-40 inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <Download className="w-3.5 h-3.5 text-fw-zap-text" />
+                <Download className="w-3.5 h-3.5 text-fw-accent-text" />
                 Export JSON
               </button>
 
@@ -1983,9 +1983,9 @@ export function SettingsPage() {
                 className="px-2.5 py-1 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 disabled:opacity-50 border border-fw-outline-variant text-[11px] font-medium text-fw-text-secondary hover:text-fw-text flex items-center gap-1.5 cursor-pointer"
               >
                 {muteListSyncStatus === 'syncing' ? (
-                  <Loader2 className="w-3 h-3 animate-spin text-fw-zap-text" />
+                  <Loader2 className="w-3 h-3 animate-spin text-fw-accent-text" />
                 ) : (
-                  <RotateCcw className="w-3 h-3 text-fw-zap-text" />
+                  <RotateCcw className="w-3 h-3 text-fw-accent-text" />
                 )}
                 {muteListSyncStatus === 'syncing' ? 'Syncing…' : 'Sync Nostr Mute List'}
               </button>
@@ -2002,7 +2002,7 @@ export function SettingsPage() {
             Your Nostr account has an encrypted private mute list (kind 10000) that hasn&apos;t been decrypted yet. Click <strong>Sync Nostr Mute List</strong> and approve decryption in your signer so new blocks merge safely without overwriting it.
           </p>
         )}
-        {muteSyncMsg && <p className="text-xs text-fw-zap-text">{muteSyncMsg}</p>}
+        {muteSyncMsg && <p className="text-xs text-fw-accent-text">{muteSyncMsg}</p>}
         <form
           onSubmit={(e) => {
             e.preventDefault()
@@ -2063,7 +2063,7 @@ export function SettingsPage() {
             <button
               type="button"
               onClick={() => setMutedTagsOpen((o) => !o)}
-              className="w-full px-3 py-2.5 flex items-center justify-between text-xs font-medium text-fw-text-secondary hover:bg-white/[0.03] cursor-pointer"
+              className="w-full px-3 py-2.5 flex items-center justify-between text-xs font-medium text-fw-text-secondary hover:bg-fw-surface-2/60 cursor-pointer"
             >
               <span>Muted hashtags — Local &amp; Public ({settings.mutedHashtags.length})</span>
               <ChevronDown
@@ -2091,7 +2091,7 @@ export function SettingsPage() {
             <button
               type="button"
               onClick={() => setMutedUsersOpen((o) => !o)}
-              className="w-full px-3 py-2.5 flex items-center justify-between text-xs font-medium text-fw-text-secondary hover:bg-white/[0.03] cursor-pointer"
+              className="w-full px-3 py-2.5 flex items-center justify-between text-xs font-medium text-fw-text-secondary hover:bg-fw-surface-2/60 cursor-pointer"
             >
               <span>Blocked / Muted users — Local &amp; Public ({settings.mutedPubkeys.length})</span>
               <ChevronDown
@@ -2139,7 +2139,7 @@ export function SettingsPage() {
             <button
               type="button"
               onClick={() => setPrivateMutedUsersOpen((o) => !o)}
-              className="w-full px-3 py-2.5 flex items-center justify-between text-xs font-medium text-fw-text-secondary hover:bg-white/[0.03] cursor-pointer"
+              className="w-full px-3 py-2.5 flex items-center justify-between text-xs font-medium text-fw-text-secondary hover:bg-fw-surface-2/60 cursor-pointer"
             >
               <span className="flex items-center gap-1.5">
                 <Shield className="w-3.5 h-3.5 text-fw-success-text shrink-0" />

@@ -113,7 +113,7 @@ function DmBubble({
                   <Link
                     key={idx}
                     to={`/search?q=${encodeURIComponent('#' + seg.tag)}`}
-                    className="text-fw-zap-text hover:underline"
+                    className="text-fw-accent-text hover:underline"
                   >
                     #{seg.tag}
                   </Link>
@@ -492,7 +492,7 @@ export function MessagesPage() {
                         setPeerQuery('')
                         navigate(`/messages/${hit.pubkey}`)
                       }}
-                      className="w-full px-2.5 py-2 flex items-center gap-2 hover:bg-white/[0.04] text-left transition cursor-pointer"
+                      className="w-full px-2.5 py-2 flex items-center gap-2 hover:bg-fw-surface-2/60 text-left transition cursor-pointer"
                     >
                       <Avatar
                         src={hit.picture}
@@ -545,7 +545,7 @@ export function MessagesPage() {
                   className={`w-full px-3.5 py-3 flex items-center gap-2.5 text-left transition cursor-pointer ${
                     isSelected
                       ? 'bg-fw-primary/12 border-l-2 border-l-fw-primary'
-                      : 'hover:bg-white/[0.03]'
+                      : 'hover:bg-fw-surface-2/60'
                   }`}
                 >
                   <Avatar

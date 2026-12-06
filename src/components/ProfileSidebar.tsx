@@ -353,7 +353,7 @@ export function ProfileSidebar({ pubkey: rawPubkey }: ProfileSidebarProps) {
               {relaySearchBusy ? (
                 <Loader2 className="w-3 h-3 animate-spin text-fw-accent-text" />
               ) : (
-                <Sparkles className="w-3 h-3 text-fw-zap-text" />
+                <Sparkles className="w-3 h-3 text-fw-accent-text" />
               )}
               <span>{relaySearchBusy ? 'Searching relays…' : 'Search relays for older posts'}</span>
             </button>
