@@ -27,6 +27,11 @@
   }
 }
 
+.fw-feed-item {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 260px;
+}
+
 .ember-gradient {
   background: linear-gradient(135deg, #e8590c 0%, #f59f00 100%);
 }

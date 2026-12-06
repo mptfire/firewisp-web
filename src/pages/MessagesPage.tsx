@@ -18,6 +18,7 @@ import { formatChatTime, formatRelativeTime } from '../lib/format'
 import { parseNoteContent, type MediaAttachment } from '../lib/nostr/content'
 import { groupDmConversations, parseDmPeerInput } from '../lib/nostr/dmView'
 import type { DecryptedDm } from '../lib/nostr/nip17'
+import { containsNsecSecret, NSEC_BLOCK_MESSAGE } from '../lib/nostr/nsecGuard'
 import { matchProfilesLocally } from '../lib/nostr/profileSearch'
 import { sanitizePublicHttpsUrl } from '../lib/sanitize'
 import { useAuthStore } from '../lib/store/useAuthStore'
@@ -405,6 +406,10 @@ export function MessagesPage() {
     if (!activePeer || sending) return
     const clean = draft.trim()
     if (!clean) return
+    if (containsNsecSecret(clean)) {
+      setSendError(NSEC_BLOCK_MESSAGE)
+      return
+    }
     setSendError(null)
     setSending(true)
     try {
@@ -693,6 +698,13 @@ export function MessagesPage() {
                 onChange={(e) => {
                   setDraft(e.target.value)
                   if (sendError) setSendError(null)
+                }}
+                onPaste={(e) => {
+                  const pastedText = e.clipboardData?.getData('text/plain')
+                  if (pastedText && containsNsecSecret(pastedText)) {
+                    e.preventDefault()
+                    setSendError(NSEC_BLOCK_MESSAGE)
+                  }
                 }}
                 autoComplete="off"
                 placeholder="Write an encrypted message…"

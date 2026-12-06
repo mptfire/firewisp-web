@@ -27,11 +27,27 @@ export function getCommittedDifficulty(tags: string[][]): number {
   return 0
 }
 
+const POW_VERIFY_CACHE_MAX = 500
+const powVerifyCache = new Map<string, number>()
+
 export function verifyEventPow(id: string, tags: string[][]): number {
   const committed = getCommittedDifficulty(tags)
   if (committed <= 0) return 0
+  const cacheKey = `${id}:${committed}`
+  const cached = powVerifyCache.get(cacheKey)
+  if (cached !== undefined) {
+    powVerifyCache.delete(cacheKey)
+    powVerifyCache.set(cacheKey, cached)
+    return cached
+  }
   const actual = countLeadingZeroBits(id)
-  return actual >= committed ? actual : 0
+  const verified = actual >= committed ? actual : 0
+  if (powVerifyCache.size >= POW_VERIFY_CACHE_MAX) {
+    const oldest = powVerifyCache.keys().next().value
+    if (oldest !== undefined) powVerifyCache.delete(oldest)
+  }
+  powVerifyCache.set(cacheKey, verified)
+  return verified
 }
 
 /**

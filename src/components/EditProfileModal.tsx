@@ -8,6 +8,13 @@ import { FIREWISP_RELAY } from '../lib/constants'
 import { uploadToBlossom } from '../lib/nostr/blossom'
 import { nostrPool } from '../lib/nostr/pool'
 import {
+  checkReplaceableOverwrite,
+  confirmReplaceableOverwrite,
+  countEventReplaceableItems,
+  countProfileFieldsFromEvent,
+  recordReplaceableBaseline,
+} from '../lib/nostr/replaceableBaseline'
+import {
   buildProfileUpdateEvent,
   countPreservedCustomFields,
   fetchLatestOwnProfileEvent,
@@ -220,6 +227,15 @@ export function EditProfileModal({ pubkey, onClose }: EditProfileModalProps) {
     setError(null)
     try {
       const unsigned = buildProfileUpdateEvent(latestRawEvent, draft, pubkey)
+      const prevBaseline = latestRawEvent ? countProfileFieldsFromEvent(latestRawEvent) : 0
+      const nextCount = countEventReplaceableItems(unsigned)
+      const overwriteWarning = checkReplaceableOverwrite(pubkey, 0, nextCount, {
+        baselineCount: prevBaseline,
+      })
+      if (!confirmReplaceableOverwrite(overwriteWarning)) {
+        setSaving(false)
+        return
+      }
       const signed = await signer.signEvent(unsigned)
       if (!verifyEvent(signed)) {
         throw new Error('Signed profile event failed verification')
@@ -231,6 +247,7 @@ export function EditProfileModal({ pubkey, onClose }: EditProfileModalProps) {
         throw new Error('Relays did not accept the profile update.')
       }
 
+      recordReplaceableBaseline(pubkey, 0, nextCount)
       const store = useNostrStore.getState()
       store.ingestEvent(signed)
       store.setToast(`Profile updated (${okCount}/${writeRelays.length} relays)`)

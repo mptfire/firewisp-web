@@ -3,6 +3,7 @@ import { verifyEvent, type Event } from 'nostr-tools/pure'
 import type { Filter } from 'nostr-tools/filter'
 import { MAX_VERIFIED_EVENTS } from '../constants'
 import { sanitizeRelayUrl } from '../sanitize'
+import { createGuardedWebSocket } from './wsGuard'
 
 export type RelayStatus = 'connecting' | 'connected' | 'disconnected' | 'error'
 
@@ -198,11 +199,16 @@ export interface FireWispPoolOptions {
 
 export class FireWispPool {
   // F1: Auto-reconnect dropped sockets + replay openSubs with since=lastEmitted;
-  // enablePing detects silent zombie WebSockets on long-open windows.
-  private pool = new SimplePool({
-    enableReconnect: true,
-    enablePing: true,
-  })
+  // enablePing detects silent zombie WebSockets on long-open windows;
+  // wsGuard bounds and closes abandoned CONNECTING sockets from nostr-tools.
+  private pool = (() => {
+    const guardedWs = createGuardedWebSocket()
+    return new SimplePool({
+      enableReconnect: true,
+      enablePing: true,
+      ...(guardedWs ? { websocketImplementation: guardedWs } : {}),
+    })
+  })()
   private statuses = new Map<string, RelayStatus>()
   private statusListeners = new Set<(statuses: Record<string, RelayStatus>) => void>()
   private probeSockets = new Map<string, number>()

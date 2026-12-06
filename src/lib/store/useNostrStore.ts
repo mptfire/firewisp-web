@@ -86,6 +86,12 @@ import {
 } from '../nostr/lists'
 import { evaluateNoteSpam, foldConfusables, INVISIBLE_CHAR_RE, isTopLevelNote } from '../nostr/spamFilter'
 import { parseLiveZapReceipt } from '../nostr/zapsFeed'
+import {
+  checkReplaceableOverwrite,
+  confirmReplaceableOverwrite,
+  countMuteListItems,
+  recordReplaceableBaseline,
+} from '../nostr/replaceableBaseline'
 import { fetchGlobalTrendingEvents, mergeTrendingNotes } from '../nostr/trending'
 import { createGiftWrappedDm, KIND_DM_RELAYS, unwrapGiftWrap, type DecryptedDm } from '../nostr/nip17'
 import { extractDmRelayUrls } from '../nostr/dmView'
@@ -558,6 +564,30 @@ function getCompiledMuteSets() {
 let decryptedMuteListCache: { eventId: string; privateTags: string[][] } | null = null
 let muteMutationTail: Promise<void> = Promise.resolve()
 
+const STREAMING_BATCH_MS = 180
+let streamingEventQueue: Event[] = []
+let streamingBatchTimer: ReturnType<typeof setTimeout> | null = null
+
+function clearStreamingEventQueue(): void {
+  if (streamingBatchTimer) {
+    clearTimeout(streamingBatchTimer)
+    streamingBatchTimer = null
+  }
+  streamingEventQueue = []
+}
+
+function enqueueStreamingEvent(ev: Event, flushBatch: (events: readonly Event[]) => void): void {
+  streamingEventQueue.push(ev)
+  if (streamingBatchTimer) return
+  streamingBatchTimer = setTimeout(() => {
+    streamingBatchTimer = null
+    if (streamingEventQueue.length === 0) return
+    const batch = streamingEventQueue
+    streamingEventQueue = []
+    flushBatch(batch)
+  }, STREAMING_BATCH_MS)
+}
+
 function enqueueMuteMutation<T>(task: () => Promise<T>): Promise<T> {
   const run = muteMutationTail.then(task, task)
   muteMutationTail = run.then(
@@ -718,6 +748,15 @@ async function mutateNostrMuteList(
       }
     }
 
+    const baseMuteCount = baseEvent ? countMuteListItems(baseEvent.tags) : 0
+    const nextMuteCount = countMuteListItems(publicTags) + privateTags.length
+    const muteWarning = checkReplaceableOverwrite(pubkey, 10000, nextMuteCount, {
+      baselineCount: baseMuteCount + existingPrivateTags.length,
+    })
+    if (!confirmReplaceableOverwrite(muteWarning)) {
+      return { status: 'locked', okCount: 0, totalRelays: 0, error: 'Cancelled by user' }
+    }
+
     let signed: Event
     try {
       signed = await signer.signEvent({
@@ -757,6 +796,7 @@ async function mutateNostrMuteList(
       eventId: signed.id,
       privateTags: privateTags.map((t) => [...t]),
     }
+    recordReplaceableBaseline(pubkey, 10000, nextMuteCount)
     set({
       rawMuteListEvent: signed,
       muteListSyncStatus: 'synced',
@@ -1058,6 +1098,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     relayHealth.clear()
     void profileLocalCache.clear()
     clearRecentEmotes()
+    clearStreamingEventQueue()
     decryptedMuteListCache = null
     const settings = useSettingsStore.getState()
     settings.clearPrivateSessionMutes()
@@ -1978,6 +2019,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
               .map((t) => t[1].toLowerCase()),
           ),
         ]
+        recordReplaceableBaseline(pubkey, 3, nextFollows.length)
       }
 
       let nextBookmarks: string[] | null = null
@@ -2140,6 +2182,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       if (!latestMute.content || !latestMute.content.trim()) {
         decryptedMuteListCache = { eventId: latestMute.id, privateTags: [] }
         useSettingsStore.getState().setPrivateMutes({ pubkeys: [], hashtags: [], words: [] })
+        recordReplaceableBaseline(pubkey, 10000, countMuteListItems(latestMute.tags))
         set({ muteListSyncStatus: 'synced', muteListHasRemoteEncrypted: false })
         return { publicCount: pubItems.pubkeys.length, privateCount: 0, status: 'synced' }
       }
@@ -2158,6 +2201,11 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         privateTags: dec.tags.map((t) => [...t]),
       }
       const { privItems } = applyVerifiedMuteTagsToSettings(latestMute.tags, dec.tags)
+      recordReplaceableBaseline(
+        pubkey,
+        10000,
+        countMuteListItems(latestMute.tags) + dec.tags.length,
+      )
       set({ muteListSyncStatus: 'synced' })
       return {
         publicCount: pubItems.pubkeys.length,
@@ -2415,8 +2463,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
             .query(zappedRelays, { kinds: [9735], since: since12h, limit: 120 }, 4000)
             .catch(() => []),
         ])
-        get().ingestEventsBatch([...globalBundle.profiles, ...globalBundle.zaps])
-        for (const z of recentZaps) get().ingestEvent(z)
+        get().ingestEventsBatch([...globalBundle.profiles, ...globalBundle.zaps, ...recentZaps])
 
         const zapTimeById = new Map<string, number>()
         for (const z of [...recentZaps, ...globalBundle.zaps]) {
@@ -3144,7 +3191,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
             if (zappedSignal.aborted) return
             const parsedZap = parseLiveZapReceipt(zapEv)
             if (!parsedZap?.targetEventId) return
-            get().ingestEventsBatch([zapEv])
+            enqueueStreamingEvent(zapEv, (batch) => get().ingestEventsBatch(batch))
             const targetId = parsedZap.targetEventId
             if (queuedNotes.has(targetId)) return
             queuedNotes.add(targetId)
@@ -4120,7 +4167,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
             ev.kind === 9735 ? parseZapReceiptInfo(ev).senderPubkey : ev.pubkey.toLowerCase()
           if (actorPubkey === cleanPk) return
           if (get().isEventMuted(ev) || get().isEventDeleted(ev)) return
-          get().ingestEventsBatch([ev])
+          enqueueStreamingEvent(ev, (batch) => get().ingestEventsBatch(batch))
           queueActorProfile(actorPubkey)
           set((s) => {
             if (s.notificationIds.includes(ev.id)) return s
@@ -4519,12 +4566,20 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         ),
       ]
 
+      const followWarning = checkReplaceableOverwrite(signer.pubkey, 3, nextFollows.length, {
+        baselineCount: get().follows.length,
+      })
+      if (!confirmReplaceableOverwrite(followWarning)) {
+        return
+      }
+
       const ev = await signer.signEvent({
         kind: 3,
         created_at: computeNextReplaceableCreatedAt(baseEvent),
         tags: nextTags,
         content: baseEvent?.content || '',
       })
+      recordReplaceableBaseline(signer.pubkey, 3, nextFollows.length)
       set({ follows: nextFollows, rawFollowsEvent: ev, followsLoaded: true })
       const writeRelays = [
         ...new Set([...useSettingsStore.getState().getWriteRelays(), ...get().userWriteRelays]),

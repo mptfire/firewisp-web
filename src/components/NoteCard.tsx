@@ -24,7 +24,12 @@ import {
 } from 'lucide-react'
 import { formatRelativeTime } from '../lib/format'
 import { extractEventBlockHeight } from '../lib/blockClock'
-import { extractReplyRefs, parseNoteContent, type MediaAttachment } from '../lib/nostr/content'
+import {
+  encodeNpubCached,
+  extractReplyRefs,
+  parseNoteContent,
+  type MediaAttachment,
+} from '../lib/nostr/content'
 import {
   CUSTOM_REACTION_EMOTES,
   getBuiltinEmoteByKey,
@@ -96,6 +101,46 @@ function queueParentEventFetch(eventId: string) {
   parentBatchQueue.add(eventId)
   if (parentBatchTimer) return
   parentBatchTimer = setTimeout(flushParentBatch, 150)
+}
+
+const prefetchedProfilePubkeys = new Set<string>()
+const prefetchedThreadIds = new Set<string>()
+
+function prefetchProfileOnIntent(pubkey: string): void {
+  const clean = pubkey.toLowerCase()
+  if (!clean || prefetchedProfilePubkeys.has(clean)) return
+  const store = useNostrStore.getState()
+  if (store.profiles[clean]) {
+    prefetchedProfilePubkeys.add(clean)
+    return
+  }
+  prefetchedProfilePubkeys.add(clean)
+  if (prefetchedProfilePubkeys.size > 400) prefetchedProfilePubkeys.clear()
+  void store.fetchProfiles([clean])
+}
+
+function prefetchThreadOnIntent(eventId: string): void {
+  const clean = eventId.toLowerCase()
+  if (!clean || prefetchedThreadIds.has(clean)) return
+  prefetchedThreadIds.add(clean)
+  if (prefetchedThreadIds.size > 400) prefetchedThreadIds.clear()
+  const store = useNostrStore.getState()
+  const relays = [
+    ...new Set([
+      ...useSettingsStore.getState().getReadRelays(),
+      ...store.userReadRelays,
+    ]),
+  ].slice(0, 6)
+  if (relays.length === 0) return
+  void nostrPool
+    .queryFast(relays, [{ kinds: [1, 1111], '#e': [clean], limit: 25 }], {
+      maxWaitMs: 1800,
+      eoseGraceMs: 250,
+    })
+    .then((evs) => {
+      if (evs.length > 0) useNostrStore.getState().ingestEventsBatch(evs as Event[])
+    })
+    .catch(() => {})
 }
 
 const LONG_NOTE_CHAR_LIMIT = 900
@@ -804,13 +849,7 @@ export const NoteCard = memo(function NoteCard({
   const menuRef = useRef<HTMLDivElement>(null)
   const reactPickerRef = useRef<HTMLDivElement>(null)
 
-  const npub = useMemo(() => {
-    try {
-      return nip19.npubEncode(event.pubkey)
-    } catch {
-      return event.pubkey.slice(0, 12)
-    }
-  }, [event.pubkey])
+  const npub = useMemo(() => encodeNpubCached(event.pubkey), [event.pubkey])
   const displayName =
     profile?.display_name || profile?.name || `${npub.slice(0, 12)}…`
   const powBits = useMemo(() => verifyEventPow(event.id, event.tags), [event.id, event.tags])
@@ -994,7 +1033,11 @@ export const NoteCard = memo(function NoteCard({
       )}
 
       <div className="flex gap-3">
-        <Link to={`/p/${event.pubkey}`} className="shrink-0">
+        <Link
+          to={`/p/${event.pubkey}`}
+          onPointerDown={() => prefetchProfileOnIntent(event.pubkey)}
+          className="shrink-0"
+        >
           <Avatar src={profile?.picture} pubkey={event.pubkey} name={displayName} />
         </Link>
 
@@ -1004,6 +1047,7 @@ export const NoteCard = memo(function NoteCard({
             <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
               <Link
                 to={`/p/${event.pubkey}`}
+                onPointerDown={() => prefetchProfileOnIntent(event.pubkey)}
                 className="font-semibold text-[15px] text-[#f4f1ea] hover:underline truncate"
               >
                 <EmoteText text={displayName} emojiMap={authorEmojiMap} />
@@ -1016,6 +1060,7 @@ export const NoteCard = memo(function NoteCard({
               <span className="text-xs text-[#6f6d66]">·</span>
               <Link
                 to={`/e/${event.id}`}
+                onPointerDown={() => prefetchThreadOnIntent(event.id)}
                 className="text-xs text-[#8a8880] hover:underline"
                 title={new Date(event.created_at * 1000).toLocaleString()}
               >
@@ -1333,6 +1378,12 @@ export const NoteCard = memo(function NoteCard({
                       src={m.url}
                       alt={m.alt || 'Note image'}
                       loading="lazy"
+                      decoding="async"
+                      width={m.width}
+                      height={m.height}
+                      style={
+                        m.width && m.height ? { aspectRatio: `${m.width} / ${m.height}` } : undefined
+                      }
                       referrerPolicy="no-referrer"
                       onClick={() => setLightboxMedia(m)}
                       className={`${
@@ -1470,6 +1521,7 @@ export const NoteCard = memo(function NoteCard({
           <div className="mt-3 flex items-center justify-between max-w-lg text-[#8c8a82]">
             <Link
               to={`/e/${event.id}`}
+              onPointerDown={() => prefetchThreadOnIntent(event.id)}
               className="flex items-center gap-1.5 text-xs hover:text-[#ff8a3d] transition p-1 -ml-1 rounded-lg"
               title="Reply / Open thread"
             >

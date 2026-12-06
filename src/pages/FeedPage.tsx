@@ -987,12 +987,13 @@ export function FeedPage() {
 
       <div>
         {items.slice(0, visibleCount).map(({ event, repostedBy, repostBlockHeight }) => (
-          <NoteCard
-            key={`${event.id}-${repostedBy || 'orig'}`}
-            event={event}
-            repostedByPubkey={repostedBy}
-            repostBlockHeight={repostBlockHeight}
-          />
+          <div key={`${event.id}-${repostedBy || 'orig'}`} className="fw-feed-item">
+            <NoteCard
+              event={event}
+              repostedByPubkey={repostedBy}
+              repostBlockHeight={repostBlockHeight}
+            />
+          </div>
         ))}
       </div>
 

@@ -11,6 +11,62 @@ export interface MediaAttachment {
   alt?: string
   mime?: string
   poster?: string
+  width?: number
+  height?: number
+}
+
+const NPUB_LRU_MAX = 1000
+const PARSE_LRU_MAX = 500
+const IMETA_DIM_RE = /^(\d{2,5})x(\d{2,5})$/i
+
+const npubCache = new Map<string, string>()
+
+export interface ParsedNoteResult {
+  segments: ContentSegment[]
+  media: MediaAttachment[]
+  youtube: YouTubeRef[]
+  songLinks: SongLinkRef[]
+  quotes: string[]
+}
+
+const parsedNoteCache = new Map<string, ParsedNoteResult>()
+
+/** Encodes and caches pubkey -> npub1... across NoteCard mounts. */
+export function encodeNpubCached(pubkey: string): string {
+  const key = (pubkey || '').trim().toLowerCase()
+  const cached = npubCache.get(key)
+  if (cached !== undefined) {
+    npubCache.delete(key)
+    npubCache.set(key, cached)
+    return cached
+  }
+  let encoded: string
+  try {
+    encoded = nip19.npubEncode(key)
+  } catch {
+    encoded = key.slice(0, 12)
+  }
+  if (npubCache.size >= NPUB_LRU_MAX) {
+    const oldest = npubCache.keys().next().value
+    if (oldest !== undefined) npubCache.delete(oldest)
+  }
+  npubCache.set(key, encoded)
+  return encoded
+}
+
+export function clearContentCachesForTests(): void {
+  npubCache.clear()
+  parsedNoteCache.clear()
+}
+
+function parseImetaDimensions(raw: string): { width: number; height: number } | null {
+  const m = IMETA_DIM_RE.exec(raw.trim())
+  if (!m) return null
+  const w = Number.parseInt(m[1], 10)
+  const h = Number.parseInt(m[2], 10)
+  if (!Number.isSafeInteger(w) || !Number.isSafeInteger(h)) return null
+  if (w < 16 || w > 16384 || h < 16 || h > 16384) return null
+  return { width: w, height: h }
 }
 
 export type ContentSegment =
@@ -41,14 +97,19 @@ const TOKEN_RE =
  */
 export function extractImetaMap(
   tags: string[][],
-): Map<string, { alt?: string; mime?: string; poster?: string }> {
-  const map = new Map<string, { alt?: string; mime?: string; poster?: string }>()
+): Map<string, { alt?: string; mime?: string; poster?: string; width?: number; height?: number }> {
+  const map = new Map<
+    string,
+    { alt?: string; mime?: string; poster?: string; width?: number; height?: number }
+  >()
   for (const tag of tags) {
     if (tag[0] !== 'imeta') continue
     let url = ''
     let alt: string | undefined
     let mime: string | undefined
     let poster: string | undefined
+    let width: number | undefined
+    let height: number | undefined
     for (let i = 1; i < tag.length; i++) {
       const part = tag[i]
       const sp = part.indexOf(' ')
@@ -58,13 +119,19 @@ export function extractImetaMap(
       if (key === 'url') url = val
       else if (key === 'alt') alt = val
       else if (key === 'm') mime = val
-      else if (key === 'image' || key === 'thumb') {
+      else if (key === 'dim') {
+        const dims = parseImetaDimensions(val)
+        if (dims) {
+          width = dims.width
+          height = dims.height
+        }
+      } else if (key === 'image' || key === 'thumb') {
         const safePoster = sanitizePublicHttpsUrl(val)
         if (safePoster) poster = safePoster
       }
     }
     const safe = sanitizePublicHttpsUrl(url)
-    if (safe) map.set(safe, { alt, mime, poster })
+    if (safe) map.set(safe, { alt, mime, poster, width, height })
   }
   return map
 }
@@ -82,13 +149,18 @@ export function classifyMediaUrl(
   return null
 }
 
-export function parseNoteContent(event: Pick<Event, 'content' | 'tags'>): {
-  segments: ContentSegment[]
-  media: MediaAttachment[]
-  youtube: YouTubeRef[]
-  songLinks: SongLinkRef[]
-  quotes: string[]
-} {
+export function parseNoteContent(
+  event: Pick<Event, 'content' | 'tags'> & { id?: string },
+): ParsedNoteResult {
+  const cacheId = typeof event.id === 'string' && event.id.length === 64 ? event.id : null
+  if (cacheId) {
+    const cached = parsedNoteCache.get(cacheId)
+    if (cached) {
+      parsedNoteCache.delete(cacheId)
+      parsedNoteCache.set(cacheId, cached)
+      return cached
+    }
+  }
   const imeta = extractImetaMap(event.tags)
   const media: MediaAttachment[] = []
   const mediaSeen = new Set<string>()
@@ -202,6 +274,8 @@ export function parseNoteContent(event: Pick<Event, 'content' | 'tags'>): {
                 alt: meta?.alt,
                 mime: meta?.mime,
                 poster: meta?.poster,
+                width: meta?.width,
+                height: meta?.height,
               })
             }
           } else {
@@ -271,7 +345,15 @@ export function parseNoteContent(event: Pick<Event, 'content' | 'tags'>): {
     if (!mediaSeen.has(url)) {
       const kind = classifyMediaUrl(url, meta.mime) || 'image'
       mediaSeen.add(url)
-      media.push({ url, kind, alt: meta.alt, mime: meta.mime, poster: meta.poster })
+      media.push({
+        url,
+        kind,
+        alt: meta.alt,
+        mime: meta.mime,
+        poster: meta.poster,
+        width: meta.width,
+        height: meta.height,
+      })
     }
   }
 
@@ -298,7 +380,15 @@ export function parseNoteContent(event: Pick<Event, 'content' | 'tags'>): {
     }
   }
 
-  return { segments, media, youtube, songLinks, quotes }
+  const result: ParsedNoteResult = { segments, media, youtube, songLinks, quotes }
+  if (cacheId) {
+    if (parsedNoteCache.size >= PARSE_LRU_MAX) {
+      const oldest = parsedNoteCache.keys().next().value
+      if (oldest !== undefined) parsedNoteCache.delete(oldest)
+    }
+    parsedNoteCache.set(cacheId, result)
+  }
+  return result
 }
 
 /**

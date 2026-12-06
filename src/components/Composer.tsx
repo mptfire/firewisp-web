@@ -27,6 +27,7 @@ import {
 } from '../lib/nostr/blossom'
 import { parseNoteContent } from '../lib/nostr/content'
 import { buildLiveATag } from '../lib/nostr/nip53'
+import { containsNsecSecret, NSEC_BLOCK_MESSAGE } from '../lib/nostr/nsecGuard'
 import { nostrPool } from '../lib/nostr/pool'
 import { stripTrackingParamsInText } from '../lib/nostr/urlClean'
 import { extractYouTubeRefsFromText } from '../lib/nostr/youtube'
@@ -451,6 +452,11 @@ export function Composer({
     const cleanText = text.trim()
     if (!cleanText && attachments.length === 0) return
 
+    if (containsNsecSecret(cleanText)) {
+      setError(NSEC_BLOCK_MESSAGE)
+      return
+    }
+
     if (isPollActive) {
       if (!cleanText) {
         setError('Enter a poll question first')
@@ -675,6 +681,12 @@ export function Composer({
                     }
                     const pastedText = dt.getData('text/plain')
                     if (pastedText) {
+                      if (containsNsecSecret(pastedText)) {
+                        e.preventDefault()
+                        setError(NSEC_BLOCK_MESSAGE)
+                        useNostrStore.getState().setToast(NSEC_BLOCK_MESSAGE)
+                        return
+                      }
                       const cleaned = stripTrackingParamsInText(pastedText)
                       if (cleaned.removedParams.length > 0) {
                         e.preventDefault()

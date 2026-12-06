@@ -34,6 +34,7 @@ import {
 import { parseNoteContent, type MediaAttachment } from '../lib/nostr/content'
 import { formatAudioSourceLabel } from '../lib/mediaAudio'
 import { decodeLiveNaddr } from '../lib/nostr/nip53'
+import { containsNsecSecret, NSEC_BLOCK_MESSAGE } from '../lib/nostr/nsecGuard'
 import { sanitizePublicHttpsUrl } from '../lib/sanitize'
 import { useAuthStore } from '../lib/store/useAuthStore'
 import { useLiveStore, type LiveChatMessage } from '../lib/store/useLiveStore'
@@ -816,6 +817,10 @@ export function FloatingStreamPlayer() {
   const handleSendMiniChat = async () => {
     const cleanText = draft.trim()
     if ((!cleanText && attachments.length === 0) || !decoded || sending || uploading) return
+    if (containsNsecSecret(cleanText)) {
+      useNostrStore.getState().setToast(NSEC_BLOCK_MESSAGE)
+      return
+    }
     setSending(true)
     try {
       const mediaUrls = attachments.map((a) => a.url).join('\n')
@@ -1279,6 +1284,12 @@ export function FloatingStreamPlayer() {
                       if (files.length > 0) {
                         e.preventDefault()
                         void handleUploadFiles(files)
+                        return
+                      }
+                      const pastedText = dt.getData('text/plain')
+                      if (pastedText && containsNsecSecret(pastedText)) {
+                        e.preventDefault()
+                        useNostrStore.getState().setToast(NSEC_BLOCK_MESSAGE)
                       }
                     }}
                     placeholder={

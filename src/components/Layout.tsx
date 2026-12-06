@@ -227,13 +227,15 @@ export function Layout({ children }: { children: ReactNode }) {
     followSet,
   ])
 
-  // Clicking Feed flushes any queued new posts
+  // Clicking Feed flushes any queued new posts and smooth-scrolls to top when already on Feed
   const scrollTopIfCurrent = (e: MouseEvent, to: string) => {
     if (to === '/' && pendingFeedCount > 0) {
       flushPendingFeed(activeFeedTab)
     }
-    if (location.pathname === to && !location.search && !location.hash) {
-      e.preventDefault()
+    if (location.pathname === to) {
+      if (!location.search && !location.hash) {
+        e.preventDefault()
+      }
       window.scrollTo({ top: 0, behavior: 'smooth' })
     }
   }
