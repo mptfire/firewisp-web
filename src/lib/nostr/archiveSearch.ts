@@ -13,6 +13,8 @@ export const DEFAULT_ARCHIVE_PAGE_LIMIT = 300
 export const DEFAULT_ARCHIVE_MAX_PAGES = 60
 const MAX_CACHED_ARCHIVES = 4
 const HEX_64_RE = /^[0-9a-f]{64}$/i
+const ARCHIVE_RELAY_CONCURRENCY = 3
+const BLOSSOM_HEX_URL_RE = /^https:\/\/[^/]+(?:\/[^/?#]+)*\/[0-9a-f]{64}(?:[?#].*)?$/i
 
 export type ArchiveSortMode = 'newest' | 'oldest' | 'popular' | 'most_zapped'
 export type ArchiveMediaFilter = 'all' | 'photos' | 'videos' | 'media' | 'links'
@@ -345,83 +347,126 @@ export async function scanAuthorArchive(options: {
       until = Math.max(0, oldestCreatedAt - 1)
     }
   }
-  let pages = 0
-  let reachedEnd = false
+  let totalPages = 0
+  let hitMaxPages = false
   let cancelled = false
+  let relayCursor = 0
 
-  for (let page = 1; page <= maxPages; page++) {
-    if (options.signal?.aborted) {
-      cancelled = true
-      break
-    }
-
-    const filter: Filter = {
-      authors: [cleanPk],
-      kinds: [...ARCHIVE_SEARCH_KINDS],
-      limit: pageLimit,
-      ...(until !== undefined ? { until } : {}),
-    }
-
-    const batch = await queryFn(cleanRelays, filter, pageTimeoutMs)
-    if (options.signal?.aborted) {
-      cancelled = true
-      break
-    }
-
-    pages = page
-    let addedThisPage = 0
-    let minBatchCreatedAt = Infinity
-
-    for (const ev of batch) {
-      if (!ev || ev.pubkey.toLowerCase() !== cleanPk) continue
-      if (ev.created_at < minBatchCreatedAt) {
-        minBatchCreatedAt = ev.created_at
+  const runRelayWorker = async () => {
+    while (relayCursor < cleanRelays.length) {
+      if (options.signal?.aborted) {
+        cancelled = true
+        return
       }
-      if (!byId.has(ev.id)) {
-        byId.set(ev.id, ev)
-        addedThisPage++
+      const relayUrl = cleanRelays[relayCursor++]
+      const relaySeenIds = new Set<string>()
+      let relayUntil: number | undefined = options.startUntil
+      let relayReachedEnd = false
+      let relayErrored = false
+
+      for (let page = 1; page <= maxPages; page++) {
+        if (options.signal?.aborted) {
+          cancelled = true
+          return
+        }
+
+        const filter: Filter = {
+          authors: [cleanPk],
+          kinds: [...ARCHIVE_SEARCH_KINDS],
+          limit: pageLimit,
+          ...(relayUntil !== undefined ? { until: relayUntil } : {}),
+        }
+
+        let batch: Event[]
+        try {
+          batch = await queryFn([relayUrl], filter, pageTimeoutMs)
+        } catch {
+          relayErrored = true
+          break
+        }
+        if (options.signal?.aborted) {
+          cancelled = true
+          return
+        }
+
+        totalPages++
+        let relayNewCount = 0
+        let minBatchCreatedAt = Infinity
+
+        for (const ev of batch) {
+          if (!ev || ev.pubkey.toLowerCase() !== cleanPk) continue
+          if (ev.created_at < minBatchCreatedAt) {
+            minBatchCreatedAt = ev.created_at
+          }
+          if (!relaySeenIds.has(ev.id)) {
+            relaySeenIds.add(ev.id)
+            relayNewCount++
+          }
+          if (!byId.has(ev.id)) {
+            byId.set(ev.id, ev)
+          }
+        }
+
+        if (Number.isFinite(minBatchCreatedAt)) {
+          oldestCreatedAt =
+            oldestCreatedAt === null
+              ? minBatchCreatedAt
+              : Math.min(oldestCreatedAt, minBatchCreatedAt)
+        }
+
+        const sortedSoFar = [...byId.values()].sort((a, b) => b.created_at - a.created_at)
+        const progress: ArchiveScanProgress = {
+          phase: 'scanning',
+          pages: totalPages,
+          scanned: sortedSoFar.length,
+          oldestCreatedAt,
+          relaysUsed: cleanRelays,
+        }
+        options.onProgress?.(progress)
+        options.onBatch?.(sortedSoFar, progress)
+
+        if (batch.length === 0) {
+          relayReachedEnd = true
+          break
+        }
+        if (
+          relayNewCount === 0 &&
+          (!Number.isFinite(minBatchCreatedAt) ||
+            (relayUntil !== undefined && minBatchCreatedAt >= relayUntil))
+        ) {
+          relayReachedEnd = true
+          break
+        }
+        if (!Number.isFinite(minBatchCreatedAt) || minBatchCreatedAt <= 1) {
+          relayReachedEnd = true
+          break
+        }
+
+        relayUntil = minBatchCreatedAt - 1
+      }
+
+      if (!relayReachedEnd && !relayErrored && !options.signal?.aborted) {
+        hitMaxPages = true
       }
     }
-
-    if (Number.isFinite(minBatchCreatedAt)) {
-      oldestCreatedAt =
-        oldestCreatedAt === null ? minBatchCreatedAt : Math.min(oldestCreatedAt, minBatchCreatedAt)
-    }
-
-    const sortedSoFar = [...byId.values()].sort((a, b) => b.created_at - a.created_at)
-    const progress: ArchiveScanProgress = {
-      phase: 'scanning',
-      pages,
-      scanned: sortedSoFar.length,
-      oldestCreatedAt,
-      relaysUsed: cleanRelays,
-    }
-    options.onProgress?.(progress)
-    options.onBatch?.(sortedSoFar, progress)
-
-    if (batch.length === 0) {
-      reachedEnd = true
-      break
-    }
-    if (
-      addedThisPage === 0 &&
-      (minBatchCreatedAt === Infinity || (until !== undefined && minBatchCreatedAt >= until))
-    ) {
-      reachedEnd = true
-      break
-    }
-    if (!Number.isFinite(minBatchCreatedAt) || minBatchCreatedAt <= 1) {
-      reachedEnd = true
-      break
-    }
-
-    until = minBatchCreatedAt - 1
   }
+
+  await Promise.all(
+    Array.from(
+      { length: Math.min(ARCHIVE_RELAY_CONCURRENCY, cleanRelays.length) },
+      () => runRelayWorker(),
+    ),
+  )
+
+  if (options.signal?.aborted) {
+    cancelled = true
+  }
+  const reachedEnd = !cancelled && !hitMaxPages
 
   const sortedEvents = [...byId.values()].sort((a, b) => b.created_at - a.created_at)
   options.onProgress?.({
     phase: cancelled ? 'cancelled' : 'done',
-    pages,
+    pages: totalPages,
     scanned: sortedEvents.length,
     oldestCreatedAt,
     relaysUsed: cleanRelays,
@@ -429,7 +474,7 @@ export async function scanAuthorArchive(options: {
 
   return {
     events: sortedEvents,
-    pages,
+    pages: totalPages,
     oldestCreatedAt,
     reachedEnd,
     cancelled,
@@ -640,10 +685,14 @@ export function filterAndSortArchiveItems(options: {
           continue
         }
       } else if (mediaFilter === 'media') {
+        const hasBlossomMediaLink = parsed.segments.some(
+          (s) => s.type === 'link' && BLOSSOM_HEX_URL_RE.test(s.url),
+        )
         if (
           parsed.media.length === 0 &&
           parsed.youtube.length === 0 &&
-          parsed.songLinks.length === 0
+          parsed.songLinks.length === 0 &&
+          !hasBlossomMediaLink
         ) {
           continue
         }

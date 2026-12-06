@@ -40,7 +40,7 @@ describe('Step 5b: Deep Archive Search', () => {
     useNostrStore.getState().resetUserState()
   })
 
-  it('paginates author history backward via until across local/public relays and skips foreign authors', async () => {
+  it('paginates each relay independently so sparse old relays never skip recent years on archival relays', async () => {
     const evNewest = makeEvent({ id: '1'.repeat(64), created_at: 3000, content: 'newest' })
     const evMiddle = makeEvent({ id: '2'.repeat(64), created_at: 2000, content: 'middle' })
     const evOldest = makeEvent({ id: '3'.repeat(64), created_at: 1000, content: 'oldest' })
@@ -51,11 +51,19 @@ describe('Step 5b: Deep Archive Search', () => {
       content: 'someone else',
     })
 
-    const queryMock = vi
-      .fn()
-      .mockResolvedValueOnce([evNewest, evMiddle, evForeign])
-      .mockResolvedValueOnce([evOldest, evMiddle])
-      .mockResolvedValueOnce([])
+    const queryMock = vi.fn().mockImplementation(async (relays: string[], filter: { until?: number }) => {
+      const u = filter.until
+      if (relays[0] === 'ws://127.0.0.1:4869') {
+        if (u === undefined) return [evNewest, evMiddle, evForeign]
+        if (u === 1999) return [evOldest, evMiddle]
+        return []
+      }
+      if (relays[0] === 'wss://relay.firewisp.de') {
+        if (u === undefined) return [evNewest]
+        return []
+      }
+      return []
+    })
 
     const result = await scanAuthorArchive({
       authorPubkey: PK_ALICE,
@@ -65,17 +73,55 @@ describe('Step 5b: Deep Archive Search', () => {
     })
 
     expect(result.relaysUsed).toEqual(['ws://127.0.0.1:4869', 'wss://relay.firewisp.de'])
-    expect(result.pages).toBe(3)
+    expect(result.pages).toBe(5)
     expect(result.reachedEnd).toBe(true)
     expect(result.cancelled).toBe(false)
     expect(result.oldestCreatedAt).toBe(1000)
     expect(result.events.map((e) => e.id)).toEqual([evNewest.id, evMiddle.id, evOldest.id])
-    expect(queryMock).toHaveBeenNthCalledWith(
-      2,
-      ['ws://127.0.0.1:4869', 'wss://relay.firewisp.de'],
+    expect(queryMock).toHaveBeenCalledWith(
+      ['ws://127.0.0.1:4869'],
       expect.objectContaining({ until: 1999, authors: [PK_ALICE] }),
       expect.any(Number),
     )
+
+    // Regression: sparse relay with Feb 2023 event must NOT skip Dec 2025 on archival relay
+    const tsDec2026 = Math.floor(Date.UTC(2026, 11, 6) / 1000)
+    const tsDec2025 = Math.floor(Date.UTC(2025, 11, 15) / 1000)
+    const tsFeb2023 = Math.floor(Date.UTC(2023, 1, 10) / 1000)
+
+    const evDec2026 = makeEvent({ id: 'aa'.repeat(32), created_at: tsDec2026, content: 'Dec 2026' })
+    const evDec2025 = makeEvent({
+      id: 'bb'.repeat(32),
+      created_at: tsDec2025,
+      content: 'Extensionless Blossom https://blossom.firewisp.de/' + '9'.repeat(64),
+    })
+    const evFeb2023 = makeEvent({ id: 'cc'.repeat(32), created_at: tsFeb2023, content: 'Feb 2023' })
+
+    const multiRelayRes = await scanAuthorArchive({
+      authorPubkey: PK_ALICE,
+      relays: ['wss://sparse.example.com', 'wss://archive.example.com'],
+      queryFn: async (relays, filter) => {
+        if (relays[0] === 'wss://sparse.example.com') {
+          return filter.until === undefined ? [evFeb2023] : []
+        }
+        if (filter.until === undefined) return [evDec2026]
+        if (filter.until === tsDec2026 - 1) return [evDec2025]
+        return []
+      },
+    })
+    expect(multiRelayRes.events.map((e) => e.id)).toEqual([evDec2026.id, evDec2025.id, evFeb2023.id])
+
+    const dec2025Media = filterAndSortArchiveItems({
+      events: multiRelayRes.events,
+      query: '',
+      sortMode: 'newest',
+      mediaFilter: 'media',
+      repostFilter: 'all',
+      dateRange: 'any',
+      year: 2025,
+      month: 12,
+    })
+    expect(dec2025Media.map((i) => i.rawEvent.id)).toEqual([evDec2025.id])
   })
 
   it('stops cleanly when a relay ignores until and repeats existing events, and supports AbortSignal', async () => {
