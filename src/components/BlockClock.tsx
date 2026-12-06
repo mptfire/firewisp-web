@@ -211,10 +211,10 @@ export function BlockClock({ enabled }: { enabled: boolean }) {
             setWheelOpen(true)
           }
         }}
-        className={`inline-flex items-center gap-[2px] py-[1px] px-[2px] mt-[2px] rounded-[5px] bg-fw-surface-0 border shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] [perspective:140px] transition-colors cursor-pointer ${
+        className={`inline-flex items-center gap-[2px] py-[1px] px-[2px] mt-[2px] rounded-[5px] bg-[#0e0e11] border shadow-[inset_0_1px_0_rgba(255,255,255,0.03)] [perspective:140px] transition-colors cursor-pointer ${
           wheelOpen
-            ? 'border-fw-primary'
-            : 'border-fw-outline-variant hover:border-fw-primary'
+            ? 'border-[#e8590c]'
+            : 'border-[#2a2d3a] hover:border-[#e8590c]'
         }`}
       >
         {tiles.map((ch, i) => {

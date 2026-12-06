@@ -67,9 +67,36 @@ export function ThemeBrandLogo({ className = 'w-9 h-9 rounded-xl' }: { className
 
   if (themeId === 'cyberpunk') {
     return (
-      <div className={`${className} fw-cyber-logo p-0.5 flex items-center justify-center overflow-hidden`}>
-        <img src="/firewisp-logo.png" alt="Fire Wisp" className="w-full h-full object-cover" />
-      </div>
+      <svg
+        viewBox="0 0 36 36"
+        className={`${className} fw-cyber-logo`}
+        role="img"
+        aria-label="Fire Wisp"
+      >
+        <path
+          d="M5 1h25l5 5v25l-5 5H6l-5-5V5Z"
+          fill="var(--color-surface-1)"
+          stroke="var(--fw-cyber-cyan)"
+          strokeWidth="1.5"
+        />
+        <path
+          d="M3 9V4l1-1h5M27 3h5l1 1v5M33 27v5l-1 1h-5M9 33H4l-1-1v-5"
+          fill="none"
+          stroke="var(--fw-cyber-cyan)"
+          strokeWidth="1.6"
+        />
+        <polygon
+          points="19,5 22,12 27,15 27,25 22,30 14,30 9,25 9,16 14,12 13,8"
+          fill="var(--color-primary)"
+        />
+        <polygon
+          points="18.5,14 21,18 23,20 22,26 18,28 14,26 13,20 16,17"
+          fill="var(--fw-cyber-cyan)"
+          fillOpacity="0.88"
+        />
+        <rect x="13.5" y="21" width="2.8" height="2.4" fill="var(--color-surface-0)" />
+        <rect x="19.7" y="21" width="2.8" height="2.4" fill="var(--color-surface-0)" />
+      </svg>
     )
   }
 

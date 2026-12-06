@@ -221,7 +221,10 @@ export function AppearanceSection({ isOpen, onToggle }: AppearanceSectionProps) 
               <span className="text-fw-accent-text underline">Sample link</span>
             </div>
           </div>
-          <span className="px-3 py-1 rounded-lg bg-fw-primary text-fw-on-primary text-xs font-semibold shrink-0">
+          <span
+            data-fw-primary-preview=""
+            className="px-3 py-1 rounded-lg bg-fw-primary text-fw-on-primary text-xs font-semibold shrink-0"
+          >
             Primary Action
           </span>
         </div>

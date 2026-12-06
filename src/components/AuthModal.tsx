@@ -16,6 +16,7 @@ import { Nip46BunkerSigner } from '../lib/nostr/signer'
 import { isNcryptsec } from '../lib/crypto/nip49'
 import { isLikelyMnemonic } from '../lib/crypto/nip06'
 import { useAuthStore } from '../lib/store/useAuthStore'
+import { ThemeBrandLogo } from './ThemeBrandLogo'
 
 type Tab = 'extension' | 'bunker' | 'key' | 'create'
 
@@ -270,7 +271,7 @@ export function AuthModal() {
       >
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2.5">
-            <img src="/firewisp-logo.png" alt="Fire Wisp" className="w-7 h-7 rounded-lg" />
+            <ThemeBrandLogo className="w-7 h-7 rounded-lg" />
             <h2 className="font-bold text-base">Sign in to Fire Wisp</h2>
           </div>
           <button

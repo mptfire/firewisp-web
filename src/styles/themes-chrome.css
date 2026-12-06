@@ -67,10 +67,15 @@
   border-color: color-mix(in srgb, var(--fw-ink-rule) 32%, transparent);
 }
 
-:root[data-fw-theme="ink"] [data-fw-shell] .rounded-2xl,
-:root[data-fw-theme="ink"] [data-fw-shell] .rounded-xl {
+:root[data-fw-theme="ink"] [data-fw-shell] .rounded-2xl:not([class*="border-fw-primary"]),
+:root[data-fw-theme="ink"] [data-fw-shell] .rounded-xl:not(.border-transparent):not([aria-pressed="true"]):not([aria-current="page"]):not([class*="border-fw-primary"]) {
   border-color: color-mix(in srgb, var(--fw-ink-rule) 38%, transparent);
   box-shadow: 0 1px 0 rgb(35 31 27 / 0.14);
+}
+
+:root[data-fw-theme="ink"] nav[data-fw-nav] a:not([aria-current="page"]) {
+  border-color: transparent;
+  box-shadow: none;
 }
 
 :root[data-fw-theme="ink"] nav[data-fw-nav] a[aria-current="page"] {
@@ -111,22 +116,30 @@
 
 :root[data-fw-theme="cyberpunk"] [data-fw-shell] .rounded-2xl {
   border-radius: 6px;
-  border-color: color-mix(in srgb, var(--fw-cyber-cyan) 38%, var(--color-outline-variant));
   box-shadow:
     0 0 0 1px color-mix(in srgb, var(--fw-cyber-cyan) 14%, transparent),
     0 8px 22px rgb(0 0 0 / 0.45);
 }
 
+:root[data-fw-theme="cyberpunk"] [data-fw-shell] .rounded-2xl:not([class*="border-fw-primary"]) {
+  border-color: color-mix(in srgb, var(--fw-cyber-cyan) 38%, var(--color-outline-variant));
+}
+
 :root[data-fw-theme="cyberpunk"] [data-fw-shell] .rounded-xl {
   border-radius: 5px;
+}
+
+:root[data-fw-theme="cyberpunk"] [data-fw-shell] .rounded-xl:not(.border-transparent):not([aria-pressed="true"]):not([aria-current="page"]):not([class*="border-fw-primary"]) {
   border-color: color-mix(in srgb, var(--fw-cyber-cyan) 28%, var(--color-outline-variant));
 }
 
+:root[data-fw-theme="cyberpunk"] nav[data-fw-nav] a:not([aria-current="page"]) {
+  border-color: transparent;
+  box-shadow: none;
+}
+
 :root[data-fw-theme="cyberpunk"] .fw-cyber-logo {
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--fw-cyber-cyan) 16%, var(--color-surface-1));
-  border: 1.5px solid var(--fw-cyber-cyan);
-  box-shadow: 0 0 12px color-mix(in srgb, var(--fw-cyber-cyan) 38%, transparent);
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--fw-cyber-cyan) 42%, transparent));
 }
 
 :root[data-fw-theme="cyberpunk"] nav[data-fw-nav] a[aria-current="page"] {
@@ -204,13 +217,27 @@
 
 :root[data-fw-theme="retro"] [data-fw-shell] .rounded-2xl {
   border-width: 2px;
-  border-color: color-mix(in srgb, var(--fw-retro-gold) 52%, var(--color-outline-variant));
   box-shadow: 3px 3px 0 rgb(8 6 24 / 0.92);
 }
 
-:root[data-fw-theme="retro"] [data-fw-shell] .rounded-xl:not([class*="rounded-full"]) {
+:root[data-fw-theme="retro"] [data-fw-shell] .rounded-2xl:not([class*="border-fw-primary"]) {
+  border-color: color-mix(in srgb, var(--fw-retro-gold) 52%, var(--color-outline-variant));
+}
+
+:root[data-fw-theme="retro"] [data-fw-shell] .rounded-xl:not([class*="rounded-full"]):not(.border-transparent):not([aria-pressed="true"]):not([aria-current="page"]):not([class*="border-fw-primary"]) {
   border-color: color-mix(in srgb, var(--color-primary) 36%, var(--color-outline-variant));
   box-shadow: 2px 2px 0 rgb(8 6 24 / 0.85);
+}
+
+:root[data-fw-theme="retro"] [data-fw-shell] .rounded-xl[aria-pressed="true"] {
+  border-width: 2px;
+  border-color: var(--color-primary);
+  box-shadow: 2px 2px 0 rgb(8 6 24 / 0.92);
+}
+
+:root[data-fw-theme="retro"] nav[data-fw-nav] a:not([aria-current="page"]) {
+  border-color: transparent;
+  box-shadow: none;
 }
 
 :root[data-fw-theme="retro"] .fw-retro-logo {
@@ -218,7 +245,8 @@
   box-shadow: 2px 2px 0 rgb(8 6 24 / 0.92);
 }
 
-:root[data-fw-theme="retro"] nav[data-fw-nav] a[aria-current="page"] {
+:root[data-fw-theme="retro"]:not([data-accent]) nav[data-fw-nav] a[aria-current="page"],
+:root[data-fw-theme="retro"][data-accent="ember"] nav[data-fw-nav] a[aria-current="page"] {
   background: linear-gradient(
     180deg,
     var(--fw-retro-teal),
@@ -229,10 +257,31 @@
   box-shadow: 2px 2px 0 rgb(8 6 24 / 0.92);
 }
 
-:root[data-fw-theme="retro"] .ember-gradient,
+:root[data-fw-theme="retro"][data-accent]:not([data-accent="ember"]) nav[data-fw-nav] a[aria-current="page"] {
+  background: color-mix(in srgb, var(--color-primary) 26%, var(--color-surface-1));
+  border: 2px solid var(--color-primary);
+  color: var(--color-text);
+  box-shadow: 2px 2px 0 rgb(8 6 24 / 0.92);
+}
+
+:root[data-fw-theme="retro"]:not([data-accent]) .ember-gradient,
+:root[data-fw-theme="retro"][data-accent="ember"] .ember-gradient,
 :root[data-fw-theme="retro"]:not([data-accent]) [data-fw-shell] button.bg-fw-primary,
-:root[data-fw-theme="retro"][data-accent="ember"] [data-fw-shell] button.bg-fw-primary {
+:root[data-fw-theme="retro"][data-accent="ember"] [data-fw-shell] button.bg-fw-primary,
+:root[data-fw-theme="retro"]:not([data-accent]) [data-fw-primary-preview],
+:root[data-fw-theme="retro"][data-accent="ember"] [data-fw-primary-preview] {
   background: var(--fw-retro-gold);
+  color: var(--color-on-primary);
+  border: 2px solid var(--color-surface-0);
+  box-shadow: 2px 2px 0 rgb(8 6 24 / 0.92);
+  font-family: var(--fw-theme-display-font);
+  font-size: 0.72rem;
+}
+
+:root[data-fw-theme="retro"][data-accent]:not([data-accent="ember"]) .ember-gradient,
+:root[data-fw-theme="retro"][data-accent]:not([data-accent="ember"]) [data-fw-shell] button.bg-fw-primary,
+:root[data-fw-theme="retro"][data-accent]:not([data-accent="ember"]) [data-fw-primary-preview] {
+  background: var(--color-primary);
   color: var(--color-on-primary);
   border: 2px solid var(--color-surface-0);
   box-shadow: 2px 2px 0 rgb(8 6 24 / 0.92);
@@ -296,6 +345,7 @@
 }
 
 :root[data-fw-theme="telemetry"] [data-fw-shell] button.bg-fw-primary,
+:root[data-fw-theme="telemetry"] [data-fw-primary-preview],
 :root[data-fw-theme="telemetry"] .ember-gradient {
   font-family: var(--fw-theme-ui-font);
   text-transform: uppercase;

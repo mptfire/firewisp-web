@@ -411,9 +411,8 @@ export function Layout({ children }: { children: ReactNode }) {
   ]
 
   return (
-    <div className="min-h-dvh bg-fw-surface-0 text-fw-text flex justify-center">
+    <div data-fw-shell="" className="min-h-dvh bg-fw-surface-0 text-fw-text flex justify-center">
       <div
-        data-fw-shell=""
         className={`w-full ${isTheaterMode ? 'max-w-[1680px]' : 'max-w-[1440px]'} flex min-h-dvh`}
       >
         {/* Left Sidebar (desktop) */}
@@ -453,7 +452,7 @@ export function Layout({ children }: { children: ReactNode }) {
                   className={({ isActive }) =>
                     `flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-sm font-medium border transition-[background-color,border-color,color] duration-500 ease-out ${
                       isActive
-                        ? 'bg-transparent text-fw-accent-text border-fw-primary/35'
+                        ? 'bg-fw-primary-container text-fw-accent-text border-fw-primary/45'
                         : 'bg-transparent border-transparent text-fw-text-secondary hover:bg-fw-surface-3 hover:text-fw-text'
                     }`
                   }
@@ -848,7 +847,7 @@ export function Layout({ children }: { children: ReactNode }) {
             }}
             className={({ isActive }) =>
               `flex flex-col items-center gap-0.5 text-[10px] px-2 py-0.5 min-w-0 ${
-                isActive ? 'text-fw-accent-text' : 'text-fw-muted'
+                isActive ? 'text-fw-accent-text font-semibold' : 'text-fw-muted'
               }`
             }
           >
@@ -904,7 +903,7 @@ export function Layout({ children }: { children: ReactNode }) {
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
-                <img src="/firewisp-logo.png" alt="Fire Wisp" className="w-6 h-6 rounded-lg" />
+                <ThemeBrandLogo className="w-6 h-6 rounded-lg" />
                 <span className="font-bold text-sm text-fw-text">Fire Wisp Menu</span>
                 <span className="text-[11px] text-fw-success-text font-medium tabular-nums">
                   · {connectedCount}/{totalCount} relays
@@ -985,7 +984,13 @@ export function Layout({ children }: { children: ReactNode }) {
                 <NavLink
                   to="/messages"
                   onClick={() => closeMobileMore(false)}
-                  className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant text-xs font-medium text-fw-text"
+                  className={({ isActive }) =>
+                    `flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-xs font-medium ${
+                      isActive
+                        ? 'bg-fw-primary-container border-fw-primary/50 text-fw-accent-text'
+                        : 'bg-fw-surface-2 hover:bg-fw-surface-3 border-fw-outline-variant text-fw-text'
+                    }`
+                  }
                 >
                   <NavMessagesIcon className="w-4 h-4 shrink-0" />
                   <span>Messages</span>
@@ -995,7 +1000,13 @@ export function Layout({ children }: { children: ReactNode }) {
                 <NavLink
                   to="/lists"
                   onClick={() => closeMobileMore(false)}
-                  className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant text-xs font-medium text-fw-text"
+                  className={({ isActive }) =>
+                    `flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-xs font-medium ${
+                      isActive
+                        ? 'bg-fw-primary-container border-fw-primary/50 text-fw-accent-text'
+                        : 'bg-fw-surface-2 hover:bg-fw-surface-3 border-fw-outline-variant text-fw-text'
+                    }`
+                  }
                 >
                   <NavListsIcon className="w-4 h-4 shrink-0" />
                   <span>Lists</span>
@@ -1005,7 +1016,13 @@ export function Layout({ children }: { children: ReactNode }) {
                 <NavLink
                   to={`/p/${pubkey}`}
                   onClick={() => closeMobileMore(false)}
-                  className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant text-xs font-medium text-fw-text"
+                  className={({ isActive }) =>
+                    `flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-xs font-medium ${
+                      isActive
+                        ? 'bg-fw-primary-container border-fw-primary/50 text-fw-accent-text'
+                        : 'bg-fw-surface-2 hover:bg-fw-surface-3 border-fw-outline-variant text-fw-text'
+                    }`
+                  }
                 >
                   <NavProfileIcon className="w-4 h-4 shrink-0" />
                   <span>Profile</span>
@@ -1014,7 +1031,13 @@ export function Layout({ children }: { children: ReactNode }) {
               <NavLink
                 to="/bookmarks"
                 onClick={() => closeMobileMore(false)}
-                className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant text-xs font-medium text-fw-text"
+                className={({ isActive }) =>
+                  `flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-xs font-medium ${
+                    isActive
+                      ? 'bg-fw-primary-container border-fw-primary/50 text-fw-accent-text'
+                      : 'bg-fw-surface-2 hover:bg-fw-surface-3 border-fw-outline-variant text-fw-text'
+                  }`
+                }
               >
                 <NavBookmarksIcon className="w-4 h-4 shrink-0" />
                 <span>Bookmarks</span>
@@ -1022,7 +1045,13 @@ export function Layout({ children }: { children: ReactNode }) {
               <NavLink
                 to="/settings"
                 onClick={() => closeMobileMore(false)}
-                className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant text-xs font-medium text-fw-text col-span-2"
+                className={({ isActive }) =>
+                  `flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-xs font-medium col-span-2 ${
+                    isActive
+                      ? 'bg-fw-primary-container border-fw-primary/50 text-fw-accent-text'
+                      : 'bg-fw-surface-2 hover:bg-fw-surface-3 border-fw-outline-variant text-fw-text'
+                  }`
+                }
               >
                 <NavSettingsIcon className="w-4 h-4 shrink-0" />
                 <span>Settings &amp; Appearance (5 Themes)</span>
@@ -1175,7 +1204,7 @@ export function Layout({ children }: { children: ReactNode }) {
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <img src="/firewisp-logo.png" alt="Fire Wisp" className="w-7 h-7 rounded-lg" />
+                <ThemeBrandLogo className="w-7 h-7 rounded-lg" />
                 <h2 className="font-bold text-sm text-fw-text">Install Fire Wisp on iOS</h2>
               </div>
               <button
