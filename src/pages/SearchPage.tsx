@@ -6,13 +6,16 @@ import {
   Archive,
   Ban,
   BadgeCheck,
+  Check,
   Clock,
   Hash,
+  Heart,
   List,
   Loader2,
   Lock,
   Radio,
   RefreshCw,
+  Repeat2,
   Search,
   ShieldCheck,
   SlidersHorizontal,
@@ -22,7 +25,9 @@ import {
   UserPlus,
   Users,
   X,
+  Zap,
 } from 'lucide-react'
+import { extractEventBlockHeight } from '../lib/blockClock'
 import { sanitizeRelayUrl } from '../lib/sanitize'
 import { evaluateWotStatus } from '../lib/nostr/wot'
 import { nostrPool } from '../lib/nostr/pool'
@@ -30,11 +35,17 @@ import { parseNip05Handle } from '../lib/nostr/nip05'
 import { encodeLiveNaddr, parseLiveActivity, type LiveActivity } from '../lib/nostr/nip53'
 import {
   clearArchiveCache,
+  fetchArchiveEngagement,
+  filterAndSortArchiveItems,
   getCachedArchive,
-  matchArchiveNotes,
   scanAuthorArchive,
   setCachedArchive,
+  type ArchiveDateRange,
+  type ArchiveEngagementStats,
+  type ArchiveMediaFilter,
+  type ArchiveRepostFilter,
   type ArchiveScanProgress,
+  type ArchiveSortMode,
 } from '../lib/nostr/archiveSearch'
 import {
   filterEventsForSearch,
@@ -207,11 +218,23 @@ export function SearchPage() {
   const [archiveReachedEnd, setArchiveReachedEnd] = useState(false)
   const [archiveError, setArchiveError] = useState<string | null>(null)
   const [archiveVisibleLimit, setArchiveVisibleLimit] = useState(50)
+  const [archiveSortMode, setArchiveSortMode] = useState<ArchiveSortMode>('newest')
+  const [archiveMediaFilter, setArchiveMediaFilter] = useState<ArchiveMediaFilter>('all')
+  const [archiveRepostFilter, setArchiveRepostFilter] = useState<ArchiveRepostFilter>('all')
+  const [archiveDateRange, setArchiveDateRange] = useState<ArchiveDateRange>('any')
+  const [archiveEngagement, setArchiveEngagement] = useState<ArchiveEngagementStats | null>(null)
+  const [archiveLoadingStats, setArchiveLoadingStats] = useState(false)
+  const [archiveStatsProgress, setArchiveStatsProgress] = useState<{
+    checked: number
+    total: number
+  } | null>(null)
   const archiveAbortRef = useRef<AbortController | null>(null)
+  const archiveStatsAbortRef = useRef<AbortController | null>(null)
 
   useEffect(() => {
     return () => {
       archiveAbortRef.current?.abort()
+      archiveStatsAbortRef.current?.abort()
     }
   }, [])
 
@@ -249,6 +272,7 @@ export function SearchPage() {
     if (cached) {
       setArchiveEvents(cached.events)
       setArchiveReachedEnd(cached.reachedEnd)
+      setArchiveEngagement(cached.engagement ?? null)
       setArchiveProgress({
         phase: 'done',
         pages: 0,
@@ -291,6 +315,7 @@ export function SearchPage() {
         if (cached) {
           setArchiveEvents(cached.events)
           setArchiveReachedEnd(cached.reachedEnd)
+          setArchiveEngagement(cached.engagement ?? null)
           setArchiveProgress({
             phase: 'done',
             pages: 0,
@@ -303,12 +328,15 @@ export function SearchPage() {
       }
 
       archiveAbortRef.current?.abort()
+      archiveStatsAbortRef.current?.abort()
       const ctrl = new AbortController()
       archiveAbortRef.current = ctrl
 
       setArchiveScanning(true)
       setArchiveReachedEnd(false)
       setArchiveEvents([])
+      setArchiveEngagement(null)
+      setArchiveStatsProgress(null)
       setArchiveProgress({
         phase: 'scanning',
         pages: 0,
@@ -358,6 +386,80 @@ export function SearchPage() {
       fetchProfiles,
     ],
   )
+
+  const handleLoadArchiveStats = useCallback(async () => {
+    if (archiveLoadingStats || archiveScanning || archiveEvents.length === 0) return
+    const noteIds = archiveEvents
+      .filter((ev) => ev.kind !== 6 && ev.kind !== 16)
+      .slice(0, 800)
+      .map((ev) => ev.id)
+    if (noteIds.length === 0) return
+
+    const { relays: archiveRelays, relayKey } = resolveArchiveRelays()
+    const statsRelays = [...new Set([...archiveRelays, ...readRelays])].slice(0, 10)
+    if (statsRelays.length === 0) return
+
+    archiveStatsAbortRef.current?.abort()
+    const ctrl = new AbortController()
+    archiveStatsAbortRef.current = ctrl
+
+    setArchiveLoadingStats(true)
+    setArchiveStatsProgress({ checked: 0, total: noteIds.length })
+    try {
+      const stats = await fetchArchiveEngagement({
+        eventIds: noteIds,
+        relays: statsRelays,
+        signal: ctrl.signal,
+        onProgress: (checked, total) => setArchiveStatsProgress({ checked, total }),
+      })
+      if (ctrl.signal.aborted) return
+      setArchiveEngagement(stats)
+      const authorPk = await resolveArchiveAuthor()
+      if (authorPk) {
+        const existing = getCachedArchive(authorPk, relayKey)
+        if (existing) {
+          setCachedArchive({ ...existing, engagement: stats })
+        }
+      }
+    } finally {
+      if (archiveStatsAbortRef.current === ctrl) {
+        archiveStatsAbortRef.current = null
+      }
+      setArchiveLoadingStats(false)
+    }
+  }, [
+    archiveLoadingStats,
+    archiveScanning,
+    archiveEvents,
+    resolveArchiveRelays,
+    readRelays,
+    resolveArchiveAuthor,
+  ])
+
+  useEffect(() => {
+    if (
+      searchScope === 'archive' &&
+      archiveEvents.length > 0 &&
+      !archiveScanning &&
+      !archiveLoadingStats &&
+      !archiveEngagement &&
+      (archiveSortMode === 'popular' ||
+        archiveSortMode === 'most_zapped' ||
+        archiveRepostFilter === 'reposted_by_others' ||
+        archiveRepostFilter === 'not_reposted')
+    ) {
+      void handleLoadArchiveStats()
+    }
+  }, [
+    searchScope,
+    archiveEvents.length,
+    archiveScanning,
+    archiveLoadingStats,
+    archiveEngagement,
+    archiveSortMode,
+    archiveRepostFilter,
+    handleLoadArchiveStats,
+  ])
 
   const runSearch = useCallback(
     async (raw: string, replaceJump = false, listDTag = '') => {
@@ -746,39 +848,52 @@ export function SearchPage() {
     })
   }, [initialQ, liveStreams, remoteLiveResults, profiles, mutedPubkeySet, selectedListAllowedSet])
 
-  const filteredArchiveNotes = useMemo(() => {
+  const filteredArchiveItems = useMemo(() => {
     if (searchScope !== 'archive') return []
-    const matched = matchArchiveNotes(archiveEvents, query).filter((ev) => !isEventDeleted(ev))
-    return filterAndSortSearchNotes({
-      events: matched,
-      dateRange,
-      mediaFilter,
-      sortMode,
-      profiles,
-      engagement: {
+    return filterAndSortArchiveItems({
+      events: archiveEvents,
+      query,
+      sortMode: archiveSortMode,
+      mediaFilter: archiveMediaFilter,
+      repostFilter: archiveRepostFilter,
+      dateRange: archiveDateRange,
+      storeEvents,
+      engagement: archiveEngagement,
+      storeEngagement: {
         zapTotalsSats,
         reactionCounts,
         repostCounts,
         replyCounts,
         quoteCounts,
       },
-    })
+    }).filter(
+      (item) =>
+        !isEventDeleted(item.rawEvent) && (!item.displayEvent || !isEventDeleted(item.displayEvent)),
+    )
   }, [
     searchScope,
     archiveEvents,
     query,
+    archiveSortMode,
+    archiveMediaFilter,
+    archiveRepostFilter,
+    archiveDateRange,
+    storeEvents,
+    archiveEngagement,
     isEventDeleted,
     deletedByAuthor,
-    dateRange,
-    mediaFilter,
-    sortMode,
-    profiles,
     zapTotalsSats,
     reactionCounts,
     repostCounts,
     replyCounts,
     quoteCounts,
   ])
+
+  const archiveActiveFilterCount =
+    (archiveSortMode !== 'newest' ? 1 : 0) +
+    (archiveMediaFilter !== 'all' ? 1 : 0) +
+    (archiveRepostFilter !== 'all' ? 1 : 0) +
+    (archiveDateRange !== 'any' ? 1 : 0)
 
   const activeFilterCount =
     (authorFilter.trim() ? 1 : 0) +
@@ -1120,6 +1235,8 @@ export function SearchPage() {
                   onClick={() => {
                     clearArchiveCache()
                     setArchiveEvents([])
+                    setArchiveEngagement(null)
+                    setArchiveStatsProgress(null)
                     setArchiveProgress(null)
                     setArchiveReachedEnd(false)
                     setArchiveError(null)
@@ -1223,8 +1340,8 @@ export function SearchPage() {
                     {archiveProgress.oldestCreatedAt
                       ? ` (back to ${formatArchiveDate(archiveProgress.oldestCreatedAt)})`
                       : ''}
-                    {` · ${filteredArchiveNotes.length.toLocaleString()} ${
-                      filteredArchiveNotes.length === 1 ? 'match' : 'matches'
+                    {` · ${filteredArchiveItems.length.toLocaleString()} ${
+                      filteredArchiveItems.length === 1 ? 'match' : 'matches'
                     }`}
                     {!archiveScanning && archiveReachedEnd
                       ? ' · full history reached'
@@ -1236,6 +1353,138 @@ export function SearchPage() {
               )}
             </div>
 
+            {archiveEvents.length > 0 && !archiveScanning && (
+              <div className="pt-2 border-t border-[#1e202b] space-y-2">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <label className="space-y-1">
+                    <span className="text-[10px] uppercase tracking-wider text-[#7c7a72] block">
+                      Order / Ranking
+                    </span>
+                    <select
+                      aria-label="Archive sort order"
+                      value={archiveSortMode}
+                      onChange={(e) => {
+                        setArchiveSortMode(e.target.value as ArchiveSortMode)
+                        setArchiveVisibleLimit(50)
+                      }}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#15161c] border border-[#2a2d3a] text-xs text-[#e4e1d8] focus:outline-none focus:border-[#e8590c] cursor-pointer"
+                    >
+                      <option value="newest">Newest first</option>
+                      <option value="oldest">Oldest first (chronological)</option>
+                      <option value="popular">Most popular</option>
+                      <option value="most_zapped">Most zapped</option>
+                    </select>
+                  </label>
+
+                  <label className="space-y-1">
+                    <span className="text-[10px] uppercase tracking-wider text-[#7c7a72] block">
+                      Media &amp; Links
+                    </span>
+                    <select
+                      aria-label="Archive media filter"
+                      value={archiveMediaFilter}
+                      onChange={(e) => {
+                        setArchiveMediaFilter(e.target.value as ArchiveMediaFilter)
+                        setArchiveVisibleLimit(50)
+                      }}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#15161c] border border-[#2a2d3a] text-xs text-[#e4e1d8] focus:outline-none focus:border-[#e8590c] cursor-pointer"
+                    >
+                      <option value="all">All notes</option>
+                      <option value="photos">Photo links</option>
+                      <option value="videos">Video links</option>
+                      <option value="media">Any media</option>
+                      <option value="links">Web links</option>
+                    </select>
+                  </label>
+
+                  <label className="space-y-1">
+                    <span className="text-[10px] uppercase tracking-wider text-[#7c7a72] block">
+                      Reposts
+                    </span>
+                    <select
+                      aria-label="Archive repost filter"
+                      value={archiveRepostFilter}
+                      onChange={(e) => {
+                        setArchiveRepostFilter(e.target.value as ArchiveRepostFilter)
+                        setArchiveVisibleLimit(50)
+                      }}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#15161c] border border-[#2a2d3a] text-xs text-[#e4e1d8] focus:outline-none focus:border-[#e8590c] cursor-pointer"
+                    >
+                      <option value="all">All (Notes + Reposts)</option>
+                      <option value="original">Original notes only</option>
+                      <option value="reposts">My reposts only</option>
+                      <option value="reposted_by_others">Reposted by others</option>
+                      <option value="not_reposted">Not reposted</option>
+                    </select>
+                  </label>
+
+                  <label className="space-y-1">
+                    <span className="text-[10px] uppercase tracking-wider text-[#7c7a72] block">
+                      Date Window
+                    </span>
+                    <select
+                      aria-label="Archive date window"
+                      value={archiveDateRange}
+                      onChange={(e) => {
+                        setArchiveDateRange(e.target.value as ArchiveDateRange)
+                        setArchiveVisibleLimit(50)
+                      }}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#15161c] border border-[#2a2d3a] text-xs text-[#e4e1d8] focus:outline-none focus:border-[#e8590c] cursor-pointer"
+                    >
+                      <option value="any">Any time</option>
+                      <option value="24h">Last 24 hours</option>
+                      <option value="7d">Last 7 days</option>
+                      <option value="30d">Last 30 days</option>
+                      <option value="1y">Last year</option>
+                    </select>
+                  </label>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={archiveLoadingStats}
+                      onClick={() => void handleLoadArchiveStats()}
+                      className="px-2.5 py-1 rounded-lg bg-[#171923] hover:bg-[#202331] border border-[#2a2d3a] text-[#d4d2cb] disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer transition"
+                    >
+                      {archiveLoadingStats ? (
+                        <Loader2 className="w-3 h-3 animate-spin text-[#f59f00]" />
+                      ) : archiveEngagement ? (
+                        <Check className="w-3 h-3 text-emerald-400" />
+                      ) : (
+                        <Zap className="w-3 h-3 text-[#f59f00]" />
+                      )}
+                      {archiveLoadingStats && archiveStatsProgress
+                        ? `Loading stats (${archiveStatsProgress.checked}/${archiveStatsProgress.total})…`
+                        : archiveEngagement
+                          ? 'Refresh zaps & stats'
+                          : 'Load zaps & stats'}
+                    </button>
+                    {archiveEngagement && !archiveLoadingStats && (
+                      <span className="text-[#7c7a72]">Engagement metrics loaded</span>
+                    )}
+                  </div>
+
+                  {archiveActiveFilterCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setArchiveSortMode('newest')
+                        setArchiveMediaFilter('all')
+                        setArchiveRepostFilter('all')
+                        setArchiveDateRange('any')
+                        setArchiveVisibleLimit(50)
+                      }}
+                      className="text-[#ff922b] hover:underline cursor-pointer"
+                    >
+                      Reset archive filters
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
             {archiveError && <p className="text-xs text-red-400">{archiveError}</p>}
           </div>
 
@@ -1243,7 +1492,7 @@ export function SearchPage() {
             <div className="p-10 text-center text-sm text-[#8c8a82]">
               Pick your archival relay above and click <span className="text-white font-medium">Scan Archive</span>, then type any keyword or <code>#hashtag</code> in the search box to filter your entire history instantly.
             </div>
-          ) : filteredArchiveNotes.length === 0 ? (
+          ) : filteredArchiveItems.length === 0 ? (
             <div className="p-10 text-center text-sm text-[#8c8a82]">
               No matching notes in {archiveEvents.length.toLocaleString()} scanned archive entries
               {query.trim() ? (
@@ -1256,17 +1505,73 @@ export function SearchPage() {
             </div>
           ) : (
             <div>
-              {filteredArchiveNotes.slice(0, archiveVisibleLimit).map((ev) => (
-                <NoteCard key={ev.id} event={ev} />
-              ))}
-              {filteredArchiveNotes.length > archiveVisibleLimit && (
+              {filteredArchiveItems.slice(0, archiveVisibleLimit).map((item) => {
+                const showMetricBar =
+                  (archiveSortMode === 'most_zapped' ||
+                    archiveSortMode === 'popular' ||
+                    archiveRepostFilter === 'reposted_by_others') &&
+                  (item.zapSats > 0 || item.reactions > 0 || item.reposts > 0)
+
+                if (item.displayEvent) {
+                  return (
+                    <div key={item.rawEvent.id}>
+                      {showMetricBar && (
+                        <div className="px-4 pt-2 pb-0.5 flex items-center gap-3 text-[11px] text-[#9a9890] bg-[#121319]/60">
+                          {item.zapSats > 0 && (
+                            <span className="inline-flex items-center gap-1 text-[#f59f00] font-semibold">
+                              <Zap className="w-3 h-3" />
+                              {item.zapSats.toLocaleString()} sats
+                            </span>
+                          )}
+                          {item.reactions > 0 && (
+                            <span className="inline-flex items-center gap-1 text-rose-400">
+                              <Heart className="w-3 h-3" />
+                              {item.reactions}
+                            </span>
+                          )}
+                          {item.reposts > 0 && (
+                            <span className="inline-flex items-center gap-1 text-emerald-400">
+                              <Repeat2 className="w-3 h-3" />
+                              {item.reposts}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      <NoteCard
+                        event={item.displayEvent}
+                        repostedByPubkey={item.isRepost ? item.repostedBy : undefined}
+                        repostBlockHeight={
+                          item.isRepost ? extractEventBlockHeight(item.rawEvent) : undefined
+                        }
+                      />
+                    </div>
+                  )
+                }
+
+                return (
+                  <Link
+                    key={item.rawEvent.id}
+                    to={`/e/${item.targetEventId}`}
+                    className="px-4 py-3 border-b border-[#20222c] flex items-center justify-between gap-2 text-xs text-[#9a9890] hover:bg-white/[0.02] transition"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <Repeat2 className="w-3.5 h-3.5 text-emerald-400" />
+                      Reposted note — click to open thread
+                    </span>
+                    <span className="text-[11px] text-[#6f6d66]">
+                      {new Date(item.sortCreatedAt * 1000).toLocaleDateString()}
+                    </span>
+                  </Link>
+                )
+              })}
+              {filteredArchiveItems.length > archiveVisibleLimit && (
                 <div className="py-5 flex justify-center">
                   <button
                     type="button"
                     onClick={() => setArchiveVisibleLimit((n) => n + 50)}
                     className="px-4 py-2 rounded-xl bg-[#161820] hover:bg-[#1e212c] border border-[#2a2d3a] text-xs font-medium text-[#d4d2cb] hover:text-white cursor-pointer transition"
                   >
-                    Show more ({(filteredArchiveNotes.length - archiveVisibleLimit).toLocaleString()} remaining)
+                    Show more ({(filteredArchiveItems.length - archiveVisibleLimit).toLocaleString()} remaining)
                   </button>
                 </div>
               )}
