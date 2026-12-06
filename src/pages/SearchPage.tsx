@@ -232,6 +232,7 @@ export function SearchPage() {
   const [archiveMonth, setArchiveMonth] = useState<string>('')
   const [archiveBlockInput, setArchiveBlockInput] = useState<string>('')
   const [archiveEstimateBlocks, setArchiveEstimateBlocks] = useState(false)
+  const [archivePersonFilter, setArchivePersonFilter] = useState('')
   const [archiveEngagement, setArchiveEngagement] = useState<ArchiveEngagementStats | null>(null)
   const [archiveLoadingStats, setArchiveLoadingStats] = useState(false)
   const [archiveStatsProgress, setArchiveStatsProgress] = useState<{
@@ -950,6 +951,8 @@ export function SearchPage() {
       month: archiveMonth ? Number(archiveMonth) : null,
       blockHeightFilter: archiveBlockInput,
       estimateUntaggedBlocks: archiveEstimateBlocks,
+      personFilter: archivePersonFilter,
+      profiles,
       storeEvents,
       engagement: archiveEngagement,
       storeEngagement: {
@@ -975,6 +978,8 @@ export function SearchPage() {
     archiveMonth,
     archiveBlockInput,
     archiveEstimateBlocks,
+    archivePersonFilter,
+    profiles,
     storeEvents,
     archiveEngagement,
     isEventDeleted,
@@ -993,7 +998,8 @@ export function SearchPage() {
     (archiveDateRange !== 'any' ? 1 : 0) +
     (archiveYear ? 1 : 0) +
     (archiveMonth ? 1 : 0) +
-    (archiveBlockInput.trim() ? 1 : 0)
+    (archiveBlockInput.trim() ? 1 : 0) +
+    (archivePersonFilter.trim() ? 1 : 0)
 
   const handleExportArchive = useCallback(
     (format: 'jsonl' | 'txt') => {
@@ -1012,13 +1018,14 @@ export function SearchPage() {
         year: archiveYear,
         month: archiveMonth,
         blockHeight: archiveBlockInput,
+        person: archivePersonFilter,
       })
       document.body.appendChild(link)
       link.click()
       document.body.removeChild(link)
       setTimeout(() => URL.revokeObjectURL(url), 1000)
     },
-    [filteredArchiveItems, query, archiveYear, archiveMonth, archiveBlockInput],
+    [filteredArchiveItems, query, archiveYear, archiveMonth, archiveBlockInput, archivePersonFilter],
   )
 
   const activeFilterCount =
@@ -1689,6 +1696,38 @@ export function SearchPage() {
                   </div>
                 </div>
 
+                <div className="space-y-1">
+                  <span className="text-[10px] uppercase tracking-wider text-[#7c7a72] block">
+                    Filter by npub / Person (author, repost, or @mention)
+                  </span>
+                  <div className="relative">
+                    <input
+                      type="text"
+                      value={archivePersonFilter}
+                      onChange={(e) => {
+                        setArchivePersonFilter(e.target.value)
+                        setArchiveVisibleLimit(50)
+                      }}
+                      placeholder="Paste npub1…, nprofile1…, hex pubkey, or name…"
+                      aria-label="Filter archive by npub or person"
+                      className="w-full px-2.5 pr-7 py-1.5 rounded-lg bg-[#15161c] border border-[#2a2d3a] text-xs focus:outline-none focus:border-[#e8590c]"
+                    />
+                    {archivePersonFilter && (
+                      <button
+                        type="button"
+                        aria-label="Clear npub filter"
+                        onClick={() => {
+                          setArchivePersonFilter('')
+                          setArchiveVisibleLimit(50)
+                        }}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-[#7c7a72] hover:text-white cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                   <div className="flex items-center gap-2">
                     <button
@@ -1750,11 +1789,44 @@ export function SearchPage() {
                           setArchiveMonth('')
                           setArchiveBlockInput('')
                           setArchiveEstimateBlocks(false)
+                          setArchivePersonFilter('')
                           setArchiveVisibleLimit(50)
                         }}
                         className="text-[#ff922b] hover:underline cursor-pointer"
                       >
                         Reset archive filters
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <span className="text-[10px] uppercase tracking-wider text-[#7c7a72] block">
+                    Filter by npub / Person (author, repost, or @mention)
+                  </span>
+                  <div className="relative">
+                    <input
+                      type="text"
+                      value={archivePersonFilter}
+                      onChange={(e) => {
+                        setArchivePersonFilter(e.target.value)
+                        setArchiveVisibleLimit(50)
+                      }}
+                      placeholder="Paste npub1…, nprofile1…, hex pubkey, or name…"
+                      aria-label="Filter archive by npub or person"
+                      className="w-full px-2.5 pr-7 py-1.5 rounded-lg bg-[#15161c] border border-[#2a2d3a] text-xs focus:outline-none focus:border-[#e8590c]"
+                    />
+                    {archivePersonFilter && (
+                      <button
+                        type="button"
+                        aria-label="Clear npub filter"
+                        onClick={() => {
+                          setArchivePersonFilter('')
+                          setArchiveVisibleLimit(50)
+                        }}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-[#7c7a72] hover:text-white cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" />
                       </button>
                     )}
                   </div>

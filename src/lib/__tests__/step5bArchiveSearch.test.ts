@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import * as nip19 from 'nostr-tools/nip19'
 import { finalizeEvent, generateSecretKey, getPublicKey, type Event } from 'nostr-tools/pure'
 import {
   buildArchiveExportFilename,
@@ -425,5 +426,86 @@ describe('Step 5b: Deep Archive Search', () => {
     expect(
       buildArchiveExportFilename('jsonl', { year: '2025', month: '5', query: 'Bitcoin #nostr' }),
     ).toBe('firewisp-archive-2025-05-bitcoin-nostr.jsonl')
+  })
+
+  it('filters archive items by npub, hex pubkey, or person name across authors, reposts, p-tags, and inline mentions', () => {
+    const skOrig = generateSecretKey()
+    const pkOrig = getPublicKey(skOrig)
+    const npubOrig = nip19.npubEncode(pkOrig)
+
+    const innerFromOrig = finalizeEvent(
+      {
+        kind: 1,
+        created_at: 1_900_000_050,
+        tags: [],
+        content: 'Inner post from original author',
+      },
+      skOrig,
+    )
+    const repostByAlice = makeEvent({
+      id: 'f1'.repeat(32),
+      pubkey: PK_ALICE,
+      kind: 6,
+      created_at: 1_900_000_300,
+      tags: [
+        ['e', innerFromOrig.id],
+        ['p', pkOrig],
+      ],
+      content: JSON.stringify(innerFromOrig),
+    })
+    const replyToOrig = makeEvent({
+      id: 'f2'.repeat(32),
+      pubkey: PK_ALICE,
+      created_at: 1_900_000_200,
+      tags: [['p', pkOrig]],
+      content: 'Great point!',
+    })
+    const mentionOrig = makeEvent({
+      id: 'f3'.repeat(32),
+      pubkey: PK_ALICE,
+      created_at: 1_900_000_150,
+      tags: [],
+      content: `Shoutout to nostr:${npubOrig}`,
+    })
+    const unrelatedNote = makeEvent({
+      id: 'f4'.repeat(32),
+      pubkey: PK_ALICE,
+      created_at: 1_900_000_100,
+      tags: [],
+      content: 'Just cooking dinner',
+    })
+
+    const byNpub = filterAndSortArchiveItems({
+      events: [repostByAlice, replyToOrig, mentionOrig, unrelatedNote],
+      query: '',
+      sortMode: 'newest',
+      mediaFilter: 'all',
+      repostFilter: 'all',
+      dateRange: 'any',
+      personFilter: npubOrig,
+    })
+    expect(byNpub.map((i) => i.rawEvent.id)).toEqual([
+      repostByAlice.id,
+      replyToOrig.id,
+      mentionOrig.id,
+    ])
+
+    const byName = filterAndSortArchiveItems({
+      events: [repostByAlice, replyToOrig, mentionOrig, unrelatedNote],
+      query: '',
+      sortMode: 'newest',
+      mediaFilter: 'all',
+      repostFilter: 'all',
+      dateRange: 'any',
+      personFilter: 'satoshi',
+      profiles: {
+        [pkOrig]: { display_name: 'Hal Satoshi' },
+      },
+    })
+    expect(byName.map((i) => i.rawEvent.id)).toEqual([
+      repostByAlice.id,
+      replyToOrig.id,
+      mentionOrig.id,
+    ])
   })
 })

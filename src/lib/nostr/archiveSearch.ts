@@ -4,7 +4,9 @@ import { extractEventBlockHeight } from '../blockClock'
 import { isValidHex64, sanitizeRelayUrl } from '../sanitize'
 import { parseZapReceiptInfo } from '../store/nostrStoreHelpers'
 import { parseNoteContent } from './content'
+import { extractMentionPubkeysFromContent } from './mentions'
 import { nostrPool } from './pool'
+import { resolveDirectPubkey } from './profileSearch'
 
 export const ARCHIVE_SEARCH_KINDS = [1, 6, 16, 20, 1111, 6969] as const
 export const DEFAULT_ARCHIVE_PAGE_LIMIT = 300
@@ -517,6 +519,8 @@ export function filterAndSortArchiveItems(options: {
   month?: number | null
   blockHeightFilter?: string
   estimateUntaggedBlocks?: boolean
+  personFilter?: string
+  profiles?: Readonly<Record<string, { name?: string; display_name?: string; nip05?: string }>>
   storeEvents?: Readonly<Record<string, Event>>
   engagement?: ArchiveEngagementStats | null
   storeEngagement?: {
@@ -539,6 +543,8 @@ export function filterAndSortArchiveItems(options: {
     month = null,
     blockHeightFilter = '',
     estimateUntaggedBlocks = false,
+    personFilter = '',
+    profiles = {},
     storeEvents = {},
     engagement,
     storeEngagement,
@@ -552,6 +558,10 @@ export function filterAndSortArchiveItems(options: {
   const parsedBlockRange = blockHeightFilter.trim()
     ? parseBlockHeightFilter(blockHeightFilter)
     : null
+
+  const trimmedPerson = personFilter.trim().replace(/^nostr:/i, '')
+  const directPersonPk = trimmedPerson ? resolveDirectPubkey(trimmedPerson) : null
+  const personNeedle = trimmedPerson.toLowerCase()
 
   const filtered: FilteredArchiveItem[] = []
 
@@ -579,6 +589,44 @@ export function filterAndSortArchiveItems(options: {
       if (effectiveHeight === null) continue
       if (parsedBlockRange.min !== null && effectiveHeight < parsedBlockRange.min) continue
       if (parsedBlockRange.max !== null && effectiveHeight > parsedBlockRange.max) continue
+    }
+    if (personNeedle) {
+      const involved = new Set<string>()
+      const addInvolved = (rawPk: string | undefined) => {
+        if (!rawPk) return
+        const clean = rawPk.trim().toLowerCase()
+        if (HEX_64_RE.test(clean)) involved.add(clean)
+      }
+      addInvolved(resolved.rawEvent.pubkey)
+      if (resolved.displayEvent) addInvolved(resolved.displayEvent.pubkey)
+      for (const tag of resolved.rawEvent.tags) {
+        if (tag[0] === 'p' && tag[1]) addInvolved(tag[1])
+      }
+      if (resolved.displayEvent) {
+        for (const tag of resolved.displayEvent.tags) {
+          if (tag[0] === 'p' && tag[1]) addInvolved(tag[1])
+        }
+      }
+      const targetContent = (resolved.displayEvent ?? resolved.rawEvent).content || ''
+      for (const pk of extractMentionPubkeysFromContent(targetContent)) {
+        addInvolved(pk)
+      }
+
+      if (directPersonPk) {
+        if (!involved.has(directPersonPk)) continue
+      } else {
+        let matchedNameOrHandle = false
+        for (const pk of involved) {
+          const prof = profiles[pk]
+          const haystack =
+            `${prof?.display_name || ''} ${prof?.name || ''} ${prof?.nip05 || ''} ${pk}`.toLowerCase()
+          if (haystack.includes(personNeedle)) {
+            matchedNameOrHandle = true
+            break
+          }
+        }
+        if (!matchedNameOrHandle) continue
+      }
     }
     if (!matchArchiveItem(resolved, query)) continue
 
@@ -796,7 +844,13 @@ export function exportArchiveAsText(items: readonly FilteredArchiveItem[]): stri
 /** Builds a clean download filename incorporating active archive filters. */
 export function buildArchiveExportFilename(
   ext: 'jsonl' | 'txt',
-  opts?: { query?: string; year?: string; month?: string; blockHeight?: string },
+  opts?: {
+    query?: string
+    year?: string
+    month?: string
+    blockHeight?: string
+    person?: string
+  },
 ): string {
   const parts = ['firewisp-archive']
   if (opts?.year) {
@@ -807,6 +861,14 @@ export function buildArchiveExportFilename(
   }
   const blockSlug = opts?.blockHeight?.trim().replace(/[^0-9a-z+-]+/gi, '_')
   if (blockSlug) parts.push(`blk-${blockSlug}`)
+  const personSlug = opts?.person
+    ?.trim()
+    .replace(/^nostr:/i, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/gi, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 16)
+  if (personSlug) parts.push(personSlug)
   const querySlug = opts?.query
     ?.trim()
     .toLowerCase()
