@@ -573,7 +573,7 @@ const QuotedNoteCard = memo(function QuotedNoteCard({
               <EmoteText
                 text={
                   quoted.content
-                    .replace(/https?:\/\/\S+\.(?:png|jpe?g|gif|webp|avif|mp4|webm|mov|m4v)(\?\S*)?/gi, '')
+                    .replace(/https?:\/\/\S+\.(?:png|jpe?g|gif|webp|avif|mp4|webm|mov|m4v)([?#]\S*)?/gi, '')
                     .trim() || quoted.content
                 }
                 emojiMap={extractNip30EmojiMap(quoted.tags)}
@@ -730,7 +730,7 @@ const ReplyContextLine = memo(function ReplyContextLine({
   }
 
   const parentSnippet = (parentEvent.content || '')
-    .replace(/https?:\/\/\S+\.(?:png|jpe?g|gif|webp|avif|mp4|webm|mov|m4v)(\?\S*)?/gi, '')
+    .replace(/https?:\/\/\S+\.(?:png|jpe?g|gif|webp|avif|mp4|webm|mov|m4v)([?#]\S*)?/gi, '')
     .replace(/\s+/g, ' ')
     .trim()
   const parentImage = parsedParent?.media.find((m) => m.kind === 'image')

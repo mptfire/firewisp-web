@@ -36,7 +36,7 @@ import {
   uploadToBlossom,
   type BlossomUploadResult,
 } from '../lib/nostr/blossom'
-import { parseNoteContent, type MediaAttachment } from '../lib/nostr/content'
+import { parseNoteContent, withVideoPreviewFragment, type MediaAttachment } from '../lib/nostr/content'
 import { formatChatTime } from '../lib/format'
 import { formatAudioSourceLabel } from '../lib/mediaAudio'
 import { buildLiveATag, decodeLiveNaddr, encodeLiveNaddr, isPlayableStreamUrl } from '../lib/nostr/nip53'
@@ -92,7 +92,7 @@ function BlossomBlobMedia({
   if (mode === 'video') {
     return (
       <video
-        src={`${url}#t=0.001`}
+        src={withVideoPreviewFragment(url)}
         controls
         playsInline
         preload="metadata"
@@ -271,7 +271,7 @@ const ChatBubble = memo(function ChatBubble({
             ) : m.kind === 'video' ? (
               <video
                 key={m.url}
-                src={`${m.url}#t=0.001`}
+                src={withVideoPreviewFragment(m.url)}
                 poster={m.poster}
                 controls
                 playsInline

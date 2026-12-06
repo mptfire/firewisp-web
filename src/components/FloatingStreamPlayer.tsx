@@ -31,7 +31,7 @@ import {
   uploadToBlossom,
   type BlossomUploadResult,
 } from '../lib/nostr/blossom'
-import { parseNoteContent, type MediaAttachment } from '../lib/nostr/content'
+import { parseNoteContent, withVideoPreviewFragment, type MediaAttachment } from '../lib/nostr/content'
 import { formatAudioSourceLabel } from '../lib/mediaAudio'
 import { decodeLiveNaddr } from '../lib/nostr/nip53'
 import { containsNsecSecret, NSEC_BLOCK_MESSAGE } from '../lib/nostr/nsecGuard'
@@ -166,7 +166,7 @@ function MiniBlossomMedia({
   if (mode === 'video') {
     return (
       <video
-        src={`${url}#t=0.001`}
+        src={withVideoPreviewFragment(url)}
         controls
         playsInline
         preload="metadata"
@@ -330,7 +330,7 @@ const MiniChatRow = memo(function MiniChatRow({
             ) : m.kind === 'video' ? (
               <video
                 key={m.url}
-                src={`${m.url}#t=0.001`}
+                src={withVideoPreviewFragment(m.url)}
                 poster={m.poster}
                 controls
                 playsInline

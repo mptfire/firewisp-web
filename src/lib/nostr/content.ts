@@ -85,9 +85,9 @@ export type ContentSegment =
       relays?: string[]
     }
 
-const IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp|avif|svg)(\?.*)?$/i
-const VIDEO_EXT_RE = /\.(mp4|webm|mov|m4v)(\?.*)?$/i
-const AUDIO_EXT_RE = /\.(mp3|ogg|wav|m4a|flac|aac|opus|mpga)(\?.*)?$/i
+const IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp|avif|svg)(?:[?#].*)?$/i
+const VIDEO_EXT_RE = /\.(mp4|webm|mov|m4v)(?:[?#].*)?$/i
+const AUDIO_EXT_RE = /\.(mp3|ogg|wav|m4a|flac|aac|opus|mpga)(?:[?#].*)?$/i
 
 const TOKEN_RE =
   /(https?:\/\/[^\s<>"{}|\\^`[\]]+|nostr:(?:npub1|nprofile1|note1|nevent1|naddr1)[0-9a-z]+|#[a-zA-Z0-9_]{1,64})/g
@@ -147,6 +147,11 @@ export function classifyMediaUrl(
   if (VIDEO_EXT_RE.test(url)) return 'video'
   if (AUDIO_EXT_RE.test(url)) return 'audio'
   return null
+}
+
+/** Appends `#t=0.001` for first-frame video previews only when the URL has no existing fragment. */
+export function withVideoPreviewFragment(url: string): string {
+  return url.includes('#') ? url : `${url}#t=0.001`
 }
 
 export function parseNoteContent(

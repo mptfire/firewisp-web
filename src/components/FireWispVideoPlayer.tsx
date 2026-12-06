@@ -11,6 +11,7 @@ import {
   reportVideoSoundActive,
   resumeVideoAudioGraph,
 } from '../lib/mediaAudio'
+import { withVideoPreviewFragment } from '../lib/nostr/content'
 import { useLiveStore } from '../lib/store/useLiveStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import {
@@ -205,7 +206,7 @@ export function FireWispVideoPlayer({
     }
   }
 
-  const videoSrc = poster || autoPlay ? src : `${src}#t=0.001`
+  const videoSrc = poster || autoPlay ? src : withVideoPreviewFragment(src)
 
   return (
     <div

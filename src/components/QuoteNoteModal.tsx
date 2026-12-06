@@ -116,7 +116,7 @@ export function QuoteNoteModal({ target, onClose, onPublished }: QuoteNoteModalP
 
   const targetSnippet = useMemo(() => {
     const cleaned = (target.content || '')
-      .replace(/https?:\/\/\S+\.(?:png|jpe?g|gif|webp|avif|mp4|webm|mov|m4v)(\?\S*)?/gi, '')
+      .replace(/https?:\/\/\S+\.(?:png|jpe?g|gif|webp|avif|mp4|webm|mov|m4v)([?#]\S*)?/gi, '')
       .trim()
     return cleaned || target.content
   }, [target.content])

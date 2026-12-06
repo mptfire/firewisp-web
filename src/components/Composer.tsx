@@ -25,7 +25,7 @@ import {
   uploadToBlossom,
   type BlossomUploadResult,
 } from '../lib/nostr/blossom'
-import { parseNoteContent } from '../lib/nostr/content'
+import { parseNoteContent, withVideoPreviewFragment } from '../lib/nostr/content'
 import { buildLiveATag } from '../lib/nostr/nip53'
 import { containsNsecSecret, NSEC_BLOCK_MESSAGE } from '../lib/nostr/nsecGuard'
 import { nostrPool } from '../lib/nostr/pool'
@@ -245,7 +245,7 @@ const ComposerPreview = memo(function ComposerPreview({
             ) : m.kind === 'video' ? (
               <video
                 key={m.url}
-                src={m.poster ? m.url : `${m.url}#t=0.001`}
+                src={m.poster ? m.url : withVideoPreviewFragment(m.url)}
                 poster={m.poster}
                 controls
                 playsInline

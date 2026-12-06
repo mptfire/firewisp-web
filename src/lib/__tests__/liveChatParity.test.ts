@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Filter } from 'nostr-tools/filter'
 import { finalizeEvent, generateSecretKey, getPublicKey, type Event } from 'nostr-tools/pure'
 import { resetBlockHeightCacheForTests } from '../blockClock'
+import { classifyMediaUrl, parseNoteContent, withVideoPreviewFragment } from '../nostr/content'
 import { startLiveStreamSubscription } from '../nostr/liveStreamSub'
 import { FireWispPool, nostrPool, type RelaySubscribeFn } from '../nostr/pool'
 import { LocalKeySigner } from '../nostr/signer'
@@ -390,5 +391,33 @@ describe('live chat mute handling, Top Zappers filtering, and dynamic #e zap syn
     expect(state.currentChatMessages[0].id).toBe(`zap-${mutedZap.id}`)
     // Top Zappers card / LiveStreamPage header scrub muted accounts at display time
     expect(filterUnmutedStreamZappers(state.streamZappers, [mutedSenderPk]).totalSats).toBe(0)
+  })
+})
+
+describe('Live chat & note #fragment media parsing', () => {
+  it('classifies media URLs carrying #fragment suffixes and avoids double #t=0.001 fragments', () => {
+    const nostrBuildVideo =
+      'https://video.nostr.build/b5ccad848f54d80f45c42f7c55df27d6e7eb18d974b71d8cdb54fdba11e15e6d.mp4#t=0.001'
+    const imgWithFrag = 'https://example.com/photo.jpg#preview'
+    const audioWithFrag = 'https://example.com/song.mp3#t=10'
+    const plainVideo = 'https://example.com/clip.mp4'
+
+    expect(classifyMediaUrl(nostrBuildVideo)).toBe('video')
+    expect(classifyMediaUrl(imgWithFrag)).toBe('image')
+    expect(classifyMediaUrl(audioWithFrag)).toBe('audio')
+
+    const parsed = parseNoteContent({
+      content: `Check this clip ${nostrBuildVideo}`,
+      tags: [],
+    })
+    expect(parsed.media).toHaveLength(1)
+    expect(parsed.media[0]).toMatchObject({
+      url: nostrBuildVideo,
+      kind: 'video',
+    })
+    expect(parsed.segments.some((s) => s.type === 'link')).toBe(false)
+
+    expect(withVideoPreviewFragment(nostrBuildVideo)).toBe(nostrBuildVideo)
+    expect(withVideoPreviewFragment(plainVideo)).toBe(`${plainVideo}#t=0.001`)
   })
 })

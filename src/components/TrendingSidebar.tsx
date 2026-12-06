@@ -17,7 +17,7 @@ import {
   ShieldCheck,
   Zap,
 } from 'lucide-react'
-import { parseNoteContent } from '../lib/nostr/content'
+import { parseNoteContent, withVideoPreviewFragment } from '../lib/nostr/content'
 import { getListFeedDTag, makeListFeedKey } from '../lib/nostr/followSets'
 import {
   getInterestFeedDTag,
@@ -157,7 +157,7 @@ const TrendingPostCard = memo(function TrendingPostCard({ eventId }: { eventId: 
             />
           ) : (
             <video
-              src={`${firstVideo.url}#t=0.001`}
+              src={withVideoPreviewFragment(firstVideo.url)}
               preload="metadata"
               muted
               playsInline

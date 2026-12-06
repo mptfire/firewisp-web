@@ -15,7 +15,7 @@ import {
 } from 'lucide-react'
 import { buildEmojiMapFromRecord } from '../lib/emotes/nip30'
 import { formatChatTime, formatRelativeTime } from '../lib/format'
-import { parseNoteContent, type MediaAttachment } from '../lib/nostr/content'
+import { parseNoteContent, withVideoPreviewFragment, type MediaAttachment } from '../lib/nostr/content'
 import { groupDmConversations, parseDmPeerInput } from '../lib/nostr/dmView'
 import type { DecryptedDm } from '../lib/nostr/nip17'
 import { containsNsecSecret, NSEC_BLOCK_MESSAGE } from '../lib/nostr/nsecGuard'
@@ -202,7 +202,7 @@ function DmBubble({
                 return (
                   <video
                     key={safeUrl}
-                    src={`${safeUrl}#t=0.001`}
+                    src={withVideoPreviewFragment(safeUrl)}
                     controls
                     playsInline
                     preload="metadata"
