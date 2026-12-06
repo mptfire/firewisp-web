@@ -6,6 +6,7 @@ import {
   ARCHIVE_SEARCH_KINDS,
   buildArchiveExportFilename,
   clearArchiveCache,
+  computeArchiveQueryBounds,
   computeArchiveScanSince,
   estimateBlockHeightFromTimestamp,
   exportArchiveAsJsonl,
@@ -14,6 +15,7 @@ import {
   fetchArchiveEngagement,
   filterAndSortArchiveItems,
   getCachedArchive,
+  isBoundsCovered,
   matchArchiveNotes,
   mergeAuthorArchiveRelays,
   parseBlockHeightFilter,
@@ -768,5 +770,60 @@ describe('Step 5b: Deep Archive Search', () => {
       completedRelays: 1,
       totalRelays: 1,
     })
+  })
+
+  it('computes targeted query bounds from existing Year/Month/Date Window filters and checks interval coverage', () => {
+    const nowDec2026 = Math.floor(Date.UTC(2026, 11, 6, 12, 0, 0) / 1000)
+    const DAY = 86_400
+
+    const cur2026 = computeArchiveQueryBounds({ dateRange: 'any', year: 2026, nowSec: nowDec2026 })
+    expect(cur2026.label).toBe('2026')
+    expect(cur2026.isHistorical).toBe(false)
+    expect(cur2026.until).toBeUndefined()
+    expect(cur2026.since).toBe(Math.floor(Date.UTC(2026, 0, 1, 0, 0, 0) / 1000) - DAY)
+
+    const y2023 = computeArchiveQueryBounds({ dateRange: 'any', year: 2023, nowSec: nowDec2026 })
+    expect(y2023.label).toBe('2023')
+    expect(y2023.isHistorical).toBe(true)
+    expect(y2023.since).toBe(Math.floor(Date.UTC(2023, 0, 1, 0, 0, 0) / 1000) - DAY)
+    expect(y2023.until).toBe(Math.floor(Date.UTC(2024, 0, 1, 0, 0, 0) / 1000) + DAY)
+
+    const mar2023 = computeArchiveQueryBounds({
+      dateRange: 'any',
+      year: 2023,
+      month: 3,
+      nowSec: nowDec2026,
+    })
+    expect(mar2023.label).toBe('Mar 2023')
+    expect(mar2023.isHistorical).toBe(true)
+    expect(mar2023.since).toBe(Math.floor(Date.UTC(2023, 2, 1, 0, 0, 0) / 1000) - DAY)
+    expect(mar2023.until).toBe(Math.floor(Date.UTC(2023, 3, 1, 0, 0, 0) / 1000) + DAY)
+
+    const rolling30d = computeArchiveQueryBounds({ dateRange: '30d', nowSec: nowDec2026 })
+    expect(rolling30d.label).toBe('past 30d')
+    expect(rolling30d.until).toBeUndefined()
+    expect(rolling30d.since).toBe(nowDec2026 - 30 * DAY - 3600)
+
+    const allHist = computeArchiveQueryBounds({ dateRange: 'any', year: null, nowSec: nowDec2026 })
+    expect(allHist).toEqual({
+      since: undefined,
+      until: undefined,
+      label: 'all history',
+      isHistorical: true,
+    })
+
+    const covered2026 = [{ since: cur2026.since ?? null, until: null }]
+    expect(isBoundsCovered(covered2026, cur2026)).toBe(true)
+    expect(isBoundsCovered(covered2026, rolling30d)).toBe(true)
+    expect(isBoundsCovered(covered2026, y2023)).toBe(false)
+    expect(isBoundsCovered(covered2026, allHist)).toBe(false)
+
+    const covered2023 = [{ since: y2023.since ?? null, until: y2023.until ?? null }]
+    expect(isBoundsCovered(covered2023, mar2023)).toBe(true)
+    expect(isBoundsCovered(covered2023, cur2026)).toBe(false)
+
+    const coveredAll = [{ since: null, until: null }]
+    expect(isBoundsCovered(coveredAll, allHist)).toBe(true)
+    expect(isBoundsCovered(coveredAll, y2023)).toBe(true)
   })
 })

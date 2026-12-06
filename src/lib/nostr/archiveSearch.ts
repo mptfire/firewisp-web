@@ -113,6 +113,117 @@ export type ArchiveRepostFilter =
 export type ArchiveDateRange = 'any' | '24h' | '7d' | '30d' | '1y' | 'prev_year'
 export type ArchiveScanRange = 'current_year' | 'last_2_years' | 'last_3_years' | 'all_history'
 
+export interface ArchiveBoundsInterval {
+  since: number | null
+  until: number | null
+}
+
+export interface ArchiveQueryBounds {
+  since?: number
+  until?: number
+  label: string
+  isHistorical: boolean
+}
+
+const MONTH_SHORT_LABELS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+] as const
+
+const QUERY_DAY_PAD_SEC = 86_400
+
+/**
+ * Computes targeted relay `since`/`until` bounds directly from the Archive Date Window,
+ * Year, and Month filters so picking e.g. `2023` queries 2023 directly instead of scanning
+ * intermediate years first.
+ */
+export function computeArchiveQueryBounds(options: {
+  dateRange: ArchiveDateRange
+  year?: number | null
+  month?: number | null
+  nowSec?: number
+}): ArchiveQueryBounds {
+  const nowSec = options.nowSec ?? Math.floor(Date.now() / 1000)
+  const currentYear = new Date(nowSec * 1000).getUTCFullYear()
+  const year = options.year ?? null
+  const month = options.month ?? null
+
+  if (year !== null && Number.isInteger(year) && year >= 2009 && year <= 2100) {
+    if (month !== null && Number.isInteger(month) && month >= 1 && month <= 12) {
+      const since = Math.max(
+        0,
+        Math.floor(Date.UTC(year, month - 1, 1, 0, 0, 0) / 1000) - QUERY_DAY_PAD_SEC,
+      )
+      const endTs = Math.floor(Date.UTC(year, month, 1, 0, 0, 0) / 1000) + QUERY_DAY_PAD_SEC
+      const until = endTs < nowSec ? endTs : undefined
+      return {
+        since,
+        until,
+        label: `${MONTH_SHORT_LABELS[month - 1]} ${year}`,
+        isHistorical: year < currentYear,
+      }
+    }
+
+    const since = Math.max(
+      0,
+      Math.floor(Date.UTC(year, 0, 1, 0, 0, 0) / 1000) - QUERY_DAY_PAD_SEC,
+    )
+    const endTs = Math.floor(Date.UTC(year + 1, 0, 1, 0, 0, 0) / 1000) + QUERY_DAY_PAD_SEC
+    const until = year < currentYear && endTs < nowSec ? endTs : undefined
+    return {
+      since,
+      until,
+      label: String(year),
+      isHistorical: year < currentYear,
+    }
+  }
+
+  if (options.dateRange !== 'any' && options.dateRange !== 'prev_year') {
+    const labelMap: Record<Exclude<ArchiveDateRange, 'any' | 'prev_year'>, string> = {
+      '24h': 'past 24h',
+      '7d': 'past 7d',
+      '30d': 'past 30d',
+      '1y': 'past 12 months',
+    }
+    return {
+      since: Math.max(0, nowSec - ARCHIVE_DATE_SECONDS[options.dateRange] - 3600),
+      until: undefined,
+      label: labelMap[options.dateRange],
+      isHistorical: options.dateRange === '1y',
+    }
+  }
+
+  return {
+    since: undefined,
+    until: undefined,
+    label: 'all history',
+    isHistorical: true,
+  }
+}
+
+export function isBoundsCovered(
+  covered: readonly ArchiveBoundsInterval[],
+  target: { since?: number; until?: number },
+): boolean {
+  const tSince = target.since ?? null
+  const tUntil = target.until ?? null
+  return covered.some((c) => {
+    const sinceOk = c.since === null || (tSince !== null && c.since <= tSince)
+    const untilOk = c.until === null || (tUntil !== null && c.until >= tUntil)
+    return sinceOk && untilOk
+  })
+}
+
 /**
  * Computes the Unix `since` horizon for an archive scan range, widening automatically
  * when an explicit older calendar `selectedYear` is chosen.
@@ -192,7 +303,7 @@ export interface CachedArchiveSnapshot {
   oldestCreatedAt: number | null
   reachedEnd: boolean
   scannedAt: number
-  scannedSince?: number | null
+  coveredBounds?: ArchiveBoundsInterval[]
   authorOutboxRelays?: string[]
   engagement?: ArchiveEngagementStats | null
 }
