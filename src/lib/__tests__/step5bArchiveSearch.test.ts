@@ -6,6 +6,7 @@ import {
   ARCHIVE_SEARCH_KINDS,
   buildArchiveExportFilename,
   clearArchiveCache,
+  computeArchiveScanSince,
   estimateBlockHeightFromTimestamp,
   exportArchiveAsJsonl,
   exportArchiveAsText,
@@ -715,5 +716,57 @@ describe('Step 5b: Deep Archive Search', () => {
     expect(strictMerged.addedAuthorRelays).toEqual([])
     expect(strictMerged.addedPublicArchives).toEqual([])
     expect(strictMerged.relays).toEqual(['ws://127.0.0.1:4869', 'wss://relay.firewisp.de'])
+  })
+
+  it('computes scan since horizons from timeframe or older selected year and tracks relay progress', async () => {
+    const nowDec2026 = Math.floor(Date.UTC(2026, 11, 6, 12, 0, 0) / 1000)
+    expect(computeArchiveScanSince('current_year', null, nowDec2026)).toBe(
+      Math.floor(Date.UTC(2026, 0, 1, 0, 0, 0) / 1000),
+    )
+    expect(computeArchiveScanSince('last_2_years', null, nowDec2026)).toBe(
+      Math.floor(Date.UTC(2025, 0, 1, 0, 0, 0) / 1000),
+    )
+    expect(computeArchiveScanSince('last_3_years', null, nowDec2026)).toBe(
+      Math.floor(Date.UTC(2024, 0, 1, 0, 0, 0) / 1000),
+    )
+    expect(computeArchiveScanSince('all_history', 2022, nowDec2026)).toBeUndefined()
+    expect(computeArchiveScanSince('current_year', 2022, nowDec2026)).toBe(
+      Math.floor(Date.UTC(2022, 0, 1, 0, 0, 0) / 1000),
+    )
+
+    const since2026 = Math.floor(Date.UTC(2026, 0, 1, 0, 0, 0) / 1000)
+    const evIn2026 = makeEvent({
+      id: 'd8'.repeat(32),
+      created_at: since2026 + 3600,
+      content: 'In 2026',
+    })
+    const evAtBoundary = makeEvent({
+      id: 'd9'.repeat(32),
+      created_at: since2026 - 10,
+      content: 'Before horizon',
+    })
+    const queryMock = vi.fn().mockResolvedValueOnce([evIn2026, evAtBoundary])
+    const progresses: Array<{ completedRelays?: number; totalRelays?: number; phase: string }> = []
+
+    const res = await scanAuthorArchive({
+      authorPubkey: PK_ALICE,
+      relays: ['wss://relay.firewisp.de'],
+      since: since2026,
+      queryFn: queryMock,
+      onProgress: (p) => progresses.push(p),
+    })
+
+    expect(queryMock).toHaveBeenCalledTimes(1)
+    expect(queryMock).toHaveBeenCalledWith(
+      ['wss://relay.firewisp.de'],
+      expect.objectContaining({ since: since2026 }),
+      expect.any(Number),
+    )
+    expect(res.reachedEnd).toBe(false)
+    expect(progresses[progresses.length - 1]).toMatchObject({
+      phase: 'done',
+      completedRelays: 1,
+      totalRelays: 1,
+    })
   })
 })

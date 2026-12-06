@@ -42,6 +42,7 @@ import { selectLatestReplaceableEvent } from '../lib/nostr/profileView'
 import {
   buildArchiveExportFilename,
   clearArchiveCache,
+  computeArchiveScanSince,
   exportArchiveAsJsonl,
   exportArchiveAsText,
   extractArchiveYears,
@@ -57,6 +58,7 @@ import {
   type ArchiveMediaFilter,
   type ArchiveRepostFilter,
   type ArchiveScanProgress,
+  type ArchiveScanRange,
   type ArchiveSortMode,
 } from '../lib/nostr/archiveSearch'
 import {
@@ -233,6 +235,9 @@ export function SearchPage() {
   const [archiveScanDepthPages, setArchiveScanDepthPages] = useState(60)
   const [archiveLastAddedCount, setArchiveLastAddedCount] = useState<number | null>(null)
   const [archiveAuthorOutboxRelays, setArchiveAuthorOutboxRelays] = useState<string[]>([])
+  const [archiveAuthorRelayLookupDone, setArchiveAuthorRelayLookupDone] = useState(false)
+  const [archiveScanRange, setArchiveScanRange] = useState<ArchiveScanRange>('current_year')
+  const [archiveScannedSince, setArchiveScannedSince] = useState<number | null>(null)
   const [archiveRelayChoice, setArchiveRelayChoice] = useState<string>('all')
   const [archiveCustomRelay, setArchiveCustomRelay] = useState('')
   const [archiveEvents, setArchiveEvents] = useState<Event[]>([])
@@ -338,6 +343,11 @@ export function SearchPage() {
       setArchiveLoadedAuthorPk(directPk)
       setArchiveLastAddedCount(null)
       setArchiveReachedEnd(cached.reachedEnd)
+      setArchiveScannedSince(
+        cached.reachedEnd ? null : (cached.scannedSince ?? cached.oldestCreatedAt ?? null),
+      )
+      setArchiveAuthorOutboxRelays(cached.authorOutboxRelays ?? [])
+      setArchiveAuthorRelayLookupDone(Boolean(cached.authorOutboxRelays))
       setArchiveEngagement(cached.engagement ?? null)
       setArchiveProgress({
         phase: 'done',
@@ -391,7 +401,11 @@ export function SearchPage() {
   }, [])
 
   const handleStartArchiveScan = useCallback(
-    async (forceRescan = false) => {
+    async (
+      forceRescan = false,
+      overrideRange?: ArchiveScanRange,
+      overrideYear?: number | null,
+    ) => {
       if (archiveScanning) return
       setArchiveError(null)
       setArchiveVisibleLimit(50)
@@ -412,80 +426,128 @@ export function SearchPage() {
         return
       }
 
-      if (!forceRescan) {
-        const cached = getCachedArchive(authorPk, relayKey)
-        if (cached) {
-          setArchiveEvents(cached.events)
-          setArchiveLoadedAuthorPk(authorPk)
-          setArchiveLastAddedCount(null)
-          setArchiveReachedEnd(cached.reachedEnd)
-          setArchiveEngagement(cached.engagement ?? null)
-          setArchiveProgress({
-            phase: 'done',
-            pages: 0,
-            scanned: cached.events.length,
-            oldestCreatedAt: cached.oldestCreatedAt,
-            relaysUsed: targetRelays,
-          })
-          return
-        }
+      const isSameAuthorLoaded = archiveLoadedAuthorPk === authorPk && archiveEvents.length > 0
+      let effectiveRange: ArchiveScanRange = overrideRange ?? archiveScanRange
+      if (
+        forceRescan &&
+        overrideRange === undefined &&
+        isSameAuthorLoaded &&
+        effectiveRange !== 'all_history'
+      ) {
+        effectiveRange =
+          effectiveRange === 'current_year'
+            ? 'last_2_years'
+            : 'all_history'
+        setArchiveScanRange(effectiveRange)
+      } else if (overrideRange !== undefined) {
+        setArchiveScanRange(overrideRange)
       }
 
-      const isSameAuthorAdditive =
-        forceRescan && archiveLoadedAuthorPk === authorPk && archiveEvents.length > 0
+      const parsedUiYear = archiveYear ? Number.parseInt(archiveYear, 10) : null
+      const targetYearNum =
+        overrideYear !== undefined
+          ? overrideYear
+          : Number.isFinite(parsedUiYear as number)
+            ? parsedUiYear
+            : null
+      const sinceSec = computeArchiveScanSince(effectiveRange, targetYearNum)
+
+      const cached = getCachedArchive(authorPk, relayKey)
+      const cacheCoversRequest = Boolean(
+        cached &&
+          (cached.reachedEnd ||
+            (sinceSec !== undefined &&
+              (cached.scannedSince === null ||
+                (cached.scannedSince !== undefined && cached.scannedSince <= sinceSec) ||
+                (cached.oldestCreatedAt !== null && cached.oldestCreatedAt <= sinceSec)))),
+      )
+
+      if (!forceRescan && cached && cacheCoversRequest) {
+        setArchiveEvents(cached.events)
+        setArchiveLoadedAuthorPk(authorPk)
+        setArchiveLastAddedCount(null)
+        setArchiveReachedEnd(cached.reachedEnd)
+        setArchiveScannedSince(
+          cached.reachedEnd ? null : (cached.scannedSince ?? cached.oldestCreatedAt ?? null),
+        )
+        setArchiveAuthorOutboxRelays(cached.authorOutboxRelays ?? [])
+        setArchiveAuthorRelayLookupDone(Boolean(cached.authorOutboxRelays))
+        setArchiveEngagement(cached.engagement ?? null)
+        setArchiveProgress({
+          phase: 'done',
+          pages: 0,
+          scanned: cached.events.length,
+          oldestCreatedAt: cached.oldestCreatedAt,
+          relaysUsed: targetRelays,
+        })
+        return
+      }
+
+      const seedEvents =
+        isSameAuthorLoaded && (forceRescan || (cached && !cacheCoversRequest))
+          ? archiveEvents
+          : !isSameAuthorLoaded && !forceRescan && cached && !cacheCoversRequest
+            ? cached.events
+            : []
+      const useAdditive = seedEvents.length > 0
 
       archiveAbortRef.current?.abort()
       archiveStatsAbortRef.current?.abort()
       const ctrl = new AbortController()
       archiveAbortRef.current = ctrl
 
-      const nextDepthPages = isSameAuthorAdditive
-        ? Math.min(240, archiveScanDepthPages + 60)
-        : 60
-      const prevCount = isSameAuthorAdditive ? archiveEvents.length : 0
+      const nextDepthPages = useAdditive ? Math.min(240, archiveScanDepthPages + 60) : 60
+      const prevCount = useAdditive ? seedEvents.length : 0
 
       setArchiveScanning(true)
       setArchiveReachedEnd(false)
       setArchiveLastAddedCount(null)
       setArchiveLoadedAuthorPk(authorPk)
-      if (!isSameAuthorAdditive) {
+      if (!useAdditive) {
         setArchiveScanDepthPages(60)
         setArchiveEvents([])
         setArchiveEngagement(null)
+        setArchiveScannedSince(sinceSec ?? null)
       }
       setArchiveStatsProgress(null)
       setArchiveProgress({
         phase: 'scanning',
         pages: 0,
         scanned: prevCount,
-        oldestCreatedAt: isSameAuthorAdditive ? (archiveProgress?.oldestCreatedAt ?? null) : null,
+        oldestCreatedAt: useAdditive ? (archiveProgress?.oldestCreatedAt ?? null) : null,
         relaysUsed: targetRelays,
       })
       void fetchProfiles([authorPk])
 
       try {
         let scanRelays = targetRelays
+        let addedOutboxRelays: string[] = []
         if (archiveRelayChoice === 'all') {
+          setArchiveAuthorRelayLookupDone(false)
           const authorWriteRelays = await resolveAuthorWriteRelays(authorPk, ctrl.signal)
           if (ctrl.signal.aborted) return
           const merged = mergeAuthorArchiveRelays({
             configuredRelays: targetRelays,
             authorWriteRelays,
-            includePublicArchives: forceRescan,
+            includePublicArchives: forceRescan || effectiveRange !== 'current_year',
             strictRelayOnly,
           })
           scanRelays = merged.relays
-          setArchiveAuthorOutboxRelays(merged.addedAuthorRelays)
+          addedOutboxRelays = merged.addedAuthorRelays
+          setArchiveAuthorOutboxRelays(addedOutboxRelays)
+          setArchiveAuthorRelayLookupDone(true)
         } else {
           setArchiveAuthorOutboxRelays([])
+          setArchiveAuthorRelayLookupDone(false)
         }
 
         const result = await scanAuthorArchive({
           authorPubkey: authorPk,
           relays: scanRelays,
-          ...(isSameAuthorAdditive
+          since: sinceSec,
+          ...(useAdditive
             ? {
-                initialEvents: archiveEvents,
+                initialEvents: seedEvents,
                 mergeWithExisting: true,
                 maxPages: nextDepthPages,
                 pageTimeoutMs: 9_000,
@@ -500,7 +562,10 @@ export function SearchPage() {
         })
         setArchiveEvents(result.events)
         setArchiveReachedEnd(result.reachedEnd)
-        if (isSameAuthorAdditive) {
+        if (!result.cancelled) {
+          setArchiveScannedSince(result.reachedEnd || sinceSec === undefined ? null : sinceSec)
+        }
+        if (useAdditive) {
           setArchiveScanDepthPages(nextDepthPages)
           setArchiveLastAddedCount(Math.max(0, result.events.length - prevCount))
         }
@@ -512,7 +577,9 @@ export function SearchPage() {
             oldestCreatedAt: result.oldestCreatedAt,
             reachedEnd: result.reachedEnd,
             scannedAt: Date.now(),
-            ...(isSameAuthorAdditive && archiveEngagement ? { engagement: archiveEngagement } : {}),
+            scannedSince: result.reachedEnd || sinceSec === undefined ? null : sinceSec,
+            authorOutboxRelays: addedOutboxRelays,
+            ...(useAdditive && archiveEngagement ? { engagement: archiveEngagement } : {}),
           })
         }
       } catch (err) {
@@ -529,6 +596,8 @@ export function SearchPage() {
       archiveLoadedAuthorPk,
       archiveEvents,
       archiveScanDepthPages,
+      archiveScanRange,
+      archiveYear,
       archiveProgress?.oldestCreatedAt,
       archiveEngagement,
       archiveRelayChoice,
@@ -627,7 +696,9 @@ export function SearchPage() {
     setArchiveStatsProgress(null)
     try {
       let scanRelays = targetRelays
+      let addedOutboxRelays: string[] = []
       if (archiveRelayChoice === 'all') {
+        setArchiveAuthorRelayLookupDone(false)
         const authorWriteRelays = await resolveAuthorWriteRelays(authorPk, ctrl.signal)
         if (ctrl.signal.aborted) return
         const merged = mergeAuthorArchiveRelays({
@@ -637,9 +708,12 @@ export function SearchPage() {
           strictRelayOnly,
         })
         scanRelays = merged.relays
-        setArchiveAuthorOutboxRelays(merged.addedAuthorRelays)
+        addedOutboxRelays = merged.addedAuthorRelays
+        setArchiveAuthorOutboxRelays(addedOutboxRelays)
+        setArchiveAuthorRelayLookupDone(true)
       } else {
         setArchiveAuthorOutboxRelays([])
+        setArchiveAuthorRelayLookupDone(false)
       }
 
       const result = await scanAuthorArchive({
@@ -656,6 +730,10 @@ export function SearchPage() {
       })
       setArchiveEvents(result.events)
       setArchiveReachedEnd(result.reachedEnd)
+      setArchiveScanRange('all_history')
+      if (!result.cancelled) {
+        setArchiveScannedSince(null)
+      }
       setArchiveLastAddedCount(Math.max(0, result.events.length - prevCount))
       if (!result.cancelled) {
         setCachedArchive({
@@ -665,6 +743,8 @@ export function SearchPage() {
           oldestCreatedAt: result.oldestCreatedAt,
           reachedEnd: result.reachedEnd,
           scannedAt: Date.now(),
+          scannedSince: null,
+          authorOutboxRelays: addedOutboxRelays,
         })
       }
     } catch (err) {
@@ -1099,10 +1179,50 @@ export function SearchPage() {
     })
   }, [initialQ, liveStreams, remoteLiveResults, profiles, mutedPubkeySet, selectedListAllowedSet])
 
-  const archiveYearOptions = useMemo(() => extractArchiveYears(archiveEvents), [archiveEvents])
+  const currentCalendarYear = useMemo(() => new Date().getFullYear(), [])
+  const archiveYearOptions = useMemo(() => {
+    const years = new Set<number>(extractArchiveYears(archiveEvents))
+    for (let y = currentCalendarYear; y >= 2020; y--) {
+      years.add(y)
+    }
+    return [...years].sort((a, b) => b - a)
+  }, [archiveEvents, currentCalendarYear])
   const archiveBlockInvalid = Boolean(
     archiveBlockInput.trim() && !parseBlockHeightFilter(archiveBlockInput),
   )
+
+  const archiveHorizonNotice = useMemo(() => {
+    if (archiveScanning || archiveEvents.length === 0 || archiveScannedSince === null) {
+      return null
+    }
+    const scannedFromYear = new Date(archiveScannedSince * 1000).getUTCFullYear()
+    const selectedYearNum = archiveYear ? Number.parseInt(archiveYear, 10) : null
+    if (
+      selectedYearNum !== null &&
+      Number.isFinite(selectedYearNum) &&
+      selectedYearNum < scannedFromYear
+    ) {
+      return {
+        scannedFromYear,
+        neededYear: selectedYearNum,
+        rangeToRun: archiveScanRange,
+        buttonLabel: `Scan back to ${selectedYearNum} (keep existing)`,
+      }
+    }
+    const desiredSince = computeArchiveScanSince(archiveScanRange, null)
+    if (desiredSince === undefined || desiredSince < archiveScannedSince) {
+      return {
+        scannedFromYear,
+        neededYear: null,
+        rangeToRun: archiveScanRange,
+        buttonLabel:
+          archiveScanRange === 'all_history'
+            ? 'Scan full history (keep existing)'
+            : 'Expand scan timeframe (keep existing)',
+      }
+    }
+    return null
+  }, [archiveScanning, archiveEvents.length, archiveScannedSince, archiveYear, archiveScanRange])
 
   const filteredArchiveItems = useMemo(() => {
     if (searchScope !== 'archive') return []
@@ -1544,6 +1664,8 @@ export function SearchPage() {
                     setArchiveScanDepthPages(60)
                     setArchiveLastAddedCount(null)
                     setArchiveAuthorOutboxRelays([])
+                    setArchiveAuthorRelayLookupDone(false)
+                    setArchiveScannedSince(null)
                     setArchiveEngagement(null)
                     setArchiveStatsProgress(null)
                     setArchiveProgress(null)
@@ -1558,7 +1680,7 @@ export function SearchPage() {
               )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <label className="space-y-1">
                 <span className="text-[11px] text-[#9a9890] block">Archival Relay Source</span>
                 <select
@@ -1567,7 +1689,10 @@ export function SearchPage() {
                   onChange={(e) => {
                     const next = e.target.value
                     setArchiveRelayChoice(next)
-                    if (next !== 'all') setArchiveAuthorOutboxRelays([])
+                    if (next !== 'all') {
+                      setArchiveAuthorOutboxRelays([])
+                      setArchiveAuthorRelayLookupDone(false)
+                    }
                   }}
                   disabled={archiveScanning}
                   className="w-full px-2.5 py-2 rounded-xl bg-[#15161c] border border-[#2a2d3a] text-xs text-[#e4e1d8] focus:outline-none focus:border-[#e8590c] cursor-pointer"
@@ -1666,20 +1791,107 @@ export function SearchPage() {
                   </div>
                 )}
               </div>
+
+              <label className="space-y-1">
+                <span className="text-[11px] text-[#9a9890] block">Scan Timeframe</span>
+                <select
+                  aria-label="Archive scan timeframe"
+                  value={archiveScanRange}
+                  onChange={(e) => setArchiveScanRange(e.target.value as ArchiveScanRange)}
+                  disabled={archiveScanning}
+                  className="w-full px-2.5 py-2 rounded-xl bg-[#15161c] border border-[#2a2d3a] text-xs text-[#e4e1d8] focus:outline-none focus:border-[#e8590c] cursor-pointer"
+                >
+                  <option value="current_year">Current year ({currentCalendarYear})</option>
+                  <option value="last_2_years">
+                    Past 2 years ({currentCalendarYear - 1}–{currentCalendarYear})
+                  </option>
+                  <option value="last_3_years">
+                    Past 3 years ({currentCalendarYear - 2}–{currentCalendarYear})
+                  </option>
+                  <option value="all_history">Full history (all years)</option>
+                </select>
+              </label>
             </div>
 
             <p className="text-[11px] text-[#8c8a82]">
               {myPubkey
-                ? 'Defaults to your own archive. Leave Account to Scan blank for your notes, or type a username, NIP-05, or npub1… to scan someone else.'
+                ? 'Defaults to your own archive and the current year. Leave Account to Scan blank for your notes, or expand Scan Timeframe for older history.'
                 : 'Sign in to scan your own archive by default, or enter any username, NIP-05, or npub1…'}
             </p>
-            {archiveRelayChoice === 'all' && archiveAuthorOutboxRelays.length > 0 && (
-              <p className="text-[11px] text-[#9a9890]">
-                Author&apos;s NIP-65 outbox relays included ({archiveAuthorOutboxRelays.length}):{' '}
-                <span className="font-mono text-[#d4d2cb]">
-                  {archiveAuthorOutboxRelays.map((u) => u.replace(/^wss?:\/\//, '')).join(', ')}
+            {(archiveScanning || archiveAuthorRelayLookupDone || Boolean(archiveProgress)) && (
+              <div className="rounded-xl bg-[#0e0f14] border border-[#20222c] px-3 py-2 space-y-1.5 text-[11px]">
+                {archiveRelayChoice === 'all' && archiveAuthorRelayLookupDone && (
+                  <div className="flex flex-wrap items-center gap-1.5 text-[#9a9890]">
+                    <span className="font-medium text-[#c2bfb7]">
+                      Author&apos;s NIP-65 / archival nodes:
+                    </span>
+                    {archiveAuthorOutboxRelays.length > 0 ? (
+                      archiveAuthorOutboxRelays.map((u) => (
+                        <span
+                          key={u}
+                          className="px-1.5 py-0.5 rounded bg-[#181a24] border border-[#e8590c]/35 font-mono text-[10px] text-[#ff922b]"
+                        >
+                          {u.replace(/^wss?:\/\//, '')}
+                        </span>
+                      ))
+                    ) : (
+                      <span>None published (kind: 10002) — using your configured relays.</span>
+                    )}
+                  </div>
+                )}
+                {archiveProgress && (
+                  <div className="flex flex-wrap items-center gap-1.5 text-[#8c8a82]">
+                    {archiveScanning ? (
+                      <>
+                        <span className="font-medium text-[#c2bfb7]">
+                          Querying ({archiveProgress.completedRelays ?? 0}/
+                          {archiveProgress.totalRelays ?? archiveProgress.relaysUsed.length} relays):
+                        </span>
+                        <span className="font-mono text-[10px] text-[#d4d2cb]">
+                          {(archiveProgress.activeRelays ?? [])
+                            .map((u) => u.replace(/^wss?:\/\//, ''))
+                            .join(', ') || 'connecting…'}
+                        </span>
+                      </>
+                    ) : archiveProgress.relaysUsed.length > 0 ? (
+                      <>
+                        <span className="font-medium text-[#c2bfb7]">
+                          Searched {archiveProgress.relaysUsed.length}{' '}
+                          {archiveProgress.relaysUsed.length === 1 ? 'relay' : 'relays'}:
+                        </span>
+                        {archiveProgress.relaysUsed.map((u) => (
+                          <span
+                            key={u}
+                            className="px-1.5 py-0.5 rounded bg-[#161820] border border-[#262936] font-mono text-[10px] text-[#b5b2aa]"
+                          >
+                            {u.replace(/^wss?:\/\//, '')}
+                          </span>
+                        ))}
+                      </>
+                    ) : null}
+                  </div>
+                )}
+              </div>
+            )}
+            {archiveHorizonNotice && (
+              <div className="rounded-xl bg-[#e8590c]/10 border border-[#e8590c]/35 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="text-[#f4c089]">
+                  Only scanned back to Jan {archiveHorizonNotice.scannedFromYear} so far.
                 </span>
-              </p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    void handleStartArchiveScan(
+                      true,
+                      archiveHorizonNotice.rangeToRun,
+                      archiveHorizonNotice.neededYear,
+                    )
+                  }
+                  className="px-2.5 py-1 rounded-lg bg-[#e8590c] hover:bg-[#d9480f] text-[11px] font-semibold text-white cursor-pointer transition"
+                >
+                  {archiveHorizonNotice.buttonLabel}
+                </button>
+              </div>
             )}
 
             {archiveRelayChoice === 'custom' && (
