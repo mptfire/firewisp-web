@@ -4,6 +4,7 @@ import * as nip19 from 'nostr-tools/nip19'
 import type { Event } from 'nostr-tools/pure'
 import {
   Archive,
+  ArrowUp,
   Ban,
   BadgeCheck,
   Check,
@@ -2098,6 +2099,14 @@ export function SearchPage() {
                       Load older from relay
                     </button>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+                    className="px-3.5 py-2 rounded-xl bg-[#161820] hover:bg-[#1e212c] border border-[#2a2d3a] text-xs font-medium text-[#d4d2cb] hover:text-white inline-flex items-center gap-1.5 cursor-pointer transition"
+                  >
+                    <ArrowUp className="w-3.5 h-3.5 text-[#ff922b]" />
+                    Back to top
+                  </button>
                 </div>
               </div>
             </div>
@@ -2391,6 +2400,19 @@ export function SearchPage() {
               {filteredAndSortedNotes.map((ev) => (
                 <NoteCard key={ev.id} event={ev} />
               ))}
+            </div>
+          )}
+
+          {(showPeopleSection || showHashtagsSection || showLiveSection || showNotesSection) && (
+            <div className="py-5 px-4 flex justify-center border-t border-[#20222c]/60">
+              <button
+                type="button"
+                onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+                className="px-3.5 py-2 rounded-xl bg-[#161820] hover:bg-[#1e212c] border border-[#2a2d3a] text-xs font-medium text-[#d4d2cb] hover:text-white inline-flex items-center gap-1.5 cursor-pointer transition"
+              >
+                <ArrowUp className="w-3.5 h-3.5 text-[#ff922b]" />
+                Back to top
+              </button>
             </div>
           )}
         </div>
