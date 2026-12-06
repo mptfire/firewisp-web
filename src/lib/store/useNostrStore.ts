@@ -69,6 +69,7 @@ import { extractEventHashtags, extractReplyRefs } from '../nostr/content'
 import { extractMentionPubkeysFromContent } from '../nostr/mentions'
 import { extractNip30EmojiUrl, extractShortcode, getBuiltinEmoteByKey } from '../nostr/customEmotes'
 import { clearRecentEmotes } from '../../hooks/useEmoteInput'
+import { clearArchiveCache } from '../nostr/archiveSearch'
 import { extractQuoteTagsFromContent } from '../nostr/quote'
 import {
   applyMuteListMutations,
@@ -1085,6 +1086,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     activeFeedRelays = []
     activeNotifRelays = []
     activeOutboxDeltaSession = null
+    clearArchiveCache()
     clearStreamingEventQueue()
     decryptedMuteListCache = null
     const settings = useSettingsStore.getState()
@@ -1188,6 +1190,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     relayHealth.clear()
     void profileLocalCache.clear()
     clearRecentEmotes()
+    clearArchiveCache()
     clearStreamingEventQueue()
     decryptedMuteListCache = null
     const settings = useSettingsStore.getState()

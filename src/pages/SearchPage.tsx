@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import * as nip19 from 'nostr-tools/nip19'
 import type { Event } from 'nostr-tools/pure'
 import {
+  Archive,
   Ban,
   BadgeCheck,
   Clock,
@@ -11,22 +12,34 @@ import {
   Loader2,
   Lock,
   Radio,
+  RefreshCw,
   Search,
   ShieldCheck,
   SlidersHorizontal,
+  Square,
   Trash2,
   UserMinus,
   UserPlus,
   Users,
   X,
 } from 'lucide-react'
+import { sanitizeRelayUrl } from '../lib/sanitize'
 import { evaluateWotStatus } from '../lib/nostr/wot'
 import { nostrPool } from '../lib/nostr/pool'
 import { parseNip05Handle } from '../lib/nostr/nip05'
 import { encodeLiveNaddr, parseLiveActivity, type LiveActivity } from '../lib/nostr/nip53'
 import {
+  clearArchiveCache,
+  getCachedArchive,
+  matchArchiveNotes,
+  scanAuthorArchive,
+  setCachedArchive,
+  type ArchiveScanProgress,
+} from '../lib/nostr/archiveSearch'
+import {
   filterEventsForSearch,
   matchProfilesLocally,
+  resolveDirectPubkey,
   resolveNip05Pubkey,
   searchProfiles,
   type ProfileSearchHit,
@@ -55,7 +68,15 @@ import { Avatar } from '../components/Avatar'
 import { NoteCard } from '../components/NoteCard'
 import { WotBadge } from '../components/WotBadge'
 
-type SearchScope = 'all' | 'notes' | 'people' | 'hashtags' | 'live'
+type SearchScope = 'all' | 'notes' | 'people' | 'hashtags' | 'live' | 'archive'
+
+function formatArchiveDate(sec: number | null): string {
+  if (!sec || !Number.isFinite(sec)) return ''
+  return new Date(sec * 1000).toLocaleDateString(undefined, {
+    month: 'short',
+    year: 'numeric',
+  })
+}
 
 function resolveDirectJump(raw: string): string | null {
   const q = raw.trim()
@@ -102,6 +123,7 @@ export function SearchPage() {
   const isEventDeleted = useNostrStore((s) => s.isEventDeleted)
   const deletedByAuthor = useNostrStore((s) => s.deletedByAuthor)
   const userReadRelays = useNostrStore((s) => s.userReadRelays)
+  const userWriteRelays = useNostrStore((s) => s.userWriteRelays)
   const storeEvents = useNostrStore((s) => s.events)
   const profiles = useNostrStore((s) => s.profiles)
   const followedHashtags = useNostrStore((s) => s.followedHashtags)
@@ -143,6 +165,17 @@ export function SearchPage() {
     () => getSearchRelays(readRelays, strictRelayOnly),
     [readRelays, strictRelayOnly],
   )
+  const archiveRelayOptions = useMemo(() => {
+    const out: string[] = []
+    const seen = new Set<string>()
+    for (const raw of [...relays.map((r) => r.url), ...userReadRelays, ...userWriteRelays]) {
+      const safe = sanitizeRelayUrl(raw)
+      if (!safe || seen.has(safe)) continue
+      seen.add(safe)
+      out.push(safe)
+    }
+    return out
+  }, [relays, userReadRelays, userWriteRelays])
 
   const initialQ = params.get('q') || ''
   const selectedListDTag = params.get('list') || ''
@@ -164,6 +197,167 @@ export function SearchPage() {
   const [followBusy, setFollowBusy] = useState<Record<string, boolean>>({})
   const [searching, setSearching] = useState(false)
   const searchGenRef = useRef(0)
+
+  const [archiveAuthorInput, setArchiveAuthorInput] = useState('')
+  const [archiveRelayChoice, setArchiveRelayChoice] = useState<string>('all')
+  const [archiveCustomRelay, setArchiveCustomRelay] = useState('')
+  const [archiveEvents, setArchiveEvents] = useState<Event[]>([])
+  const [archiveProgress, setArchiveProgress] = useState<ArchiveScanProgress | null>(null)
+  const [archiveScanning, setArchiveScanning] = useState(false)
+  const [archiveReachedEnd, setArchiveReachedEnd] = useState(false)
+  const [archiveError, setArchiveError] = useState<string | null>(null)
+  const [archiveVisibleLimit, setArchiveVisibleLimit] = useState(50)
+  const archiveAbortRef = useRef<AbortController | null>(null)
+
+  useEffect(() => {
+    return () => {
+      archiveAbortRef.current?.abort()
+    }
+  }, [])
+
+  const resolveArchiveRelays = useCallback((): { relays: string[]; relayKey: string } => {
+    if (archiveRelayChoice === 'all') {
+      return { relays: archiveRelayOptions, relayKey: 'all' }
+    }
+    if (archiveRelayChoice === 'custom') {
+      const safe = sanitizeRelayUrl(archiveCustomRelay)
+      return safe ? { relays: [safe], relayKey: safe } : { relays: [], relayKey: 'custom' }
+    }
+    const safe = sanitizeRelayUrl(archiveRelayChoice)
+    return safe ? { relays: [safe], relayKey: safe } : { relays: [], relayKey: archiveRelayChoice }
+  }, [archiveRelayChoice, archiveCustomRelay, archiveRelayOptions])
+
+  const resolveArchiveAuthor = useCallback(async (): Promise<string | null> => {
+    const raw = archiveAuthorInput.trim()
+    if (!raw) return myPubkey ? myPubkey.toLowerCase() : null
+    const direct = resolveDirectPubkey(raw)
+    if (direct) return direct
+    const parsedNip05 = parseNip05Handle(raw)
+    if (parsedNip05) {
+      return resolveNip05Pubkey(parsedNip05.handle)
+    }
+    return null
+  }, [archiveAuthorInput, myPubkey])
+
+  useEffect(() => {
+    if (searchScope !== 'archive') return
+    const raw = archiveAuthorInput.trim()
+    const directPk = raw ? resolveDirectPubkey(raw) : myPubkey?.toLowerCase() ?? null
+    if (!directPk) return
+    const { relayKey } = resolveArchiveRelays()
+    const cached = getCachedArchive(directPk, relayKey)
+    if (cached) {
+      setArchiveEvents(cached.events)
+      setArchiveReachedEnd(cached.reachedEnd)
+      setArchiveProgress({
+        phase: 'done',
+        pages: 0,
+        scanned: cached.events.length,
+        oldestCreatedAt: cached.oldestCreatedAt,
+        relaysUsed: [],
+      })
+      setArchiveError(null)
+    }
+  }, [searchScope, archiveAuthorInput, myPubkey, resolveArchiveRelays])
+
+  const handleStopArchiveScan = useCallback(() => {
+    archiveAbortRef.current?.abort()
+  }, [])
+
+  const handleStartArchiveScan = useCallback(
+    async (forceRescan = false) => {
+      if (archiveScanning) return
+      setArchiveError(null)
+      setArchiveVisibleLimit(50)
+
+      const authorPk = await resolveArchiveAuthor()
+      if (!authorPk) {
+        setArchiveError(
+          myPubkey
+            ? 'Could not resolve author. Leave blank for your notes or enter a valid npub1 / hex / user@domain.'
+            : 'Sign in or enter an author (npub1, hex, or user@domain) to scan.',
+        )
+        return
+      }
+
+      const { relays: targetRelays, relayKey } = resolveArchiveRelays()
+      if (targetRelays.length === 0) {
+        setArchiveError('Select a configured relay or enter a valid wss:// or ws:// relay URL.')
+        return
+      }
+
+      if (!forceRescan) {
+        const cached = getCachedArchive(authorPk, relayKey)
+        if (cached) {
+          setArchiveEvents(cached.events)
+          setArchiveReachedEnd(cached.reachedEnd)
+          setArchiveProgress({
+            phase: 'done',
+            pages: 0,
+            scanned: cached.events.length,
+            oldestCreatedAt: cached.oldestCreatedAt,
+            relaysUsed: targetRelays,
+          })
+          return
+        }
+      }
+
+      archiveAbortRef.current?.abort()
+      const ctrl = new AbortController()
+      archiveAbortRef.current = ctrl
+
+      setArchiveScanning(true)
+      setArchiveReachedEnd(false)
+      setArchiveEvents([])
+      setArchiveProgress({
+        phase: 'scanning',
+        pages: 0,
+        scanned: 0,
+        oldestCreatedAt: null,
+        relaysUsed: targetRelays,
+      })
+      void fetchProfiles([authorPk])
+
+      try {
+        const result = await scanAuthorArchive({
+          authorPubkey: authorPk,
+          relays: targetRelays,
+          signal: ctrl.signal,
+          onBatch: (evs, prog) => {
+            setArchiveEvents(evs)
+            setArchiveProgress(prog)
+          },
+          onProgress: (prog) => setArchiveProgress(prog),
+        })
+        setArchiveEvents(result.events)
+        setArchiveReachedEnd(result.reachedEnd)
+        if (!result.cancelled) {
+          setCachedArchive({
+            authorPubkey: authorPk,
+            relayKey,
+            events: result.events,
+            oldestCreatedAt: result.oldestCreatedAt,
+            reachedEnd: result.reachedEnd,
+            scannedAt: Date.now(),
+          })
+        }
+      } catch (err) {
+        setArchiveError(err instanceof Error ? err.message : 'Archive scan failed')
+      } finally {
+        if (archiveAbortRef.current === ctrl) {
+          archiveAbortRef.current = null
+        }
+        setArchiveScanning(false)
+      }
+    },
+    [
+      archiveScanning,
+      resolveArchiveAuthor,
+      resolveArchiveRelays,
+      myPubkey,
+      fetchProfiles,
+    ],
+  )
 
   const runSearch = useCallback(
     async (raw: string, replaceJump = false, listDTag = '') => {
@@ -552,6 +746,40 @@ export function SearchPage() {
     })
   }, [initialQ, liveStreams, remoteLiveResults, profiles, mutedPubkeySet, selectedListAllowedSet])
 
+  const filteredArchiveNotes = useMemo(() => {
+    if (searchScope !== 'archive') return []
+    const matched = matchArchiveNotes(archiveEvents, query).filter((ev) => !isEventDeleted(ev))
+    return filterAndSortSearchNotes({
+      events: matched,
+      dateRange,
+      mediaFilter,
+      sortMode,
+      profiles,
+      engagement: {
+        zapTotalsSats,
+        reactionCounts,
+        repostCounts,
+        replyCounts,
+        quoteCounts,
+      },
+    })
+  }, [
+    searchScope,
+    archiveEvents,
+    query,
+    isEventDeleted,
+    deletedByAuthor,
+    dateRange,
+    mediaFilter,
+    sortMode,
+    profiles,
+    zapTotalsSats,
+    reactionCounts,
+    repostCounts,
+    replyCounts,
+    quoteCounts,
+  ])
+
   const activeFilterCount =
     (authorFilter.trim() ? 1 : 0) +
     (dateRange !== 'any' ? 1 : 0) +
@@ -587,8 +815,14 @@ export function SearchPage() {
     <div>
       <div className="sticky top-[calc(52px+env(safe-area-inset-top,0px))] md:top-0 z-20 bg-[#0e0e11]/90 backdrop-blur-md border-b border-[#20222c] p-4 space-y-2.5">
         <form
-          onSubmit={(e) => {
+            onSubmit={(e) => {
             e.preventDefault()
+            if (searchScope === 'archive') {
+              if (archiveEvents.length === 0 && !archiveScanning) {
+                void handleStartArchiveScan(false)
+              }
+              return
+            }
             const trimmed = query.trim()
             if (!trimmed) return
             const directTarget = resolveDirectJump(trimmed)
@@ -611,9 +845,11 @@ export function SearchPage() {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={
-                searchScope === 'people'
-                  ? 'Search people by name, NIP-05 (user@domain), or npub1…'
-                  : 'Search notes, #hashtags, people, user@domain, npub1…, or note1…'
+                searchScope === 'archive'
+                  ? 'Filter scanned archive (multi-word, #hashtags)…'
+                  : searchScope === 'people'
+                    ? 'Search people by name, NIP-05 (user@domain), or npub1…'
+                    : 'Search notes, #hashtags, people, user@domain, npub1…, or note1…'
               }
               className="w-full pl-10 pr-3 py-2 rounded-xl bg-[#15161c] border border-[#2a2d3a] text-sm focus:outline-none focus:border-[#e8590c]"
             />
@@ -639,6 +875,7 @@ export function SearchPage() {
                 ['people', `People${visiblePeople.length > 0 ? ` (${visiblePeople.length})` : ''}`],
                 ['hashtags', `Hashtags${visibleHashtags.length > 0 ? ` (${visibleHashtags.length})` : ''}`],
                 ['live', `Live Streams${visibleLiveStreams.length > 0 ? ` (${visibleLiveStreams.length})` : ''}`],
+                ['archive', `Archive${archiveEvents.length > 0 ? ` (${archiveEvents.length})` : ''}`],
               ] as Array<[SearchScope, string]>
             ).map(([id, label]) => (
               <button
@@ -863,7 +1100,180 @@ export function SearchPage() {
         </div>
       )}
 
-      {searching ? (
+      {searchScope === 'archive' ? (
+        <div className="divide-y divide-[#20222c]">
+          <div className="p-4 bg-[#111218] space-y-3">
+            <div className="flex items-start justify-between gap-2 flex-wrap">
+              <div>
+                <h2 className="text-sm font-semibold text-white flex items-center gap-1.5">
+                  <Archive className="w-4 h-4 text-[#f59f00]" />
+                  <span>Deep Archive Search</span>
+                </h2>
+                <p className="text-[11px] text-[#8c8a82] mt-0.5">
+                  Paginates full note history backward via <code>until</code>—works on personal &amp; archival relays without NIP-50.
+                </p>
+              </div>
+              {archiveEvents.length > 0 && (
+                <button
+                  type="button"
+                  disabled={archiveScanning}
+                  onClick={() => {
+                    clearArchiveCache()
+                    setArchiveEvents([])
+                    setArchiveProgress(null)
+                    setArchiveReachedEnd(false)
+                    setArchiveError(null)
+                  }}
+                  className="text-[11px] text-[#8c8a82] hover:text-red-400 inline-flex items-center gap-1 cursor-pointer disabled:opacity-45"
+                >
+                  <Trash2 className="w-3 h-3" />
+                  Clear cache
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <label className="space-y-1">
+                <span className="text-[11px] text-[#9a9890] block">Archival Relay Source</span>
+                <select
+                  aria-label="Archival relay source"
+                  value={archiveRelayChoice}
+                  onChange={(e) => setArchiveRelayChoice(e.target.value)}
+                  disabled={archiveScanning}
+                  className="w-full px-2.5 py-2 rounded-xl bg-[#15161c] border border-[#2a2d3a] text-xs text-[#e4e1d8] focus:outline-none focus:border-[#e8590c] cursor-pointer"
+                >
+                  <option value="all">All configured relays ({archiveRelayOptions.length})</option>
+                  {archiveRelayOptions.map((url) => (
+                    <option key={url} value={url}>
+                      {url.replace(/^wss?:\/\//, '')}
+                    </option>
+                  ))}
+                  <option value="custom">Custom relay URL…</option>
+                </select>
+              </label>
+
+              <label className="space-y-1">
+                <span className="text-[11px] text-[#9a9890] block">Author Archive</span>
+                <input
+                  type="text"
+                  value={archiveAuthorInput}
+                  onChange={(e) => setArchiveAuthorInput(e.target.value)}
+                  disabled={archiveScanning}
+                  placeholder={
+                    myPubkey
+                      ? 'My notes (or paste npub1… / user@domain)'
+                      : 'Paste npub1…, hex pubkey, or user@domain'
+                  }
+                  className="w-full px-2.5 py-2 rounded-xl bg-[#15161c] border border-[#2a2d3a] text-xs focus:outline-none focus:border-[#e8590c]"
+                />
+              </label>
+            </div>
+
+            {archiveRelayChoice === 'custom' && (
+              <input
+                type="text"
+                value={archiveCustomRelay}
+                onChange={(e) => setArchiveCustomRelay(e.target.value)}
+                disabled={archiveScanning}
+                placeholder="wss://archive.example.com or ws://127.0.0.1:4869"
+                aria-label="Custom archival relay URL"
+                className="w-full px-3 py-2 rounded-xl bg-[#15161c] border border-[#2a2d3a] text-xs font-mono focus:outline-none focus:border-[#e8590c]"
+              />
+            )}
+
+            <div className="flex flex-wrap items-center gap-2">
+              {archiveScanning ? (
+                <button
+                  type="button"
+                  onClick={handleStopArchiveScan}
+                  className="px-3.5 py-2 rounded-xl bg-red-600/80 hover:bg-red-600 text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Square className="w-3 h-3 fill-current" />
+                  Stop scan
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => void handleStartArchiveScan(false)}
+                    className="px-3.5 py-2 rounded-xl bg-[#e8590c] hover:bg-[#d9480f] text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Archive className="w-3.5 h-3.5" />
+                    {archiveEvents.length > 0 ? 'Load / Scan Archive' : 'Scan Archive'}
+                  </button>
+                  {archiveEvents.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => void handleStartArchiveScan(true)}
+                      className="px-3 py-2 rounded-xl bg-[#181a24] hover:bg-[#222534] border border-[#2a2d3a] text-xs font-medium text-[#d4d2cb] inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      Rescan
+                    </button>
+                  )}
+                </>
+              )}
+
+              {archiveProgress && (
+                <span className="text-xs text-[#9a9890] flex items-center gap-1.5">
+                  {archiveScanning && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#e8590c]" />}
+                  <span>
+                    {archiveScanning ? `Page ${archiveProgress.pages} · ` : ''}
+                    {archiveProgress.scanned.toLocaleString()} notes scanned
+                    {archiveProgress.oldestCreatedAt
+                      ? ` (back to ${formatArchiveDate(archiveProgress.oldestCreatedAt)})`
+                      : ''}
+                    {` · ${filteredArchiveNotes.length.toLocaleString()} ${
+                      filteredArchiveNotes.length === 1 ? 'match' : 'matches'
+                    }`}
+                    {!archiveScanning && archiveReachedEnd
+                      ? ' · full history reached'
+                      : archiveProgress.phase === 'cancelled'
+                        ? ' · stopped'
+                        : ''}
+                  </span>
+                </span>
+              )}
+            </div>
+
+            {archiveError && <p className="text-xs text-red-400">{archiveError}</p>}
+          </div>
+
+          {archiveEvents.length === 0 && !archiveScanning ? (
+            <div className="p-10 text-center text-sm text-[#8c8a82]">
+              Pick your archival relay above and click <span className="text-white font-medium">Scan Archive</span>, then type any keyword or <code>#hashtag</code> in the search box to filter your entire history instantly.
+            </div>
+          ) : filteredArchiveNotes.length === 0 ? (
+            <div className="p-10 text-center text-sm text-[#8c8a82]">
+              No matching notes in {archiveEvents.length.toLocaleString()} scanned archive entries
+              {query.trim() ? (
+                <>
+                  {' '}
+                  for <span className="text-white font-medium">&ldquo;{query.trim()}&rdquo;</span>
+                </>
+              ) : null}
+              .
+            </div>
+          ) : (
+            <div>
+              {filteredArchiveNotes.slice(0, archiveVisibleLimit).map((ev) => (
+                <NoteCard key={ev.id} event={ev} />
+              ))}
+              {filteredArchiveNotes.length > archiveVisibleLimit && (
+                <div className="py-5 flex justify-center">
+                  <button
+                    type="button"
+                    onClick={() => setArchiveVisibleLimit((n) => n + 50)}
+                    className="px-4 py-2 rounded-xl bg-[#161820] hover:bg-[#1e212c] border border-[#2a2d3a] text-xs font-medium text-[#d4d2cb] hover:text-white cursor-pointer transition"
+                  >
+                    Show more ({(filteredArchiveNotes.length - archiveVisibleLimit).toLocaleString()} remaining)
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      ) : searching ? (
         <div className="py-16 flex justify-center">
           <Loader2 className="w-6 h-6 animate-spin text-[#e8590c]" />
         </div>
