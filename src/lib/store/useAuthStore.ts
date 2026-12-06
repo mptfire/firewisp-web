@@ -8,19 +8,40 @@ import {
   ReadOnlySigner,
   type AuthMethod,
   type FireWispSigner,
+  type SerializedBunkerSession,
 } from '../nostr/signer'
 import { createNewMnemonic, derivePrivkeyFromMnemonic, isLikelyMnemonic } from '../crypto/nip06'
-import { decryptNcryptsec, encryptNcryptsec, isNcryptsec } from '../crypto/nip49'
+import {
+  decryptNcryptsecAsync,
+  encryptNcryptsec,
+  encryptNcryptsecAsync,
+  isNcryptsec,
+} from '../crypto/nip49'
 import { isValidHex64 } from '../sanitize'
 import { useListsStore } from './useListsStore'
 import { useNostrStore } from './useNostrStore'
+import { useSettingsStore } from './useSettingsStore'
 
 const SESSION_META_KEY = 'firewisp_auth_meta_v1'
 const ENCRYPTED_VAULT_KEY = 'firewisp_ncryptsec_vault_v1'
+const SAVED_ACCOUNTS_KEY = 'firewisp_accounts_v1'
+const BUNKER_SESSIONS_KEY = 'firewisp_bunker_sessions_v1'
+
+export type SavedAccountMethod = 'nip07' | 'bunker' | 'vault' | 'readonly'
+
+export interface SavedAccountRecord {
+  pubkey: string
+  method: SavedAccountMethod
+  label?: string
+  picture?: string
+  ncryptsec?: string
+  addedAt: number
+}
 
 interface StoredAuthMeta {
-  method: 'nip07' | 'readonly' | 'vault'
+  method: SavedAccountMethod
   pubkey?: string
+  locked?: boolean
 }
 
 export interface AuthState {
@@ -29,6 +50,7 @@ export interface AuthState {
   method: AuthMethod | null
   sessionRestored: boolean
   hasEncryptedVault: boolean
+  accounts: SavedAccountRecord[]
   pendingMnemonicBackup: string | null
   authModalOpen: boolean
 
@@ -42,11 +64,28 @@ export interface AuthState {
   loginWithKeyInput: (input: string, passphrase?: string) => Promise<void>
   unlockEncryptedVault: (passphrase: string) => Promise<void>
   saveEncryptedVault: (passphrase: string) => string
+  saveEncryptedVaultAsync: (passphrase: string) => Promise<string>
   clearEncryptedVault: () => void
   createNewAccount: () => string
   confirmAccountBackup: () => void
   exportNcryptsec: (passphrase: string) => string
+  exportNcryptsecAsync: (passphrase: string) => Promise<string>
+  switchToAccount: (pubkey: string, passphrase?: string) => Promise<void>
+  removeSavedAccount: (pubkey: string) => void
+  softLogout: () => void
+  hardLogout: () => void
   logout: () => void
+}
+
+let switchTail: Promise<void> = Promise.resolve()
+
+function runSerializedSwitch<T>(task: () => Promise<T>): Promise<T> {
+  const next = switchTail.then(task, task)
+  switchTail = next.then(
+    () => undefined,
+    () => undefined,
+  )
+  return next
 }
 
 function readMeta(): StoredAuthMeta | null {
@@ -81,17 +120,149 @@ function hasVault(): boolean {
   }
 }
 
+function readSavedAccounts(): SavedAccountRecord[] {
+  if (typeof localStorage === 'undefined') return []
+  try {
+    const raw = localStorage.getItem(SAVED_ACCOUNTS_KEY)
+    const parsed = raw ? (JSON.parse(raw) as unknown) : null
+    const list: SavedAccountRecord[] = []
+    if (Array.isArray(parsed)) {
+      for (const item of parsed) {
+        if (!item || typeof item !== 'object') continue
+        const rec = item as Partial<SavedAccountRecord>
+        if (!rec.pubkey || !isValidHex64(rec.pubkey)) continue
+        if (
+          rec.method !== 'nip07' &&
+          rec.method !== 'bunker' &&
+          rec.method !== 'vault' &&
+          rec.method !== 'readonly'
+        ) {
+          continue
+        }
+        list.push({
+          pubkey: rec.pubkey.toLowerCase(),
+          method: rec.method,
+          ...(typeof rec.label === 'string' && rec.label ? { label: rec.label.slice(0, 80) } : {}),
+          ...(typeof rec.picture === 'string' && rec.picture
+            ? { picture: rec.picture.slice(0, 400) }
+            : {}),
+          ...(typeof rec.ncryptsec === 'string' && isNcryptsec(rec.ncryptsec)
+            ? { ncryptsec: rec.ncryptsec }
+            : {}),
+          addedAt: typeof rec.addedAt === 'number' ? rec.addedAt : 0,
+        })
+      }
+      return list
+    }
+    // Bootstrap legacy single-account metadata into the registry if present
+    const legacyMeta = readMeta()
+    if (legacyMeta?.pubkey && isValidHex64(legacyMeta.pubkey)) {
+      const legacyVault = localStorage.getItem(ENCRYPTED_VAULT_KEY)
+      return [
+        {
+          pubkey: legacyMeta.pubkey.toLowerCase(),
+          method: legacyMeta.method,
+          ...(legacyMeta.method === 'vault' && legacyVault && isNcryptsec(legacyVault)
+            ? { ncryptsec: legacyVault }
+            : {}),
+          addedAt: Date.now(),
+        },
+      ]
+    }
+    return []
+  } catch {
+    return []
+  }
+}
+
+function writeSavedAccounts(accounts: SavedAccountRecord[]): void {
+  if (typeof localStorage === 'undefined') return
+  try {
+    if (accounts.length === 0) {
+      localStorage.removeItem(SAVED_ACCOUNTS_KEY)
+    } else {
+      localStorage.setItem(SAVED_ACCOUNTS_KEY, JSON.stringify(accounts))
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function upsertAccountRecord(
+  current: SavedAccountRecord[],
+  entry: Omit<SavedAccountRecord, 'addedAt'>,
+): SavedAccountRecord[] {
+  const cleanPk = entry.pubkey.toLowerCase()
+  const existing = current.find((a) => a.pubkey === cleanPk)
+  const merged: SavedAccountRecord = {
+    pubkey: cleanPk,
+    method: entry.method,
+    label: entry.label ?? existing?.label,
+    picture: entry.picture ?? existing?.picture,
+    ncryptsec: entry.ncryptsec ?? existing?.ncryptsec,
+    addedAt: existing?.addedAt || Date.now(),
+  }
+  const next = [merged, ...current.filter((a) => a.pubkey !== cleanPk)].slice(0, 12)
+  writeSavedAccounts(next)
+  return next
+}
+
+function readBunkerSessions(): Record<string, SerializedBunkerSession> {
+  if (typeof sessionStorage === 'undefined') return {}
+  try {
+    const raw = sessionStorage.getItem(BUNKER_SESSIONS_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw) as unknown
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+    return parsed as Record<string, SerializedBunkerSession>
+  } catch {
+    return {}
+  }
+}
+
+function saveBunkerSession(session: SerializedBunkerSession): void {
+  if (typeof sessionStorage === 'undefined') return
+  try {
+    const all = readBunkerSessions()
+    all[session.pubkey.toLowerCase()] = session
+    sessionStorage.setItem(BUNKER_SESSIONS_KEY, JSON.stringify(all))
+  } catch {
+    // ignore sessionStorage errors
+  }
+}
+
+function removeBunkerSession(pubkey?: string): void {
+  if (typeof sessionStorage === 'undefined') return
+  try {
+    if (!pubkey) {
+      sessionStorage.removeItem(BUNKER_SESSIONS_KEY)
+      return
+    }
+    const all = readBunkerSessions()
+    delete all[pubkey.toLowerCase()]
+    sessionStorage.setItem(BUNKER_SESSIONS_KEY, JSON.stringify(all))
+  } catch {
+    // ignore sessionStorage errors
+  }
+}
+
 function switchAccountIfNeeded(nextPubkey: string) {
   const prevPk = useAuthStore.getState().pubkey
-  if (prevPk && prevPk.toLowerCase() !== nextPubkey.toLowerCase()) {
-    useNostrStore.getState().resetUserState()
+  const cleanNext = nextPubkey.toLowerCase()
+  useSettingsStore.getState().switchSettingsAccount(cleanNext)
+  if (prevPk && prevPk.toLowerCase() !== cleanNext) {
+    useNostrStore.getState().resetUserSessionSoft()
     useListsStore.getState().resetLists()
   }
 }
 
 const initialMeta = readMeta()
 const needsAsyncRestore = Boolean(
-  initialMeta && (initialMeta.method === 'nip07' || initialMeta.method === 'readonly'),
+  initialMeta &&
+    !initialMeta.locked &&
+    (initialMeta.method === 'nip07' ||
+      initialMeta.method === 'readonly' ||
+      initialMeta.method === 'bunker'),
 )
 
 export const useAuthStore = create<AuthState>((set, get) => ({
@@ -100,6 +271,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   method: null,
   sessionRestored: !needsAsyncRestore,
   hasEncryptedVault: hasVault(),
+  accounts: readSavedAccounts(),
   pendingMnemonicBackup: null,
   authModalOpen: false,
 
@@ -109,18 +281,63 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   restoreSession: async () => {
     try {
       const meta = readMeta()
-      if (!meta) return
+      if (!meta || meta.locked) return
       if (meta.method === 'readonly' && meta.pubkey && isValidHex64(meta.pubkey)) {
         const signer = new ReadOnlySigner(meta.pubkey)
-        set({ signer, pubkey: signer.pubkey, method: 'readonly' })
+        useSettingsStore.getState().switchSettingsAccount(signer.pubkey)
+        set({
+          signer,
+          pubkey: signer.pubkey,
+          method: 'readonly',
+          accounts: upsertAccountRecord(get().accounts, {
+            pubkey: signer.pubkey,
+            method: 'readonly',
+          }),
+        })
         return
       }
-      if (meta.method === 'nip07' && typeof window !== 'undefined' && window.nostr) {
+      if (meta.method === 'nip07' && typeof window !== 'undefined') {
         try {
-          const signer = await Nip07Signer.connect()
-          set({ signer, pubkey: signer.pubkey, method: 'nip07' })
-        } catch {
+          const signer = await Nip07Signer.connect({
+            waitMs: 1200,
+            expectedPubkey: meta.pubkey && isValidHex64(meta.pubkey) ? meta.pubkey : undefined,
+          })
+          useSettingsStore.getState().switchSettingsAccount(signer.pubkey)
+          set({
+            signer,
+            pubkey: signer.pubkey,
+            method: 'nip07',
+            accounts: upsertAccountRecord(get().accounts, {
+              pubkey: signer.pubkey,
+              method: 'nip07',
+            }),
+          })
+        } catch (err) {
+          if (err instanceof Error && err.message.includes('different account')) {
+            useNostrStore.getState().setToast(err.message)
+          }
           // Extension locked or unavailable; stay browse-only until user signs in.
+        }
+        return
+      }
+      if (meta.method === 'bunker' && meta.pubkey && isValidHex64(meta.pubkey)) {
+        const saved = readBunkerSessions()[meta.pubkey.toLowerCase()]
+        if (saved) {
+          try {
+            const signer = await Nip46BunkerSigner.reconnectSession(saved)
+            useSettingsStore.getState().switchSettingsAccount(signer.pubkey)
+            set({
+              signer,
+              pubkey: signer.pubkey,
+              method: 'bunker',
+              accounts: upsertAccountRecord(get().accounts, {
+                pubkey: signer.pubkey,
+                method: 'bunker',
+              }),
+            })
+          } catch {
+            // Bunker offline or unreachable; stay browse-only until reconnected.
+          }
         }
       }
     } finally {
@@ -128,177 +345,207 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
-  loginWithNip07: async () => {
-    const signer = await Nip07Signer.connect()
-    switchAccountIfNeeded(signer.pubkey)
-    get().signer?.destroy()
-    writeMeta({ method: 'nip07', pubkey: signer.pubkey })
-    set({
-      signer,
-      pubkey: signer.pubkey,
-      method: 'nip07',
-      pendingMnemonicBackup: null,
-      authModalOpen: false,
-    })
-  },
+  loginWithNip07: () =>
+    runSerializedSwitch(async () => {
+      const signer = await Nip07Signer.connect({ waitMs: 500 })
+      switchAccountIfNeeded(signer.pubkey)
+      get().signer?.destroy()
+      writeMeta({ method: 'nip07', pubkey: signer.pubkey, locked: false })
+      const accounts = upsertAccountRecord(get().accounts, {
+        pubkey: signer.pubkey,
+        method: 'nip07',
+      })
+      set({
+        signer,
+        pubkey: signer.pubkey,
+        method: 'nip07',
+        accounts,
+        pendingMnemonicBackup: null,
+        authModalOpen: false,
+      })
+    }),
 
-  loginWithBunkerUri: async (uri: string) => {
-    const { signer } = await Nip46BunkerSigner.connectWithUri(uri)
-    switchAccountIfNeeded(signer.pubkey)
-    get().signer?.destroy()
-    writeMeta(null)
-    set({
-      signer,
-      pubkey: signer.pubkey,
-      method: 'bunker',
-      pendingMnemonicBackup: null,
-      authModalOpen: false,
-    })
-  },
+  loginWithBunkerUri: (uri: string) =>
+    runSerializedSwitch(async () => {
+      const { signer } = await Nip46BunkerSigner.connectWithUri(uri)
+      switchAccountIfNeeded(signer.pubkey)
+      get().signer?.destroy()
+      saveBunkerSession(signer.exportSession())
+      writeMeta({ method: 'bunker', pubkey: signer.pubkey, locked: false })
+      const accounts = upsertAccountRecord(get().accounts, {
+        pubkey: signer.pubkey,
+        method: 'bunker',
+      })
+      set({
+        signer,
+        pubkey: signer.pubkey,
+        method: 'bunker',
+        accounts,
+        pendingMnemonicBackup: null,
+        authModalOpen: false,
+      })
+    }),
 
   attachBunkerSigner: (signer: Nip46BunkerSigner) => {
     switchAccountIfNeeded(signer.pubkey)
     get().signer?.destroy()
-    writeMeta(null)
+    saveBunkerSession(signer.exportSession())
+    writeMeta({ method: 'bunker', pubkey: signer.pubkey, locked: false })
+    const accounts = upsertAccountRecord(get().accounts, {
+      pubkey: signer.pubkey,
+      method: 'bunker',
+    })
     set({
       signer,
       pubkey: signer.pubkey,
       method: 'bunker',
+      accounts,
       pendingMnemonicBackup: null,
       authModalOpen: false,
     })
   },
 
-  loginWithKeyInput: async (rawInput: string, passphrase = '') => {
-    const trimmed = rawInput.trim()
-    if (!trimmed) throw new Error('Enter a key, recovery phrase, or npub')
+  loginWithKeyInput: (rawInput: string, passphrase = '') =>
+    runSerializedSwitch(async () => {
+      const trimmed = rawInput.trim()
+      if (!trimmed) throw new Error('Enter a key, recovery phrase, or npub')
 
-    const lower = trimmed.toLowerCase()
+      const lower = trimmed.toLowerCase()
 
-    // 1. NIP-49 ncryptsec
-    if (isNcryptsec(trimmed)) {
-      const priv = decryptNcryptsec(trimmed, passphrase)
-      try {
-        const signer = new LocalKeySigner(priv)
+      // 1. NIP-49 ncryptsec (off-main-thread Web Worker scrypt)
+      if (isNcryptsec(trimmed)) {
+        const priv = await decryptNcryptsecAsync(trimmed, passphrase)
+        try {
+          const signer = new LocalKeySigner(priv)
+          switchAccountIfNeeded(signer.pubkey)
+          get().signer?.destroy()
+          writeMeta({ method: 'vault', pubkey: signer.pubkey, locked: false })
+          set({
+            signer,
+            pubkey: signer.pubkey,
+            method: 'local',
+            pendingMnemonicBackup: null,
+            authModalOpen: false,
+          })
+        } finally {
+          priv.fill(0)
+        }
+        return
+      }
+
+      // 2. NIP-06 12/24-word mnemonic
+      if (isLikelyMnemonic(trimmed)) {
+        const priv = derivePrivkeyFromMnemonic(trimmed, passphrase)
+        try {
+          const signer = new LocalKeySigner(priv)
+          switchAccountIfNeeded(signer.pubkey)
+          get().signer?.destroy()
+          writeMeta(null)
+          set({
+            signer,
+            pubkey: signer.pubkey,
+            method: 'local',
+            pendingMnemonicBackup: null,
+            authModalOpen: false,
+          })
+        } finally {
+          priv.fill(0)
+        }
+        return
+      }
+
+      // 3. nsec1...
+      if (lower.startsWith('nsec1')) {
+        const decoded = nip19.decode(lower)
+        if (decoded.type !== 'nsec') throw new Error('Invalid nsec key')
+        const priv = new Uint8Array(decoded.data)
+        try {
+          const signer = new LocalKeySigner(priv)
+          switchAccountIfNeeded(signer.pubkey)
+          get().signer?.destroy()
+          writeMeta(null)
+          set({
+            signer,
+            pubkey: signer.pubkey,
+            method: 'local',
+            pendingMnemonicBackup: null,
+            authModalOpen: false,
+          })
+        } finally {
+          priv.fill(0)
+        }
+        return
+      }
+
+      // 4. npub1... watch-only
+      if (lower.startsWith('npub1')) {
+        const decoded = nip19.decode(lower)
+        if (decoded.type !== 'npub') throw new Error('Invalid npub')
+        const signer = new ReadOnlySigner(decoded.data)
         switchAccountIfNeeded(signer.pubkey)
         get().signer?.destroy()
-        writeMeta(null)
+        writeMeta({ method: 'readonly', pubkey: signer.pubkey, locked: false })
+        const accounts = upsertAccountRecord(get().accounts, {
+          pubkey: signer.pubkey,
+          method: 'readonly',
+        })
         set({
           signer,
           pubkey: signer.pubkey,
-          method: 'local',
+          method: 'readonly',
+          accounts,
           pendingMnemonicBackup: null,
           authModalOpen: false,
         })
-      } finally {
-        priv.fill(0)
+        return
       }
-      return
-    }
 
-    // 2. NIP-06 12/24-word mnemonic
-    if (isLikelyMnemonic(trimmed)) {
-      const priv = derivePrivkeyFromMnemonic(trimmed, passphrase)
-      try {
-        const signer = new LocalKeySigner(priv)
+      // 5. 64-char hex pubkey (watch-only)
+      if (isValidHex64(lower)) {
+        const signer = new ReadOnlySigner(lower)
         switchAccountIfNeeded(signer.pubkey)
         get().signer?.destroy()
-        writeMeta(null)
+        writeMeta({ method: 'readonly', pubkey: signer.pubkey, locked: false })
+        const accounts = upsertAccountRecord(get().accounts, {
+          pubkey: signer.pubkey,
+          method: 'readonly',
+        })
         set({
           signer,
           pubkey: signer.pubkey,
-          method: 'local',
+          method: 'readonly',
+          accounts,
           pendingMnemonicBackup: null,
           authModalOpen: false,
         })
-      } finally {
-        priv.fill(0)
+        return
       }
-      return
-    }
 
-    // 3. nsec1...
-    if (lower.startsWith('nsec1')) {
-      const decoded = nip19.decode(lower)
-      if (decoded.type !== 'nsec') throw new Error('Invalid nsec key')
-      const priv = new Uint8Array(decoded.data)
-      try {
-        const signer = new LocalKeySigner(priv)
-        switchAccountIfNeeded(signer.pubkey)
-        get().signer?.destroy()
-        writeMeta(null)
-        set({
-          signer,
-          pubkey: signer.pubkey,
-          method: 'local',
-          pendingMnemonicBackup: null,
-          authModalOpen: false,
-        })
-      } finally {
-        priv.fill(0)
+      // 6. Optional hex secret only if explicitly prefixed with hexsec:
+      if (lower.startsWith('hexsec:') && isValidHex64(lower.slice(7))) {
+        const priv = hexToBytes(lower.slice(7))
+        try {
+          const signer = new LocalKeySigner(priv)
+          switchAccountIfNeeded(signer.pubkey)
+          get().signer?.destroy()
+          writeMeta(null)
+          set({
+            signer,
+            pubkey: signer.pubkey,
+            method: 'local',
+            pendingMnemonicBackup: null,
+            authModalOpen: false,
+          })
+        } finally {
+          priv.fill(0)
+        }
+        return
       }
-      return
-    }
 
-    // 4. npub1... watch-only
-    if (lower.startsWith('npub1')) {
-      const decoded = nip19.decode(lower)
-      if (decoded.type !== 'npub') throw new Error('Invalid npub')
-      const signer = new ReadOnlySigner(decoded.data)
-      switchAccountIfNeeded(signer.pubkey)
-      get().signer?.destroy()
-      writeMeta({ method: 'readonly', pubkey: signer.pubkey })
-      set({
-        signer,
-        pubkey: signer.pubkey,
-        method: 'readonly',
-        pendingMnemonicBackup: null,
-        authModalOpen: false,
-      })
-      return
-    }
-
-    // 5. 64-char hex pubkey (watch-only)
-    if (isValidHex64(lower)) {
-      const signer = new ReadOnlySigner(lower)
-      switchAccountIfNeeded(signer.pubkey)
-      get().signer?.destroy()
-      writeMeta({ method: 'readonly', pubkey: signer.pubkey })
-      set({
-        signer,
-        pubkey: signer.pubkey,
-        method: 'readonly',
-        pendingMnemonicBackup: null,
-        authModalOpen: false,
-      })
-      return
-    }
-
-    // 6. Optional hex secret only if explicitly prefixed with hexsec:
-    if (lower.startsWith('hexsec:') && isValidHex64(lower.slice(7))) {
-      const priv = hexToBytes(lower.slice(7))
-      try {
-        const signer = new LocalKeySigner(priv)
-        switchAccountIfNeeded(signer.pubkey)
-        get().signer?.destroy()
-        writeMeta(null)
-        set({
-          signer,
-          pubkey: signer.pubkey,
-          method: 'local',
-          pendingMnemonicBackup: null,
-          authModalOpen: false,
-        })
-      } finally {
-        priv.fill(0)
-      }
-      return
-    }
-
-    throw new Error(
-      'Unrecognized input. Enter an ncryptsec1, 12/24-word recovery phrase, nsec1, npub1, or 64-character hex pubkey.',
-    )
-  },
+      throw new Error(
+        'Unrecognized input. Enter an ncryptsec1, 12/24-word recovery phrase, nsec1, npub1, or 64-character hex pubkey.',
+      )
+    }),
 
   unlockEncryptedVault: async (passphrase: string) => {
     let encrypted: string | null = null
@@ -307,12 +554,17 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     } catch {
       encrypted = null
     }
+    if (!encrypted) {
+      const vaultAcc = get().accounts.find((a) => a.method === 'vault' && a.ncryptsec)
+      encrypted = vaultAcc?.ncryptsec ?? null
+    }
     if (!encrypted) throw new Error('No saved encrypted vault found in this browser')
     await get().loginWithKeyInput(encrypted, passphrase)
   },
 
   saveEncryptedVault: (passphrase: string) => {
     const ncryptsec = get().exportNcryptsec(passphrase)
+    const activePk = get().pubkey?.toLowerCase()
     try {
       if (typeof localStorage !== 'undefined') {
         localStorage.setItem(ENCRYPTED_VAULT_KEY, ncryptsec)
@@ -320,8 +572,37 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     } catch {
       throw new Error('Browser storage unavailable or full; could not save vault')
     }
-    writeMeta({ method: 'vault', pubkey: get().pubkey || undefined })
-    set({ hasEncryptedVault: true })
+    writeMeta({ method: 'vault', pubkey: activePk || undefined, locked: false })
+    const accounts = activePk
+      ? upsertAccountRecord(get().accounts, {
+          pubkey: activePk,
+          method: 'vault',
+          ncryptsec,
+        })
+      : get().accounts
+    set({ hasEncryptedVault: true, accounts })
+    return ncryptsec
+  },
+
+  saveEncryptedVaultAsync: async (passphrase: string) => {
+    const ncryptsec = await get().exportNcryptsecAsync(passphrase)
+    const activePk = get().pubkey?.toLowerCase()
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(ENCRYPTED_VAULT_KEY, ncryptsec)
+      }
+    } catch {
+      throw new Error('Browser storage unavailable or full; could not save vault')
+    }
+    writeMeta({ method: 'vault', pubkey: activePk || undefined, locked: false })
+    const accounts = activePk
+      ? upsertAccountRecord(get().accounts, {
+          pubkey: activePk,
+          method: 'vault',
+          ncryptsec,
+        })
+      : get().accounts
+    set({ hasEncryptedVault: true, accounts })
     return ncryptsec
   },
 
@@ -333,7 +614,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     } catch {
       // ignore storage errors
     }
-    set({ hasEncryptedVault: false })
+    const nextAccounts = get().accounts.filter((a) => a.method !== 'vault')
+    writeSavedAccounts(nextAccounts)
+    set({ hasEncryptedVault: false, accounts: nextAccounts })
   },
 
   createNewAccount: () => {
@@ -373,16 +656,161 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
-  logout: () => {
+  exportNcryptsecAsync: async (passphrase: string) => {
+    const signer = get().signer
+    if (!signer?.exportSecretKey) {
+      throw new Error('Encrypted key export is only available for locally unlocked accounts')
+    }
+    const priv = signer.exportSecretKey()
+    try {
+      return await encryptNcryptsecAsync(priv, passphrase)
+    } finally {
+      priv.fill(0)
+    }
+  },
+
+  switchToAccount: (targetPubkey: string, passphrase?: string) =>
+    runSerializedSwitch(async () => {
+      const cleanPk = targetPubkey.trim().toLowerCase()
+      const rec = get().accounts.find((a) => a.pubkey === cleanPk)
+      if (!rec) throw new Error('Saved account not found')
+
+      if (rec.method === 'nip07') {
+        const signer = await Nip07Signer.connect({ waitMs: 500, expectedPubkey: cleanPk })
+        switchAccountIfNeeded(signer.pubkey)
+        get().signer?.destroy()
+        writeMeta({ method: 'nip07', pubkey: signer.pubkey, locked: false })
+        set({
+          signer,
+          pubkey: signer.pubkey,
+          method: 'nip07',
+          pendingMnemonicBackup: null,
+          authModalOpen: false,
+        })
+        return
+      }
+
+      if (rec.method === 'readonly') {
+        const signer = new ReadOnlySigner(cleanPk)
+        switchAccountIfNeeded(signer.pubkey)
+        get().signer?.destroy()
+        writeMeta({ method: 'readonly', pubkey: signer.pubkey, locked: false })
+        set({
+          signer,
+          pubkey: signer.pubkey,
+          method: 'readonly',
+          pendingMnemonicBackup: null,
+          authModalOpen: false,
+        })
+        return
+      }
+
+      if (rec.method === 'bunker') {
+        const saved = readBunkerSessions()[cleanPk]
+        if (!saved) {
+          throw new Error('Bunker tab session expired — reconnect via Bunker URI or QR in Sign In.')
+        }
+        const signer = await Nip46BunkerSigner.reconnectSession(saved)
+        switchAccountIfNeeded(signer.pubkey)
+        get().signer?.destroy()
+        writeMeta({ method: 'bunker', pubkey: signer.pubkey, locked: false })
+        set({
+          signer,
+          pubkey: signer.pubkey,
+          method: 'bunker',
+          pendingMnemonicBackup: null,
+          authModalOpen: false,
+        })
+        return
+      }
+
+      if (rec.method === 'vault') {
+        const enc =
+          rec.ncryptsec ||
+          (typeof localStorage !== 'undefined' ? localStorage.getItem(ENCRYPTED_VAULT_KEY) : null)
+        if (!enc) throw new Error('Encrypted vault missing for this account')
+        if (!passphrase) throw new Error('Enter your vault passphrase to unlock this account')
+        const priv = await decryptNcryptsecAsync(enc, passphrase)
+        try {
+          const signer = new LocalKeySigner(priv)
+          if (signer.pubkey.toLowerCase() !== cleanPk) {
+            signer.destroy()
+            throw new Error('Vault key does not match the selected account')
+          }
+          switchAccountIfNeeded(signer.pubkey)
+          get().signer?.destroy()
+          writeMeta({ method: 'vault', pubkey: signer.pubkey, locked: false })
+          set({
+            signer,
+            pubkey: signer.pubkey,
+            method: 'local',
+            pendingMnemonicBackup: null,
+            authModalOpen: false,
+          })
+        } finally {
+          priv.fill(0)
+        }
+      }
+    }),
+
+  removeSavedAccount: (targetPubkey: string) => {
+    const cleanPk = targetPubkey.trim().toLowerCase()
+    const isCurrent = get().pubkey?.toLowerCase() === cleanPk
+    const nextAccounts = get().accounts.filter((a) => a.pubkey !== cleanPk)
+    writeSavedAccounts(nextAccounts)
+    removeBunkerSession(cleanPk)
+    useSettingsStore.getState().clearAccountNwc(cleanPk)
+    set({ accounts: nextAccounts })
+    if (isCurrent) {
+      get().softLogout()
+    }
+  },
+
+  softLogout: () => {
+    const prevMeta = readMeta()
     get().signer?.destroy()
-    useNostrStore.getState().resetUserState()
+    useNostrStore.getState().resetUserSessionSoft()
     useListsStore.getState().resetLists()
-    writeMeta(null)
+    useSettingsStore.getState().switchSettingsAccount(null)
+    if (prevMeta) {
+      writeMeta({ ...prevMeta, locked: true })
+    } else {
+      writeMeta(null)
+    }
     set({
       signer: null,
       pubkey: null,
       method: null,
       pendingMnemonicBackup: null,
     })
+  },
+
+  hardLogout: () => {
+    get().signer?.destroy()
+    useNostrStore.getState().resetUserState()
+    useListsStore.getState().resetLists()
+    useSettingsStore.getState().clearAllAccountSettings()
+    writeMeta(null)
+    writeSavedAccounts([])
+    removeBunkerSession()
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem(ENCRYPTED_VAULT_KEY)
+      }
+    } catch {
+      // ignore storage errors
+    }
+    set({
+      signer: null,
+      pubkey: null,
+      method: null,
+      accounts: [],
+      hasEncryptedVault: false,
+      pendingMnemonicBackup: null,
+    })
+  },
+
+  logout: () => {
+    get().softLogout()
   },
 }))

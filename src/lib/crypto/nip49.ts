@@ -57,3 +57,74 @@ export function encryptNcryptsec(
   }
   return nip49.encrypt(privkey, password, logN, keySecurityByte)
 }
+
+let nextNip49ReqId = 1
+
+function runNip49Worker<T>(
+  buildReq: (id: number) => { payload: Record<string, unknown>; transfer?: Transferable[] },
+): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const id = nextNip49ReqId++
+    const worker = new Worker(new URL('./nip49.worker.ts', import.meta.url), { type: 'module' })
+    const cleanup = () => {
+      try {
+        worker.terminate()
+      } catch {
+        // Ignore termination errors
+      }
+    }
+    worker.onmessage = (e: MessageEvent<{ id: number; ok: boolean; result?: T; error?: string }>) => {
+      if (!e.data || e.data.id !== id) return
+      cleanup()
+      if (e.data.ok) {
+        resolve(e.data.result as T)
+      } else {
+        reject(new Error(e.data.error || 'NIP-49 worker error'))
+      }
+    }
+    worker.onerror = (err) => {
+      cleanup()
+      reject(new Error(err.message || 'NIP-49 worker failed'))
+    }
+    const { payload, transfer } = buildReq(id)
+    if (transfer && transfer.length > 0) {
+      worker.postMessage(payload, transfer)
+    } else {
+      worker.postMessage(payload)
+    }
+  })
+}
+
+/**
+ * Off-main-thread NIP-49 decryption via Web Worker (falls back to sync in Node/Vitest).
+ */
+export async function decryptNcryptsecAsync(
+  ncryptsec: string,
+  password: string,
+): Promise<Uint8Array> {
+  if (typeof Worker === 'undefined') {
+    return decryptNcryptsec(ncryptsec, password)
+  }
+  return runNip49Worker<Uint8Array>((id) => ({
+    payload: { id, op: 'decrypt', ncryptsec, password },
+  }))
+}
+
+/**
+ * Off-main-thread NIP-49 encryption via Web Worker (falls back to sync in Node/Vitest).
+ */
+export async function encryptNcryptsecAsync(
+  privkey: Uint8Array,
+  password: string,
+  logN = 16,
+  keySecurityByte: 0x00 | 0x01 | 0x02 = 0x02,
+): Promise<string> {
+  if (typeof Worker === 'undefined') {
+    return encryptNcryptsec(privkey, password, logN, keySecurityByte)
+  }
+  const copy = new Uint8Array(privkey)
+  return runNip49Worker<string>((id) => ({
+    payload: { id, op: 'encrypt', privkey: copy, password, logN, keySecurityByte },
+    transfer: [copy.buffer],
+  }))
+}

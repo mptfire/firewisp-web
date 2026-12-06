@@ -39,6 +39,7 @@ import { useLiveStore } from '../lib/store/useLiveStore'
 import { parseZapReceiptInfo, useNostrStore } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { Avatar } from './Avatar'
+import { AccountSwitcher } from './AccountSwitcher'
 import { BlockClock } from './BlockClock'
 import { LiveZapsCard } from './LiveZapsCard'
 import { ProfileHoverCard } from './ProfileHoverCard'
@@ -69,9 +70,10 @@ export function Layout({ children }: { children: ReactNode }) {
   )
   const pubkey = useAuthStore((s) => s.pubkey)
   const method = useAuthStore((s) => s.method)
+  const accounts = useAuthStore((s) => s.accounts)
   const authModalOpen = useAuthStore((s) => s.authModalOpen)
   const openAuthModal = useAuthStore((s) => s.openAuthModal)
-  const logout = useAuthStore((s) => s.logout)
+  const softLogout = useAuthStore((s) => s.softLogout)
   const profile = useNostrStore((s) => (pubkey ? s.profiles[pubkey] : undefined))
   const relayStatuses = useNostrStore((s) => s.relayStatuses)
   const userReadRelays = useNostrStore((s) => s.userReadRelays)
@@ -259,6 +261,28 @@ export function Layout({ children }: { children: ReactNode }) {
       document.removeEventListener('visibilitychange', syncVisibility)
       document.documentElement.classList.remove('fw-tab-hidden')
     }
+  }, [])
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const onAccountChanged = () => {
+      const auth = useAuthStore.getState()
+      if (auth.method !== 'nip07' || !auth.pubkey) return
+      void window.nostr
+        ?.getPublicKey()
+        .then((nextPk) => {
+          if (nextPk && nextPk.toLowerCase() !== auth.pubkey?.toLowerCase()) {
+            useNostrStore
+              .getState()
+              .setToast(
+                'Extension switched accounts. Use Switch Account or Sign In to update Fire Wisp.',
+              )
+          }
+        })
+        .catch(() => {})
+    }
+    window.addEventListener('nostr:accountChanged', onAccountChanged)
+    return () => window.removeEventListener('nostr:accountChanged', onAccountChanged)
   }, [])
   const [relaysExpanded, setRelaysExpanded] = useState(false)
   const [iosInstallOpen, setIosInstallOpen] = useState(false)
@@ -607,8 +631,8 @@ export function Layout({ children }: { children: ReactNode }) {
 
             <div className="mt-3 pt-3 border-t border-[#20222c]">
               {pubkey ? (
-                <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-[#15161c] border border-[#232530]">
-                  <Link to={`/p/${pubkey}`} className="flex items-center gap-2 min-w-0">
+                <div className="flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-xl bg-[#15161c] border border-[#232530]">
+                  <Link to={`/p/${pubkey}`} className="flex items-center gap-2 min-w-0 flex-1">
                     <Avatar
                       src={profile?.picture}
                       pubkey={pubkey}
@@ -623,24 +647,34 @@ export function Layout({ children }: { children: ReactNode }) {
                       <div className="text-[10px] text-[#9a9890] uppercase">{method}</div>
                     </div>
                   </Link>
-                  <button
-                    type="button"
-                    onClick={logout}
-                    title="Sign out (wipes local key from memory)"
-                    aria-label="Sign out"
-                    className="p-1.5 rounded-lg text-[#9a9890] hover:text-red-400 hover:bg-white/5 cursor-pointer"
-                  >
-                    <LogOut className="w-4 h-4" />
-                  </button>
+                  <div className="flex items-center gap-0.5 shrink-0">
+                    <AccountSwitcher />
+                    <button
+                      type="button"
+                      onClick={softLogout}
+                      title="Lock / Sign out (keeps saved accounts & local cache)"
+                      aria-label="Sign out"
+                      className="p-1.5 rounded-lg text-[#9a9890] hover:text-red-400 hover:bg-white/5 cursor-pointer"
+                    >
+                      <LogOut className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
               ) : (
-                <button
-                  onClick={openAuthModal}
-                  className="w-full py-2.5 rounded-xl ember-gradient hover:opacity-95 text-white font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <LogIn className="w-4 h-4" />
-                  Sign In
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    onClick={openAuthModal}
+                    className="flex-1 py-2.5 rounded-xl ember-gradient hover:opacity-95 text-white font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <LogIn className="w-4 h-4" />
+                    Sign In
+                  </button>
+                  {accounts.length > 0 && (
+                    <div className="rounded-xl bg-[#15161c] border border-[#232530] p-1">
+                      <AccountSwitcher />
+                    </div>
+                  )}
+                </div>
               )}
             </div>
 

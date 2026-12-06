@@ -29,10 +29,10 @@ export function AuthModal() {
   const attachBunkerSigner = useAuthStore((s) => s.attachBunkerSigner)
   const loginWithKeyInput = useAuthStore((s) => s.loginWithKeyInput)
   const unlockEncryptedVault = useAuthStore((s) => s.unlockEncryptedVault)
-  const saveEncryptedVault = useAuthStore((s) => s.saveEncryptedVault)
+  const saveEncryptedVaultAsync = useAuthStore((s) => s.saveEncryptedVaultAsync)
   const createNewAccount = useAuthStore((s) => s.createNewAccount)
   const confirmAccountBackup = useAuthStore((s) => s.confirmAccountBackup)
-  const exportNcryptsec = useAuthStore((s) => s.exportNcryptsec)
+  const exportNcryptsecAsync = useAuthStore((s) => s.exportNcryptsecAsync)
 
   const [tab, setTab] = useState<Tab>('extension')
   const [bunkerUri, setBunkerUri] = useState('')
@@ -186,19 +186,23 @@ export function AuthModal() {
                 className="flex-1 px-3 py-2 rounded-lg bg-[#15161c] border border-[#2a2d3a] text-xs focus:outline-none focus:border-[#e8590c]"
               />
               <button
-                onClick={() => {
+                disabled={busy}
+                onClick={async () => {
                   setError(null)
+                  setBusy(true)
                   try {
-                    const enc = exportNcryptsec(backupPassword)
+                    const enc = await exportNcryptsecAsync(backupPassword)
                     setExportedNcryptsec(enc)
-                    if (saveToVault) saveEncryptedVault(backupPassword)
+                    if (saveToVault) await saveEncryptedVaultAsync(backupPassword)
                   } catch (e) {
                     setError(e instanceof Error ? e.message : String(e))
+                  } finally {
+                    setBusy(false)
                   }
                 }}
-                className="px-3 py-2 rounded-lg bg-[#e8590c] hover:bg-[#d9480f] text-xs font-semibold cursor-pointer"
+                className="px-3 py-2 rounded-lg bg-[#e8590c] hover:bg-[#d9480f] disabled:opacity-50 text-xs font-semibold cursor-pointer"
               >
-                Encrypt
+                {busy ? 'Encrypting…' : 'Encrypt'}
               </button>
             </div>
             <label className="mt-2 flex items-center gap-2 text-[11px] text-[#a6a49c] cursor-pointer">
@@ -361,8 +365,8 @@ export function AuthModal() {
         {tab === 'extension' && (
           <div className="space-y-3">
             <p className="text-xs text-[#a6a49c] leading-relaxed">
-              Recommended for web: sign in using a NIP-07 Nostr browser extension (Alby, nos2x,
-              Flamingo). Your private key never touches this page.
+              Recommended for web: sign in using a NIP-07 Nostr browser extension (Sidecar, Alby,
+              nos2x, Flamingo). Your private key never touches this page.
             </p>
             <button
               disabled={busy}
@@ -522,7 +526,7 @@ export function AuthModal() {
                     vaultSecret.length >= 8 &&
                     useAuthStore.getState().signer?.exportSecretKey
                   ) {
-                    saveEncryptedVault(vaultSecret)
+                    await saveEncryptedVaultAsync(vaultSecret)
                   }
                   setKeyInput('')
                   setPassphrase('')

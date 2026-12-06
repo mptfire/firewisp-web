@@ -18,6 +18,7 @@ import {
 
 const STORAGE_KEY = 'firewisp_settings_v1'
 const NWC_STORAGE_KEY = 'firewisp_nwc_v1'
+const ACCOUNT_RELAYS_KEY = 'firewisp_account_relays_v1'
 
 export type BuiltinSidebarFeedMode = 'trending' | 'zapped' | 'extended' | 'global' | 'firewisp'
 export type SidebarFeedMode =
@@ -79,15 +80,30 @@ export function isListShownInFeedDropdown(
   return !isLikelyMuteList(dTag, name)
 }
 
-function loadStoredNwc(): { nwcUri: string; remember: boolean } {
+function nwcStorageKey(pubkey?: string | null): string {
+  const clean = pubkey?.trim().toLowerCase()
+  return clean && isValidHex64(clean) ? `${NWC_STORAGE_KEY}:${clean}` : NWC_STORAGE_KEY
+}
+
+function loadStoredNwc(pubkey?: string | null): { nwcUri: string; remember: boolean } {
+  const scopedKey = nwcStorageKey(pubkey)
   try {
     if (typeof localStorage !== 'undefined') {
-      const persisted = localStorage.getItem(NWC_STORAGE_KEY)?.trim()
+      const persisted = localStorage.getItem(scopedKey)?.trim()
       if (persisted) return { nwcUri: persisted, remember: true }
     }
     if (typeof sessionStorage !== 'undefined') {
-      const session = sessionStorage.getItem(NWC_STORAGE_KEY)?.trim()
+      const session = sessionStorage.getItem(scopedKey)?.trim()
       if (session) return { nwcUri: session, remember: false }
+    }
+    // One-time migration from unscoped legacy key for the first authenticated account
+    if (scopedKey !== NWC_STORAGE_KEY) {
+      const legacy = loadStoredNwc(null)
+      if (legacy.nwcUri) {
+        saveStoredNwc(legacy.nwcUri, legacy.remember, pubkey)
+        saveStoredNwc('', legacy.remember, null)
+        return legacy
+      }
     }
   } catch {
     // ignore storage access errors
@@ -95,24 +111,67 @@ function loadStoredNwc(): { nwcUri: string; remember: boolean } {
   return { nwcUri: '', remember: true }
 }
 
-function saveStoredNwc(uri: string, remember: boolean) {
+function saveStoredNwc(uri: string, remember: boolean, pubkey?: string | null) {
   const clean = uri.trim()
+  const scopedKey = nwcStorageKey(pubkey)
   try {
     if (!clean) {
-      if (typeof localStorage !== 'undefined') localStorage.removeItem(NWC_STORAGE_KEY)
-      if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(NWC_STORAGE_KEY)
+      if (typeof localStorage !== 'undefined') localStorage.removeItem(scopedKey)
+      if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(scopedKey)
       return
     }
     if (remember) {
-      if (typeof localStorage !== 'undefined') localStorage.setItem(NWC_STORAGE_KEY, clean)
-      if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(NWC_STORAGE_KEY)
+      if (typeof localStorage !== 'undefined') localStorage.setItem(scopedKey, clean)
+      if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(scopedKey)
     } else {
-      if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(NWC_STORAGE_KEY, clean)
-      if (typeof localStorage !== 'undefined') localStorage.removeItem(NWC_STORAGE_KEY)
+      if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(scopedKey, clean)
+      if (typeof localStorage !== 'undefined') localStorage.removeItem(scopedKey)
     }
   } catch {
     // ignore quota/private-mode errors
   }
+}
+
+function loadAllAccountRelays(): Record<string, RelayEntry[]> {
+  if (typeof localStorage === 'undefined') return {}
+  try {
+    const raw = localStorage.getItem(ACCOUNT_RELAYS_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw) as unknown
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+    return parsed as Record<string, RelayEntry[]>
+  } catch {
+    return {}
+  }
+}
+
+function saveAccountRelays(pubkey: string | null, relays: RelayEntry[]): void {
+  const clean = pubkey?.trim().toLowerCase()
+  if (!clean || !isValidHex64(clean) || typeof localStorage === 'undefined') return
+  try {
+    const all = loadAllAccountRelays()
+    all[clean] = relays
+    localStorage.setItem(ACCOUNT_RELAYS_KEY, JSON.stringify(all))
+  } catch {
+    // ignore quota errors
+  }
+}
+
+function sanitizeStoredRelayEntries(rawList: unknown): RelayEntry[] | null {
+  if (!Array.isArray(rawList) || rawList.length === 0) return null
+  const map = new Map<string, RelayEntry>()
+  for (const r of rawList as Array<{ url?: unknown; read?: unknown; write?: unknown }>) {
+    const url = sanitizeRelayUrl(typeof r?.url === 'string' ? r.url : undefined)
+    if (!url) continue
+    const existing = map.get(url)
+    if (existing) {
+      existing.read = existing.read || Boolean(r.read)
+      existing.write = existing.write || Boolean(r.write)
+    } else {
+      map.set(url, { url, read: Boolean(r.read ?? true), write: Boolean(r.write ?? true) })
+    }
+  }
+  return map.size > 0 ? [...map.values()] : null
 }
 
 export interface SettingsState {
@@ -176,6 +235,11 @@ export interface SettingsState {
   nip85MinRank: number
   nwcUri: string
   nwcRememberDevice: boolean
+  activeAccountPubkey: string | null
+
+  switchSettingsAccount: (nextPubkey: string | null) => void
+  clearAccountNwc: (pubkey?: string | null) => void
+  clearAllAccountSettings: () => void
 
   addRelay: (url: string) => boolean
   removeRelay: (url: string) => void
@@ -649,30 +713,97 @@ function persist(state: SettingsState) {
   }
 }
 
-const initial = loadInitial()
+const initial = { ...loadInitial(), activeAccountPubkey: null as string | null }
 
 export const useSettingsStore = create<SettingsState>((set, get) => ({
   ...initial,
+
+  switchSettingsAccount: (nextPubkey) => {
+    const cleanNext = nextPubkey?.trim().toLowerCase()
+    const targetPk = cleanNext && isValidHex64(cleanNext) ? cleanNext : null
+    const prevPk = get().activeAccountPubkey
+    if (prevPk) {
+      saveAccountRelays(prevPk, get().relays)
+    }
+    const nextNwc = loadStoredNwc(targetPk)
+    let nextRelays = get().relays
+    if (targetPk) {
+      const saved = sanitizeStoredRelayEntries(loadAllAccountRelays()[targetPk])
+      if (saved) nextRelays = saved
+    }
+    set({
+      activeAccountPubkey: targetPk,
+      privateMutedPubkeys: [],
+      privateMutedHashtags: [],
+      privateMutedWords: [],
+      nwcUri: nextNwc.nwcUri,
+      nwcRememberDevice: nextNwc.remember,
+      relays: nextRelays,
+    })
+  },
+
+  clearAccountNwc: (pubkey) => {
+    const targetPk = pubkey !== undefined ? pubkey : get().activeAccountPubkey
+    saveStoredNwc('', true, targetPk)
+    if (targetPk) saveStoredNwc('', true, null)
+    set({ nwcUri: '' })
+  },
+
+  clearAllAccountSettings: () => {
+    const prefix = `${NWC_STORAGE_KEY}:`
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem(ACCOUNT_RELAYS_KEY)
+        localStorage.removeItem(NWC_STORAGE_KEY)
+        for (let i = localStorage.length - 1; i >= 0; i--) {
+          const k = localStorage.key(i)
+          if (k && k.startsWith(prefix)) localStorage.removeItem(k)
+        }
+      }
+      if (typeof sessionStorage !== 'undefined') {
+        sessionStorage.removeItem(NWC_STORAGE_KEY)
+        for (let i = sessionStorage.length - 1; i >= 0; i--) {
+          const k = sessionStorage.key(i)
+          if (k && k.startsWith(prefix)) sessionStorage.removeItem(k)
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+    set({
+      activeAccountPubkey: null,
+      privateMutedPubkeys: [],
+      privateMutedHashtags: [],
+      privateMutedWords: [],
+      nwcUri: '',
+    })
+  },
 
   addRelay: (rawUrl) => {
     const url = sanitizeRelayUrl(rawUrl)
     if (!url) return false
     const existing = get().relays
     if (existing.some((r) => r.url === url)) return false
-    set({ relays: [...existing, { url, read: true, write: true }] })
+    const nextRelays = [...existing, { url, read: true, write: true }]
+    set({ relays: nextRelays })
+    saveAccountRelays(get().activeAccountPubkey, nextRelays)
     persist(get())
     return true
   },
 
   removeRelay: (url) => {
-    set((s) => ({ relays: s.relays.filter((r) => r.url !== url) }))
+    const nextRelays = get().relays.filter((r) => r.url !== url)
+    set({ relays: nextRelays })
+    saveAccountRelays(get().activeAccountPubkey, nextRelays)
     persist(get())
   },
 
   toggleRelayMode: (url, field) => {
-    set((s) => ({
-      relays: s.relays.map((r) => (r.url === url ? { ...r, [field]: !r[field] } : r)),
-    }))
+    const nextRelays = get().relays.map((r) =>
+      r.url === url ? { ...r, [field]: !r[field] } : r,
+    )
+    set({ relays: nextRelays })
+    saveAccountRelays(get().activeAccountPubkey, nextRelays)
     persist(get())
   },
 
@@ -693,13 +824,16 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         added++
       }
     }
-    set({ relays: [...map.values()] })
+    const nextRelays = [...map.values()]
+    set({ relays: nextRelays })
+    saveAccountRelays(get().activeAccountPubkey, nextRelays)
     persist(get())
     return added
   },
 
   resetRelays: () => {
     set({ relays: DEFAULT_RELAYS })
+    saveAccountRelays(get().activeAccountPubkey, DEFAULT_RELAYS)
     persist(get())
   },
 
@@ -1152,13 +1286,13 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   setNwcUri: (nwcUri, remember) => {
     const clean = nwcUri.trim()
     const shouldRemember = remember !== undefined ? remember : get().nwcRememberDevice
-    saveStoredNwc(clean, shouldRemember)
+    saveStoredNwc(clean, shouldRemember, get().activeAccountPubkey)
     set({ nwcUri: clean, nwcRememberDevice: shouldRemember })
   },
   setNwcRememberDevice: (remember) => {
     const currentUri = get().nwcUri
     if (currentUri) {
-      saveStoredNwc(currentUri, remember)
+      saveStoredNwc(currentUri, remember, get().activeAccountPubkey)
     }
     set({ nwcRememberDevice: remember })
   },

@@ -43,6 +43,7 @@ import {
 } from '../lib/nostr/backup'
 import { extractMuteItemsFromTags } from '../lib/nostr/lists'
 import { nostrPool } from '../lib/nostr/pool'
+import { Nip07Signer } from '../lib/nostr/signer'
 import { getWotAuthorsForThreshold } from '../lib/nostr/wot'
 import { useAuthStore } from '../lib/store/useAuthStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
@@ -78,10 +79,13 @@ export function SettingsPage() {
   const muteListPublishing = useNostrStore((s) => s.muteListPublishing)
   const signer = useAuthStore((s) => s.signer)
   const pubkey = useAuthStore((s) => s.pubkey)
+  const authMethod = useAuthStore((s) => s.method)
+  const savedAccountsCount = useAuthStore((s) => s.accounts.length)
   const openAuthModal = useAuthStore((s) => s.openAuthModal)
   const hasVault = useAuthStore((s) => s.hasEncryptedVault)
-  const exportNcryptsec = useAuthStore((s) => s.exportNcryptsec)
+  const exportNcryptsecAsync = useAuthStore((s) => s.exportNcryptsecAsync)
   const clearEncryptedVault = useAuthStore((s) => s.clearEncryptedVault)
+  const hardLogout = useAuthStore((s) => s.hardLogout)
 
   const [newRelay, setNewRelay] = useState('')
   const [newMuteTag, setNewMuteTag] = useState('')
@@ -486,6 +490,7 @@ export function SettingsPage() {
   const totalMutedAll = totalMutedWords + totalMutedTags + totalMutedUsers
 
   const [exportPass, setExportPass] = useState('')
+  const [exportBusy, setExportBusy] = useState(false)
   const [exported, setExported] = useState<string | null>(null)
   const [exportErr, setExportErr] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
@@ -1590,6 +1595,45 @@ export function SettingsPage() {
           </button>
         </form>
 
+        {authMethod === 'nip07' && typeof window !== 'undefined' && typeof window.nostr?.getRelays === 'function' && (
+          <div className="flex items-center justify-between gap-2 pt-1">
+            <span className="text-[11px] text-[#8c8a82]">
+              Optional: pull relays configured inside your NIP-07 extension (Sidecar / Alby).
+            </span>
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  const extRelays = await Nip07Signer.getExtensionRelays()
+                  if (extRelays.length === 0) {
+                    setRelayPublishStatus({
+                      ok: false,
+                      text: 'No valid relays returned by NIP-07 extension.',
+                    })
+                    return
+                  }
+                  const added = settings.importRelays(extRelays)
+                  setRelayPublishStatus({
+                    ok: true,
+                    text:
+                      added > 0
+                        ? `Imported ${added} new ${added === 1 ? 'relay' : 'relays'} from NIP-07 extension.`
+                        : `Extension relays already present (${extRelays.length} checked).`,
+                  })
+                } catch (err) {
+                  setRelayPublishStatus({
+                    ok: false,
+                    text: err instanceof Error ? err.message : 'Failed to read extension relays',
+                  })
+                }
+              }}
+              className="px-3 py-1.5 rounded-xl bg-[#1d1f29] hover:bg-[#262936] text-xs font-medium text-[#d4d2cb] shrink-0 cursor-pointer transition"
+            >
+              Import from Extension
+            </button>
+          </div>
+        )}
+
         {/* Publish NIP-65 Relay List (kind 10002) */}
         <div className="pt-1 space-y-2">
           <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -2215,17 +2259,21 @@ export function SettingsPage() {
                 className="flex-1 px-3 py-2 rounded-lg bg-[#0e0e11] border border-[#2a2d3a] text-xs"
               />
               <button
-                onClick={() => {
+                disabled={exportBusy}
+                onClick={async () => {
                   setExportErr(null)
+                  setExportBusy(true)
                   try {
-                    setExported(exportNcryptsec(exportPass))
+                    setExported(await exportNcryptsecAsync(exportPass))
                   } catch (e) {
                     setExportErr(e instanceof Error ? e.message : String(e))
+                  } finally {
+                    setExportBusy(false)
                   }
                 }}
-                className="px-3 py-2 rounded-lg bg-[#e8590c] text-xs font-semibold cursor-pointer"
+                className="px-3 py-2 rounded-lg bg-[#e8590c] disabled:opacity-50 text-xs font-semibold cursor-pointer"
               >
-                Encrypt
+                {exportBusy ? 'Encrypting…' : 'Encrypt'}
               </button>
             </div>
             {exportErr && <p className="text-xs text-red-400">{exportErr}</p>}
@@ -2265,6 +2313,38 @@ export function SettingsPage() {
           >
             Remove saved encrypted browser vault
           </button>
+        )}
+
+        {(pubkey || savedAccountsCount > 0 || hasVault) && (
+          <div className="p-3.5 rounded-xl bg-red-500/5 border border-red-500/25 space-y-2">
+            <div className="text-xs font-semibold text-red-300">
+              Hard Logout (Wipe Local Session &amp; Data)
+            </div>
+            <p className="text-[11px] text-[#9a9890] leading-relaxed">
+              The sidebar sign-out button soft-locks your session like a browser refresh so saved
+              accounts and caches stay ready. Hard Logout wipes in-memory keys, saved accounts,
+              encrypted browser vaults, Bunker sessions, NWC wallet links, and cached profiles/notes
+              from this browser.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                if (
+                  typeof window !== 'undefined' &&
+                  !window.confirm(
+                    'Hard Logout will wipe all saved accounts, encrypted vaults, Bunker sessions, NWC links, and local caches from this browser. Continue?',
+                  )
+                ) {
+                  return
+                }
+                hardLogout()
+                useNostrStore.getState().setToast('Hard logout complete — local data wiped')
+              }}
+              className="px-3.5 py-2 rounded-xl bg-red-600/80 hover:bg-red-600 text-xs font-semibold text-white cursor-pointer transition"
+            >
+              Hard Logout &amp; Wipe Local Data
+            </button>
+          </div>
         )}
       </SettingsSection>
 

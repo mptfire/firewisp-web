@@ -286,6 +286,7 @@ export interface NostrState {
   }>
   loadExtendedNetwork: () => Promise<string[]>
   clearFeedTab: (tab: FeedTab) => void
+  resetUserSessionSoft: () => void
   resetUserState: () => void
   subscribeFeed: (
     tab: FeedTab,
@@ -1047,6 +1048,85 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       }
       return { globalFeedIds: [], pendingFeedIds: nextPending, oldestFetchedAtByTab: nextOldest }
     })
+  },
+
+  resetUserSessionSoft: () => {
+    if (activeUserGraphAbort) {
+      activeUserGraphAbort.abort()
+      activeUserGraphAbort = null
+    }
+    if (activeProfilesAbort) {
+      activeProfilesAbort.abort()
+      activeProfilesAbort = null
+    }
+    if (activeFeedCleanup) {
+      try {
+        activeFeedCleanup()
+      } catch {
+        // ignore feed cleanup error
+      }
+      activeFeedCleanup = null
+    }
+    if (activeNotifCleanup) {
+      try {
+        activeNotifCleanup()
+      } catch {
+        // ignore notification cleanup error
+      }
+      activeNotifCleanup = null
+    }
+    activeFeedRelays = []
+    activeNotifRelays = []
+    activeOutboxDeltaSession = null
+    clearStreamingEventQueue()
+    decryptedMuteListCache = null
+    const settings = useSettingsStore.getState()
+    settings.clearPrivateSessionMutes()
+    if (isAnyCustomFeedKey(settings.sidebarFeedMode)) {
+      settings.setSidebarFeedMode('trending')
+    }
+    set((s) => ({
+      follows: [],
+      followsLoaded: false,
+      rawFollowsEvent: null,
+      rawBookmarksEvent: null,
+      rawMuteListEvent: null,
+      followedHashtags: [],
+      userReadRelays: [],
+      userWriteRelays: [],
+      userDmRelays: [],
+      userLiked: {},
+      userReactions: {},
+      userRepostIds: {},
+      loadingFeed: false,
+      loadingMore: false,
+      loadingExtendedGraph: false,
+      powBusyMessage: null,
+      activeFeedTab: isAnyCustomFeedKey(s.activeFeedTab) ? 'foryou' : s.activeFeedTab,
+      forYouFeedIds: [],
+      forYouSuppIds: {},
+      followingFeedIds: [],
+      extendedFeedIds: [],
+      listFeedIds: {},
+      oldestFetchedAtByTab: {},
+      extendedAuthors: [],
+      pendingFeedIds: {
+        foryou: [],
+        global: s.pendingFeedIds.global ?? [],
+        trending: s.pendingFeedIds.trending ?? [],
+        zapped: s.pendingFeedIds.zapped ?? [],
+        firewisp: s.pendingFeedIds.firewisp ?? [],
+        following: [],
+        extended: [],
+      },
+      notificationIds: [],
+      notificationsLastSeenAt: 0,
+      readNotificationIds: {},
+      muteListSyncStatus: 'idle',
+      muteListHasRemoteEncrypted: false,
+      muteListPublishing: false,
+      dms: [],
+    }))
   },
 
   resetUserState: () => {
