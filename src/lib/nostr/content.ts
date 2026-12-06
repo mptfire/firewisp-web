@@ -93,8 +93,86 @@ const AUDIO_EXT_RE = /\.(mp3|ogg|wav|m4a|flac|aac|opus|mpga)(?:[?#].*)?$/i
 export const BLOSSOM_HEX_URL_RE =
   /^https:\/\/[^/]+(?:\/[^/?#]+)*\/([0-9a-f]{64})(?:[?#].*)?$/i
 
+const NON_BLOSSOM_HOSTS = new Set([
+  'mempool.space',
+  'mutinynet.com',
+  'blockstream.info',
+  'blockchain.com',
+  'www.blockchain.com',
+  'blockchair.com',
+  'etherscan.io',
+  'github.com',
+  'gitlab.com',
+  'codeberg.org',
+  'njump.me',
+  'nostr.eu',
+  'nostr.band',
+  'primal.net',
+  'www.primal.net',
+  'snort.social',
+  'coracle.social',
+  'damus.io',
+])
+
+const NON_BLOSSOM_PATH_SEGMENTS = new Set([
+  'tx',
+  'transaction',
+  'transactions',
+  'block',
+  'blocks',
+  'address',
+  'commit',
+  'commits',
+  'tree',
+  'blob',
+  'raw',
+  'pull',
+  'issues',
+  'compare',
+  'e',
+  'event',
+  'events',
+  'note',
+  'notes',
+  'p',
+  'profile',
+  'profiles',
+  'user',
+  'users',
+  'status',
+  'post',
+  'posts',
+  'invoice',
+  'channel',
+  'node',
+])
+
+/**
+ * Distinguishes real Blossom SHA-256 blob URLs from block-explorer/git/Nostr-viewer links
+ * that happen to end in a 64-character hex identifier (e.g. /tx/<txid>, /block/<hash>).
+ */
+export function isBlossomHexUrl(rawUrl?: string | null): boolean {
+  if (!rawUrl) return false
+  const trimmed = rawUrl.trim()
+  if (!BLOSSOM_HEX_URL_RE.test(trimmed)) return false
+  try {
+    const u = new URL(trimmed)
+    if (NON_BLOSSOM_HOSTS.has(u.hostname.toLowerCase())) return false
+    const segments = u.pathname.toLowerCase().split('/').filter(Boolean)
+    if (segments.length >= 2) {
+      for (const seg of segments.slice(0, -1)) {
+        if (NON_BLOSSOM_PATH_SEGMENTS.has(seg)) return false
+      }
+    }
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** Extracts the lowercase 64-hex SHA-256 hash from an extensionless Blossom URL, or null. */
 export function extractBlossomSha256(url: string): string | null {
+  if (!isBlossomHexUrl(url)) return null
   const match = BLOSSOM_HEX_URL_RE.exec(url.trim())
   return match ? match[1].toLowerCase() : null
 }

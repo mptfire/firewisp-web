@@ -3,7 +3,7 @@ import type { Filter } from 'nostr-tools/filter'
 import { extractEventBlockHeight } from '../blockClock'
 import { isValidHex64, sanitizeRelayUrl } from '../sanitize'
 import { parseZapReceiptInfo } from '../store/nostrStoreHelpers'
-import { BLOSSOM_HEX_URL_RE, parseNoteContent } from './content'
+import { isBlossomHexUrl, parseNoteContent } from './content'
 import { extractMentionPubkeysFromContent } from './mentions'
 import { isFeedContentRelay } from './outboxRouter'
 import { nostrPool } from './pool'
@@ -943,7 +943,7 @@ export function filterAndSortArchiveItems(options: {
         }
       } else if (mediaFilter === 'media') {
         const hasBlossomMediaLink = parsed.segments.some(
-          (s) => s.type === 'link' && BLOSSOM_HEX_URL_RE.test(s.url),
+          (s) => s.type === 'link' && isBlossomHexUrl(s.url),
         )
         if (
           parsed.media.length === 0 &&

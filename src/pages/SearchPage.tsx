@@ -1454,6 +1454,8 @@ export function SearchPage() {
           <div className="flex-1 relative">
             <Search className="w-4 h-4 text-fw-muted absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
+              id="fw-search-query"
+              name="search-query"
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -1605,6 +1607,8 @@ export function SearchPage() {
         {searchScope !== 'archive' && filtersOpen && (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 pt-1">
             <input
+              id="fw-search-author"
+              name="search-author"
               type="text"
               value={authorFilter}
               onChange={(e) => setAuthorFilter(e.target.value)}
@@ -1833,6 +1837,8 @@ export function SearchPage() {
                 </div>
                 <div className="relative">
                   <input
+                    id="fw-archive-author"
+                    name="archive-author"
                     type="text"
                     aria-label="Account to Scan"
                     value={archiveAuthorInput}
@@ -2009,6 +2015,8 @@ export function SearchPage() {
                 <div className="space-y-1.5 pt-1">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <input
+                      id="fw-archive-personal-relay"
+                      name="archive-personal-relay"
                       type="text"
                       value={myArchivalDraft}
                       onChange={(e) => {
@@ -2057,6 +2065,8 @@ export function SearchPage() {
             {archiveRelayChoice === 'custom' && (
               <input
                 ref={archiveCustomRelayRef}
+                id="fw-archive-custom-relay"
+                name="archive-custom-relay"
                 type="text"
                 value={archiveCustomRelay}
                 onChange={(e) => setArchiveCustomRelay(e.target.value)}
@@ -2407,6 +2417,8 @@ export function SearchPage() {
                         className="inline-flex items-center gap-1 text-[10px] text-fw-muted cursor-pointer select-none"
                       >
                         <input
+                          id="fw-archive-estimate-blocks"
+                          name="archive-estimate-blocks"
                           type="checkbox"
                           checked={archiveEstimateBlocks}
                           onChange={(e) => {
@@ -2419,6 +2431,8 @@ export function SearchPage() {
                       </label>
                     </div>
                     <input
+                      id="fw-archive-block-filter"
+                      name="archive-block-filter"
                       type="text"
                       value={archiveBlockInput}
                       onChange={(e) => {
@@ -2446,6 +2460,8 @@ export function SearchPage() {
                     </span>
                     <div className="relative">
                       <input
+                        id="fw-archive-person-filter"
+                        name="archive-person-filter"
                         type="text"
                         value={archivePersonFilter}
                         onChange={(e) => {

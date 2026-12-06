@@ -37,7 +37,7 @@ import {
   type BlossomUploadResult,
 } from '../lib/nostr/blossom'
 import {
-  BLOSSOM_HEX_URL_RE,
+  isBlossomHexUrl,
   parseNoteContent,
   withVideoPreviewFragment,
   type MediaAttachment,
@@ -149,7 +149,7 @@ const ChatBubble = memo(function ChatBubble({
             if (seg.type === 'link') {
               const publicHttps = sanitizePublicHttpsUrl(seg.url)
               if (publicHttps && parsedMediaUrls.has(publicHttps)) return null
-              if (publicHttps && BLOSSOM_HEX_URL_RE.test(publicHttps)) {
+              if (publicHttps && isBlossomHexUrl(publicHttps)) {
                 return (
                   <BlossomBlobMedia
                     key={idx}

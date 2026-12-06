@@ -743,6 +743,8 @@ export function Composer({
                     {pollOptions.map((opt, idx) => (
                       <div key={idx} className="flex items-center gap-1.5">
                         <input
+                          id={`fw-compose-poll-option-${idx}`}
+                          name={`compose-poll-option-${idx}`}
                           type="text"
                           value={opt}
                           maxLength={120}
@@ -803,6 +805,8 @@ export function Composer({
                     </label>
 
                     <input
+                      id="fw-compose-poll-min-sats"
+                      name="compose-poll-min-sats"
                       type="text"
                       inputMode="numeric"
                       pattern="[0-9]*"
@@ -816,6 +820,8 @@ export function Composer({
                     />
 
                     <input
+                      id="fw-compose-poll-max-sats"
+                      name="compose-poll-max-sats"
                       type="text"
                       inputMode="numeric"
                       pattern="[0-9]*"
@@ -915,6 +921,8 @@ export function Composer({
               {editingAttachment && (
                 <div className="mt-2 p-2.5 rounded-xl bg-fw-surface-0 border border-fw-outline-variant flex items-center gap-2">
                   <input
+                    id="fw-compose-alt-text"
+                    name="compose-alt-text"
                     type="text"
                     value={editingAttachment.alt}
                     onChange={(e) => {
@@ -951,6 +959,8 @@ export function Composer({
             <div className="flex items-center gap-2 min-w-0 flex-wrap">
               <input
                 ref={fileRef}
+                id="fw-compose-file-upload"
+                name="compose-file-upload"
                 type="file"
                 accept="image/*,video/*,audio/*"
                 multiple

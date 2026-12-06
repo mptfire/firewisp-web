@@ -496,6 +496,8 @@ export function LiveDirectoryPage() {
           <div className="relative flex-1 min-w-0">
             <Search className="w-4 h-4 text-fw-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
+              id="fw-live-search"
+              name="live-search"
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}

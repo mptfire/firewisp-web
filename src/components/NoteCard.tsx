@@ -25,9 +25,9 @@ import {
 import { formatRelativeTime } from '../lib/format'
 import { extractEventBlockHeight } from '../lib/blockClock'
 import {
-  BLOSSOM_HEX_URL_RE,
   encodeNpubCached,
   extractReplyRefs,
+  isBlossomHexUrl,
   parseNoteContent,
   type MediaAttachment,
 } from '../lib/nostr/content'
@@ -1318,7 +1318,7 @@ export const NoteCard = memo(function NoteCard({
                   }
                   if (seg.type === 'link') {
                     const publicHttps = sanitizePublicHttpsUrl(seg.url)
-                    if (publicHttps && BLOSSOM_HEX_URL_RE.test(publicHttps)) {
+                    if (publicHttps && isBlossomHexUrl(publicHttps)) {
                       return (
                         <BlossomBlobMedia
                           key={i}

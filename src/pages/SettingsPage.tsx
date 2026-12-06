@@ -575,6 +575,8 @@ export function SettingsPage() {
             </div>
           </div>
           <input
+            id="fw-setting-show-live-now-bar"
+            name="setting-show-live-now-bar"
             type="checkbox"
             checked={settings.showLiveNowBar}
             onChange={(e) => settings.setShowLiveNowBar(e.target.checked)}
@@ -590,6 +592,8 @@ export function SettingsPage() {
             </div>
           </div>
           <input
+            id="fw-setting-show-bookmarks-nav"
+            name="setting-show-bookmarks-nav"
             type="checkbox"
             checked={settings.showBookmarksNav}
             onChange={(e) => settings.setShowBookmarksNav(e.target.checked)}
@@ -605,6 +609,8 @@ export function SettingsPage() {
             </div>
           </div>
           <input
+            id="fw-setting-show-live-zaps"
+            name="setting-show-live-zaps"
             type="checkbox"
             checked={settings.showLiveZaps}
             onChange={(e) => settings.setShowLiveZaps(e.target.checked)}
@@ -620,6 +626,8 @@ export function SettingsPage() {
             </div>
           </div>
           <input
+            id="fw-setting-show-global-audio"
+            name="setting-show-global-audio"
             type="checkbox"
             checked={settings.showGlobalAudio}
             onChange={(e) => settings.setShowGlobalAudio(e.target.checked)}
@@ -635,6 +643,8 @@ export function SettingsPage() {
             </div>
           </div>
           <input
+            id="fw-setting-show-block-clock"
+            name="setting-show-block-clock"
             type="checkbox"
             checked={settings.showBlockClock}
             onChange={(e) => settings.setShowBlockClock(e.target.checked)}
@@ -650,6 +660,8 @@ export function SettingsPage() {
             </div>
           </div>
           <input
+            id="fw-setting-mobile-data-saving"
+            name="setting-mobile-data-saving"
             type="checkbox"
             checked={settings.mobileDataSaving}
             onChange={(e) => settings.setMobileDataSaving(e.target.checked)}
@@ -665,6 +677,8 @@ export function SettingsPage() {
             </div>
           </div>
           <input
+            id="fw-setting-hover-profile-preview"
+            name="setting-hover-profile-preview"
             type="checkbox"
             checked={settings.hoverProfilePreview}
             onChange={(e) => settings.setHoverProfilePreview(e.target.checked)}
@@ -680,6 +694,8 @@ export function SettingsPage() {
             </div>
           </div>
           <input
+            id="fw-setting-hover-stream-preview"
+            name="setting-hover-stream-preview"
             type="checkbox"
             checked={settings.hoverStreamPreview}
             onChange={(e) => settings.setHoverStreamPreview(e.target.checked)}
@@ -695,6 +711,8 @@ export function SettingsPage() {
             </div>
           </div>
           <input
+            id="fw-setting-ascii-emoticons"
+            name="setting-ascii-emoticons"
             type="checkbox"
             checked={settings.asciiEmoticonsEnabled}
             onChange={(e) => settings.setAsciiEmoticonsEnabled(e.target.checked)}
@@ -718,6 +736,8 @@ export function SettingsPage() {
             </div>
           </div>
           <input
+            id="fw-setting-inline-media"
+            name="setting-inline-media"
             type="checkbox"
             checked={settings.inlineMediaPlayback}
             onChange={(e) => settings.setInlineMediaPlayback(e.target.checked)}
@@ -741,6 +761,8 @@ export function SettingsPage() {
             </div>
           </div>
           <input
+            id="fw-setting-strict-relay-only"
+            name="setting-strict-relay-only"
             type="checkbox"
             checked={settings.strictRelayOnly}
             onChange={(e) => settings.setStrictRelayOnly(e.target.checked)}
@@ -756,6 +778,8 @@ export function SettingsPage() {
             </div>
           </div>
           <input
+            id="fw-setting-show-firewisp-tab"
+            name="setting-show-firewisp-tab"
             type="checkbox"
             checked={settings.showFireWispTab}
             onChange={(e) => settings.setShowFireWispTab(e.target.checked)}
@@ -771,6 +795,8 @@ export function SettingsPage() {
             </div>
           </div>
           <input
+            id="fw-setting-show-extended-tab"
+            name="setting-show-extended-tab"
             type="checkbox"
             checked={settings.showExtendedTab}
             onChange={(e) => settings.setShowExtendedTab(e.target.checked)}
@@ -786,6 +812,8 @@ export function SettingsPage() {
             </div>
           </div>
           <input
+            id="fw-setting-show-explore-tab"
+            name="setting-show-explore-tab"
             type="checkbox"
             checked={settings.showExploreTab}
             onChange={(e) => settings.setShowExploreTab(e.target.checked)}
@@ -801,6 +829,8 @@ export function SettingsPage() {
             </div>
           </div>
           <input
+            id="fw-setting-show-zapped-tab"
+            name="setting-show-zapped-tab"
             type="checkbox"
             checked={settings.showZappedTab}
             onChange={(e) => settings.setShowZappedTab(e.target.checked)}
@@ -816,6 +846,8 @@ export function SettingsPage() {
             </div>
           </div>
           <input
+            id="fw-setting-foryou-follows"
+            name="setting-foryou-follows"
             type="checkbox"
             checked={settings.forYouIncludeFollows}
             onChange={(e) => settings.setForYouIncludeFollows(e.target.checked)}
@@ -831,6 +863,8 @@ export function SettingsPage() {
             </div>
           </div>
           <input
+            id="fw-setting-foryou-extended"
+            name="setting-foryou-extended"
             type="checkbox"
             checked={settings.forYouIncludeExtended}
             onChange={(e) => settings.setForYouIncludeExtended(e.target.checked)}
@@ -846,6 +880,8 @@ export function SettingsPage() {
             </div>
           </div>
           <input
+            id="fw-setting-foryou-wot-zapped"
+            name="setting-foryou-wot-zapped"
             type="checkbox"
             checked={settings.forYouIncludeWotZapped}
             onChange={(e) => settings.setForYouIncludeWotZapped(e.target.checked)}
@@ -861,6 +897,8 @@ export function SettingsPage() {
             </div>
           </div>
           <input
+            id="fw-setting-foryou-trending"
+            name="setting-foryou-trending"
             type="checkbox"
             checked={settings.forYouIncludeTrending}
             onChange={(e) => settings.setForYouIncludeTrending(e.target.checked)}
@@ -876,6 +914,8 @@ export function SettingsPage() {
             </div>
           </div>
           <input
+            id="fw-setting-foryou-topics"
+            name="setting-foryou-topics"
             type="checkbox"
             checked={settings.forYouIncludeTopics}
             onChange={(e) => settings.setForYouIncludeTopics(e.target.checked)}
@@ -1051,6 +1091,8 @@ export function SettingsPage() {
               </button>
               <input
                 ref={wotFileInputRef}
+                id="fw-setting-wot-import-file"
+                name="setting-wot-import-file"
                 type="file"
                 accept="application/json,.json"
                 className="hidden"
@@ -1108,6 +1150,8 @@ export function SettingsPage() {
           <label className="flex items-center justify-between text-xs p-2.5 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
             <span>Prioritize WoT replies first in Threads</span>
             <input
+              id="fw-setting-wot-prioritize-replies"
+              name="setting-wot-prioritize-replies"
               type="checkbox"
               checked={settings.wotPrioritizeReplies}
               onChange={(e) => settings.setWotPrioritizeReplies(e.target.checked)}
@@ -1118,6 +1162,8 @@ export function SettingsPage() {
           <label className="flex items-center justify-between text-xs p-2.5 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
             <span>WoT only: Notifications</span>
             <input
+              id="fw-setting-wot-filter-notifications"
+              name="setting-wot-filter-notifications"
               type="checkbox"
               checked={settings.wotFilterNotifications}
               onChange={(e) => settings.setWotFilterNotifications(e.target.checked)}
@@ -1128,6 +1174,8 @@ export function SettingsPage() {
           <label className="flex items-center justify-between text-xs p-2.5 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
             <span>WoT only: Search results</span>
             <input
+              id="fw-setting-wot-filter-search"
+              name="setting-wot-filter-search"
               type="checkbox"
               checked={settings.wotFilterSearch}
               onChange={(e) => settings.setWotFilterSearch(e.target.checked)}
@@ -1138,6 +1186,8 @@ export function SettingsPage() {
           <label className="flex items-center justify-between text-xs p-2.5 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
             <span>WoT only: Zapped feed</span>
             <input
+              id="fw-setting-wot-filter-zapped"
+              name="setting-wot-filter-zapped"
               type="checkbox"
               checked={settings.wotFilterZapped}
               onChange={(e) => settings.setWotFilterZapped(e.target.checked)}
@@ -1148,6 +1198,8 @@ export function SettingsPage() {
           <label className="flex items-center justify-between text-xs p-2.5 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
             <span>WoT only: Explore feed</span>
             <input
+              id="fw-setting-wot-filter-explore"
+              name="setting-wot-filter-explore"
               type="checkbox"
               checked={settings.wotFilterExplore}
               onChange={(e) => settings.setWotFilterExplore(e.target.checked)}
@@ -1165,6 +1217,8 @@ export function SettingsPage() {
               </div>
             </div>
             <input
+              id="fw-setting-nip85-enabled"
+              name="setting-nip85-enabled"
               type="checkbox"
               checked={settings.nip85Enabled}
               onChange={(e) => settings.setNip85Enabled(e.target.checked)}
@@ -1179,6 +1233,8 @@ export function SettingsPage() {
                   Provider Pubkey (hex or npub1…)
                 </label>
                 <input
+                  id="fw-setting-nip85-provider"
+                  name="setting-nip85-provider"
                   type="text"
                   value={nip85ProviderInput}
                   onChange={(e) => setNip85ProviderInput(e.target.value)}
@@ -1192,6 +1248,8 @@ export function SettingsPage() {
                   Assertion Relay URL (wss://… or local ws://127.0.0.1:4869)
                 </label>
                 <input
+                  id="fw-setting-nip85-relay"
+                  name="setting-nip85-relay"
                   type="text"
                   value={nip85RelayInput}
                   onChange={(e) => setNip85RelayInput(e.target.value)}
@@ -1204,6 +1262,8 @@ export function SettingsPage() {
                 <label className="flex items-center gap-2 text-[11px] text-fw-muted">
                   <span>Min Rank (1–100):</span>
                   <input
+                    id="fw-setting-nip85-min-rank"
+                    name="setting-nip85-min-rank"
                     type="number"
                     min={1}
                     max={100}
@@ -1368,6 +1428,8 @@ export function SettingsPage() {
 
               {backupSyncTarget === '__custom__' && (
                 <input
+                  id="fw-setting-backup-custom-relay"
+                  name="setting-backup-custom-relay"
                   type="text"
                   value={backupCustomRelay}
                   onChange={(e) => setBackupCustomRelay(e.target.value)}
@@ -1400,6 +1462,8 @@ export function SettingsPage() {
               </div>
               <div className="flex flex-col sm:flex-row gap-2">
                 <input
+                  id="fw-setting-archival-relay"
+                  name="setting-archival-relay"
                   type="text"
                   value={archivalRelayInput}
                   onChange={(e) => {
@@ -1477,6 +1541,8 @@ export function SettingsPage() {
                 </button>
                 <input
                   ref={backupFileInputRef}
+                  id="fw-setting-backup-import-file"
+                  name="setting-backup-import-file"
                   type="file"
                   accept=".jsonl,.ndjson,application/x-ndjson,text/plain"
                   className="hidden"
@@ -1622,6 +1688,8 @@ export function SettingsPage() {
             </div>
           </div>
           <input
+            id="fw-setting-outbox-routing"
+            name="setting-outbox-routing"
             type="checkbox"
             checked={settings.outboxRoutingEnabled}
             onChange={(e) => settings.setOutboxRoutingEnabled(e.target.checked)}
@@ -1688,6 +1756,8 @@ export function SettingsPage() {
           className="flex gap-2"
         >
           <input
+            id="fw-setting-add-relay"
+            name="setting-add-relay"
             type="text"
             value={newRelay}
             onChange={(e) => setNewRelay(e.target.value)}
@@ -2014,6 +2084,8 @@ export function SettingsPage() {
           className="flex gap-2"
         >
           <input
+            id="fw-setting-mute-hashtag"
+            name="setting-mute-hashtag"
             type="text"
             value={newMuteTag}
             onChange={(e) => setNewMuteTag(e.target.value)}
@@ -2040,6 +2112,8 @@ export function SettingsPage() {
             className="flex gap-2"
           >
             <input
+              id="fw-setting-mute-word"
+              name="setting-mute-word"
               type="text"
               value={newMuteWord}
               onChange={(e) => setNewMuteWord(e.target.value)}
@@ -2268,6 +2342,8 @@ export function SettingsPage() {
             </div>
           </div>
           <input
+            id="fw-setting-spam-filter"
+            name="setting-spam-filter"
             type="checkbox"
             checked={settings.spamFilterEnabled}
             onChange={(e) => settings.setSpamFilterEnabled(e.target.checked)}
@@ -2283,6 +2359,8 @@ export function SettingsPage() {
             </div>
           </div>
           <input
+            id="fw-setting-hide-explore-replies"
+            name="setting-hide-explore-replies"
             type="checkbox"
             checked={settings.hideRepliesInExplore}
             onChange={(e) => settings.setHideRepliesInExplore(e.target.checked)}
@@ -2298,6 +2376,8 @@ export function SettingsPage() {
             </div>
           </div>
           <input
+            id="fw-setting-require-pow-explore"
+            name="setting-require-pow-explore"
             type="checkbox"
             checked={settings.requirePowInExplore}
             onChange={(e) => settings.setRequirePowInExplore(e.target.checked)}
@@ -2313,6 +2393,8 @@ export function SettingsPage() {
             </div>
           </div>
           <input
+            id="fw-setting-client-tag"
+            name="setting-client-tag"
             type="checkbox"
             checked={settings.clientTagEnabled}
             onChange={(e) => settings.setClientTagEnabled(e.target.checked)}
@@ -2330,6 +2412,8 @@ export function SettingsPage() {
             </div>
           </div>
           <input
+            id="fw-setting-blockheight-tag"
+            name="setting-blockheight-tag"
             type="checkbox"
             checked={settings.blockHeightTagEnabled}
             onChange={(e) => settings.setBlockHeightTagEnabled(e.target.checked)}
@@ -2345,6 +2429,8 @@ export function SettingsPage() {
             </div>
           </div>
           <input
+            id="fw-setting-dm-autoload-media"
+            name="setting-dm-autoload-media"
             type="checkbox"
             checked={settings.dmAutoLoadMedia}
             onChange={(e) => settings.setDmAutoLoadMedia(e.target.checked)}
@@ -2357,6 +2443,8 @@ export function SettingsPage() {
             <div className="text-xs font-semibold">Export NIP-49 Encrypted Key (ncryptsec1)</div>
             <div className="flex gap-2">
               <input
+                id="fw-setting-export-ncryptsec-pass"
+                name="setting-export-ncryptsec-pass"
                 type="password"
                 value={exportPass}
                 onChange={(e) => setExportPass(e.target.value)}

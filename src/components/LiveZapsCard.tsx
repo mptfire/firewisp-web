@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight, Radio, Zap } from 'lucide-react'
 import { formatCompactCount, formatRelativeTime } from '../lib/format'
-import { parseNoteContent } from '../lib/nostr/content'
+import { isBlossomHexUrl, parseNoteContent } from '../lib/nostr/content'
 import { LIVE_DISCOVERY_RELAYS } from '../lib/nostr/nip53'
 import { nostrPool } from '../lib/nostr/pool'
 import { sanitizePublicHttpsUrl } from '../lib/sanitize'
@@ -21,8 +21,6 @@ const MAX_VISIBLE_ROWS = 60
 const PERIOD_OPTIONS = [1, 8, 24] as const
 type PeriodHours = (typeof PERIOD_OPTIONS)[number]
 const PERIOD_QUERY_LIMIT: Record<PeriodHours, number> = { 1: 150, 8: 400, 24: 600 }
-
-const BLOSSOM_HEX_URL_RE = /^https:\/\/[^/]+(?:\/[^/?#]+)*\/[0-9a-f]{64}(?:[?#].*)?$/i
 
 function ZapCommentThumb({ url }: { url: string }) {
   const [failed, setFailed] = useState(false)
@@ -70,7 +68,7 @@ function ZapCommentBody({ comment }: { comment: string }) {
           if (seg.type === 'link') {
             const pub = sanitizePublicHttpsUrl(seg.url)
             if (pub && mediaUrls.has(pub)) return null
-            if (pub && BLOSSOM_HEX_URL_RE.test(pub)) {
+            if (pub && isBlossomHexUrl(pub)) {
               return <ZapCommentThumb key={idx} url={pub} />
             }
             return (

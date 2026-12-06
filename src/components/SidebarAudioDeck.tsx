@@ -300,6 +300,8 @@ export function SidebarAudioDeck() {
             className="absolute left-1/2 -translate-x-1/2 top-0 bottom-0 w-[1.5px] bg-fw-outline/60 pointer-events-none z-10 rounded-full"
           />
           <input
+            id="fw-global-volume"
+            name="global-volume"
             type="range"
             min={0}
             max={200}

@@ -41,6 +41,8 @@ export type RelaySubscribeFn = (
 
 const MAX_SUBSCRIBE_SEEN = 5000
 const IDLE_RELAY_TTL_MS = 15 * 60_000
+const RELAY_COOLDOWN_BASE_MS = 30_000
+const RELAY_COOLDOWN_MAX_MS = 120_000
 const HEX_64_RE = /^[0-9a-f]{64}$/i
 const INTENTIONAL_CLOSE_RE =
   /^(closed by caller|unsubscribed|aborted|relay connection closed by us)$/i
@@ -213,6 +215,7 @@ export class FireWispPool {
   private statusListeners = new Set<(statuses: Record<string, RelayStatus>) => void>()
   private probeSockets = new Map<string, number>()
   private lastUsedAt = new Map<string, number>()
+  private relayCooldowns = new Map<string, { until: number; failures: number }>()
   private subscribeRelayImpl: RelaySubscribeFn
   readonly verifiedCache: VerifiedEventCache
 
@@ -264,8 +267,12 @@ export class FireWispPool {
           void this.ensureConnected(reconnectUrls)
         }
       }
+      const onOnline = () => {
+        this.clearRelayCooldown()
+        refreshStale()
+      }
       document.addEventListener('visibilitychange', refreshStale)
-      window.addEventListener('online', refreshStale)
+      window.addEventListener('online', onOnline)
     }
   }
 
@@ -320,6 +327,31 @@ export class FireWispPool {
     }
   }
 
+  isRelayCoolingDown(url: string, now = Date.now()): boolean {
+    const entry = this.relayCooldowns.get(url)
+    if (!entry) return false
+    if (now < entry.until) return true
+    if (now - entry.until > RELAY_COOLDOWN_MAX_MS * 2) {
+      this.relayCooldowns.delete(url)
+    }
+    return false
+  }
+
+  recordRelayFailure(url: string, now = Date.now()): void {
+    const prev = this.relayCooldowns.get(url)
+    const failures = (prev?.failures ?? 0) + 1
+    const backoffMs = Math.min(RELAY_COOLDOWN_MAX_MS, RELAY_COOLDOWN_BASE_MS * 2 ** (failures - 1))
+    this.relayCooldowns.set(url, { until: now + backoffMs, failures })
+  }
+
+  clearRelayCooldown(url?: string): void {
+    if (url) {
+      this.relayCooldowns.delete(url)
+    } else {
+      this.relayCooldowns.clear()
+    }
+  }
+
   private async defaultSubscribeRelay(
     url: string,
     filters: Filter[],
@@ -329,11 +361,16 @@ export class FireWispPool {
       onclose: (reason?: string | string[]) => void
     },
   ): Promise<SubHandle> {
+    if (this.isRelayCoolingDown(url)) {
+      this.setStatus(url, 'error')
+      throw new Error(`Relay ${url} cooling down`)
+    }
     if (this.statuses.get(url) !== 'connected') {
       this.setStatus(url, 'connecting')
     }
     try {
       const relay = await this.pool.ensureRelay(url, { connectionTimeout: 3000 })
+      this.clearRelayCooldown(url)
       this.attachSocketLifecycle(url, relay)
       const sub = relay.subscribe(filters, {
         onevent: callbacks.onevent,
@@ -350,6 +387,7 @@ export class FireWispPool {
         },
       }
     } catch {
+      this.recordRelayFailure(url)
       this.setStatus(url, 'error')
       throw new Error(`Failed to connect to ${url}`)
     }
@@ -361,11 +399,17 @@ export class FireWispPool {
     await Promise.allSettled(
       urls.map(async (url) => {
         if (this.statuses.get(url) === 'connected') return
+        if (this.isRelayCoolingDown(url)) {
+          this.setStatus(url, 'error')
+          return
+        }
         this.setStatus(url, 'connecting')
         try {
           const relay = await this.pool.ensureRelay(url, { connectionTimeout: 6000 })
+          this.clearRelayCooldown(url)
           this.attachSocketLifecycle(url, relay)
         } catch {
+          this.recordRelayFailure(url)
           this.setStatus(url, 'error')
         }
       }),
