@@ -15,7 +15,18 @@ export const MAX_SEARCH_HISTORY = 12
 
 export type SearchDateRange = 'any' | '24h' | '7d' | '30d'
 export type SearchMediaFilter = 'all' | 'media' | 'images' | 'videos'
+export type SearchReplyFilter = 'all' | 'notes_only' | 'replies_only'
 export type SearchSortMode = 'recent' | 'popular'
+
+/** Returns true when an event is a NIP-10 reply (non-mention/non-quote `e` tag) or NIP-22 `kind: 1111` comment. */
+export function isReplyNoteEvent(ev: Pick<Event, 'kind' | 'tags'>): boolean {
+  if (ev.kind === 1111) return true
+  if (ev.kind === 6 || ev.kind === 16) return false
+  return (
+    Array.isArray(ev.tags) &&
+    ev.tags.some((t) => t[0] === 'e' && Boolean(t[1]) && t[3] !== 'mention' && t[3] !== 'quote')
+  )
+}
 
 export interface HashtagSearchHit {
   tag: string
@@ -143,6 +154,7 @@ export function filterAndSortSearchNotes(options: {
   authorFilter?: string
   dateRange?: SearchDateRange
   mediaFilter?: SearchMediaFilter
+  replyFilter?: SearchReplyFilter
   sortMode?: SearchSortMode
   profiles: Readonly<Record<string, SearchProfileSummary>>
   engagement?: SearchEngagementMaps
@@ -153,6 +165,7 @@ export function filterAndSortSearchNotes(options: {
     authorFilter = '',
     dateRange = 'any',
     mediaFilter = 'all',
+    replyFilter = 'all',
     sortMode = 'recent',
     profiles,
     engagement,
@@ -196,6 +209,12 @@ export function filterAndSortSearchNotes(options: {
           return false
         }
       }
+    }
+
+    if (replyFilter !== 'all') {
+      const isReply = isReplyNoteEvent(ev)
+      if (replyFilter === 'notes_only' && isReply) return false
+      if (replyFilter === 'replies_only' && !isReply) return false
     }
 
     return true

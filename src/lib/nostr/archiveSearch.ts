@@ -9,6 +9,7 @@ import { isFeedContentRelay } from './outboxRouter'
 import { nostrPool } from './pool'
 import { normalizeSearchText, resolveDirectPubkey } from './profileSearch'
 import { sanitizeOutboxRelayUrl } from './relayHealth'
+import { isReplyNoteEvent, type SearchReplyFilter } from './searchHelpers'
 
 export const ARCHIVE_SEARCH_KINDS = [1, 6, 16, 20, 21, 22, 1111, 6969] as const
 export const ARCHIVE_HISTORY_RELAYS = [
@@ -104,6 +105,7 @@ export function mergeAuthorArchiveRelays(options: {
 
 export type ArchiveSortMode = 'newest' | 'oldest' | 'popular' | 'most_zapped'
 export type ArchiveMediaFilter = 'all' | 'photos' | 'videos' | 'media' | 'links'
+export type ArchiveReplyFilter = SearchReplyFilter
 export type ArchiveRepostFilter =
   | 'all'
   | 'original'
@@ -811,6 +813,7 @@ export function filterAndSortArchiveItems(options: {
   sortMode: ArchiveSortMode
   mediaFilter: ArchiveMediaFilter
   repostFilter: ArchiveRepostFilter
+  replyFilter?: ArchiveReplyFilter
   dateRange: ArchiveDateRange
   year?: number | null
   month?: number | null
@@ -835,6 +838,7 @@ export function filterAndSortArchiveItems(options: {
     sortMode,
     mediaFilter,
     repostFilter,
+    replyFilter = 'all',
     dateRange,
     year = null,
     month = null,
@@ -979,6 +983,12 @@ export function filterAndSortArchiveItems(options: {
     if (repostFilter === 'reposts' && !resolved.isRepost) continue
     if (repostFilter === 'reposted_by_others' && (resolved.isRepost || reposts === 0)) continue
     if (repostFilter === 'not_reposted' && (resolved.isRepost || reposts > 0)) continue
+
+    if (replyFilter !== 'all') {
+      const isReply = !resolved.isRepost && isReplyNoteEvent(resolved.rawEvent)
+      if (replyFilter === 'notes_only' && isReply) continue
+      if (replyFilter === 'replies_only' && !isReply) continue
+    }
 
     filtered.push({
       ...resolved,

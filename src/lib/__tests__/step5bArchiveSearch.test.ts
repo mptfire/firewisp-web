@@ -879,4 +879,57 @@ describe('Step 5b: Deep Archive Search', () => {
       })
     }
   })
+
+  it('filters Archival Search results by replyFilter across root notes, NIP-10 replies, NIP-22 comments, and reposts', () => {
+    const rootNote = makeEvent({
+      id: 'a1'.repeat(32),
+      kind: 1,
+      created_at: 4000,
+      tags: [],
+      content: 'Original root thought',
+    })
+    const nip10Reply = makeEvent({
+      id: 'a2'.repeat(32),
+      kind: 1,
+      created_at: 3000,
+      tags: [['e', 'f'.repeat(64), '', 'reply']],
+      content: 'Direct reply in thread',
+    })
+    const nip22Comment = makeEvent({
+      id: 'a3'.repeat(32),
+      kind: 1111,
+      created_at: 2000,
+      tags: [['e', 'e'.repeat(64)]],
+      content: 'Comment event',
+    })
+    const repostEvent = makeEvent({
+      id: 'a4'.repeat(32),
+      kind: 6,
+      created_at: 1000,
+      tags: [['e', 'd'.repeat(64)]],
+      content: '',
+    })
+
+    const base = {
+      events: [rootNote, nip10Reply, nip22Comment, repostEvent],
+      query: '',
+      sortMode: 'newest' as const,
+      mediaFilter: 'all' as const,
+      repostFilter: 'all' as const,
+      dateRange: 'any' as const,
+    }
+
+    expect(filterAndSortArchiveItems({ ...base, replyFilter: 'all' }).map((i) => i.rawEvent.id)).toEqual([
+      rootNote.id,
+      nip10Reply.id,
+      nip22Comment.id,
+      repostEvent.id,
+    ])
+    expect(
+      filterAndSortArchiveItems({ ...base, replyFilter: 'notes_only' }).map((i) => i.rawEvent.id),
+    ).toEqual([rootNote.id, repostEvent.id])
+    expect(
+      filterAndSortArchiveItems({ ...base, replyFilter: 'replies_only' }).map((i) => i.rawEvent.id),
+    ).toEqual([nip10Reply.id, nip22Comment.id])
+  })
 })

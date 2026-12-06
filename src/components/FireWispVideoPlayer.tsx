@@ -300,22 +300,20 @@ export function FireWispVideoPlayer({
         className={`block cursor-pointer ${videoClassName}`}
       />
 
-      {/* Center Play overlay when paused */}
+      {/* Center Play overlay when paused — keep backdrop pointer-events-none so right-click Save video as works on <video> */}
       {!playing && !buffering && (
-        <button
-          type="button"
-          onClick={togglePlay}
-          aria-label="Play video"
-          className="absolute inset-0 flex items-center justify-center bg-black/20 hover:bg-black/30 transition cursor-pointer z-10"
-        >
-          <span
+        <div className="absolute inset-0 flex items-center justify-center bg-black/20 pointer-events-none z-10">
+          <button
+            type="button"
+            onClick={togglePlay}
+            aria-label="Play video"
             className={`${
               compact ? 'w-11 h-11' : 'w-14 h-14'
-            } rounded-full bg-[#e8590c]/92 hover:bg-[#e8590c] hover:scale-105 text-white shadow-2xl flex items-center justify-center transition`}
+            } pointer-events-auto cursor-pointer rounded-full bg-[#e8590c]/92 hover:bg-[#e8590c] hover:scale-105 text-white shadow-2xl flex items-center justify-center transition`}
           >
             <Play className={`${compact ? 'w-5 h-5' : 'w-6 h-6'} fill-white ml-0.5`} />
-          </span>
-        </button>
+          </button>
+        </div>
       )}
 
       {buffering && (

@@ -58,6 +58,7 @@ import {
   type ArchiveDateRange,
   type ArchiveEngagementStats,
   type ArchiveMediaFilter,
+  type ArchiveReplyFilter,
   type ArchiveRepostFilter,
   type ArchiveScanProgress,
   type ArchiveSortMode,
@@ -83,6 +84,7 @@ import {
   searchLiveStreams,
   type SearchDateRange,
   type SearchMediaFilter,
+  type SearchReplyFilter,
   type SearchSortMode,
 } from '../lib/nostr/searchHelpers'
 import { useAuthStore } from '../lib/store/useAuthStore'
@@ -221,6 +223,7 @@ export function SearchPage() {
   const [authorFilter, setAuthorFilter] = useState('')
   const [dateRange, setDateRange] = useState<SearchDateRange>('any')
   const [mediaFilter, setMediaFilter] = useState<SearchMediaFilter>('all')
+  const [replyFilter, setReplyFilter] = useState<SearchReplyFilter>('all')
   const [sortMode, setSortMode] = useState<SearchSortMode>('recent')
   const [filtersOpen, setFiltersOpen] = useState(false)
   const [history, setHistory] = useState<string[]>(() => loadSearchHistory())
@@ -255,6 +258,7 @@ export function SearchPage() {
   const [archiveSortMode, setArchiveSortMode] = useState<ArchiveSortMode>('newest')
   const [archiveMediaFilter, setArchiveMediaFilter] = useState<ArchiveMediaFilter>('all')
   const [archiveRepostFilter, setArchiveRepostFilter] = useState<ArchiveRepostFilter>('all')
+  const [archiveReplyFilter, setArchiveReplyFilter] = useState<ArchiveReplyFilter>('all')
   const [archiveDateRange, setArchiveDateRange] = useState<ArchiveDateRange>('any')
   const [archiveYear, setArchiveYear] = useState<string>(() => String(new Date().getFullYear()))
   const [archiveMonth, setArchiveMonth] = useState<string>('')
@@ -1210,6 +1214,7 @@ export function SearchPage() {
         authorFilter,
         dateRange,
         mediaFilter,
+        replyFilter,
         sortMode,
         profiles,
         engagement: {
@@ -1225,6 +1230,7 @@ export function SearchPage() {
       authorFilter,
       dateRange,
       mediaFilter,
+      replyFilter,
       sortMode,
       profiles,
       zapTotalsSats,
@@ -1297,6 +1303,7 @@ export function SearchPage() {
       sortMode: archiveSortMode,
       mediaFilter: archiveMediaFilter,
       repostFilter: archiveRepostFilter,
+      replyFilter: archiveReplyFilter,
       dateRange: archiveDateRange,
       year: archiveYear ? Number(archiveYear) : null,
       month: archiveMonth ? Number(archiveMonth) : null,
@@ -1324,6 +1331,7 @@ export function SearchPage() {
     archiveSortMode,
     archiveMediaFilter,
     archiveRepostFilter,
+    archiveReplyFilter,
     archiveDateRange,
     archiveYear,
     archiveMonth,
@@ -1346,6 +1354,7 @@ export function SearchPage() {
     (archiveSortMode !== 'newest' ? 1 : 0) +
     (archiveMediaFilter !== 'all' ? 1 : 0) +
     (archiveRepostFilter !== 'all' ? 1 : 0) +
+    (archiveReplyFilter !== 'all' ? 1 : 0) +
     (archiveDateRange !== 'any' ? 1 : 0) +
     (archiveYear ? 1 : 0) +
     (archiveMonth ? 1 : 0) +
@@ -1382,7 +1391,8 @@ export function SearchPage() {
   const activeFilterCount =
     (authorFilter.trim() ? 1 : 0) +
     (dateRange !== 'any' ? 1 : 0) +
-    (mediaFilter !== 'all' ? 1 : 0)
+    (mediaFilter !== 'all' ? 1 : 0) +
+    (replyFilter !== 'all' ? 1 : 0)
 
   const updateSearchParams = (nextQ: string, nextListDTag: string) => {
     const next = new URLSearchParams()
@@ -1593,7 +1603,7 @@ export function SearchPage() {
         </div>
 
         {searchScope !== 'archive' && filtersOpen && (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 pt-1">
             <input
               type="text"
               value={authorFilter}
@@ -1612,6 +1622,16 @@ export function SearchPage() {
               <option value="24h">Last 24 hours</option>
               <option value="7d">Last 7 days</option>
               <option value="30d">Last 30 days</option>
+            </select>
+            <select
+              aria-label="Filter by replies"
+              value={replyFilter}
+              onChange={(e) => setReplyFilter(e.target.value as SearchReplyFilter)}
+              className="px-2.5 py-1.5 rounded-lg bg-[#15161c] border border-[#2a2d3a] text-xs text-[#e4e1d8] focus:outline-none focus:border-[#e8590c] cursor-pointer"
+            >
+              <option value="all">Notes &amp; Replies</option>
+              <option value="notes_only">Root notes only</option>
+              <option value="replies_only">Replies only</option>
             </select>
             <div className="flex gap-1.5">
               <select
@@ -1632,6 +1652,7 @@ export function SearchPage() {
                     setAuthorFilter('')
                     setDateRange('any')
                     setMediaFilter('all')
+                    setReplyFilter('all')
                   }}
                   className="px-2 py-1.5 rounded-lg bg-[#1d1f29] hover:bg-[#262936] text-[11px] text-[#c2bfb7] cursor-pointer"
                 >
@@ -2268,6 +2289,27 @@ export function SearchPage() {
 
                   <label className="space-y-1">
                     <span className="text-[10px] uppercase tracking-wider text-[#7c7a72] block">
+                      Replies
+                    </span>
+                    <select
+                      aria-label="Archive reply filter"
+                      value={archiveReplyFilter}
+                      onChange={(e) => {
+                        setArchiveReplyFilter(e.target.value as ArchiveReplyFilter)
+                        setArchiveVisibleLimit(50)
+                      }}
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-[#15161c] border border-[#2a2d3a] text-xs text-[#e4e1d8] focus:outline-none focus:border-[#e8590c] cursor-pointer"
+                    >
+                      <option value="all">All (Notes + Replies)</option>
+                      <option value="notes_only">Root notes only</option>
+                      <option value="replies_only">Replies only</option>
+                    </select>
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <label className="space-y-1">
+                    <span className="text-[10px] uppercase tracking-wider text-[#7c7a72] block">
                       Date Window
                     </span>
                     <select
@@ -2291,9 +2333,7 @@ export function SearchPage() {
                       <option value="1y">Past 12 months</option>
                     </select>
                   </label>
-                </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   <label className="space-y-1">
                     <span className="text-[10px] uppercase tracking-wider text-[#7c7a72] block">
                       Year
@@ -2354,8 +2394,10 @@ export function SearchPage() {
                       ))}
                     </select>
                   </label>
+                </div>
 
-                  <div className="col-span-2 space-y-1">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div className="space-y-1">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[10px] uppercase tracking-wider text-[#7c7a72]">
                         Bitcoin Block Height
@@ -2397,37 +2439,37 @@ export function SearchPage() {
                       </p>
                     )}
                   </div>
-                </div>
 
-                <div className="space-y-1">
-                  <span className="text-[10px] uppercase tracking-wider text-[#7c7a72] block">
-                    Mentioned / Reposted Person (npub or name)
-                  </span>
-                  <div className="relative">
-                    <input
-                      type="text"
-                      value={archivePersonFilter}
-                      onChange={(e) => {
-                        setArchivePersonFilter(e.target.value)
-                        setArchiveVisibleLimit(50)
-                      }}
-                      placeholder="Paste npub1…, nprofile1…, hex pubkey, or name…"
-                      aria-label="Filter archive by npub or person"
-                      className="w-full px-2.5 pr-7 py-1.5 rounded-lg bg-[#15161c] border border-[#2a2d3a] text-xs focus:outline-none focus:border-[#e8590c]"
-                    />
-                    {archivePersonFilter && (
-                      <button
-                        type="button"
-                        aria-label="Clear npub filter"
-                        onClick={() => {
-                          setArchivePersonFilter('')
+                  <div className="space-y-1">
+                    <span className="text-[10px] uppercase tracking-wider text-[#7c7a72] block">
+                      Mentioned / Reposted Person (npub or name)
+                    </span>
+                    <div className="relative">
+                      <input
+                        type="text"
+                        value={archivePersonFilter}
+                        onChange={(e) => {
+                          setArchivePersonFilter(e.target.value)
                           setArchiveVisibleLimit(50)
                         }}
-                        className="absolute right-2 top-1/2 -translate-y-1/2 text-[#7c7a72] hover:text-white cursor-pointer"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    )}
+                        placeholder="Paste npub1…, nprofile1…, hex pubkey, or name…"
+                        aria-label="Filter archive by npub or person"
+                        className="w-full px-2.5 pr-7 py-1.5 rounded-lg bg-[#15161c] border border-[#2a2d3a] text-xs focus:outline-none focus:border-[#e8590c]"
+                      />
+                      {archivePersonFilter && (
+                        <button
+                          type="button"
+                          aria-label="Clear npub filter"
+                          onClick={() => {
+                            setArchivePersonFilter('')
+                            setArchiveVisibleLimit(50)
+                          }}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 text-[#7c7a72] hover:text-white cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
 
@@ -2491,6 +2533,7 @@ export function SearchPage() {
                           setArchiveSortMode('newest')
                           setArchiveMediaFilter('all')
                           setArchiveRepostFilter('all')
+                          setArchiveReplyFilter('all')
                           setArchiveDateRange('any')
                           setArchiveYear('')
                           setArchiveMonth('')

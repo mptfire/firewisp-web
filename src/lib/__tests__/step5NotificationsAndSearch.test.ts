@@ -10,6 +10,7 @@ import {
   extractMatchingHashtags,
   filterAndSortSearchNotes,
   getSearchRelays,
+  isReplyNoteEvent,
   loadSearchHistory,
   removeSearchHistoryItem,
   searchLiveStreams,
@@ -261,5 +262,62 @@ describe('Step 5: Notifications Load More & Search Overhaul', () => {
 
     clearSearchHistory()
     expect(loadSearchHistory()).toEqual([])
+  })
+
+  it('classifies NIP-10 replies & NIP-22 comments cleanly and filters Search notes by replyFilter', () => {
+    const rootEv = makeEvent({ id: 'r1'.repeat(32), kind: 1, tags: [] })
+    const mentionOnlyEv = makeEvent({
+      id: 'm1'.repeat(32),
+      kind: 1,
+      tags: [['e', '0'.repeat(64), '', 'mention']],
+    })
+    const quoteOnlyEv = makeEvent({
+      id: 'q1'.repeat(32),
+      kind: 1,
+      tags: [['e', '0'.repeat(64), '', 'quote']],
+    })
+    const replyEv = makeEvent({
+      id: 'y1'.repeat(32),
+      kind: 1,
+      tags: [['e', '0'.repeat(64), '', 'reply']],
+    })
+    const unmarkedReplyEv = makeEvent({
+      id: 'u1'.repeat(32),
+      kind: 1,
+      tags: [['e', '0'.repeat(64)]],
+    })
+    const commentEv = makeEvent({ id: 'c1'.repeat(32), kind: 1111, tags: [] })
+    const repostEv = makeEvent({
+      id: 'p1'.repeat(32),
+      kind: 6,
+      tags: [['e', '0'.repeat(64)]],
+    })
+
+    expect(isReplyNoteEvent(rootEv)).toBe(false)
+    expect(isReplyNoteEvent(mentionOnlyEv)).toBe(false)
+    expect(isReplyNoteEvent(quoteOnlyEv)).toBe(false)
+    expect(isReplyNoteEvent(replyEv)).toBe(true)
+    expect(isReplyNoteEvent(unmarkedReplyEv)).toBe(true)
+    expect(isReplyNoteEvent(commentEv)).toBe(true)
+    expect(isReplyNoteEvent(repostEv)).toBe(false)
+
+    const allEvents = [rootEv, mentionOnlyEv, replyEv, commentEv]
+    expect(
+      filterAndSortSearchNotes({ events: allEvents, profiles: {}, replyFilter: 'all' }).map(
+        (e) => e.id,
+      ),
+    ).toEqual([rootEv.id, mentionOnlyEv.id, replyEv.id, commentEv.id])
+    expect(
+      filterAndSortSearchNotes({ events: allEvents, profiles: {}, replyFilter: 'notes_only' }).map(
+        (e) => e.id,
+      ),
+    ).toEqual([rootEv.id, mentionOnlyEv.id])
+    expect(
+      filterAndSortSearchNotes({
+        events: allEvents,
+        profiles: {},
+        replyFilter: 'replies_only',
+      }).map((e) => e.id),
+    ).toEqual([replyEv.id, commentEv.id])
   })
 })
