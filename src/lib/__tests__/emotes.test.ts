@@ -288,8 +288,8 @@ describe('Fire Wisp Wave 3 — Unicode-Only Universal Emoticons & Inbound NIP-30
     expect(CUSTOM_REACTION_EMOTES).toHaveLength(34)
     expect(FIREWISP_EMOTES).toHaveLength(34)
     expect(CUSTOM_REACTION_EMOTES.filter((e) => e.group === 'Reactions')).toHaveLength(20)
-    expect(CUSTOM_REACTION_EMOTES.filter((e) => e.group === 'Words')).toHaveLength(8)
-    expect(CUSTOM_REACTION_EMOTES.filter((e) => e.group === 'Originals')).toHaveLength(6)
+    expect(CUSTOM_REACTION_EMOTES.filter((e) => e.group === 'Words')).toHaveLength(9)
+    expect(CUSTOM_REACTION_EMOTES.filter((e) => e.group === 'Originals')).toHaveLength(5)
 
     for (const item of manifest) {
       expect(existsSync(resolve(rootDir, 'public/emotes', item.src))).toBe(true)

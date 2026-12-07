@@ -336,6 +336,17 @@
     "png": "png/ohboy.png"
   },
   {
+    "id": "gm",
+    "label": "GM",
+    "group": "Words",
+    "fallback": "☀️",
+    "shortcode": "fw_gm",
+    "width": 128,
+    "height": 128,
+    "src": "webp/gm.webp",
+    "small": "small/gm.webp"
+  },
+  {
     "id": "cool",
     "label": "Shades",
     "group": "Originals",
@@ -393,16 +404,5 @@
     "src": "webp/hug.webp",
     "small": "small/hug.webp",
     "png": "png/hug.png"
-  },
-  {
-    "id": "gm",
-    "label": "GM",
-    "group": "Originals",
-    "fallback": "☀️",
-    "shortcode": "fw_gm",
-    "width": 128,
-    "height": 128,
-    "src": "webp/gm.webp",
-    "small": "small/gm.webp"
   }
 ]

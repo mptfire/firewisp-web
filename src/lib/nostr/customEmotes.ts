@@ -52,7 +52,7 @@ const FIREWISP_MANIFEST_TUPLES: readonly FireWispManifestTuple[] = [
   ['rekt', 'REKT', 'Reactions', '💀', 128, 128, 'rekt skull dead rip'],
   ['21m', '21 million', 'Reactions', '👑', 128, 128, '21m crown scarcity king bitcoin'],
 
-  // Words (8 — 3 columns)
+  // Words (9 — 3 columns)
   ['gg', 'GG', 'Words', 'GG', 192, 96, 'gg good game'],
   ['omg', 'OMG', 'Words', 'OMG', 192, 96, 'omg oh my god'],
   ['omfg', 'OMFG', 'Words', 'OMFG', 192, 96, 'omfg shock'],
@@ -61,14 +61,14 @@ const FIREWISP_MANIFEST_TUPLES: readonly FireWispManifestTuple[] = [
   ['ngmi', 'NGMI', 'Words', 'NGMI', 192, 96, 'ngmi not gonna make it'],
   ['100', '100%', 'Words', '💯', 192, 96, '100 percent facts based'],
   ['ohboy', 'OH BOY', 'Words', 'OH BOY', 192, 96, 'ohboy oh boy'],
+  ['gm', 'GM', 'Words', '☀️', 128, 128, 'gm good morning sunrise'],
 
-  // Originals (6 — final rows)
+  // Originals (5 — final row)
   ['cool', 'Shades', 'Originals', '😎', 128, 128, 'cool shades sunglasses'],
   ['rocket', 'Rocket', 'Originals', '🚀', 128, 128, 'rocket moon launch'],
   ['heart', 'Purple heart', 'Originals', '💜', 128, 128, 'heart purple nostr love'],
   ['bigredheart', 'Big red heart', 'Originals', '❤️', 128, 128, 'big red heart flame love'],
   ['hug', 'Love', 'Originals', '❤️', 128, 128, 'hug love heart'],
-  ['gm', 'GM', 'Originals', '☀️', 128, 128, 'gm good morning sunrise'],
 ] as const
 
 export const CUSTOM_REACTION_EMOTES: readonly CustomReactionEmote[] =
