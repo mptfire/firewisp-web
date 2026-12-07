@@ -1,5 +1,12 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { searchEmotes, UNICODE_EMOTES } from '../emotes/catalog'
+import { FIREWISP_EMOTES, searchEmotes, UNICODE_EMOTES } from '../emotes/catalog'
+import {
+  appendBuiltinNip30EmojiTags,
+  buildBuiltinEmojiMapFromText,
+  CUSTOM_REACTION_EMOTES,
+} from '../nostr/customEmotes'
 import {
   buildEmojiMapFromRecord,
   extractNip30EmojiMap,
@@ -263,5 +270,56 @@ describe('Fire Wisp Wave 3 — Unicode-Only Universal Emoticons & Inbound NIP-30
     clearRecentEmotes()
     expect(storageMap.has(RECENT_EMOTES_STORAGE_KEY)).toBe(false)
     expect(loadRecentEmotes()).toEqual([])
+  })
+
+  // 6. Fire Wisp v1.1 custom emote pack, NIP-30 tag attachment, and portaled pickers
+  it('loads all 32 Fire Wisp v1.1 emotes matching manifest assets and attaches public NIP-30 emoji tags', () => {
+    const rootDir = resolve(__dirname, '..', '..', '..')
+    const manifestPath = resolve(rootDir, 'public/emotes/manifest.json')
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as Array<{
+      id: string
+      shortcode: string
+      group: string
+      src: string
+      small: string
+    }>
+
+    expect(manifest).toHaveLength(32)
+    expect(CUSTOM_REACTION_EMOTES).toHaveLength(32)
+    expect(FIREWISP_EMOTES).toHaveLength(32)
+    expect(CUSTOM_REACTION_EMOTES.filter((e) => e.group === 'Reactions')).toHaveLength(20)
+    expect(CUSTOM_REACTION_EMOTES.filter((e) => e.group === 'Words')).toHaveLength(8)
+    expect(CUSTOM_REACTION_EMOTES.filter((e) => e.group === 'Originals')).toHaveLength(4)
+
+    for (const item of manifest) {
+      expect(existsSync(resolve(rootDir, 'public/emotes', item.src))).toBe(true)
+      expect(existsSync(resolve(rootDir, 'public/emotes', item.small))).toBe(true)
+      const registered = CUSTOM_REACTION_EMOTES.find((e) => e.shortcode === item.shortcode)
+      expect(registered).toBeDefined()
+      expect(registered?.localSrc).toBe(`/emotes/${item.src}`)
+      expect(registered?.publicUrl).toBe(`https://firewisp.de/emotes/${item.src}`)
+    }
+
+    const maxi = FIREWISP_EMOTES.find((e) => e.shortcode === 'fw_maxi')!
+    const inserted = applyEmoteInsertion('gm ', 3, 3, maxi)
+    expect(inserted.text).toBe('gm :fw_maxi: ')
+
+    const tags: string[][] = []
+    appendBuiltinNip30EmojiTags('gm :fw_maxi: :fw_100: :fw_maxi: :unknown:', tags)
+    expect(tags).toEqual([
+      ['emoji', 'fw_maxi', 'https://firewisp.de/emotes/webp/maxi.webp'],
+      ['emoji', 'fw_100', 'https://firewisp.de/emotes/webp/100.webp'],
+    ])
+
+    const previewMap = buildBuiltinEmojiMapFromText('gm :fw_ohboy:')
+    expect(previewMap.get('fw_ohboy')).toBe('/emotes/webp/ohboy.webp')
+
+    const anchoredSrc = readFileSync(resolve(rootDir, 'src/components/AnchoredPopover.tsx'), 'utf8')
+    const pickerSrc = readFileSync(resolve(rootDir, 'src/components/emotes/EmotePicker.tsx'), 'utf8')
+    const noteCardSrc = readFileSync(resolve(rootDir, 'src/components/NoteCard.tsx'), 'utf8')
+    expect(anchoredSrc).toContain('createPortal(')
+    expect(anchoredSrc).toContain('z-[70]')
+    expect(pickerSrc).toContain('<AnchoredPopover')
+    expect(noteCardSrc).toContain('<AnchoredPopover')
   })
 })

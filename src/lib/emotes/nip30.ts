@@ -1,4 +1,5 @@
 import type { Event } from 'nostr-tools/pure'
+import { getBuiltinEmoteByShortcode } from '../nostr/customEmotes'
 import { sanitizePublicHttpsUrl } from '../sanitize'
 
 export const NIP30_SHORTCODE_RE = /^[a-zA-Z0-9_-]{1,64}$/
@@ -24,7 +25,8 @@ export function extractNip30EmojiMap(
 
     const cleanUrl = sanitizePublicHttpsUrl(rawUrl)
     if (!cleanUrl) continue
-    map.set(shortcode, cleanUrl)
+    const builtin = getBuiltinEmoteByShortcode(shortcode)
+    map.set(shortcode, builtin ? builtin.localSrc : cleanUrl)
   }
 
   return map
@@ -46,7 +48,9 @@ export function buildEmojiMapFromRecord(
     if (map.size >= MAX_PROFILE_NIP30_EMOJIS) break
     if (!NIP30_SHORTCODE_RE.test(shortcode)) continue
     const cleanUrl = sanitizePublicHttpsUrl(rawUrl)
-    if (cleanUrl) map.set(shortcode, cleanUrl)
+    if (!cleanUrl) continue
+    const builtin = getBuiltinEmoteByShortcode(shortcode)
+    map.set(shortcode, builtin ? builtin.localSrc : cleanUrl)
   }
   return map
 }

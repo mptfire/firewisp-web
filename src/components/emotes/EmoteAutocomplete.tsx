@@ -65,8 +65,16 @@ export const EmoteAutocomplete: React.FC<EmoteAutocompleteProps> = ({
                   : 'text-fw-text-secondary hover:bg-fw-surface-3'
               }`}
             >
-              <span className="flex h-6 w-6 shrink-0 items-center justify-center text-lg leading-none">
-                {emote.unicode}
+              <span className="flex h-6 min-w-6 shrink-0 items-center justify-center text-lg leading-none">
+                {emote.kind === 'custom' ? (
+                  <img
+                    src={emote.smallSrc}
+                    alt={emote.label}
+                    className="h-5 w-auto max-w-[36px] object-contain"
+                  />
+                ) : (
+                  emote.unicode
+                )}
               </span>
               <span className="min-w-0 flex-1 truncate font-mono text-xs text-fw-text">
                 :{emote.shortcode}:

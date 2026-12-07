@@ -1,4 +1,10 @@
+import {
+  CUSTOM_REACTION_EMOTES,
+  type FireWispEmoteGroup,
+} from '../nostr/customEmotes'
+
 export type EmoteCategory =
+  | 'firewisp'
   | 'bitcoin'
   | 'smileys'
   | 'gestures'
@@ -7,22 +13,38 @@ export type EmoteCategory =
   | 'objects'
   | 'symbols'
 
+export interface CustomEmoteDef {
+  kind: 'custom'
+  id: string
+  shortcode: string
+  label: string
+  fallback: string
+  group: FireWispEmoteGroup
+  width: number
+  height: number
+  localSrc: string
+  smallSrc: string
+  publicUrl: string
+  category: 'firewisp'
+  keywords: readonly string[]
+}
+
 export interface UnicodeEmoteDef {
   kind: 'unicode'
   shortcode: string
   unicode: string
   label: string
-  category: EmoteCategory
+  category: Exclude<EmoteCategory, 'firewisp'>
   keywords: readonly string[]
 }
 
-export type EmoteDef = UnicodeEmoteDef
+export type EmoteDef = CustomEmoteDef | UnicodeEmoteDef
 
 type CompactTuple = readonly [
   shortcode: string,
   unicode: string,
   label: string,
-  category: EmoteCategory,
+  category: Exclude<EmoteCategory, 'firewisp'>,
   keywords?: string,
 ]
 
@@ -296,6 +318,24 @@ export const NOTE_REACTION_QUICK_TEXTS: readonly { token: string; label: string 
   { token: 'NGMI', label: 'NGMI' },
 ] as const
 
+export const FIREWISP_EMOTES: readonly CustomEmoteDef[] = CUSTOM_REACTION_EMOTES.map(
+  (em) => ({
+    kind: 'custom',
+    id: em.id,
+    shortcode: em.shortcode,
+    label: em.label,
+    fallback: em.fallback,
+    group: em.group,
+    width: em.width,
+    height: em.height,
+    localSrc: em.localSrc,
+    smallSrc: em.smallSrc,
+    publicUrl: em.publicUrl,
+    category: 'firewisp',
+    keywords: em.keywords,
+  }),
+)
+
 export const UNICODE_EMOTES: readonly UnicodeEmoteDef[] = RAW_UNICODE_TUPLES.map(
   ([shortcode, unicode, label, category, keywords]) => ({
     kind: 'unicode',
@@ -307,7 +347,7 @@ export const UNICODE_EMOTES: readonly UnicodeEmoteDef[] = RAW_UNICODE_TUPLES.map
   }),
 )
 
-export const ALL_EMOTES: readonly EmoteDef[] = UNICODE_EMOTES
+export const ALL_EMOTES: readonly EmoteDef[] = [...FIREWISP_EMOTES, ...UNICODE_EMOTES]
 
 export function searchEmotes(query: string, limit = 12): EmoteDef[] {
   const q = query.trim().toLowerCase()
@@ -317,11 +357,12 @@ export function searchEmotes(query: string, limit = 12): EmoteDef[] {
 
   for (const emote of ALL_EMOTES) {
     const sc = emote.shortcode.toLowerCase()
+    const id = emote.kind === 'custom' ? emote.id.toLowerCase() : ''
     let score = 0
 
-    if (sc === q) score = 100
-    else if (sc.startsWith(q)) score = 70
-    else if (sc.includes(q)) score = 40
+    if (sc === q || id === q) score = 100
+    else if (sc.startsWith(q) || (id && id.startsWith(q))) score = 70
+    else if (sc.includes(q) || (id && id.includes(q))) score = 40
     else if (emote.keywords.some((k) => k.startsWith(q))) score = 30
     else if (emote.label.toLowerCase().includes(q)) score = 20
 

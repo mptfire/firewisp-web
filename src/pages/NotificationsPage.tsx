@@ -375,7 +375,7 @@ export function NotificationsPage() {
                               src={reactionEmoteImg}
                               alt={reactionEmoteLabel}
                               fallback={reactionKey || ev.content || '+'}
-                              className="w-4 h-4 object-contain inline-block align-text-bottom"
+                              className="h-4 w-auto max-w-[36px] object-contain inline-block align-text-bottom"
                             />
                           </>
                         ) : (

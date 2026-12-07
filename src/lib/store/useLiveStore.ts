@@ -7,6 +7,7 @@ import {
   mergeLiveChatRelays,
   startLiveStreamSubscription,
 } from '../nostr/liveStreamSub'
+import { appendBuiltinNip30EmojiTags } from '../nostr/customEmotes'
 import { extractMentionPubkeysFromContent } from '../nostr/mentions'
 import {
   buildLiveATag,
@@ -1434,6 +1435,7 @@ export const useLiveStore = create<LiveState>((set, get) => ({
         tags.push(['p', pk])
       }
     }
+    appendBuiltinNip30EmojiTags(cleanText, tags)
     if (replyToId) {
       tags.push(['e', replyToId, '', 'reply'])
     }

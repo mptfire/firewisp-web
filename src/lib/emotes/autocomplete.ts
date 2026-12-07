@@ -48,7 +48,8 @@ export function detectShortcodeTrigger(
 }
 
 /**
- * Inserts the Unicode emoji glyph with a clean trailing space when not already followed by whitespace.
+ * Inserts a custom `:shortcode:` token or Unicode emoji glyph with a clean trailing
+ * space when not already followed by whitespace.
  */
 export function applyEmoteInsertion(
   text: string,
@@ -56,7 +57,7 @@ export function applyEmoteInsertion(
   endIndex: number,
   emote: EmoteDef,
 ): { text: string; cursorPos: number } {
-  const token = emote.unicode
+  const token = emote.kind === 'custom' ? `:${emote.shortcode}:` : emote.unicode
   const needsTrailingSpace = endIndex >= text.length || !/\s/.test(text[endIndex])
   const insertion = needsTrailingSpace ? `${token} ` : token
 

@@ -67,7 +67,12 @@ export { normalizeReactionEmoji, parseBolt11Sats, parseZapReceiptInfo, type Nost
 import { buildBlockHeightTag, getBlockTipForTag } from '../blockClock'
 import { extractEventHashtags, extractReplyRefs } from '../nostr/content'
 import { extractMentionPubkeysFromContent } from '../nostr/mentions'
-import { extractNip30EmojiUrl, extractShortcode, getBuiltinEmoteByKey } from '../nostr/customEmotes'
+import {
+  appendBuiltinNip30EmojiTags,
+  extractNip30EmojiUrl,
+  extractShortcode,
+  getBuiltinEmoteByKey,
+} from '../nostr/customEmotes'
 import { clearRecentEmotes } from '../../hooks/useEmoteInput'
 import { clearArchiveCache } from '../nostr/archiveSearch'
 import { extractQuoteTagsFromContent } from '../nostr/quote'
@@ -4510,6 +4515,9 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         tags.push(['t', clean])
       }
     }
+
+    // Attach NIP-30 `emoji` tags for any built-in Fire Wisp `:fw_*:` shortcodes in the note
+    appendBuiltinNip30EmojiTags(cleanedContent, tags)
 
     if (settings.clientTagEnabled) {
       tags.push(['client', CLIENT_TAG_VALUE])

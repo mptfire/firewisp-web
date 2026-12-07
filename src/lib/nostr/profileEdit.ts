@@ -1,4 +1,5 @@
 import { verifyEvent, type Event, type UnsignedEvent } from 'nostr-tools/pure'
+import { appendBuiltinNip30EmojiTags } from './customEmotes'
 import { nostrPool } from './pool'
 import { isValidHex64, sanitizePublicHttpsUrl, sanitizePublicRelayUrl } from '../sanitize'
 
@@ -163,11 +164,14 @@ export function buildProfileUpdateEvent(
   )
   const merged = mergeProfileMetadataJson(existingLatestEvent?.content, draft)
 
+  const tags = existingLatestEvent ? existingLatestEvent.tags.map((t) => [...t]) : []
+  appendBuiltinNip30EmojiTags(`${draft.display_name} ${draft.about}`, tags)
+
   return {
     kind: 0,
     pubkey: pubkey.toLowerCase(),
     created_at: createdAt,
-    tags: existingLatestEvent ? existingLatestEvent.tags.map((t) => [...t]) : [],
+    tags,
     content: JSON.stringify(merged),
   }
 }

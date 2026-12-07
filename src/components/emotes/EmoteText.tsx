@@ -37,7 +37,7 @@ export interface EmoteTextProps {
 export const EmoteText: React.FC<EmoteTextProps> = ({
   text,
   emojiMap,
-  sizeClass = 'h-[1.25em] w-[1.25em] mx-[1px]',
+  sizeClass = 'h-[1.35em] w-auto max-w-[3.5em] mx-[1px]',
 }) => {
   const tokens = useMemo(
     () => tokenizeTextWithEmotes(text, emojiMap),

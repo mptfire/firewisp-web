@@ -111,10 +111,14 @@ describe('Step 7 Stage B: Unified Live Count, Expanded Emotes & Semantic Token M
     expect(noteCardSource).not.toContain('<Heart')
     expect(noteCardSource).toContain('<SmilePlus')
 
-    expect(searchEmotes('popcorn')[0]?.unicode).toBe('🍿')
-    expect(searchEmotes('vulcan')[0]?.unicode).toBe('🖖')
-    expect(searchEmotes('party_face')[0]?.unicode).toBe('🥳')
-    expect(searchEmotes('heart_hands')[0]?.unicode).toBe('🫶')
+    const findUnicode = (q: string) => {
+      const hit = searchEmotes(q).find((e) => e.kind === 'unicode')
+      return hit?.kind === 'unicode' ? hit.unicode : undefined
+    }
+    expect(findUnicode('popcorn')).toBe('🍿')
+    expect(findUnicode('vulcan')).toBe('🖖')
+    expect(findUnicode('party_face')).toBe('🥳')
+    expect(findUnicode('heart_hands')).toBe('🫶')
   })
 
   it('replaces legacy hardcoded canvas, card, muted, and border hex utilities across migrated screens', () => {

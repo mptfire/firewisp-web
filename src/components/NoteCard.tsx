@@ -37,13 +37,14 @@ import {
   CUSTOM_REACTION_EMOTES,
   getBuiltinEmoteByKey,
   resolveReactionEmoteSrc,
+  searchCustomEmotes,
 } from '../lib/nostr/customEmotes'
 import {
-  NOTE_REACTION_QUICK_EMOJIS,
-  NOTE_REACTION_QUICK_TEXTS,
   searchEmotes,
   type UnicodeEmoteDef,
 } from '../lib/emotes/catalog'
+import { AnchoredPopover } from './AnchoredPopover'
+import { FireWispEmoteGrid } from './emotes/FireWispEmoteGrid'
 import { buildEmojiMapFromRecord, extractNip30EmojiMap } from '../lib/emotes/nip30'
 import { EmoteText } from './emotes/EmoteText'
 import { buildLiveATag, encodeLiveNaddr, isLiveStreamFresh } from '../lib/nostr/nip53'
@@ -892,8 +893,15 @@ export const NoteCard = memo(function NoteCard({
   const [expanded, setExpanded] = useState(false)
   const [followBusy, setFollowBusy] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
-  const repostMenuRef = useRef<HTMLDivElement>(null)
-  const reactPickerRef = useRef<HTMLDivElement>(null)
+  const repostTriggerRef = useRef<HTMLButtonElement>(null)
+  const reactTriggerRef = useRef<HTMLButtonElement>(null)
+  const reactSearchInputRef = useRef<HTMLInputElement>(null)
+
+  const matchingCustomReactions = useMemo(() => {
+    const q = reactSearchQuery.trim()
+    if (!q) return []
+    return searchCustomEmotes(q, 15)
+  }, [reactSearchQuery])
 
   const matchingUnicodeReactions = useMemo<UnicodeEmoteDef[]>(() => {
     const q = reactSearchQuery.trim()
@@ -993,41 +1001,16 @@ export const NoteCard = memo(function NoteCard({
   }, [menuOpen])
 
   useEffect(() => {
-    if (!repostMenuOpen) return
-    const onPointerDown = (e: MouseEvent) => {
-      if (repostMenuRef.current && !repostMenuRef.current.contains(e.target as Node)) {
-        setRepostMenuOpen(false)
-      }
-    }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setRepostMenuOpen(false)
-    }
-    document.addEventListener('mousedown', onPointerDown)
-    window.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown)
-      window.removeEventListener('keydown', onKey)
-    }
-  }, [repostMenuOpen])
-
-  useEffect(() => {
     if (!reactPickerOpen) {
       setReactSearchQuery('')
       return
     }
-    const onPointerDown = (e: MouseEvent) => {
-      if (reactPickerRef.current && !reactPickerRef.current.contains(e.target as Node)) {
-        setReactPickerOpen(false)
-      }
-    }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setReactPickerOpen(false)
-    }
-    document.addEventListener('mousedown', onPointerDown)
-    window.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown)
-      window.removeEventListener('keydown', onKey)
+    const isFinePointer =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(pointer: fine)').matches
+    if (isFinePointer) {
+      requestAnimationFrame(() => reactSearchInputRef.current?.focus())
     }
   }, [reactPickerOpen])
 
@@ -1608,8 +1591,8 @@ export const NoteCard = memo(function NoteCard({
                         <ReactionEmote
                           src={emoteSrc}
                           alt={chipLabel}
-                          fallback={emoji}
-                          className="w-4 h-4 object-contain shrink-0"
+                          fallback={builtin?.fallback || emoji}
+                          className="h-4 w-auto max-w-[36px] object-contain shrink-0"
                         />
                       ) : (
                         <span>{emoji}</span>
@@ -1636,8 +1619,9 @@ export const NoteCard = memo(function NoteCard({
             </Link>
 
             {/* Repost / Quote submenu */}
-            <div className="relative" ref={repostMenuRef}>
+            <div className="relative">
               <button
+                ref={repostTriggerRef}
                 type="button"
                 onClick={() => setRepostMenuOpen((o) => !o)}
                 aria-expanded={repostMenuOpen}
@@ -1655,61 +1639,64 @@ export const NoteCard = memo(function NoteCard({
                   <span className="tabular-nums">{repostCount + quoteCount}</span>
                 )}
               </button>
-              {repostMenuOpen && (
-                <div
-                  role="menu"
-                  aria-label="Repost or quote options"
-                  onClick={(e) => e.stopPropagation()}
-                  className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 w-44 rounded-xl bg-fw-surface-2 border border-fw-outline-variant shadow-xl py-1 z-30 text-xs"
+              <AnchoredPopover
+                isOpen={repostMenuOpen}
+                anchorRef={repostTriggerRef}
+                onClose={() => setRepostMenuOpen(false)}
+                preferredPlacement="top"
+                align="center"
+                role="menu"
+                ariaLabel="Repost or quote options"
+                className="w-44 rounded-xl bg-fw-surface-2 border border-fw-outline-variant shadow-xl py-1 text-xs"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setRepostMenuOpen(false)
+                    void toggleRepost(event)
+                  }}
+                  className="w-full px-3 py-2 text-left text-fw-text hover:bg-fw-surface-3 flex items-center justify-between gap-2 cursor-pointer"
                 >
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setRepostMenuOpen(false)
-                      void toggleRepost(event)
-                    }}
-                    className="w-full px-3 py-2 text-left text-fw-text hover:bg-fw-surface-3 flex items-center justify-between gap-2 cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2">
-                      <Repeat2 className="w-3.5 h-3.5 text-fw-reposted-text" />
-                      {userReposted ? 'Undo repost' : 'Repost'}
-                    </span>
-                    {repostCount > 0 && (
-                      <span className="text-[11px] text-fw-muted tabular-nums">{repostCount}</span>
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setRepostMenuOpen(false)
-                      if (!signer?.canSign) {
-                        openAuthModal()
-                        return
-                      }
-                      setQuoteOpen(true)
-                    }}
-                    className="w-full px-3 py-2 text-left text-fw-text hover:bg-fw-surface-3 flex items-center justify-between gap-2 cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2">
-                      <Quote className="w-3.5 h-3.5 text-fw-accent-text" />
-                      Quote post
-                    </span>
-                    {quoteCount > 0 && (
-                      <span className="text-[11px] text-fw-muted tabular-nums">{quoteCount}</span>
-                    )}
-                  </button>
-                </div>
-              )}
+                  <span className="flex items-center gap-2">
+                    <Repeat2 className="w-3.5 h-3.5 text-fw-reposted-text" />
+                    {userReposted ? 'Undo repost' : 'Repost'}
+                  </span>
+                  {repostCount > 0 && (
+                    <span className="text-[11px] text-fw-muted tabular-nums">{repostCount}</span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setRepostMenuOpen(false)
+                    if (!signer?.canSign) {
+                      openAuthModal()
+                      return
+                    }
+                    setQuoteOpen(true)
+                  }}
+                  className="w-full px-3 py-2 text-left text-fw-text hover:bg-fw-surface-3 flex items-center justify-between gap-2 cursor-pointer"
+                >
+                  <span className="flex items-center gap-2">
+                    <Quote className="w-3.5 h-3.5 text-fw-accent-text" />
+                    Quote post
+                  </span>
+                  {quoteCount > 0 && (
+                    <span className="text-[11px] text-fw-muted tabular-nums">{quoteCount}</span>
+                  )}
+                </button>
+              </AnchoredPopover>
             </div>
 
             {/* Reaction picker button */}
-            <div className="relative flex items-center" ref={reactPickerRef}>
+            <div className="relative flex items-center">
               {(() => {
                 const hasReacted = liked || Object.keys(myReactions).length > 0
                 return (
                   <button
+                    ref={reactTriggerRef}
                     type="button"
                     onClick={() => setReactPickerOpen((o) => !o)}
                     title="React (mines NIP-13 PoW if enabled)"
@@ -1730,118 +1717,114 @@ export const NoteCard = memo(function NoteCard({
                 )
               })()}
 
-              {reactPickerOpen && (
-                <div
-                  role="menu"
-                  aria-label="Emoji reactions"
-                  onClick={(e) => e.stopPropagation()}
-                  className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1.5 p-2 rounded-xl bg-fw-surface-2 border border-fw-outline-variant shadow-xl flex flex-col gap-1.5 z-30 w-64"
-                >
-                  <input
-                    type="text"
-                    value={reactSearchQuery}
-                    onChange={(e) => setReactSearchQuery(e.target.value)}
-                    placeholder="Search emoji…"
-                    aria-label="Search reaction emoji"
-                    className="w-full px-2 py-1 rounded-lg bg-fw-surface-0 border border-fw-outline-variant text-xs text-fw-text placeholder:text-fw-muted focus:outline-none focus:border-fw-primary"
-                  />
-                  <div className="grid grid-cols-8 gap-1">
-                    {(reactSearchQuery.trim()
-                      ? matchingUnicodeReactions.map((e) => ({
-                          emoji: e.unicode,
-                          label: e.label,
-                        }))
-                      : NOTE_REACTION_QUICK_EMOJIS
-                    ).map(({ emoji, label }) => {
-                      const mine = Boolean(myReactions[emoji])
-                      return (
-                        <button
-                          key={`${label}-${emoji}`}
-                          type="button"
-                          onClick={() => {
-                            setReactPickerOpen(false)
-                            void toggleLike(event, emoji)
-                          }}
-                          title={label}
-                          aria-label={`React with ${label}`}
-                          className={`h-7 rounded-lg text-sm flex items-center justify-center transition cursor-pointer ${
-                            mine
-                              ? 'bg-fw-primary-container ring-1 ring-fw-primary text-fw-text'
-                              : 'hover:bg-fw-surface-3 text-fw-text'
-                          }`}
-                        >
-                          <span className="leading-none">{emoji}</span>
-                        </button>
-                      )
-                    })}
-                    {reactSearchQuery.trim() && matchingUnicodeReactions.length === 0 && (
-                      <span className="col-span-8 text-[11px] text-fw-muted py-1 text-center">
-                        No matching emoji
-                      </span>
-                    )}
-                  </div>
-                  <div className="border-t border-fw-outline-variant pt-1.5 flex flex-wrap items-center justify-center gap-1">
-                    {CUSTOM_REACTION_EMOTES.map((em) => {
-                      const cnt = emojiCounts[em.key] || 0
-                      const mine = Boolean(myReactions[em.key])
-                      return (
-                        <button
-                          key={em.shortcode}
-                          type="button"
-                          onClick={() => {
-                            setReactPickerOpen(false)
-                            void toggleLike(event, em.key, em.publicUrl)
-                          }}
-                          title={em.label}
-                          aria-label={`React with ${em.label}`}
-                          className={`px-1.5 py-1 rounded-lg flex items-center gap-1 transition cursor-pointer ${
-                            mine
-                              ? 'bg-fw-primary-container ring-1 ring-fw-primary text-fw-text'
-                              : 'hover:bg-fw-surface-3 text-fw-text'
-                          }`}
-                        >
-                          <img
-                            src={em.localSrc}
-                            alt={em.label}
-                            className="w-6 h-6 object-contain shrink-0"
-                          />
-                          {cnt > 0 && (
-                            <span className="text-[10px] text-fw-muted tabular-nums">{cnt}</span>
-                          )}
-                        </button>
-                      )
-                    })}
-                    {NOTE_REACTION_QUICK_TEXTS.map(({ token, label }) => {
-                      const cnt = emojiCounts[token] || 0
-                      const mine = Boolean(myReactions[token])
-                      return (
-                        <button
-                          key={token}
-                          type="button"
-                          onClick={() => {
-                            setReactPickerOpen(false)
-                            void toggleLike(event, token)
-                          }}
-                          title={`React with ${label}`}
-                          aria-label={`React with ${label}`}
-                          className={`px-2 py-1 rounded-lg text-[11px] font-bold tracking-wide flex items-center gap-1 transition cursor-pointer ${
-                            mine
-                              ? 'bg-fw-primary-container ring-1 ring-fw-primary text-fw-text'
-                              : 'bg-fw-surface-1 hover:bg-fw-surface-3 border border-fw-outline-variant text-fw-text'
-                          }`}
-                        >
-                          <span>{token}</span>
-                          {cnt > 0 && (
-                            <span className="text-[10px] text-fw-muted tabular-nums font-normal">
-                              {cnt}
-                            </span>
-                          )}
-                        </button>
-                      )
-                    })}
-                  </div>
+              <AnchoredPopover
+                isOpen={reactPickerOpen}
+                anchorRef={reactTriggerRef}
+                onClose={() => setReactPickerOpen(false)}
+                preferredPlacement="top"
+                align="center"
+                role="menu"
+                ariaLabel="Emoji reactions"
+                className="w-[316px] max-w-[calc(100vw-16px)] rounded-2xl bg-fw-surface-2/98 border border-fw-outline-variant shadow-2xl backdrop-blur-md p-2.5 gap-2"
+              >
+                <input
+                  ref={reactSearchInputRef}
+                  type="text"
+                  value={reactSearchQuery}
+                  onChange={(e) => setReactSearchQuery(e.target.value)}
+                  placeholder="Search Fire Wisp & emoji…"
+                  aria-label="Search reaction emoji"
+                  className="shrink-0 w-full px-2.5 py-1.5 rounded-lg bg-fw-surface-0 border border-fw-outline-variant text-xs text-fw-text placeholder:text-fw-muted focus:outline-none focus:border-fw-primary"
+                />
+                <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
+                  {reactSearchQuery.trim() ? (
+                    <div className="space-y-2">
+                      {matchingCustomReactions.length > 0 && (
+                        <div className="grid grid-cols-5 gap-1">
+                          {matchingCustomReactions.map((em) => {
+                            const mine = Boolean(myReactions[em.key])
+                            const cnt = emojiCounts[em.key] || 0
+                            return (
+                              <button
+                                key={em.id}
+                                type="button"
+                                onClick={() => {
+                                  setReactPickerOpen(false)
+                                  void toggleLike(event, em.key, em.publicUrl)
+                                }}
+                                title={`:${em.shortcode}: — ${em.label}`}
+                                aria-label={`React with ${em.label}`}
+                                className={`relative min-h-[44px] flex items-center justify-center rounded-xl border transition cursor-pointer ${
+                                  mine
+                                    ? 'bg-fw-primary-container border-fw-primary/70 text-fw-text'
+                                    : 'border-transparent hover:bg-fw-surface-3 hover:border-fw-primary/40 text-fw-text'
+                                }`}
+                              >
+                                <img
+                                  src={em.localSrc}
+                                  alt={em.label}
+                                  className={
+                                    em.group === 'Words'
+                                      ? 'h-7 w-14 object-contain'
+                                      : 'h-8 w-8 object-contain'
+                                  }
+                                />
+                                {cnt > 0 && (
+                                  <span className="absolute bottom-0.5 right-1 rounded bg-fw-surface-0/90 px-1 text-[9px] font-mono tabular-nums text-fw-muted">
+                                    {cnt}
+                                  </span>
+                                )}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      )}
+                      {matchingUnicodeReactions.length > 0 && (
+                        <div className="grid grid-cols-8 gap-1 border-t border-fw-outline-variant pt-1.5">
+                          {matchingUnicodeReactions.map(({ unicode, label }) => {
+                            const mine = Boolean(myReactions[unicode])
+                            return (
+                              <button
+                                key={`${label}-${unicode}`}
+                                type="button"
+                                onClick={() => {
+                                  setReactPickerOpen(false)
+                                  void toggleLike(event, unicode)
+                                }}
+                                title={label}
+                                aria-label={`React with ${label}`}
+                                className={`h-8 rounded-lg text-base flex items-center justify-center transition cursor-pointer ${
+                                  mine
+                                    ? 'bg-fw-primary-container ring-1 ring-fw-primary text-fw-text'
+                                    : 'hover:bg-fw-surface-3 text-fw-text'
+                                }`}
+                              >
+                                <span className="leading-none">{unicode}</span>
+                              </button>
+                            )
+                          })}
+                        </div>
+                      )}
+                      {matchingCustomReactions.length === 0 &&
+                        matchingUnicodeReactions.length === 0 && (
+                          <div className="py-4 text-center text-xs text-fw-muted">
+                            No matching emoji
+                          </div>
+                        )}
+                    </div>
+                  ) : (
+                    <FireWispEmoteGrid
+                      emotes={CUSTOM_REACTION_EMOTES}
+                      counts={emojiCounts}
+                      selectedKeys={myReactions}
+                      onSelect={(em) => {
+                        setReactPickerOpen(false)
+                        void toggleLike(event, em.key, em.publicUrl)
+                      }}
+                    />
+                  )}
                 </div>
-              )}
+              </AnchoredPopover>
             </div>
 
             <button

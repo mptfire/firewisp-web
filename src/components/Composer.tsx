@@ -22,6 +22,8 @@ import { useEmoteInput } from '../hooks/useEmoteInput'
 import { useMentionInput } from '../hooks/useMentionInput'
 import { EmoteAutocomplete } from './emotes/EmoteAutocomplete'
 import { EmotePicker } from './emotes/EmotePicker'
+import { EmoteText } from './emotes/EmoteText'
+import { buildBuiltinEmojiMapFromText } from '../lib/nostr/customEmotes'
 import { MentionAutocomplete } from './MentionAutocomplete'
 import {
   blobItemToUploadResult,
@@ -146,6 +148,8 @@ const ComposerPreview = memo(function ComposerPreview({
     }
   }, [parsedPreview])
 
+  const previewEmojiMap = useMemo(() => buildBuiltinEmojiMapFromText(text), [text])
+
   return (
     <div className="rounded-xl bg-fw-surface-0 border border-fw-outline-variant p-3 space-y-2.5">
       <div className="flex items-center justify-between gap-2 pb-2 border-b border-fw-outline-variant">
@@ -168,7 +172,13 @@ const ComposerPreview = memo(function ComposerPreview({
       {parsedPreview.segments.some((s) => s.type !== 'text' || s.text.trim().length > 0) && (
         <div className="text-[15px] leading-relaxed text-fw-text whitespace-pre-wrap break-words">
           {parsedPreview.segments.map((seg, i) => {
-            if (seg.type === 'text') return <span key={i}>{seg.text}</span>
+            if (seg.type === 'text') {
+              return (
+                <span key={i}>
+                  <EmoteText text={seg.text} emojiMap={previewEmojiMap} />
+                </span>
+              )
+            }
             if (seg.type === 'link') {
               return (
                 <a
