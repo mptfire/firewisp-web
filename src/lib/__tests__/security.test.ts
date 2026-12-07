@@ -2490,7 +2490,13 @@ describe('Full code-audit regression & security hardening', () => {
     expect(getBuiltinEmoteByKey(':fw_ohboy:')?.publicUrl).toBe(
       'https://firewisp.de/emotes/webp/ohboy.webp',
     )
-    expect(CUSTOM_REACTION_EMOTES).toHaveLength(32)
+    expect(getBuiltinEmoteByKey(':fw_bigredheart:')?.localSrc).toBe(
+      '/emotes/webp/bigredheart.webp',
+    )
+    expect(getBuiltinEmoteByKey(':fw_gm:')?.publicUrl).toBe(
+      'https://firewisp.de/emotes/webp/gm.webp',
+    )
+    expect(CUSTOM_REACTION_EMOTES).toHaveLength(34)
     expect(CUSTOM_REACTION_EMOTES.every((e) => e.shortcode.startsWith('fw_'))).toBe(true)
     expect(CUSTOM_REACTION_EMOTES.some((e) => e.shortcode.startsWith('wisp_'))).toBe(false)
     expect(CUSTOM_REACTION_EMOTES.some((e) => e.shortcode.startsWith('dogtoshi_'))).toBe(false)

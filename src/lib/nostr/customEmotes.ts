@@ -62,11 +62,13 @@ const FIREWISP_MANIFEST_TUPLES: readonly FireWispManifestTuple[] = [
   ['100', '100%', 'Words', '💯', 192, 96, '100 percent facts based'],
   ['ohboy', 'OH BOY', 'Words', 'OH BOY', 192, 96, 'ohboy oh boy'],
 
-  // Originals (4 — final row)
+  // Originals (6 — final rows)
   ['cool', 'Shades', 'Originals', '😎', 128, 128, 'cool shades sunglasses'],
   ['rocket', 'Rocket', 'Originals', '🚀', 128, 128, 'rocket moon launch'],
   ['heart', 'Purple heart', 'Originals', '💜', 128, 128, 'heart purple nostr love'],
+  ['bigredheart', 'Big red heart', 'Originals', '❤️', 128, 128, 'big red heart flame love'],
   ['hug', 'Love', 'Originals', '❤️', 128, 128, 'hug love heart'],
+  ['gm', 'GM', 'Originals', '☀️', 128, 128, 'gm good morning sunrise'],
 ] as const
 
 export const CUSTOM_REACTION_EMOTES: readonly CustomReactionEmote[] =

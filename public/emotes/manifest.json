@@ -372,6 +372,17 @@
     "png": "png/heart.png"
   },
   {
+    "id": "bigredheart",
+    "label": "Big red heart",
+    "group": "Originals",
+    "fallback": "❤️",
+    "shortcode": "fw_bigredheart",
+    "width": 128,
+    "height": 128,
+    "src": "webp/bigredheart.webp",
+    "small": "small/bigredheart.webp"
+  },
+  {
     "id": "hug",
     "label": "Love",
     "group": "Originals",
@@ -382,5 +393,16 @@
     "src": "webp/hug.webp",
     "small": "small/hug.webp",
     "png": "png/hug.png"
+  },
+  {
+    "id": "gm",
+    "label": "GM",
+    "group": "Originals",
+    "fallback": "☀️",
+    "shortcode": "fw_gm",
+    "width": 128,
+    "height": 128,
+    "src": "webp/gm.webp",
+    "small": "small/gm.webp"
   }
 ]
