@@ -1,8 +1,11 @@
+import { getIntlLocale } from './i18n/store'
+
 export interface FormatRelativeTimeOptions {
   nowSec?: number
   underMinuteLabel?: string
   includeWeeks?: boolean
   dateFormatOptions?: Intl.DateTimeFormatOptions
+  locale?: string
 }
 
 export function formatRelativeTime(
@@ -14,15 +17,17 @@ export function formatRelativeTime(
     underMinuteLabel,
     includeWeeks = true,
     dateFormatOptions,
+    locale,
   } = options
   const diff = Math.max(0, nowSec - unixSec)
   if (diff < 60) return underMinuteLabel ?? `${diff}s`
   if (diff < 3600) return `${Math.floor(diff / 60)}m`
   if (diff < 86400) return `${Math.floor(diff / 3600)}h`
   if (!includeWeeks || diff < 604800) return `${Math.floor(diff / 86400)}d`
+  const resolvedLocale = locale ?? getIntlLocale()
   return dateFormatOptions
-    ? new Date(unixSec * 1000).toLocaleDateString(undefined, dateFormatOptions)
-    : new Date(unixSec * 1000).toLocaleDateString()
+    ? new Date(unixSec * 1000).toLocaleDateString(resolvedLocale, dateFormatOptions)
+    : new Date(unixSec * 1000).toLocaleDateString(resolvedLocale)
 }
 
 export interface FormatCompactCountOptions {
@@ -30,6 +35,7 @@ export interface FormatCompactCountOptions {
   lowercaseK?: boolean
   stripTrailingZero?: boolean
   formatPlain?: boolean
+  locale?: string
 }
 
 export function formatCompactCount(
@@ -41,6 +47,7 @@ export function formatCompactCount(
     lowercaseK = false,
     stripTrailingZero = true,
     formatPlain = false,
+    locale,
   } = options
   const formatScaled = (val: number, suffix: string) => {
     const fixed = val.toFixed(1)
@@ -48,14 +55,30 @@ export function formatCompactCount(
   }
   if (n >= 1_000_000) return formatScaled(n / 1_000_000, 'M')
   if (n >= kThreshold) return formatScaled(n / 1_000, lowercaseK ? 'k' : 'K')
-  return formatPlain ? n.toLocaleString() : String(n)
+  return formatPlain ? n.toLocaleString(locale ?? getIntlLocale()) : String(n)
 }
 
-export function formatChatTime(unixSec: number): string {
-  return new Date(unixSec * 1000).toLocaleTimeString([], {
+export function formatChatTime(unixSec: number, locale?: string): string {
+  return new Date(unixSec * 1000).toLocaleTimeString(locale ?? getIntlLocale(), {
     hour: '2-digit',
     minute: '2-digit',
   })
+}
+
+export function formatDate(
+  unixSec: number,
+  options?: Intl.DateTimeFormatOptions,
+  locale?: string,
+): string {
+  return new Date(unixSec * 1000).toLocaleDateString(locale ?? getIntlLocale(), options)
+}
+
+export function formatNumber(
+  n: number,
+  options?: Intl.NumberFormatOptions,
+  locale?: string,
+): string {
+  return new Intl.NumberFormat(locale ?? getIntlLocale(), options).format(n)
 }
 
 export function formatClock(sec: number): string {

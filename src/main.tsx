@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import { App } from './App'
+import { initI18n } from './lib/i18n'
 import {
   applyThemeToDocument,
   readStoredThemePreference,
@@ -9,6 +10,7 @@ import {
 } from './lib/theme'
 import { useSettingsStore } from './lib/store/useSettingsStore'
 
+initI18n()
 applyThemeToDocument(readStoredThemePreference())
 subscribeThemeStorageSync((pref) => {
   useSettingsStore.getState().syncAppearanceFromStorage(pref)

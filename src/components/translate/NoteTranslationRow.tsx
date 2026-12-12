@@ -3,6 +3,7 @@ import { useTranslationSettingsStore } from '../../lib/store/useTranslationSetti
 import { useTranslationStore } from '../../lib/store/useTranslationStore';
 import { formatBytes } from '../../lib/translate/manifest';
 import { INITIAL_TRANSLATION_STATE } from '../../lib/translate/types';
+import { useT } from '../../lib/i18n';
 import { ModelDownloadModal } from './ModelDownloadModal';
 import { SourceLanguagePicker } from './SourceLanguagePicker';
 
@@ -24,6 +25,7 @@ export function useDisplayedNoteContent(eventId: string, originalContent: string
 }
 
 export const NoteTranslationRow: React.FC<NoteTranslationRowProps> = ({ eventId, content }) => {
+  const t = useT();
   const enabled = useTranslationSettingsStore((s) => s.enabled);
   const autoTranslate = useTranslationSettingsStore((s) => s.autoTranslate);
 
@@ -62,17 +64,19 @@ export const NoteTranslationRow: React.FC<NoteTranslationRowProps> = ({ eventId,
           }}
           className="text-neutral-400 underline-offset-2 hover:text-orange-400 hover:underline"
         >
-          Translate
+          {t('translate.translate')}
         </button>
       )}
 
-      {state.status === 'IDENTIFYING_LANGUAGE' && <span>Detecting language…</span>}
+      {state.status === 'IDENTIFYING_LANGUAGE' && <span>{t('translate.detecting_language')}</span>}
 
       {state.status === 'DOWNLOADING_MODEL' && (
         <span className="flex items-center gap-2">
           <span>
-            Downloading model ({formatBytes(state.downloadSizeBytes)})…{' '}
-            {Math.round(state.downloadProgress * 100)}%
+            {t('translate.downloading_with_size', [
+              formatBytes(state.downloadSizeBytes),
+              Math.round(state.downloadProgress * 100),
+            ])}
           </span>
           <button
             type="button"
@@ -82,14 +86,14 @@ export const NoteTranslationRow: React.FC<NoteTranslationRowProps> = ({ eventId,
             }}
             className="text-neutral-300 underline hover:text-white"
           >
-            Cancel
+            {t('btn.cancel')}
           </button>
         </span>
       )}
 
       {state.status === 'TRANSLATING' && (
         <span className="flex items-center gap-2">
-          <span>Translating…</span>
+          <span>{t('translate.translating')}</span>
           <button
             type="button"
             onClick={(e) => {
@@ -98,7 +102,7 @@ export const NoteTranslationRow: React.FC<NoteTranslationRowProps> = ({ eventId,
             }}
             className="text-neutral-300 underline hover:text-white"
           >
-            Cancel
+            {t('btn.cancel')}
           </button>
         </span>
       )}
@@ -107,8 +111,8 @@ export const NoteTranslationRow: React.FC<NoteTranslationRowProps> = ({ eventId,
         <>
           <span>
             {state.showingOriginal
-              ? 'Showing original'
-              : `Translated from ${state.sourceLanguage}`}
+              ? t('translate.showing_original')
+              : t('translate.translated_from', [state.sourceLanguage])}
           </span>
           <button
             type="button"
@@ -118,7 +122,7 @@ export const NoteTranslationRow: React.FC<NoteTranslationRowProps> = ({ eventId,
             }}
             className="text-orange-400 underline-offset-2 hover:underline"
           >
-            {state.showingOriginal ? 'Show translation' : 'Show original'}
+            {state.showingOriginal ? t('translate.show_translation') : t('translate.show_original')}
           </button>
           <button
             type="button"
@@ -128,14 +132,14 @@ export const NoteTranslationRow: React.FC<NoteTranslationRowProps> = ({ eventId,
             }}
             className="text-neutral-500 hover:text-neutral-300"
           >
-            Wrong language?
+            {t('translate.wrong_language_short')}
           </button>
         </>
       )}
 
       {state.status === 'SAME_LANGUAGE' && (
         <>
-          <span>Same language ({state.sourceLanguage})</span>
+          <span>{t('translate.same_language_with_name', [state.sourceLanguage])}</span>
           <button
             type="button"
             onClick={(e) => {
@@ -144,14 +148,14 @@ export const NoteTranslationRow: React.FC<NoteTranslationRowProps> = ({ eventId,
             }}
             className="text-neutral-500 hover:text-neutral-300"
           >
-            Choose language
+            {t('translate.choose_language')}
           </button>
         </>
       )}
 
       {state.status === 'ERROR' && (
         <>
-          <span className="text-red-400">{state.errorMessage || 'Translation failed'}</span>
+          <span className="text-red-400">{state.errorMessage || t('translate.failed')}</span>
           <button
             type="button"
             onClick={(e) => {
@@ -161,7 +165,7 @@ export const NoteTranslationRow: React.FC<NoteTranslationRowProps> = ({ eventId,
             }}
             className="text-orange-400 hover:underline"
           >
-            Retry
+            {t('btn.retry')}
           </button>
         </>
       )}

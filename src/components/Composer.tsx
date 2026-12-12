@@ -40,6 +40,7 @@ import { stripTrackingParamsInText } from '../lib/nostr/urlClean'
 import { extractYouTubeRefsFromText } from '../lib/nostr/youtube'
 import { buildZapPollTags, KIND_ZAP_POLL, type ZapPollType } from '../lib/nostr/zapPolls'
 import { useAuthStore } from '../lib/store/useAuthStore'
+import { useT } from '../lib/i18n'
 import { useLiveStore } from '../lib/store/useLiveStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
@@ -348,11 +349,13 @@ const ComposerPreview = memo(function ComposerPreview({
 
 export function Composer({
   replyTo,
-  placeholder = 'What is burning on your mind?',
+  placeholder,
   onPublished,
   compact = false,
 }: ComposerProps) {
+  const t = useT()
   const signer = useAuthStore((s) => s.signer)
+  const effectivePlaceholder = placeholder ?? t('compose.placeholder')
   const pubkey = useAuthStore((s) => s.pubkey)
   const openAuthModal = useAuthStore((s) => s.openAuthModal)
   const profile = useNostrStore((s) => (pubkey ? s.profiles[pubkey] : undefined))
@@ -857,7 +860,7 @@ export function Composer({
                   placeholder={
                     isPollActive
                       ? 'Ask a poll question… (Ctrl+Enter to post)'
-                      : `${placeholder} (Ctrl+Enter to post)`
+                      : `${effectivePlaceholder} (Ctrl+Enter to post)`
                   }
                   className="w-full rounded-xl bg-fw-surface-0 border-2 border-fw-outline-variant ring-1 ring-fw-outline-variant focus:ring-fw-primary/85 focus:border-fw-primary/45 shadow-[inset_0_2px_8px_rgba(0,0,0,0.75)] px-3.5 py-2.5 resize-none text-[15px] leading-relaxed text-fw-text placeholder-fw-muted focus:outline-none transition"
                 />
@@ -1272,7 +1275,7 @@ export function Composer({
               ) : (
                 <Send className="w-3.5 h-3.5" />
               )}
-              {publishing ? 'Publishing…' : replyTo ? 'Reply' : isPollActive ? 'Post Poll' : 'Post'}
+              {publishing ? t('compose.publishing') : replyTo ? t('compose.reply') : isPollActive ? t('compose.new_post') : t('compose.publish')}
             </button>
           </div>
         </div>

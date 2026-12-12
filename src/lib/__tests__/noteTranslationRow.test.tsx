@@ -147,14 +147,14 @@ describe('NoteTranslationRow UI', () => {
     );
 
     await act(async () => {
-      findButton(container, /^Show original$/)!.click();
+      findButton(container, /^Show original$/i)!.click();
     });
     expect(container.querySelector('[data-testid="note-body"]')?.textContent).toBe(
       'Guten Morgen, ich habe heute viel Zeit'
     );
 
     await act(async () => {
-      findButton(container, /^Show translation$/)!.click();
+      findButton(container, /^Show translation$/i)!.click();
     });
     expect(container.querySelector('[data-testid="note-body"]')?.textContent).toBe(
       'Good morning everyone'

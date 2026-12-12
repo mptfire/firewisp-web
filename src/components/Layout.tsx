@@ -32,6 +32,7 @@ import {
   FIREWISP_RELAY,
 } from '../lib/constants'
 import { isIosDevice } from '../lib/mediaAudio'
+import { useT } from '../lib/i18n'
 import { filterActiveLiveStreams } from '../lib/nostr/nip53'
 import { resolveProfileHexPubkey } from '../lib/nostr/profileView'
 import { isTopLevelNote, evaluateNoteSpam } from '../lib/nostr/spamFilter'
@@ -60,6 +61,7 @@ const SidebarAudioDeck = lazy(() =>
 )
 
 export function Layout({ children }: { children: ReactNode }) {
+  const t = useT()
   const location = useLocation()
   const isTheaterMode = location.pathname.startsWith('/live/')
   const profileRouteMatch = matchPath('/p/:pubkey', location.pathname)
@@ -372,7 +374,7 @@ export function Layout({ children }: { children: ReactNode }) {
   }> = [
     {
       to: '/',
-      label: 'Feed',
+      label: t('nav.feeds'),
       icon: NavFeedIcon,
       end: true,
       badge:
@@ -385,7 +387,7 @@ export function Layout({ children }: { children: ReactNode }) {
     },
     {
       to: '/notifications',
-      label: 'Notifications',
+      label: t('nav.notifications'),
       icon: NavNotificationsIcon,
       badge:
         unreadNotificationCount > 0
@@ -395,19 +397,19 @@ export function Layout({ children }: { children: ReactNode }) {
           : undefined,
       badgeTone: 'green',
     },
-    ...(pubkey ? [{ to: '/messages', label: 'Messages', icon: NavMessagesIcon }] : []),
-    { to: '/search', label: 'Search', icon: NavSearchIcon },
+    ...(pubkey ? [{ to: '/messages', label: t('nav.messages'), icon: NavMessagesIcon }] : []),
+    { to: '/search', label: t('nav.search'), icon: NavSearchIcon },
     {
       to: '/live',
-      label: 'Live',
+      label: t('nav.live'),
       icon: NavLiveIcon,
       badge: liveCount > 0 ? liveCount : undefined,
       badgeTone: 'red',
     },
-    ...(showBookmarksNav ? [{ to: '/bookmarks', label: 'Bookmarks', icon: NavBookmarksIcon }] : []),
-    ...(pubkey ? [{ to: '/lists', label: 'Lists', icon: NavListsIcon }] : []),
-    ...(pubkey ? [{ to: `/p/${pubkey}`, label: 'Profile', icon: NavProfileIcon }] : []),
-    { to: '/settings', label: 'Settings', icon: NavSettingsIcon },
+    ...(showBookmarksNav ? [{ to: '/bookmarks', label: t('nav.bookmarks'), icon: NavBookmarksIcon }] : []),
+    ...(pubkey ? [{ to: '/lists', label: t('nav.lists'), icon: NavListsIcon }] : []),
+    ...(pubkey ? [{ to: `/p/${pubkey}`, label: t('nav.profile'), icon: NavProfileIcon }] : []),
+    { to: '/settings', label: t('nav.settings'), icon: NavSettingsIcon },
   ]
 
   return (
@@ -798,7 +800,7 @@ export function Layout({ children }: { children: ReactNode }) {
           {
             to: '/',
             icon: NavFeedIcon,
-            label: 'Feed',
+            label: t('nav.feeds'),
             end: true,
             badge:
               pendingFeedCount > 0
@@ -810,11 +812,11 @@ export function Layout({ children }: { children: ReactNode }) {
               pendingFeedCount > 0 ? `${pendingFeedCount} new feed posts` : undefined,
             tone: 'orange' as 'red' | 'green' | 'orange' | undefined,
           },
-          { to: '/search', icon: NavSearchIcon, label: 'Search' },
+          { to: '/search', icon: NavSearchIcon, label: t('nav.search') },
           {
             to: '/live',
             icon: NavLiveIcon,
-            label: 'Live',
+            label: t('nav.live'),
             badge: liveCount > 0 ? liveCount : undefined,
             badgeLabel: liveCount > 0 ? `${liveCount} live streams` : undefined,
             tone: 'red' as const,
@@ -822,7 +824,7 @@ export function Layout({ children }: { children: ReactNode }) {
           {
             to: '/notifications',
             icon: NavNotificationsIcon,
-            label: 'Alerts',
+            label: t('nav.notifications'),
             badge:
               unreadNotificationCount > 0
                 ? unreadNotificationCount > 99

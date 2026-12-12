@@ -3,6 +3,7 @@ import {
   SUPPORTED_TRANSLATION_LANGS,
   displayLanguageName,
 } from '../../lib/translate/manifest';
+import { useT } from '../../lib/i18n';
 
 interface SourceLanguagePickerProps {
   open: boolean;
@@ -17,6 +18,7 @@ export const SourceLanguagePicker: React.FC<SourceLanguagePickerProps> = ({
   onSelect,
   onCancel,
 }) => {
+  const t = useT();
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -42,11 +44,10 @@ export const SourceLanguagePicker: React.FC<SourceLanguagePickerProps> = ({
     >
       <div className="w-full max-w-sm rounded-xl border border-neutral-700 bg-neutral-900 p-5 text-neutral-100 shadow-2xl">
         <h3 id="fw-translate-src-title" className="text-base font-semibold">
-          Choose note language
+          {t('translate.picker_title')}
         </h3>
         <p className="mt-1 text-xs text-neutral-400">
-          Language could not be detected automatically. Select the source language to translate into{' '}
-          {displayLanguageName(targetCode)}.
+          {t('translate.picker_subtitle', [displayLanguageName(targetCode)])}
         </p>
 
         <div className="mt-3 grid max-h-64 grid-cols-2 gap-1.5 overflow-y-auto pr-1">
@@ -69,7 +70,7 @@ export const SourceLanguagePicker: React.FC<SourceLanguagePickerProps> = ({
             onClick={onCancel}
             className="rounded-lg border border-neutral-700 px-3 py-1.5 text-xs text-neutral-300 hover:bg-neutral-800"
           >
-            Cancel
+            {t('btn.cancel')}
           </button>
         </div>
       </div>

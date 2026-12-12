@@ -48,6 +48,7 @@ import { FireWispEmoteGrid } from './emotes/FireWispEmoteGrid'
 import { buildEmojiMapFromRecord, extractNip30EmojiMap } from '../lib/emotes/nip30'
 import { EmoteText } from './emotes/EmoteText'
 import { NoteTranslationRow, useDisplayedNoteContent } from './translate/NoteTranslationRow'
+import { useT } from '../lib/i18n'
 import { buildLiveATag, encodeLiveNaddr, isLiveStreamFresh } from '../lib/nostr/nip53'
 import { nostrPool } from '../lib/nostr/pool'
 import { verifyEventPow } from '../lib/crypto/nip13'
@@ -836,6 +837,7 @@ export const NoteCard = memo(function NoteCard({
   hideParentPreview = false,
   showWotBadge = false,
 }: NoteCardProps) {
+  const t = useT()
   const navigate = useNavigate()
   const profile = useNostrStore((s) => s.profiles[event.pubkey])
   const reposterProfile = useNostrStore((s) =>
@@ -1199,7 +1201,7 @@ export const NoteCard = memo(function NoteCard({
                 <button
                   onClick={() => setMenuOpen((o) => !o)}
                   className="p-1 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-3 cursor-pointer"
-                  aria-label="More options"
+                  aria-label={t('note.more_options')}
                   aria-expanded={menuOpen}
                 >
                   <MoreHorizontal className="w-4 h-4" />
@@ -1416,7 +1418,7 @@ export const NoteCard = memo(function NoteCard({
                     onClick={() => setExpanded(true)}
                     className="text-xs font-semibold text-fw-accent-text hover:underline cursor-pointer"
                   >
-                    Show more
+                    {t('note.show_more')}
                   </button>
                 </div>
               )}
@@ -1622,8 +1624,8 @@ export const NoteCard = memo(function NoteCard({
               to={`/e/${event.id}`}
               onPointerDown={() => prefetchThreadOnIntent(event.id)}
               className="flex items-center gap-1.5 text-xs hover:text-fw-accent-text transition p-1.5 -ml-1.5 rounded-lg"
-              title="Reply / Open thread"
-              aria-label={`Reply${replyCount > 0 ? ` (${replyCount})` : ''}`}
+              title={t('note.reply')}
+              aria-label={`${t('note.reply')}${replyCount > 0 ? ` (${replyCount})` : ''}`}
             >
               <MessageCircle className="w-4 h-4" />
               {replyCount > 0 && <span className="tabular-nums">{replyCount}</span>}
@@ -1710,8 +1712,8 @@ export const NoteCard = memo(function NoteCard({
                     ref={reactTriggerRef}
                     type="button"
                     onClick={() => setReactPickerOpen((o) => !o)}
-                    title="React (mines NIP-13 PoW if enabled)"
-                    aria-label={`React${reactionCount > 0 ? ` (${reactionCount})` : ''}`}
+                    title={t('note.react')}
+                    aria-label={`${t('note.react')}${reactionCount > 0 ? ` (${reactionCount})` : ''}`}
                     aria-expanded={reactPickerOpen}
                     aria-haspopup="menu"
                     className={`flex items-center gap-1.5 text-xs p-1.5 rounded-lg transition cursor-pointer ${

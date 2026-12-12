@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { formatBytes } from '../../lib/translate/manifest';
+import { useT } from '../../lib/i18n';
 
 interface ModelDownloadModalProps {
   open: boolean;
@@ -20,6 +21,7 @@ export const ModelDownloadModal: React.FC<ModelDownloadModalProps> = ({
   onConfirm,
   onCancel,
 }) => {
+  const t = useT();
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -43,28 +45,29 @@ export const ModelDownloadModal: React.FC<ModelDownloadModalProps> = ({
     >
       <div className="w-full max-w-md rounded-xl border border-neutral-700 bg-neutral-900 p-5 text-neutral-100 shadow-2xl">
         <h3 id="fw-translate-dl-title" className="text-base font-semibold">
-          Download offline translation model?
+          {t('translate.modal_title')}
         </h3>
         <p className="mt-2 text-sm text-neutral-300">
-          Translate from <span className="font-medium text-neutral-100">{sourceLanguage}</span> to{' '}
-          <span className="font-medium text-neutral-100">{targetLanguage}</span> locally in your
-          browser. No note text leaves your device.
+          {t('translate.modal_body', [sourceLanguage, targetLanguage])}
         </p>
 
         <div className="mt-3 rounded-lg border border-neutral-800 bg-neutral-950/60 p-3 text-xs text-neutral-300">
           <div className="flex justify-between">
-            <span>Download size</span>
+            <span>{t('translate.modal_download_size')}</span>
             <span className="font-mono font-semibold text-neutral-100">
               {formatBytes(downloadSizeBytes)}
             </span>
           </div>
           <div className="mt-1 flex justify-between">
-            <span>Model{requiredPairs.length > 1 ? 's (via English pivot)' : ''}</span>
+            <span>
+              {requiredPairs.length > 1
+                ? t('translate.modal_model_pivot')
+                : t('translate.modal_model_single')}
+            </span>
             <span className="font-mono text-neutral-200">{requiredPairs.join(' + ')}</span>
           </div>
           <p className="mt-2 text-[11px] text-neutral-400">
-            SHA-256 verified from firewisp.de/models. Cached locally and deletable anytime in
-            Settings → Translation.
+            {t('translate.modal_privacy_note')}
           </p>
         </div>
 
@@ -74,14 +77,14 @@ export const ModelDownloadModal: React.FC<ModelDownloadModalProps> = ({
             onClick={onCancel}
             className="rounded-lg border border-neutral-700 px-3 py-1.5 text-sm text-neutral-300 hover:bg-neutral-800"
           >
-            Cancel
+            {t('btn.cancel')}
           </button>
           <button
             type="button"
             onClick={onConfirm}
             className="rounded-lg bg-orange-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-orange-500"
           >
-            Download ({formatBytes(downloadSizeBytes)})
+            {t('translate.modal_confirm_size', [formatBytes(downloadSizeBytes)])}
           </button>
         </div>
       </div>
