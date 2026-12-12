@@ -126,9 +126,36 @@ async function runPartADistChecks(browser) {
     const manifestCheck = await page.evaluate(async () => {
       const r = await fetch('/models/manifest.json');
       const j = await r.json();
-      return { status: r.status, ct: r.headers.get('content-type'), pairs: j.pairs?.length };
+      const pairs = j.pairs ?? [];
+      // Structural integrity is a stronger guarantee than a hard-coded count:
+      // every pair must carry >=3 files, each with a valid SHA-256 and size.
+      const malformed = pairs.filter(
+        (p) =>
+          !Array.isArray(p.files) ||
+          p.files.length < 3 ||
+          p.files.some(
+            (f) => !/^[0-9a-f]{64}$/.test(f.compressedSha256 ?? '') || !(f.compressedBytes > 0)
+          )
+      ).map((p) => p.pair);
+      return {
+        status: r.status,
+        ct: r.headers.get('content-type'),
+        schemaVersion: j.schemaVersion,
+        pairs: pairs.length,
+        malformed,
+        ids: pairs.map((p) => p.pair),
+      };
     });
-    if (manifestCheck.status !== 200 || manifestCheck.pairs !== 40) {
+    if (
+      manifestCheck.status !== 200 ||
+      !String(manifestCheck.ct ?? '').includes('application/json') ||
+      manifestCheck.schemaVersion !== 2 ||
+      manifestCheck.pairs < 75 ||
+      manifestCheck.malformed.length !== 0 ||
+      // esen is exercised below; roen proves the 2026-12 European batch is wired.
+      !manifestCheck.ids.includes('esen') ||
+      !manifestCheck.ids.includes('roen')
+    ) {
       throw new Error(`Manifest check failed: ${JSON.stringify(manifestCheck)}`);
     }
 
