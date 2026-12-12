@@ -15,7 +15,12 @@ if [[ ! -f "$REPO_ROOT/dist/index.html" ]]; then
   exit 1
 fi
 
-rsync -av --delete --exclude='.well-known/' \
+# --exclude='advent/': the Advent calendar is a SEPARATE live app served from
+# /srv/firewisp.rtard.de/advent (Caddy handle_path /advent/*). It is not part of
+# this build, so --delete would otherwise destroy it.
+# --delay-updates: stage transfers then move into place at the end, so index.html
+# and its hashed chunks land together (no window pointing at missing assets).
+rsync -av --delete --delay-updates --exclude='.well-known/' --exclude='advent/' \
   -e "ssh -i $SSH_KEY -o BatchMode=yes" \
   "$REPO_ROOT/dist/" "$REMOTE_TARGET"
 
