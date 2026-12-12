@@ -168,6 +168,7 @@ export const ANDROID_TO_WEB_KEY_MAP = {
   'settings.auto_translate_desc': 'settings_auto_translate_description',
   'settings.translation_target': 'settings_translation_target',
   'settings.offline_models': 'settings_offline_models',
+  'settings.translation_download_model': 'settings_download_model',
   'settings.models_used': 'settings_models_used',
   'settings.blossom_title': 'blossom_title',
   'settings.pow_description': 'pow_description',
@@ -320,6 +321,23 @@ export const WEB_ONLY_EN_STRINGS = {
   'settings.translation_storage_used': '{0} used',
   'settings.translation_no_models': 'No offline models downloaded yet. Tap "Translate" on any note to download a verified model on demand.',
   'settings.translation_deleting': 'Deleting…',
+
+  // Translation mode toggle: plain On/Off (the old "Offline / Disabled" pair read
+  // like two failure states rather than an on/off switch). "On-device" stays in the
+  // subtitle so the privacy property is still stated.
+  'settings.translation_on': 'On',
+  'settings.translation_off': 'Off',
+
+  // Model manager: proactive download of any available pair from Settings.
+  'settings.translation_available_models': 'Available models ({0})',
+  'settings.translation_available_desc': 'Download a language pair to translate notes offline. Verified by SHA-256 and stored only on this device.',
+  'settings.translation_show_available': 'Show available models',
+  'settings.translation_hide_available': 'Hide available models',
+  'settings.translation_installed_badge': 'Installed',
+  'settings.translation_filter_all': 'All languages',
+  'settings.translation_manifest_failed': 'Could not load the model list. Check your connection and retry.',
+  'settings.translation_loading_manifest': 'Loading model list…',
+  'btn.download': 'Download',
 
   // Common web-only navigation/bookmarks
   'nav.bookmarks': 'Bookmarks',

@@ -141,7 +141,7 @@ describe('TranslationSection settings UI', () => {
     expect(useTranslationSettingsStore.getState().targetLanguage).toBe('de');
 
     await act(async () => {
-      findButton(container, /^Disabled$/)!.click();
+      findButton(container, /^Off$/)!.click();
     });
     expect(useTranslationSettingsStore.getState().enabled).toBe(false);
     expect(useTranslationSettingsStore.getState().autoTranslate).toBe(false);
@@ -162,5 +162,86 @@ describe('TranslationSection settings UI', () => {
     expect(container.querySelector('[role="alert"]')?.textContent).toContain(
       'WebAssembly SIMD missing'
     );
+  });
+
+  it('model manager lists available pairs, marks installed, and downloads on click', async () => {
+    const downloadMock = vi.fn(async (_pair: string) => {});
+    useTranslationStore.setState({
+      downloadModel: downloadMock,
+      manifest: {
+        schemaVersion: 2,
+        commitSha: 'test-sha',
+        baseUrl: 'https://firewisp.de/models',
+        pairs: [
+          {
+            pair: 'esen',
+            source: 'es',
+            target: 'en',
+            tier: 'v2.0',
+            totalCompressedBytes: 25_690_873,
+            files: [],
+          },
+          {
+            pair: 'roen',
+            source: 'ro',
+            target: 'en',
+            tier: 'v2.0',
+            totalCompressedBytes: 13_000_000,
+            files: [],
+          },
+        ],
+      } as unknown as ReturnType<typeof useTranslationStore.getState>['manifest'],
+    });
+
+    await act(async () => {
+      root.render(<TranslationSection />);
+    });
+    await flush();
+
+    // Collapsed by default: no available-model rows yet.
+    expect(container.textContent).not.toContain('Romanian → English');
+
+    await act(async () => {
+      findButton(container, /Show available models/)!.click();
+    });
+    await flush();
+
+    expect(container.textContent).toContain('Available models (2)');
+    expect(container.textContent).toContain('Romanian → English');
+    expect(container.textContent).toContain('Installed');
+
+    // The uninstalled pair offers Download; the installed one does not.
+    // Scope to the Available-models list: the Installed-models section above it
+    // also renders a "Spanish → English" row (with Delete, but no Installed badge).
+    const availableList = Array.from(container.querySelectorAll('ul')).find((ul) =>
+      (ul.textContent ?? '').includes('Romanian → English')
+    )!;
+    const rows = Array.from(availableList.querySelectorAll('li'));
+    const roRow = rows.find((r) => (r.textContent ?? '').includes('Romanian → English'))!;
+    const esRow = rows.find((r) => (r.textContent ?? '').includes('Spanish → English'))!;
+    expect(roRow.textContent).toContain('Download');
+    expect(esRow.textContent).toContain('Installed');
+    expect(esRow.textContent).not.toContain('Download');
+
+    await act(async () => {
+      Array.from(roRow.querySelectorAll('button'))
+        .find((b) => /Download/.test(b.textContent ?? ''))!
+        .click();
+    });
+    expect(downloadMock).toHaveBeenCalledWith('roen');
+  });
+
+  it('labels the mode toggle On/Off (not Offline/Disabled)', async () => {
+    await act(async () => {
+      root.render(<TranslationSection />);
+    });
+    await flush();
+
+    expect(findButton(container, /^On$/)).toBeTruthy();
+    expect(findButton(container, /^Off$/)).toBeTruthy();
+    expect(findButton(container, /^Offline$/)).toBeUndefined();
+    expect(findButton(container, /^Disabled$/)).toBeUndefined();
+    // The on-device property is still stated, in the subtitle.
+    expect(container.textContent).toContain('Offline (on-device WASM)');
   });
 });
