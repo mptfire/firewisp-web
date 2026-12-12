@@ -1,0 +1,187 @@
+import React, { useEffect } from 'react';
+import { useTranslationSettingsStore } from '../../lib/store/useTranslationSettingsStore';
+import { useTranslationStore } from '../../lib/store/useTranslationStore';
+import { formatBytes } from '../../lib/translate/manifest';
+import { INITIAL_TRANSLATION_STATE } from '../../lib/translate/types';
+import { ModelDownloadModal } from './ModelDownloadModal';
+import { SourceLanguagePicker } from './SourceLanguagePicker';
+
+export interface NoteTranslationRowProps {
+  eventId: string;
+  content: string;
+}
+
+/**
+ * Returns translated text when DONE and not toggled back to original.
+ * Preserves all :fw_*: and NIP-30 tokens for NoteCard's existing body renderer.
+ */
+export function useDisplayedNoteContent(eventId: string, originalContent: string): string {
+  const state = useTranslationStore((s) => s.states[eventId]);
+  if (state?.status === 'DONE' && !state.showingOriginal && state.translatedText) {
+    return state.translatedText;
+  }
+  return originalContent;
+}
+
+export const NoteTranslationRow: React.FC<NoteTranslationRowProps> = ({ eventId, content }) => {
+  const enabled = useTranslationSettingsStore((s) => s.enabled);
+  const autoTranslate = useTranslationSettingsStore((s) => s.autoTranslate);
+
+  const state = useTranslationStore((s) => s.states[eventId] ?? INITIAL_TRANSLATION_STATE);
+  const translate = useTranslationStore((s) => s.translate);
+  const translateWithSource = useTranslationStore((s) => s.translateWithSource);
+  const requestSourceLanguageSelection = useTranslationStore(
+    (s) => s.requestSourceLanguageSelection
+  );
+  const confirmDownloadAndTranslate = useTranslationStore((s) => s.confirmDownloadAndTranslate);
+  const cancelDownloadPrompt = useTranslationStore((s) => s.cancelDownloadPrompt);
+  const cancelTranslation = useTranslationStore((s) => s.cancelTranslation);
+  const toggleShowOriginal = useTranslationStore((s) => s.toggleShowOriginal);
+
+  // Opt-in auto-translate: strictly allowDownloadPrompt = false (installed models only)
+  useEffect(() => {
+    if (!enabled || !autoTranslate) return;
+    if (!content.trim()) return;
+    if (state.status !== 'IDLE') return;
+    void translate(eventId, content, false);
+  }, [enabled, autoTranslate, eventId, content, state.status, translate]);
+
+  if (!enabled || !content.trim()) return null;
+
+  return (
+    <div
+      className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-neutral-400"
+      data-testid={`note-translation-row-${eventId}`}
+    >
+      {state.status === 'IDLE' && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            void translate(eventId, content, true);
+          }}
+          className="text-neutral-400 underline-offset-2 hover:text-orange-400 hover:underline"
+        >
+          Translate
+        </button>
+      )}
+
+      {state.status === 'IDENTIFYING_LANGUAGE' && <span>Detecting language…</span>}
+
+      {state.status === 'DOWNLOADING_MODEL' && (
+        <span className="flex items-center gap-2">
+          <span>
+            Downloading model ({formatBytes(state.downloadSizeBytes)})…{' '}
+            {Math.round(state.downloadProgress * 100)}%
+          </span>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              cancelDownloadPrompt(eventId);
+            }}
+            className="text-neutral-300 underline hover:text-white"
+          >
+            Cancel
+          </button>
+        </span>
+      )}
+
+      {state.status === 'TRANSLATING' && (
+        <span className="flex items-center gap-2">
+          <span>Translating…</span>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              cancelTranslation(eventId);
+            }}
+            className="text-neutral-300 underline hover:text-white"
+          >
+            Cancel
+          </button>
+        </span>
+      )}
+
+      {state.status === 'DONE' && (
+        <>
+          <span>
+            {state.showingOriginal
+              ? 'Showing original'
+              : `Translated from ${state.sourceLanguage}`}
+          </span>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              toggleShowOriginal(eventId);
+            }}
+            className="text-orange-400 underline-offset-2 hover:underline"
+          >
+            {state.showingOriginal ? 'Show translation' : 'Show original'}
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              requestSourceLanguageSelection(eventId);
+            }}
+            className="text-neutral-500 hover:text-neutral-300"
+          >
+            Wrong language?
+          </button>
+        </>
+      )}
+
+      {state.status === 'SAME_LANGUAGE' && (
+        <>
+          <span>Same language ({state.sourceLanguage})</span>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              requestSourceLanguageSelection(eventId);
+            }}
+            className="text-neutral-500 hover:text-neutral-300"
+          >
+            Choose language
+          </button>
+        </>
+      )}
+
+      {state.status === 'ERROR' && (
+        <>
+          <span className="text-red-400">{state.errorMessage || 'Translation failed'}</span>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              cancelDownloadPrompt(eventId);
+              void translate(eventId, content, true);
+            }}
+            className="text-orange-400 hover:underline"
+          >
+            Retry
+          </button>
+        </>
+      )}
+
+      <SourceLanguagePicker
+        open={state.status === 'NEEDS_SOURCE_LANGUAGE'}
+        targetCode={state.targetCode}
+        onSelect={(srcCode) => void translateWithSource(eventId, content, srcCode, true)}
+        onCancel={() => cancelDownloadPrompt(eventId)}
+      />
+
+      <ModelDownloadModal
+        open={state.status === 'NEEDS_MODEL_DOWNLOAD'}
+        sourceLanguage={state.sourceLanguage}
+        targetLanguage={state.targetLanguage}
+        requiredPairs={state.requiredPairs}
+        downloadSizeBytes={state.downloadSizeBytes}
+        onConfirm={() => void confirmDownloadAndTranslate(eventId, content)}
+        onCancel={() => cancelDownloadPrompt(eventId)}
+      />
+    </div>
+  );
+};

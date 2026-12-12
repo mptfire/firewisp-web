@@ -52,6 +52,8 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
-    include: ['src/**/*.test.ts'],
+    // Bounded fix (owner-approved jsdom path): include .tsx component tests
+    // (P4/P5 use @vitest-environment jsdom docblocks) alongside node-env .ts tests.
+    include: ['src/**/*.test.{ts,tsx}'],
   },
 })

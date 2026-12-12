@@ -47,6 +47,7 @@ import { AnchoredPopover } from './AnchoredPopover'
 import { FireWispEmoteGrid } from './emotes/FireWispEmoteGrid'
 import { buildEmojiMapFromRecord, extractNip30EmojiMap } from '../lib/emotes/nip30'
 import { EmoteText } from './emotes/EmoteText'
+import { NoteTranslationRow, useDisplayedNoteContent } from './translate/NoteTranslationRow'
 import { buildLiveATag, encodeLiveNaddr, isLiveStreamFresh } from '../lib/nostr/nip53'
 import { nostrPool } from '../lib/nostr/pool'
 import { verifyEventPow } from '../lib/crypto/nip13'
@@ -915,6 +916,14 @@ export const NoteCard = memo(function NoteCard({
   const powBits = useMemo(() => verifyEventPow(event.id, event.tags), [event.id, event.tags])
   const blockHeight = useMemo(() => extractEventBlockHeight(event), [event])
   const parsed = useMemo(() => parseNoteContent(event), [event])
+  const displayedContent = useDisplayedNoteContent(event.id, event.content)
+  const bodySegments = useMemo(
+    () =>
+      displayedContent === event.content
+        ? parsed.segments
+        : parseNoteContent({ ...event, content: displayedContent }).segments,
+    [displayedContent, event, parsed]
+  )
   const eventEmojiMap = useMemo(() => extractNip30EmojiMap(event.tags), [event.tags])
   const authorEmojiMap = useMemo(
     () => buildEmojiMapFromRecord(profile?.emojis),
@@ -1317,7 +1326,7 @@ export const NoteCard = memo(function NoteCard({
                   isLongNote && !expanded ? 'max-h-72 overflow-hidden' : ''
                 }`}
               >
-                {parsed.segments.map((seg, i) => {
+                {bodySegments.map((seg, i) => {
                   if (seg.type === 'text') {
                     return <EmoteText key={i} text={seg.text} emojiMap={eventEmojiMap} />
                   }
@@ -1413,6 +1422,8 @@ export const NoteCard = memo(function NoteCard({
               )}
             </div>
           )}
+
+          <NoteTranslationRow eventId={event.id} content={event.content} />
 
           {/* Author's active livestream preview card for #livestream / /live announcement notes */}
           {matchedAuthorLive && (

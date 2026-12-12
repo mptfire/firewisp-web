@@ -27,6 +27,7 @@ import {
 import { AboutSection } from '../components/settings/AboutSection'
 import { AndroidSection } from '../components/settings/AndroidSection'
 import { AppearanceSection } from '../components/settings/AppearanceSection'
+import { TranslationSection } from '../components/settings/TranslationSection'
 import { BlossomSection } from '../components/settings/BlossomSection'
 import { PowSection } from '../components/settings/PowSection'
 import { SettingsSection } from '../components/settings/SettingsSection'
@@ -557,6 +558,10 @@ export function SettingsPage() {
         isOpen={Boolean(openSections['appearance'])}
         onToggle={toggleSection}
       />
+
+      {/* Offline note translation (P5): mode, target language, auto-translate,
+          active downloads with cancel, installed models with delete, storage used */}
+      <TranslationSection />
 
       {/* Optional Feed Tabs */}
       <SettingsSection

@@ -1,0 +1,78 @@
+import React, { useEffect } from 'react';
+import {
+  SUPPORTED_TRANSLATION_LANGS,
+  displayLanguageName,
+} from '../../lib/translate/manifest';
+
+interface SourceLanguagePickerProps {
+  open: boolean;
+  targetCode: string;
+  onSelect: (sourceCode: string) => void;
+  onCancel: () => void;
+}
+
+export const SourceLanguagePicker: React.FC<SourceLanguagePickerProps> = ({
+  open,
+  targetCode,
+  onSelect,
+  onCancel,
+}) => {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCancel();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onCancel]);
+
+  if (!open) return null;
+
+  const options = SUPPORTED_TRANSLATION_LANGS.filter((code) => code !== targetCode);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="fw-translate-src-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onCancel();
+      }}
+    >
+      <div className="w-full max-w-sm rounded-xl border border-neutral-700 bg-neutral-900 p-5 text-neutral-100 shadow-2xl">
+        <h3 id="fw-translate-src-title" className="text-base font-semibold">
+          Choose note language
+        </h3>
+        <p className="mt-1 text-xs text-neutral-400">
+          Language could not be detected automatically. Select the source language to translate into{' '}
+          {displayLanguageName(targetCode)}.
+        </p>
+
+        <div className="mt-3 grid max-h-64 grid-cols-2 gap-1.5 overflow-y-auto pr-1">
+          {options.map((code) => (
+            <button
+              key={code}
+              type="button"
+              onClick={() => onSelect(code)}
+              className="rounded-lg border border-neutral-800 bg-neutral-950/50 px-2.5 py-1.5 text-left text-xs text-neutral-200 hover:border-orange-500/60 hover:bg-neutral-800"
+            >
+              <span>{displayLanguageName(code)}</span>
+              <span className="ml-1 font-mono text-[10px] text-neutral-500">{code}</span>
+            </button>
+          ))}
+        </div>
+
+        <div className="mt-4 flex justify-end">
+          <button
+            type="button"
+            onClick={onCancel}
+            className="rounded-lg border border-neutral-700 px-3 py-1.5 text-xs text-neutral-300 hover:bg-neutral-800"
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
