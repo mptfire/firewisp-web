@@ -708,7 +708,11 @@ describe('Step 5b: Deep Archive Search', () => {
       strictRelayOnly: false,
     })
     expect(deepMerged.addedPublicArchives).toEqual([...ARCHIVE_HISTORY_RELAYS])
-    expect(deepMerged.relays).toContain('wss://nostr.wine')
+    expect(deepMerged.relays).toContain('wss://relay.nostr.band')
+    // Regression guard: nostr.wine is paywalled (NIP-11 payment_required: true) with
+    // created_at_upper_limit: 300, so unauthenticated clients see only the last five
+    // minutes. It can never serve deep-archive history and must not come back.
+    expect(deepMerged.relays).not.toContain('wss://nostr.wine')
 
     const strictMerged = mergeAuthorArchiveRelays({
       configuredRelays: ['ws://127.0.0.1:4869', 'wss://relay.firewisp.de'],

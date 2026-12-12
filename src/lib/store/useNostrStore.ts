@@ -4128,7 +4128,9 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       }
 
       if (forYouIncludeTopics && followedHashtags.length > 0) {
-        const curatedTagRelays = ['wss://nostr.wine', FIREWISP_RELAY]
+        // nostr.wine removed: it is paywalled with created_at_upper_limit: 300, so it
+        // could not contribute to a since: since24h hashtag query anyway.
+        const curatedTagRelays = [FIREWISP_RELAY]
         for (let i = 0; i < Math.min(followedHashtags.length, 20); i += 10) {
           suppQueries.push(
             nostrPool

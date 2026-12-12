@@ -4,9 +4,12 @@ import type { LiveActivity } from './nip53'
 import { resolveDirectPubkey } from './profileSearch'
 import { sanitizeOutboxRelayUrl } from './relayHealth'
 
+// `wss://relay.nostr.wine` was removed: the hostname has no DNS record at all, and
+// the canonical `wss://nostr.wine` is a paid relay whose NIP-11 advertises
+// `payment_required: true` plus `created_at_upper_limit: 300` — unauthenticated
+// clients can only query the last five minutes, which cannot serve history search.
 export const EXTRA_NIP50_SEARCH_RELAYS = [
   'wss://search.nos.today',
-  'wss://relay.nostr.wine',
   'wss://antiprimal.net',
 ] as const
 
@@ -57,7 +60,7 @@ const DATE_RANGE_SECONDS: Record<Exclude<SearchDateRange, 'any'>, number> = {
 
 /**
  * Combines configured read relays with public NIP-50 search relays (`search.nos.today`,
- * `relay.nostr.wine`, `antiprimal.net`). Strictly returns user read relays only when `strictRelayOnly` is true.
+ * `antiprimal.net`). Strictly returns user read relays only when `strictRelayOnly` is true.
  */
 export function getSearchRelays(
   readRelays: readonly string[],

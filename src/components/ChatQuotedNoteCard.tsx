@@ -41,13 +41,15 @@ export function fetchQuotedEventOnce(eventId: string, bech32?: string): Promise<
   }
 
   const hints = bech32 ? extractNeventHintsFromBech32(bech32) : { relays: [] as string[] }
+  // nostr.wine removed: paywalled with a 300-second unauthenticated window, so it
+  // cannot return a quoted note that is older than five minutes. The union below
+  // (nevent hints + user read relays + defaults) already provides ample coverage.
   const relays = [
     ...new Set([
       ...hints.relays,
       ...useSettingsStore.getState().getReadRelays(),
       ...store.userReadRelays,
       ...DEFAULT_RELAYS.filter((r) => r.read).map((r) => r.url),
-      'wss://nostr.wine',
     ]),
   ].slice(0, 10)
 

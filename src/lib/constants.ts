@@ -8,7 +8,6 @@ export const FIREWISP_RELAY = 'wss://relay.firewisp.de'
 export const TRENDING_RELAY = 'wss://trending.relays.land'
 export const CURATED_EXPLORE_RELAYS = [
   FIREWISP_RELAY,
-  'wss://nostr.wine',
   'wss://relay.primal.net',
   TRENDING_RELAY,
 ]

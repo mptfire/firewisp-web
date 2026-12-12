@@ -14,7 +14,6 @@ export const THREAD_SWEEP_RELAYS = [
   'wss://nos.lol',
   'wss://relay.primal.net',
   'wss://relay.snort.social',
-  'wss://nostr.wine',
   'wss://relay.nostr.band',
   'wss://offchain.pub',
   'wss://nostr.mom',

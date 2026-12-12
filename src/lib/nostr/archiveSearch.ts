@@ -12,8 +12,11 @@ import { sanitizeOutboxRelayUrl } from './relayHealth'
 import { isReplyNoteEvent, type SearchReplyFilter } from './searchHelpers'
 
 export const ARCHIVE_SEARCH_KINDS = [1, 6, 16, 20, 21, 22, 1111, 6969] as const
+// `wss://nostr.wine` was removed from the FRONT of this list: deep archive search
+// scans full note history, but that relay's NIP-11 declares `payment_required: true`
+// and `created_at_upper_limit: 300`, so unauthenticated clients can only ever see
+// the last five minutes. It could never return archive results.
 export const ARCHIVE_HISTORY_RELAYS = [
-  'wss://nostr.wine',
   'wss://relay.nostr.band',
   'wss://relay.damus.io',
   'wss://nos.lol',
