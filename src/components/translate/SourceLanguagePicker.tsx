@@ -1,8 +1,9 @@
 import React, { useEffect } from 'react';
 import {
-  SUPPORTED_TRANSLATION_LANGS,
   displayLanguageName,
+  translatableSourceLanguages,
 } from '../../lib/translate/manifest';
+import { useTranslationStore } from '../../lib/store/useTranslationStore';
 import { useT } from '../../lib/i18n';
 
 interface SourceLanguagePickerProps {
@@ -19,6 +20,9 @@ export const SourceLanguagePicker: React.FC<SourceLanguagePickerProps> = ({
   onCancel,
 }) => {
   const t = useT();
+  const manifest = useTranslationStore((s) => s.manifest);
+  const ensureManifest = useTranslationStore((s) => s.ensureManifest);
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -28,9 +32,16 @@ export const SourceLanguagePicker: React.FC<SourceLanguagePickerProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onCancel]);
 
+  // Load the catalog so target-only languages (az/bs/sr) can be filtered out.
+  // Failure is non-fatal: we fall back to the static list minus the target.
+  useEffect(() => {
+    if (!open || manifest) return;
+    void ensureManifest().catch(() => {});
+  }, [open, manifest, ensureManifest]);
+
   if (!open) return null;
 
-  const options = SUPPORTED_TRANSLATION_LANGS.filter((code) => code !== targetCode);
+  const options = translatableSourceLanguages(manifest, targetCode);
 
   return (
     <div

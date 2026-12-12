@@ -26,6 +26,35 @@ describe('OfflineLanguageDetector', () => {
     expect(detectLanguage('नमस्ते दोस्तों आज का दिन बहुत अच्छा है')).toBe('hi');
   });
 
+  // Added with the 19 European translation languages (2026-12-12).
+  it('detects the European languages added to the model catalog', () => {
+    expect(detectLanguage('Bună ziua, cum ești astăzi? Acesta este un test în limba română.')).toBe('ro');
+    expect(detectLanguage('Hyvää päivää, miten voit tänään? Tämä on testi suomen kielellä.')).toBe('fi');
+    expect(detectLanguage('Jó napot, hogy vagy ma? Ez egy teszt a magyar nyelven.')).toBe('hu');
+    expect(detectLanguage('Góðan dag, hvernig hefurðu það? Þetta er prófun á íslensku.')).toBe('is');
+    expect(detectLanguage('Tere päevast, kuidas sul läheb? See on test eesti keeles.')).toBe('et');
+    expect(detectLanguage('Labas dienas, kaip tu laikais? Tai yra testas lietuvių kalba.')).toBe('lt');
+    expect(detectLanguage('Καλημέρα, πώς είσαι σήμερα; Αυτό είναι ένα τεστ στα ελληνικά.')).toBe('el');
+    expect(detectLanguage('Здравей, как си днес? Това е тест на български език.')).toBe('bg');
+    expect(detectLanguage('Здраво, како си данас? Ово је тест на српском језику.')).toBe('sr');
+  });
+
+  // Belarusian was previously swallowed by the Ukrainian branch: 'і' is shared
+  // by both, and the Ukrainian test ran first, so 'ў' was never reached.
+  it('distinguishes Belarusian from Ukrainian and Russian', () => {
+    // 'ў' is exclusive to Belarusian.
+    expect(detectLanguage('Вітаю, як твае справы? Гэта тэст на беларускай мове.')).toBe('be');
+    // No 'ў', but 'і' + 'ы' and no 'и' is still Belarusian.
+    expect(detectLanguage('Прывітанне, як справы? Гэта тэст на беларускай мові.')).toBe('be');
+    // Ukrainian regression guards: 'ї/є/ґ' and the 'и'-bearing common case.
+    expect(detectLanguage('Привіт друзі, сьогодні дуже гарний день їжак')).toBe('uk');
+    expect(detectLanguage('Доброго дня, як ваші справи сьогодні?')).toBe('uk');
+    // Russian regression guard: 'и' without 'і'.
+    expect(detectLanguage('Привет всем, сегодня отличная погода')).toBe('ru');
+    // Bulgarian regression guard.
+    expect(detectLanguage('Здравей, това е много добър ден')).toBe('bg');
+  });
+
   it('ignores Nostr tokens and :fw_*: emotes during detection', () => {
     expect(detectLanguage('nostr:npub1abcdef1234567890 :fw_fire: Guten Abend allerseits #nostr')).toBe('de');
   });

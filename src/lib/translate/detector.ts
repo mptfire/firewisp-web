@@ -516,13 +516,25 @@ function detectNonLatinScript(text: string): string | null {
 
   if (cyrillic >= 2 && (cyrillic * 3 >= totalLetters || cyrillic >= 4)) {
     const lower = text.toLowerCase();
-    if (countCharsIn(lower, 'їєіґ') > 0) return 'uk';
+    // 'ў' is exclusive to Belarusian and MUST be tested before the Ukrainian
+    // branch: Belarusian also uses 'і', which the Ukrainian set contains, so
+    // testing Ukrainian first swallowed every Belarusian sample.
     if (lower.includes('ў')) return 'be';
+    // 'ї', 'є', 'ґ' are exclusive to Ukrainian. 'і' is deliberately excluded
+    // here because Belarusian shares it — it is disambiguated below.
+    if (countCharsIn(lower, 'їєґ') > 0) return 'uk';
     if (countCharsIn(lower, 'ђјљњћџ') > 0) return 'sr';
     const russianSpecific = countCharsIn(lower, 'ыэё');
     const bulgarianHints = countCharsIn(lower, 'ъщ');
     if ((bulgarianHints > 0 || BG_WORDS_REGEX.test(lower)) && russianSpecific === 0) {
       return 'bg';
+    }
+    // 'і' is shared by Ukrainian and Belarusian. Ukrainian uses 'и' and never
+    // 'ы'; Belarusian uses 'ы' and never 'и'. Ambiguous text keeps resolving to
+    // Ukrainian, preserving the long-standing behaviour for short samples.
+    if (lower.includes('і')) {
+      if (lower.includes('ы') && !lower.includes('и')) return 'be';
+      return 'uk';
     }
     return 'ru';
   }

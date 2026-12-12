@@ -9,6 +9,12 @@ export const DEFAULT_MANIFEST_URL = '/models/manifest.json';
 export const SUPPORTED_TRANSLATION_LANGS: readonly string[] = [
   'en', 'es', 'de', 'fr', 'pt', 'it', 'nl', 'pl', 'ru', 'uk',
   'hr', 'cs', 'sv', 'tr', 'ja', 'zh', 'ko', 'ar', 'hi', 'id', 'vi',
+  // European languages added 2026-12-12 (19 langs, 35 pairs). mt/nn omitted:
+  // Mozilla publishes no model for them in either direction. az/bs/sr are
+  // TARGET-ONLY (no XX-en upstream) — SourceLanguagePicker derives its options
+  // from the live manifest so they are never offered as a note's source language.
+  'az', 'be', 'bg', 'bs', 'ca', 'da', 'el', 'et', 'fi', 'hu',
+  'is', 'lt', 'lv', 'nb', 'ro', 'sk', 'sl', 'sq', 'sr',
 ];
 
 let englishDisplayNames: Intl.DisplayNames | null = null;
@@ -22,21 +28,40 @@ try {
 
 const FALLBACK_LANG_NAMES: Record<string, string> = {
   ar: 'Arabic',
+  az: 'Azerbaijani',
+  be: 'Belarusian',
+  bg: 'Bulgarian',
+  bs: 'Bosnian',
+  ca: 'Catalan',
   cs: 'Czech',
+  da: 'Danish',
   de: 'German',
+  el: 'Greek',
   en: 'English',
   es: 'Spanish',
+  et: 'Estonian',
+  fi: 'Finnish',
   fr: 'French',
   hi: 'Hindi',
   hr: 'Croatian',
+  hu: 'Hungarian',
   id: 'Indonesian',
+  is: 'Icelandic',
   it: 'Italian',
   ja: 'Japanese',
   ko: 'Korean',
+  lt: 'Lithuanian',
+  lv: 'Latvian',
+  nb: 'Norwegian Bokmål',
   nl: 'Dutch',
   pl: 'Polish',
   pt: 'Portuguese',
+  ro: 'Romanian',
   ru: 'Russian',
+  sk: 'Slovak',
+  sl: 'Slovenian',
+  sq: 'Albanian',
+  sr: 'Serbian',
   sv: 'Swedish',
   tr: 'Turkish',
   uk: 'Ukrainian',
@@ -117,6 +142,25 @@ export function resolvePlan(
 
 export function requiredEntriesForPlan(plan: TranslationPairPlan): ManifestPairEntry[] {
   return plan.kind === 'direct' ? [plan.entry] : [plan.first, plan.second];
+}
+
+/**
+ * Languages that can actually be translated INTO `targetCode`, derived from the
+ * live manifest by reusing `resolvePlan` so this list can never drift from what
+ * translation will actually do.
+ *
+ * Needed because some languages are target-only upstream (az, bs, sr have
+ * en→XX but no XX→en). Offering those in a source picker promises a translation
+ * that `resolvePlan` cannot fulfil. Falls back to the static list minus the
+ * target while the manifest has not loaded yet.
+ */
+export function translatableSourceLanguages(
+  manifest: TranslationModelManifest | null,
+  targetCode: string
+): readonly string[] {
+  const candidates = SUPPORTED_TRANSLATION_LANGS.filter((code) => code !== targetCode);
+  if (!manifest) return candidates;
+  return candidates.filter((code) => resolvePlan(manifest, code, targetCode) !== null);
 }
 
 export function validateManifest(data: unknown): TranslationModelManifest {
