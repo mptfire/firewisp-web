@@ -954,6 +954,17 @@ export function FeedPage() {
               <Columns3 className="w-3 h-3" />
             </button>
           </div>
+          {pubkey && (
+            <Link
+              to="/wot"
+              title="Open Web of Trust Social Graph & Settings"
+              aria-label="Open Web of Trust"
+              className="px-2 py-0.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-[10px] font-semibold text-fw-success-text inline-flex items-center gap-1 transition shrink-0"
+            >
+              <ShieldCheck className="w-3 h-3" />
+              <span>WoT</span>
+            </Link>
+          )}
           <button
             onClick={handleRefresh}
             className="text-[11px] text-fw-text-secondary hover:text-fw-text flex items-center gap-1 cursor-pointer"

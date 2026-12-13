@@ -130,7 +130,7 @@ function ChatComposer({
     const el = textareaRef.current
     if (!el) return
     el.style.height = 'auto'
-    const maxHeight = expanded ? 320 : 200
+    const maxHeight = expanded ? 360 : 240
     el.style.height = `${Math.min(el.scrollHeight, maxHeight)}px`
   }, [value, expanded, textareaRef])
 
@@ -140,12 +140,12 @@ function ChatComposer({
         e.preventDefault()
         onSubmit()
       }}
-      className="px-3.5 sm:px-5 pt-2.5 pb-4 border-t border-fw-outline-variant bg-fw-surface-0 shrink-0"
+      className="px-3.5 sm:px-5 pt-3 pb-5 border-t border-fw-outline-variant bg-fw-surface-0 shrink-0"
     >
       <div className="max-w-4xl mx-auto w-full rounded-2xl bg-fw-surface-1 border border-fw-outline-variant focus-within:border-fw-primary focus-within:ring-1 focus-within:ring-fw-primary/30 shadow-sm transition">
         <textarea
           ref={textareaRef}
-          rows={expanded ? 5 : 2}
+          rows={expanded ? 6 : 3}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={(e) => {
@@ -165,8 +165,8 @@ function ChatComposer({
           }}
           autoComplete="off"
           placeholder={placeholder}
-          className={`w-full px-3.5 pt-3 pb-2 bg-transparent text-sm leading-relaxed text-fw-text placeholder:text-fw-muted focus:outline-none resize-none ${
-            expanded ? 'min-h-[140px] max-h-[320px]' : 'min-h-[60px] max-h-[200px]'
+          className={`w-full px-4 pt-3.5 pb-2.5 bg-transparent text-[15px] leading-relaxed text-fw-text placeholder:text-fw-muted focus:outline-none resize-none ${
+            expanded ? 'min-h-[180px] max-h-[360px]' : 'min-h-[88px] max-h-[240px]'
           }`}
         />
         <div className="px-2.5 pb-2 pt-1.5 flex items-center justify-between gap-2 border-t border-fw-outline-variant/60">
