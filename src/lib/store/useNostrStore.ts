@@ -53,7 +53,7 @@ import {
   prioritizeAndChunkAuthors,
   startFeedSubscription,
 } from './speedPassHelpers'
-import { isValidHex64, sanitizePublicHttpsUrl, sanitizePublicRelayUrl } from '../sanitize'
+import { isValidHex64, sanitizePublicHttpsUrl, sanitizePublicRelayUrl, sanitizeRelayUrl } from '../sanitize'
 import { minePowAsync } from '../crypto/nip13'
 import {
   getFollowWindowSeconds,
@@ -112,6 +112,7 @@ import {
 } from '../nostr/replaceableBaseline'
 import { fetchGlobalTrendingEvents, mergeTrendingNotes } from '../nostr/trending'
 import { createGiftWrappedDm, KIND_DM_RELAYS, unwrapGiftWrap, type DecryptedDm } from '../nostr/nip17'
+import { createScopedRelayAuthHandler } from '../nostr/nip42'
 import { extractDmRelayUrls } from '../nostr/dmView'
 import { useAuthStore } from './useAuthStore'
 import { useListsStore } from './useListsStore'
@@ -1182,6 +1183,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       activeDmSub = null
     }
     seenDmWraps.clear()
+    nostrPool.closeAuthenticatedRelays()
     activeFeedRelays = []
     activeNotifRelays = []
     activeOutboxDeltaSession = null
@@ -1281,6 +1283,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     activeNotifRelays = []
     activeOutboxDeltaSession = null
     seenDmWraps.clear()
+    nostrPool.closeAuthenticatedRelays()
     requestedProfilesAt.clear()
     inFlightProfilePubkeys.clear()
     replySeen.clear()
@@ -4525,14 +4528,20 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       activeDmSub = null
     }
 
+    const initialDmRelays = get().userDmRelays
     const baseRelays = [
       ...new Set([
         ...useSettingsStore.getState().getReadRelays(),
         ...get().userReadRelays,
-        ...get().userDmRelays,
+        ...initialDmRelays,
       ]),
     ].slice(0, 10)
-    const baseSet = new Set(baseRelays)
+    const baseNormalizedSet = new Set(
+      baseRelays.map((u) => sanitizeRelayUrl(u)).filter((u): u is string => Boolean(u)),
+    )
+    const authenticatedBaseSet = new Set(
+      initialDmRelays.map((u) => sanitizeRelayUrl(u)).filter((u): u is string => Boolean(u)),
+    )
     const filter = { kinds: [1059], '#p': [myPubkey], limit: 100 }
     let active = true
 
@@ -4555,7 +4564,18 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         })
     }
 
-    const baseSub = nostrPool.subscribe(baseRelays, filter, { onevent: handleWrap })
+    const baseOnAuth =
+      initialDmRelays.length > 0
+        ? createScopedRelayAuthHandler({
+            allowedRelays: initialDmRelays,
+            signer,
+            getActivePubkey: () => useAuthStore.getState().pubkey,
+          })
+        : undefined
+    const baseSub = nostrPool.subscribeVerified(baseRelays, [filter], {
+      onevent: (ev) => handleWrap(ev as Event),
+      ...(baseOnAuth ? { onauth: baseOnAuth } : {}),
+    })
     let extraSub: { close: () => void } | null = null
 
     void nostrPool
@@ -4565,10 +4585,27 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         const ownDmRelays = extractDmRelayUrls(evs)
         if (ownDmRelays.length === 0) return
         set({ userDmRelays: ownDmRelays })
-        if (useSettingsStore.getState().strictRelayOnly) return
-        const extraRelays = ownDmRelays.filter((url) => !baseSet.has(url))
-        if (extraRelays.length > 0 && active) {
-          extraSub = nostrPool.subscribe(extraRelays, filter, { onevent: handleWrap })
+        const strictOnly = useSettingsStore.getState().strictRelayOnly
+        const eligibleOwnRelays = strictOnly
+          ? ownDmRelays.filter((url) => {
+              const clean = sanitizeRelayUrl(url)
+              return Boolean(clean && baseNormalizedSet.has(clean))
+            })
+          : ownDmRelays
+        const relaysNeedingSub = eligibleOwnRelays.filter((url) => {
+          const clean = sanitizeRelayUrl(url)
+          return Boolean(clean && !authenticatedBaseSet.has(clean))
+        })
+        if (relaysNeedingSub.length > 0 && active) {
+          const dmOnAuth = createScopedRelayAuthHandler({
+            allowedRelays: relaysNeedingSub,
+            signer,
+            getActivePubkey: () => useAuthStore.getState().pubkey,
+          })
+          extraSub = nostrPool.subscribeVerified(relaysNeedingSub, [filter], {
+            onevent: (ev) => handleWrap(ev as Event),
+            onauth: dmOnAuth,
+          })
         }
       })
       .catch(() => {
@@ -5694,9 +5731,21 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     const selfTargets = settings.strictRelayOnly
       ? [...new Set(writeRelays)].slice(0, 10)
       : [...new Set([...writeRelays, ...ownDmRelays])].slice(0, 10)
+    const selfDmOnAuth =
+      ownDmRelays.length > 0
+        ? createScopedRelayAuthHandler({
+            allowedRelays: ownDmRelays,
+            signer,
+            getActivePubkey: () => useAuthStore.getState().pubkey,
+          })
+        : undefined
     const [recipientResults] = await Promise.all([
       nostrPool.publish(recipientRelays, recipientWrap),
-      nostrPool.publish(selfTargets, selfWrap),
+      nostrPool.publish(
+        selfTargets,
+        selfWrap,
+        selfDmOnAuth ? { onauth: selfDmOnAuth } : undefined,
+      ),
     ])
     if (!recipientResults.some((r) => r.ok)) {
       throw new Error('Could not deliver encrypted message to any relay')

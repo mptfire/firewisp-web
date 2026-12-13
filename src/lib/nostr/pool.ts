@@ -3,6 +3,7 @@ import { verifyEvent, type Event } from 'nostr-tools/pure'
 import type { Filter } from 'nostr-tools/filter'
 import { MAX_VERIFIED_EVENTS } from '../constants'
 import { sanitizeRelayUrl } from '../sanitize'
+import { isAuthRequiredReason, type RelayAuthResolver, type RelayAuthSignFn } from './nip42'
 import { createGuardedWebSocket } from './wsGuard'
 
 export type RelayStatus = 'connecting' | 'connected' | 'disconnected' | 'error'
@@ -29,6 +30,23 @@ export interface QueryFastOptions {
   signal?: AbortSignal
 }
 
+export interface RelayWithAuth {
+  readonly url?: string
+  readonly connected?: boolean
+  challenge?: string
+  onclose: (() => void) | null
+  auth: (signAuthEvent: RelayAuthSignFn) => Promise<string>
+  publish: (event: Event) => Promise<string>
+  subscribe: (
+    filters: Filter[],
+    params: {
+      onevent?: (evt: Event) => void
+      oneose?: () => void
+      onclose?: (reason: string) => void
+    },
+  ) => { close: () => void }
+}
+
 export type RelaySubscribeFn = (
   relayUrl: string,
   filters: Filter[],
@@ -36,6 +54,7 @@ export type RelaySubscribeFn = (
     onevent: (ev: Event) => void
     oneose: () => void
     onclose: (reason?: string | string[]) => void
+    onauth?: RelayAuthSignFn
   },
 ) => Promise<SubHandle>
 
@@ -196,6 +215,7 @@ export function normalizeRelayUrls(relays: readonly string[], max?: number): str
 
 export interface FireWispPoolOptions {
   subscribeRelayImpl?: RelaySubscribeFn
+  ensureRelayImpl?: (url: string, opts?: { connectionTimeout?: number }) => Promise<RelayWithAuth>
   maxVerifiedEvents?: number
 }
 
@@ -216,7 +236,12 @@ export class FireWispPool {
   private probeSockets = new Map<string, number>()
   private lastUsedAt = new Map<string, number>()
   private relayCooldowns = new Map<string, { until: number; failures: number }>()
+  private authenticatedRelays = new Set<string>()
   private subscribeRelayImpl: RelaySubscribeFn
+  private ensureRelayImpl: (
+    url: string,
+    opts?: { connectionTimeout?: number },
+  ) => Promise<RelayWithAuth>
   readonly verifiedCache: VerifiedEventCache
 
   /** Returns true only if the relay has an active, currently OPEN WebSocket. */
@@ -232,6 +257,10 @@ export class FireWispPool {
 
   constructor(options?: FireWispPoolOptions) {
     this.verifiedCache = new VerifiedEventCache(options?.maxVerifiedEvents ?? MAX_VERIFIED_EVENTS)
+    this.ensureRelayImpl =
+      options?.ensureRelayImpl ??
+      (async (url, opts) =>
+        (await this.pool.ensureRelay(url, opts)) as unknown as RelayWithAuth)
     this.subscribeRelayImpl =
       options?.subscribeRelayImpl ??
       ((url, filters, callbacks) => this.defaultSubscribeRelay(url, filters, callbacks))
@@ -314,7 +343,36 @@ export class FireWispPool {
     }
   }
 
-  private attachSocketLifecycle(url: string, relay: Awaited<ReturnType<SimplePool['ensureRelay']>>) {
+  closeAuthenticatedRelays(): void {
+    if (this.authenticatedRelays.size === 0) return
+    const urls = [...this.authenticatedRelays]
+    this.authenticatedRelays.clear()
+    try {
+      this.pool.close(urls)
+    } catch {
+      // ignore close errors on logout/account switch
+    }
+    for (const url of urls) {
+      this.probeSockets.delete(url)
+      this.setStatus(url, 'disconnected')
+    }
+  }
+
+  private async waitForRelayChallenge(
+    relay: { challenge?: string },
+    maxWaitMs = 500,
+    isCancelled: () => boolean = () => false,
+  ): Promise<string | undefined> {
+    if (relay.challenge) return relay.challenge
+    const deadline = Date.now() + maxWaitMs
+    while (!isCancelled() && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 25))
+      if (relay.challenge) return relay.challenge
+    }
+    return relay.challenge
+  }
+
+  private attachSocketLifecycle(url: string, relay: Pick<RelayWithAuth, 'connected' | 'onclose'>) {
     this.setStatus(url, relay.connected ? 'connected' : 'disconnected')
     if (!this.probeSockets.has(url)) {
       this.probeSockets.set(url, 1)
@@ -359,6 +417,7 @@ export class FireWispPool {
       onevent: (ev: Event) => void
       oneose: () => void
       onclose: (reason?: string | string[]) => void
+      onauth?: RelayAuthSignFn
     },
   ): Promise<SubHandle> {
     if (this.isRelayCoolingDown(url)) {
@@ -369,18 +428,74 @@ export class FireWispPool {
       this.setStatus(url, 'connecting')
     }
     try {
-      const relay = await this.pool.ensureRelay(url, { connectionTimeout: 3000 })
+      const relay = await this.ensureRelayImpl(url, { connectionTimeout: 3000 })
       this.clearRelayCooldown(url)
       this.attachSocketLifecycle(url, relay)
-      const sub = relay.subscribe(filters, {
+
+      let localClosed = false
+      let authRetried = false
+      let authedChallenge: string | null = null
+      let currentSub: { close: () => void } | null = null
+
+      const authenticateRelay = async () => {
+        if (!callbacks.onauth) return
+        const ch = relay.challenge ?? null
+        await relay.auth(callbacks.onauth)
+        authedChallenge = ch
+        this.authenticatedRelays.add(url)
+      }
+
+      if (callbacks.onauth && relay.challenge) {
+        try {
+          await authenticateRelay()
+        } catch {
+          // Proceed with initial subscribe; auth-required close path handles fallback once
+        }
+        if (localClosed) {
+          return { close: () => {} }
+        }
+      }
+
+      currentSub = relay.subscribe(filters, {
         onevent: callbacks.onevent,
         oneose: callbacks.oneose,
-        onclose: callbacks.onclose,
+        onclose: (reason) => {
+          if (localClosed) return
+          const reasons = normalizeCloseReasons(reason)
+          if (!authRetried && callbacks.onauth && isAuthRequiredReason(reasons)) {
+            authRetried = true
+            void (async () => {
+              const challenge = await this.waitForRelayChallenge(relay, 500, () => localClosed)
+              if (localClosed) return
+              if (!challenge || (authedChallenge !== null && challenge === authedChallenge)) {
+                callbacks.onclose(reason)
+                return
+              }
+              try {
+                await authenticateRelay()
+              } catch {
+                if (!localClosed) callbacks.onclose(reason)
+                return
+              }
+              if (localClosed) return
+              currentSub = relay.subscribe(filters, {
+                onevent: callbacks.onevent,
+                oneose: callbacks.oneose,
+                onclose: (retryReason) => {
+                  if (!localClosed) callbacks.onclose(retryReason)
+                },
+              })
+            })()
+            return
+          }
+          callbacks.onclose(reason)
+        },
       })
       return {
         close: () => {
+          localClosed = true
           try {
-            sub.close()
+            currentSub?.close()
           } catch {
             // ignore close errors
           }
@@ -564,6 +679,7 @@ export class FireWispPool {
       onevent: (event: Readonly<Event>) => void
       oneose?: () => void
       onclose?: (relayUrl: string, reasons: string[]) => void
+      onauth?: RelayAuthResolver
       signal?: AbortSignal
     },
   ): SubCloser {
@@ -609,7 +725,9 @@ export class FireWispPool {
 
     for (const url of urls) {
       let relayEosed = false
+      const relayOnAuth = handlers.onauth ? handlers.onauth(url) : undefined
       this.subscribeRelayImpl(url, filterList, {
+        ...(relayOnAuth ? { onauth: relayOnAuth } : {}),
         onevent: (ev) => {
           if (closed) return
           const verified = this.verifiedCache.getOrVerify(ev)
@@ -695,18 +813,20 @@ export class FireWispPool {
   async publish(
     relays: string[],
     event: Event,
-    opts?: { fast?: boolean; timeoutMs?: number },
+    opts?: { fast?: boolean; timeoutMs?: number; onauth?: RelayAuthResolver },
   ): Promise<PublishResult[]> {
     const urls = this.normalizeRelays(relays)
     if (urls.length === 0) return []
     this.touchRelays(urls)
 
-    const timeoutMs = opts?.timeoutMs ?? 5000
+    const baseTimeoutMs = opts?.timeoutMs ?? 5000
     const promises = this.pool.publish(urls, event)
     const results: Array<PublishResult | undefined> = new Array(urls.length).fill(undefined)
 
     const wrapped = promises.map((p, idx) => {
       const relay = urls[idx]
+      const signAuth = opts?.onauth ? opts.onauth(relay) : undefined
+      const timeoutMs = signAuth ? Math.max(baseTimeoutMs, 8000) : baseTimeoutMs
       let timer: ReturnType<typeof setTimeout> | null = null
       const guarded = Promise.race([
         Promise.resolve(p).then(
@@ -714,8 +834,24 @@ export class FireWispPool {
             this.setStatus(relay, 'connected')
             return { relay, ok: true } as PublishResult
           },
-          (err) => {
+          async (err) => {
             const reason = err instanceof Error ? err.message : String(err)
+            if (signAuth && isAuthRequiredReason(reason)) {
+              try {
+                const r = await this.ensureRelayImpl(relay, { connectionTimeout: 3000 })
+                const challenge = await this.waitForRelayChallenge(r, 500)
+                if (challenge) {
+                  await r.auth(signAuth)
+                  this.authenticatedRelays.add(relay)
+                  await r.publish(event)
+                  this.setStatus(relay, 'connected')
+                  return { relay, ok: true } as PublishResult
+                }
+              } catch (retryErr) {
+                const retryReason = retryErr instanceof Error ? retryErr.message : String(retryErr)
+                return { relay, ok: false, reason: retryReason } as PublishResult
+              }
+            }
             return { relay, ok: false, reason } as PublishResult
           },
         ),
