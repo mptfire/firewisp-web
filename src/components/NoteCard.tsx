@@ -26,6 +26,7 @@ import {
   CloudUpload,
   Check,
   Loader2,
+  QrCode,
 } from 'lucide-react'
 import { formatBlossomHost, mirrorMediaToBlossom } from '../lib/nostr/blossom'
 import { formatByteSize, formatRelativeTime } from '../lib/format'
@@ -69,7 +70,9 @@ import { formatAudioSourceLabel, isConnectionSaveData } from '../lib/mediaAudio'
 import { useAuthStore } from '../lib/store/useAuthStore'
 import { useLiveStore } from '../lib/store/useLiveStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
+import { useScrupleStore } from '../lib/store/useScrupleStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
+import { extractScrupleAddressFromText } from '../lib/nostr/scruple'
 import { Avatar } from './Avatar'
 import { BlossomBlobMedia } from './BlossomBlobMedia'
 import { BlossomImage } from './BlossomImage'
@@ -98,6 +101,9 @@ const QuoteNoteModal = lazy(() =>
 )
 const EventInspectorModal = lazy(() =>
   import('./EventInspectorModal').then((m) => ({ default: m.EventInspectorModal })),
+)
+const ScrupleQrModal = lazy(() =>
+  import('./ScrupleQrModal').then((m) => ({ default: m.ScrupleQrModal })),
 )
 
 const EMPTY_USER_EMOJI_PACKS: readonly UserNip30Pack[] = []
@@ -929,6 +935,7 @@ export const NoteCard = memo(function NoteCard({
   const [lightboxMedia, setLightboxMedia] = useState<MediaAttachment | null>(null)
   const [altPreview, setAltPreview] = useState<string | null>(null)
   const [zapOpen, setZapOpen] = useState(false)
+  const [scrupleQrOpen, setScrupleQrOpen] = useState(false)
   const [muteWordOpen, setMuteWordOpen] = useState(false)
   const [saveSetOpen, setSaveSetOpen] = useState(false)
   const [quoteOpen, setQuoteOpen] = useState(false)
@@ -968,6 +975,17 @@ export const NoteCard = memo(function NoteCard({
     if (!q || !emotePackStandardEnabled) return []
     return searchEmotes(q, 16).filter((e): e is UnicodeEmoteDef => e.kind === 'unicode')
   }, [reactSearchQuery, emotePackStandardEnabled])
+
+  const scrupleFromStore = useScrupleStore(
+    (s) => s.addressesByPubkey[event.pubkey.toLowerCase()],
+  )
+
+  useEffect(() => {
+    useScrupleStore.getState().queueScrupleLookup(event.pubkey)
+  }, [event.pubkey])
+
+  const noteScrupleAddress =
+    scrupleFromStore || extractScrupleAddressFromText(profile?.about) || null
 
   const npub = useMemo(() => encodeNpubCached(event.pubkey), [event.pubkey])
   const displayName =
@@ -2239,6 +2257,19 @@ export const NoteCard = memo(function NoteCard({
               )}
             </button>
 
+            {noteScrupleAddress && (
+              <button
+                type="button"
+                onClick={() => setScrupleQrOpen(true)}
+                className="flex items-center gap-1 text-xs transition p-1.5 rounded-lg hover:text-fw-accent-text cursor-pointer"
+                title={`Scruple QR (${noteScrupleAddress})`}
+                aria-label={`Show Scruple QR for ${displayName}`}
+              >
+                <QrCode className="w-3.5 h-3.5" />
+                <span className="text-[11px] font-semibold">SQR</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => void toggleBookmark(event.id)}
@@ -2264,6 +2295,15 @@ export const NoteCard = memo(function NoteCard({
             lud16={profile.lud16}
             eventId={event.id}
             onClose={() => setZapOpen(false)}
+          />
+        </Suspense>
+      )}
+      {scrupleQrOpen && noteScrupleAddress && (
+        <Suspense fallback={null}>
+          <ScrupleQrModal
+            recipientName={displayName}
+            scrupleAddress={noteScrupleAddress}
+            onClose={() => setScrupleQrOpen(false)}
           />
         </Suspense>
       )}

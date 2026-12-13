@@ -1,8 +1,13 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
+import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { NoteCard } from '../../components/NoteCard'
+import { ScrupleQrModal } from '../../components/ScrupleQrModal'
 import { StreamZapBar } from '../../components/StreamZapBar'
+import { nostrPool } from '../nostr/pool'
 import {
   buildScruplePaymentTargetsEvent,
   clearScruplePaymentCacheForTests,
@@ -14,6 +19,7 @@ import {
 import { useAuthStore } from '../store/useAuthStore'
 import { useLiveStore } from '../store/useLiveStore'
 import { useNostrStore } from '../store/useNostrStore'
+import { useScrupleStore } from '../store/useScrupleStore'
 
 vi.mock('qrcode', () => ({
   default: {
@@ -32,11 +38,14 @@ describe('Scruple NIP-A3 payment targets & Live Stream LNQR/SQR bar', () => {
   let container: HTMLDivElement | null = null
   let root: Root | null = null
 
-  beforeEach(() => {
+  beforeEach(async () => {
     clearScruplePaymentCacheForTests()
+    useScrupleStore.getState().resetForTests()
     useAuthStore.getState().softLogout()
     useNostrStore.getState().resetUserSessionSoft()
     useLiveStore.setState({ activeChatRelays: [] })
+    vi.spyOn(nostrPool, 'query').mockResolvedValue([])
+    await import('../../components/ScrupleQrModal')
   })
 
   afterEach(async () => {
@@ -46,6 +55,8 @@ describe('Scruple NIP-A3 payment targets & Live Stream LNQR/SQR bar', () => {
       })
       root = null
     }
+    useScrupleStore.getState().resetForTests()
+    vi.restoreAllMocks()
     if (container) {
       container.remove()
       container = null
@@ -168,5 +179,176 @@ describe('Scruple NIP-A3 payment targets & Live Stream LNQR/SQR bar', () => {
     const qrImg = container.querySelector('img[alt="Scruple address QR"]')
     expect(qrImg).not.toBeNull()
     expect(container.textContent).toContain(VALID_MAINNET_Z)
+  })
+
+  it('useScrupleStore batches multi-author NIP-A3 lookups into one query, verifies signatures, and updates on setScrupleAddress', async () => {
+    const sk1 = generateSecretKey()
+    const pk1 = getPublicKey(sk1)
+    const pk2 = 'd'.repeat(64)
+    const pk3 = 'e'.repeat(64)
+
+    const signedPaymentEv = finalizeEvent(
+      buildScruplePaymentTargetsEvent(null, VALID_MAINNET_P, pk1, 1700000100),
+      sk1,
+    )
+    const forgedEv = {
+      ...buildScruplePaymentTargetsEvent(null, VALID_MAINNET_Z, pk2, 1700000101),
+      id: 'f'.repeat(64),
+      sig: '0'.repeat(128),
+    }
+
+    const querySpy = vi
+      .spyOn(nostrPool, 'query')
+      .mockResolvedValue([signedPaymentEv, forgedEv])
+
+    vi.useFakeTimers()
+    try {
+      useScrupleStore.getState().queueScrupleLookup(pk1.toUpperCase())
+      useScrupleStore.getState().queueScrupleLookup(pk2)
+      useScrupleStore.getState().queueScrupleLookup(pk3)
+
+      expect(querySpy).not.toHaveBeenCalled()
+
+      await vi.advanceTimersByTimeAsync(260)
+
+      expect(querySpy).toHaveBeenCalledTimes(1)
+      const [, filterArg] = querySpy.mock.calls[0]
+      expect(filterArg).toMatchObject({
+        kinds: [KIND_PAYMENT_TARGETS],
+        authors: [pk1, pk2, pk3],
+      })
+
+      const map = useScrupleStore.getState().addressesByPubkey
+      expect(map[pk1]).toBe(VALID_MAINNET_P)
+      expect(map[pk2]).toBeNull()
+      expect(map[pk3]).toBeNull()
+
+      useScrupleStore.getState().setScrupleAddress(pk2, VALID_TESTNET)
+      expect(useScrupleStore.getState().addressesByPubkey[pk2]).toBe(VALID_TESTNET)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('ScrupleQrModal portals out of .fw-feed-item at z-[90], shows QR, and copies address', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    })
+
+    container = document.createElement('div')
+    container.className = 'fw-feed-item'
+    document.body.appendChild(container)
+    root = createRoot(container)
+
+    await act(async () => {
+      root?.render(
+        <ScrupleQrModal
+          recipientName="Alice"
+          scrupleAddress={VALID_MAINNET_P}
+          onClose={() => {}}
+        />,
+      )
+      await new Promise((r) => setTimeout(r, 20))
+    })
+
+    expect(container.querySelector('[role="dialog"]')).toBeNull()
+    const dialog = document.body.querySelector('[role="dialog"]') as HTMLElement | null
+    expect(dialog).not.toBeNull()
+    const overlay = dialog?.closest('.fixed.inset-0') as HTMLElement | null
+    expect(overlay).not.toBeNull()
+    expect(overlay?.className).toContain('z-[90]')
+    expect(container.contains(overlay as Node)).toBe(false)
+
+    const qrImg = dialog?.querySelector('img[alt="Scruple address QR"]') as HTMLImageElement | null
+    expect(qrImg?.getAttribute('src')).toBe('data:image/png;base64,MOCKSCRUPLEQR')
+    expect(dialog?.textContent).toContain(VALID_MAINNET_P)
+
+    const copyBtn = Array.from(dialog?.querySelectorAll('button') || []).find((b) =>
+      b.textContent?.includes('Copy Address'),
+    )
+    expect(copyBtn).toBeDefined()
+
+    await act(async () => {
+      copyBtn?.click()
+    })
+
+    expect(writeText).toHaveBeenCalledWith(VALID_MAINNET_P)
+    expect(dialog?.textContent).toContain('Copied')
+  })
+
+  it('NoteCard shows SQR button next to Zap when author has a Scruple address and opens portaled ScrupleQrModal', async () => {
+    const skPlain = generateSecretKey()
+    const pkPlain = getPublicKey(skPlain)
+    const noteWithoutScruple = finalizeEvent(
+      {
+        kind: 1,
+        created_at: Math.floor(Date.now() / 1000) - 60,
+        tags: [],
+        content: 'Plain note without Scruple address',
+      },
+      skPlain,
+    )
+
+    const skScruple = generateSecretKey()
+    const pkScruple = getPublicKey(skScruple)
+    const noteWithScruple = finalizeEvent(
+      {
+        kind: 1,
+        created_at: Math.floor(Date.now() / 1000) - 30,
+        tags: [],
+        content: 'Note from author with Scruple address',
+      },
+      skScruple,
+    )
+
+    useScrupleStore.getState().setScrupleAddress(pkPlain, null)
+    useScrupleStore.getState().setScrupleAddress(pkScruple, VALID_MAINNET_Z)
+
+    container = document.createElement('div')
+    container.className = 'fw-feed-item'
+    document.body.appendChild(container)
+    root = createRoot(container)
+
+    await act(async () => {
+      root?.render(
+        <MemoryRouter>
+          <NoteCard event={noteWithoutScruple} />
+        </MemoryRouter>,
+      )
+    })
+
+    const missingSqr = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.getAttribute('aria-label')?.startsWith('Show Scruple QR'),
+    )
+    expect(missingSqr).toBeUndefined()
+
+    await act(async () => {
+      root?.render(
+        <MemoryRouter>
+          <NoteCard event={noteWithScruple} />
+        </MemoryRouter>,
+      )
+    })
+
+    const sqrBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.getAttribute('aria-label')?.startsWith('Show Scruple QR'),
+    )
+    expect(sqrBtn).toBeDefined()
+    expect(sqrBtn?.textContent).toContain('SQR')
+
+    await act(async () => {
+      sqrBtn?.click()
+      await Promise.resolve()
+      await new Promise((r) => setTimeout(r, 30))
+    })
+
+    const dialog = document.body.querySelector('[role="dialog"][aria-label="Scruple address QR"]')
+    expect(dialog).not.toBeNull()
+    expect(container.contains(dialog as Node)).toBe(false)
+    expect(dialog?.querySelector('img[alt="Scruple address QR"]')).not.toBeNull()
+    expect(dialog?.textContent).toContain(VALID_MAINNET_Z)
+    expect(dialog?.textContent).toContain('Copy Address')
   })
 })

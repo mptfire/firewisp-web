@@ -22,6 +22,7 @@ import {
 } from '../../lib/nostr/scruple'
 import { useAuthStore } from '../../lib/store/useAuthStore'
 import { useNostrStore } from '../../lib/store/useNostrStore'
+import { useScrupleStore } from '../../lib/store/useScrupleStore'
 import { useSettingsStore } from '../../lib/store/useSettingsStore'
 import { SettingsSection } from './SettingsSection'
 
@@ -71,6 +72,7 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
         if (!active) return
         setLatestPaymentEvent(ev)
         const addr = extractScrupleFromPaymentTargetsEvent(ev) || ''
+        useScrupleStore.getState().setScrupleAddress(pubkey, addr || null)
         setSavedScruple(addr)
         setScrupleInput(addr)
       })
@@ -102,21 +104,31 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
   return (
     <SettingsSection
       id="wallet"
-      title="Lightning Wallet (NWC — NIP-47)"
+      title="Wallets & Payment Addresses"
       icon={Wallet}
       accent="network"
       badge={
-        nwcUri ? (
-          <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-semibold text-fw-success-text">
-            Connected
-          </span>
+        nwcUri || savedScruple ? (
+          <div className="flex items-center gap-1.5">
+            {nwcUri && (
+              <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-semibold text-fw-success-text">
+                NWC Connected
+              </span>
+            )}
+            {savedScruple && (
+              <span className="px-2 py-0.5 rounded-full bg-fw-surface-2 border border-fw-outline-variant text-[10px] font-semibold text-fw-accent-text">
+                Scruple
+              </span>
+            )}
+          </div>
         ) : (
-          <span className="text-[11px] text-fw-muted">Not connected</span>
+          <span className="text-[11px] text-fw-muted">Not configured</span>
         )
       }
       isOpen={isOpen}
       onToggle={onToggle}
     >
+      <h3 className="text-xs font-semibold text-fw-text">Lightning Wallet (NWC — NIP-47)</h3>
       <p className="text-xs text-fw-muted">
         Connect Alby, Primal, CoinOS, or Zeus for one-click zaps (or use WebLN / QR invoices
         without connecting a wallet). Best practice: use a spending-capped zap budget URI.
@@ -359,7 +371,7 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
             <div className="font-medium text-fw-text">Scruple Receive Address (NIP-A3)</div>
             <p className="text-fw-muted mt-0.5">
               Publish your Scruple on-chain address (kind 10133 <span className="font-mono">payto</span> target)
-              so viewers can send Scruple on-chain to your live streams via <span className="font-semibold text-fw-text">SQR</span> (unverified QR/copy; sign in your external Scruple wallet).
+              so viewers can send Scruple on-chain to your notes and live streams via <span className="font-semibold text-fw-text">SQR</span> (unverified QR/copy; sign in your external Scruple wallet).
               Preserves any other NIP-A3 payment targets.
             </p>
           </div>
@@ -403,6 +415,7 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
                     existingEvent: latestPaymentEvent,
                   })
                   setLatestPaymentEvent(res.event)
+                  useScrupleStore.getState().setScrupleAddress(pubkey, res.address)
                   const nextAddr = res.address || ''
                   setSavedScruple(nextAddr)
                   setScrupleInput(nextAddr)
@@ -442,6 +455,7 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
                       existingEvent: latestPaymentEvent,
                     })
                     setLatestPaymentEvent(res.event)
+                    useScrupleStore.getState().setScrupleAddress(pubkey, res.address)
                     setSavedScruple('')
                     setScrupleInput('')
                     setScrupleStatus(`Cleared Scruple address on ${res.okCount}/${res.totalRelays} relays.`)
@@ -475,6 +489,38 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
             {scrupleStatus}
           </p>
         )}
+      </div>
+
+      <div
+        aria-disabled="true"
+        className="p-3 rounded-xl bg-fw-surface-1/60 border border-dashed border-fw-outline-variant/70 opacity-60 space-y-2 text-xs select-none"
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex items-start gap-2 min-w-0">
+            <Wallet className="w-4 h-4 text-fw-muted shrink-0 mt-0.5" />
+            <div className="min-w-0">
+              <div className="font-medium text-fw-text-secondary">
+                Scruple L2 (eCash — SIP-0002)
+              </div>
+              <p className="text-fw-muted mt-0.5">
+                Post-quantum federated Scruple L2 eCash mints (<span className="font-mono">scashA…</span>{' '}
+                bearer notes) for instant private micropayments. Planned for a future release.
+              </p>
+            </div>
+          </div>
+          <span className="px-2 py-0.5 rounded-full bg-fw-surface-2 border border-fw-outline-variant text-[10px] font-semibold text-fw-muted shrink-0">
+            Coming soon
+          </span>
+        </div>
+        <input
+          type="text"
+          disabled
+          readOnly
+          value=""
+          placeholder="Federation invite / mint URL (coming soon)"
+          aria-label="Scruple L2 eCash mint (coming soon)"
+          className="w-full px-3 py-2 rounded-lg bg-fw-surface-0 border border-fw-outline-variant text-fw-muted font-mono text-[11px] cursor-not-allowed"
+        />
       </div>
     </SettingsSection>
   )

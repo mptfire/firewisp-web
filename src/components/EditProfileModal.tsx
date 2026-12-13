@@ -30,6 +30,7 @@ import {
 import { sanitizePublicHttpsUrl, sanitizePublicRelayUrl } from '../lib/sanitize'
 import { useAuthStore } from '../lib/store/useAuthStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
+import { useScrupleStore } from '../lib/store/useScrupleStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { Avatar } from './Avatar'
 
@@ -177,6 +178,7 @@ export function EditProfileModal({ pubkey, onClose }: EditProfileModalProps) {
       if (!active || !ev) return
       setLatestPaymentEvent(ev)
       const addr = extractScrupleFromPaymentTargetsEvent(ev) || ''
+      useScrupleStore.getState().setScrupleAddress(pubkey, addr || null)
       setInitialScrupleAddress(addr)
       if (!scrupleDirtyRef.current) {
         setScrupleAddress(addr)
@@ -299,6 +301,7 @@ export function EditProfileModal({ pubkey, onClose }: EditProfileModalProps) {
         })
         setLatestPaymentEvent(scrupleRes.event)
         setInitialScrupleAddress(scrupleRes.address || '')
+        useScrupleStore.getState().setScrupleAddress(pubkey, scrupleRes.address)
         okCount = Math.max(okCount, scrupleRes.okCount)
       }
 
