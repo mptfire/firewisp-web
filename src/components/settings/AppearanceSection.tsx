@@ -16,10 +16,11 @@ interface AppearanceSectionProps {
   onToggle: (id: string) => void
 }
 
-const FONT_SCALE_OPTIONS: ReadonlyArray<{ id: FontScale; labelKey: string }> = [
-  { id: 'compact', labelKey: 'settings.text_size_compact' },
-  { id: 'default', labelKey: 'settings.text_size_default' },
-  { id: 'large', labelKey: 'settings.text_size_large' },
+const FONT_SCALE_OPTIONS: ReadonlyArray<{ id: FontScale; label: string }> = [
+  { id: 'compact', label: 'Small' },
+  { id: 'default', label: 'Default' },
+  { id: 'large', label: 'Large' },
+  { id: 'largest', label: 'Largest' },
 ]
 
 /** Local-only 5-theme + Ember Light/System + OLED Pitch Black + Font Scale selector in Settings -> Appearance. */
@@ -217,57 +218,65 @@ export function AppearanceSection({ isOpen, onToggle }: AppearanceSectionProps) 
           )}
         </div>
 
-        {/* True OLED Pitch-Black & Reader Font Scale */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <div className="p-3 rounded-xl bg-fw-surface-2 border border-fw-outline-variant flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <div className="text-xs font-semibold text-fw-text">{t('settings.oled_black')}</div>
-              <div className="text-[11px] text-fw-muted">
-                {supportsOled
-                  ? t('settings.oled_black_desc')
-                  : t('settings.oled_black_dark_only')}
+        {/* True OLED Pitch-Black */}
+        <div className="p-3 rounded-xl bg-fw-surface-2 border border-fw-outline-variant flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-fw-text">{t('settings.oled_black')}</div>
+            <div className="text-[11px] text-fw-muted">
+              {supportsOled
+                ? t('settings.oled_black_desc')
+                : t('settings.oled_black_dark_only')}
+            </div>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={supportsOled && themeOledBlack}
+            disabled={!supportsOled}
+            onClick={() => setThemeOledBlack(!themeOledBlack)}
+            className={`px-2.5 py-1 rounded-lg border text-xs font-semibold shrink-0 transition ${
+              !supportsOled
+                ? 'bg-fw-surface-3 border-fw-outline-variant text-fw-muted opacity-50 cursor-not-allowed'
+                : themeOledBlack
+                  ? 'bg-fw-primary border-fw-primary text-fw-on-primary cursor-pointer'
+                  : 'bg-fw-surface-3 border-fw-outline-variant text-fw-text-secondary hover:text-fw-text cursor-pointer'
+            }`}
+          >
+            {supportsOled && themeOledBlack ? t('settings.on') : t('settings.off')}
+          </button>
+        </div>
+
+        {/* Note & Article Text Size */}
+        <div className="p-3 rounded-xl bg-fw-surface-2 border border-fw-outline-variant space-y-2.5">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="min-w-0 flex-1 space-y-0.5">
+              <div className="text-xs font-semibold text-fw-text">{t('settings.text_size')}</div>
+              <div className="text-[11px] text-fw-muted leading-snug">
+                Applies to notes and articles. Navigation and buttons stay the same size, so the layout does not shift around; use your browser zoom if you want everything larger.
               </div>
             </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={supportsOled && themeOledBlack}
-              disabled={!supportsOled}
-              onClick={() => setThemeOledBlack(!themeOledBlack)}
-              className={`px-2.5 py-1 rounded-lg border text-xs font-semibold shrink-0 transition ${
-                !supportsOled
-                  ? 'bg-fw-surface-3 border-fw-outline-variant text-fw-muted opacity-50 cursor-not-allowed'
-                  : themeOledBlack
-                    ? 'bg-fw-primary border-fw-primary text-fw-on-primary cursor-pointer'
-                    : 'bg-fw-surface-3 border-fw-outline-variant text-fw-text-secondary hover:text-fw-text cursor-pointer'
-              }`}
-            >
-              {supportsOled && themeOledBlack ? t('settings.on') : t('settings.off')}
-            </button>
-          </div>
-
-          <div className="p-3 rounded-xl bg-fw-surface-2 border border-fw-outline-variant flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <div className="text-xs font-semibold text-fw-text">{t('settings.text_size')}</div>
-              <div className="text-[11px] text-fw-muted">{t('settings.text_size_desc')}</div>
-            </div>
-            <div className="inline-flex rounded-lg bg-fw-surface-3 p-0.5 border border-fw-outline-variant">
+            <div className="inline-flex rounded-lg bg-fw-surface-3 p-0.5 border border-fw-outline-variant shrink-0">
               {FONT_SCALE_OPTIONS.map((opt) => (
                 <button
                   key={opt.id}
                   type="button"
                   aria-pressed={themeFontScale === opt.id}
                   onClick={() => setThemeFontScale(opt.id)}
-                  className={`px-2 py-1 rounded-md text-[11px] font-medium transition cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition cursor-pointer ${
                     themeFontScale === opt.id
                       ? 'bg-fw-primary text-fw-on-primary shadow-sm'
                       : 'text-fw-text-secondary hover:text-fw-text'
                   }`}
                 >
-                  {t(opt.labelKey)}
+                  {opt.label}
                 </button>
               ))}
             </div>
+          </div>
+          <div className="rounded-lg bg-fw-surface-1 border border-fw-outline-variant px-3.5 py-2.5">
+            <p className="fw-note-body text-fw-text">
+              The quick brown fox jumps over the lazy dog. This is how a note will look at the size you picked.
+            </p>
           </div>
         </div>
 

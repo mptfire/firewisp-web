@@ -97,6 +97,10 @@ export function Layout({ children }: { children: ReactNode }) {
   const inlineMediaPlayback = useSettingsStore((s) => s.inlineMediaPlayback)
   const setInlineMediaPlayback = useSettingsStore((s) => s.setInlineMediaPlayback)
   const showLiveZaps = useSettingsStore((s) => s.showLiveZaps)
+  const feedViewMode = useSettingsStore((s) => s.feedViewMode)
+  const isGalleryWideMode =
+    location.pathname === '/' && (feedViewMode === 'grid' || feedViewMode === 'masonry')
+  const hideRightSidebar = isTheaterMode || isGalleryWideMode
   const showBlockClock = useSettingsStore((s) => s.showBlockClock)
   const showGlobalAudio = useSettingsStore((s) => s.showGlobalAudio)
   const showBookmarksNav = useSettingsStore((s) => s.showBookmarksNav)
@@ -883,7 +887,11 @@ export function Layout({ children }: { children: ReactNode }) {
         </aside>
 
         {/* Main Center Column */}
-        <main className="flex-1 min-w-0 border-r border-fw-outline-variant pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:pb-6">
+        <main
+          className={`flex-1 min-w-0 ${
+            hideRightSidebar ? '' : 'border-r border-fw-outline-variant'
+          } pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:pb-6`}
+        >
           {/* Mobile top bar */}
           <header className="md:hidden sticky top-0 z-30 bg-fw-surface-0/90 backdrop-blur-md border-b border-fw-outline-variant fw-safe-top">
             <div className="px-4 h-[52px] flex items-center justify-between">
@@ -944,7 +952,7 @@ export function Layout({ children }: { children: ReactNode }) {
         </main>
 
         {/* Right Info Sidebar (large desktop only — unmounted on mobile/tablet so zero hidden trending queries run) */}
-        {!isTheaterMode && isDesktopLg && (
+        {!hideRightSidebar && isDesktopLg && (
           <aside className="hidden lg:flex flex-col w-[340px] shrink-0 px-4 py-4 gap-3.5 sticky top-0 h-dvh overflow-y-auto fw-no-scrollbar">
             <QuickSearchBar />
             {sidebarProfilePubkey ? (

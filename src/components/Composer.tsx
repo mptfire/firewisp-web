@@ -175,7 +175,7 @@ const ComposerPreview = memo(function ComposerPreview({
       </div>
 
       {parsedPreview.segments.some((s) => s.type !== 'text' || s.text.trim().length > 0) && (
-        <div className="text-[15px] leading-relaxed text-fw-text whitespace-pre-wrap break-words">
+        <div className="fw-note-body text-fw-text whitespace-pre-wrap break-words">
           {parsedPreview.segments.map((seg, i) => {
             if (seg.type === 'text') {
               return (

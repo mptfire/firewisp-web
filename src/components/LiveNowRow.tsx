@@ -1,11 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { formatCompactCount } from '../lib/format'
 import {
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
-  ChevronUp,
   Columns2,
   ExternalLink,
   Mic,
@@ -28,12 +26,12 @@ import {
 } from '../lib/nostr/nip53'
 import { formatAudioSourceLabel, isConnectionSaveData } from '../lib/mediaAudio'
 import { FAVORITES_LIST_DTAG } from '../lib/nostr/followSets'
-import { selectActiveMusicListeners } from '../lib/nostr/nip38'
+import { selectActiveMusicListeners, type UserStatusEntry } from '../lib/nostr/nip38'
 import { useAuthStore } from '../lib/store/useAuthStore'
 import { useListsStore } from '../lib/store/useListsStore'
 import { useLiveStore, type LiveStreamEntry } from '../lib/store/useLiveStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
-import { useSettingsStore } from '../lib/store/useSettingsStore'
+import { useSettingsStore, type LiveBarMode } from '../lib/store/useSettingsStore'
 import { useStatusStore } from '../lib/store/useStatusStore'
 import { Avatar } from './Avatar'
 import { LiveHoverPreview, type HoverPreviewStatus } from './LiveHoverPreview'
@@ -346,6 +344,47 @@ function LiveNowCompactPill({
   )
 }
 
+const ListeningPillCard = memo(function ListeningPillCard({
+  pubkey,
+  entry,
+}: {
+  pubkey: string
+  entry: UserStatusEntry
+}) {
+  const prof = useNostrStore((s) => s.profiles[pubkey])
+  const name = prof?.display_name || prof?.name || `${pubkey.slice(0, 8)}…`
+  const cardBody = (
+    <>
+      <Avatar src={prof?.picture} pubkey={pubkey} name={name} size="sm" />
+      <div className="min-w-0 flex-1 leading-tight">
+        <div className="font-semibold text-fw-text truncate">{name}</div>
+        <div className="text-[11px] text-emerald-300 truncate">{entry.content}</div>
+      </div>
+      {entry.url && <ExternalLink className="w-3 h-3 text-emerald-300 shrink-0" />}
+    </>
+  )
+
+  return entry.url ? (
+    <a
+      href={entry.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      title={`${name}: ${entry.content}`}
+      className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/35 text-xs shrink-0 max-w-[250px] transition"
+    >
+      {cardBody}
+    </a>
+  ) : (
+    <Link
+      to={`/p/${pubkey}`}
+      title={`${name}: ${entry.content}`}
+      className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/35 text-xs shrink-0 max-w-[250px] transition"
+    >
+      {cardBody}
+    </Link>
+  )
+})
+
 export function LiveNowRow({
   forceShow = false,
   excludeATag,
@@ -359,16 +398,15 @@ export function LiveNowRow({
   onWatchWith?: (stream: LiveStreamEntry) => void
 } = {}) {
   const showLiveNowBarSetting = useSettingsStore((s) => s.showLiveNowBar)
-  const liveBarExpandedSetting = useSettingsStore((s) => s.liveBarExpanded)
-  const setLiveBarExpanded = useSettingsStore((s) => s.setLiveBarExpanded)
+  const liveBarModeSetting = useSettingsStore((s) => s.liveBarMode)
+  const cycleLiveBarMode = useSettingsStore((s) => s.cycleLiveBarMode)
   const showLiveNowBar = forceShow || showLiveNowBarSetting
-  const isExpanded = forceShow || liveBarExpandedSetting
+  const effectiveMode: LiveBarMode = forceShow ? 'expanded' : liveBarModeSetting
   const mutedPubkeys = useSettingsStore((s) => s.mutedPubkeys)
   const privateMutedPubkeys = useSettingsStore((s) => s.privateMutedPubkeys)
   const showListeningNowStrip = useSettingsStore((s) => s.showListeningNowStrip)
   const myPubkey = useAuthStore((s) => s.pubkey)
   const follows = useNostrStore((s) => s.follows)
-  const profiles = useNostrStore((s) => s.profiles)
   const fetchProfiles = useNostrStore((s) => s.fetchProfiles)
   const lists = useListsStore((s) => s.lists)
   const statuses = useStatusStore((s) => s.statuses)
@@ -436,11 +474,12 @@ export function LiveNowRow({
 
   useEffect(() => {
     if (activeListeners.length === 0) return
-    const missing = activeListeners.map((l) => l.pubkey).filter((pk) => !profiles[pk])
+    const currentProfiles = useNostrStore.getState().profiles
+    const missing = activeListeners.map((l) => l.pubkey).filter((pk) => !currentProfiles[pk])
     if (missing.length > 0) {
       void fetchProfiles(missing)
     }
-  }, [activeListeners, profiles, fetchProfiles])
+  }, [activeListeners, fetchProfiles])
 
   const updateScrollArrows = () => {
     const el = scrollRef.current
@@ -453,7 +492,7 @@ export function LiveNowRow({
     updateScrollArrows()
     window.addEventListener('resize', updateScrollArrows)
     return () => window.removeEventListener('resize', updateScrollArrows)
-  }, [activeStreams.length, showLiveNowBar, isExpanded])
+  }, [activeStreams.length, showLiveNowBar, effectiveMode])
 
   // Attach native non-passive wheel listener so horizontal wheel scroll cleanly prevents vertical scroll
   useEffect(() => {
@@ -471,7 +510,7 @@ export function LiveNowRow({
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
-  }, [activeStreams.length, showLiveNowBar, isExpanded])
+  }, [activeStreams.length, showLiveNowBar, effectiveMode])
 
   if (
     !showLiveNowBar ||
@@ -537,42 +576,9 @@ export function LiveNowRow({
     if (!listeningOpen || activeListeners.length === 0) return null
     return (
       <div className="flex items-stretch gap-2 overflow-x-auto pb-1.5 pt-1">
-        {activeListeners.map(({ pubkey, entry }) => {
-          const prof = profiles[pubkey]
-          const name = prof?.display_name || prof?.name || `${pubkey.slice(0, 8)}…`
-          const cardBody = (
-            <>
-              <Avatar src={prof?.picture} pubkey={pubkey} name={name} size="sm" />
-              <div className="min-w-0 flex-1 leading-tight">
-                <div className="font-semibold text-fw-text truncate">{name}</div>
-                <div className="text-[11px] text-emerald-300 truncate">{entry.content}</div>
-              </div>
-              {entry.url && <ExternalLink className="w-3 h-3 text-emerald-300 shrink-0" />}
-            </>
-          )
-
-          return entry.url ? (
-            <a
-              key={pubkey}
-              href={entry.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              title={`${name}: ${entry.content}`}
-              className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/35 text-xs shrink-0 max-w-[250px] transition"
-            >
-              {cardBody}
-            </a>
-          ) : (
-            <Link
-              key={pubkey}
-              to={`/p/${pubkey}`}
-              title={`${name}: ${entry.content}`}
-              className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/35 text-xs shrink-0 max-w-[250px] transition"
-            >
-              {cardBody}
-            </Link>
-          )
-        })}
+        {activeListeners.map(({ pubkey, entry }) => (
+          <ListeningPillCard key={pubkey} pubkey={pubkey} entry={entry} />
+        ))}
       </div>
     )
   }
@@ -665,32 +671,76 @@ export function LiveNowRow({
     )
   }
 
-  if (!isExpanded) {
+  const liveCycleTitle =
+    effectiveMode === 'expanded'
+      ? 'Click for compact stream pills'
+      : effectiveMode === 'compact'
+        ? 'Click to minimize streams (pills only)'
+        : 'Click to expand full stream cards'
+
+  const liveCycleButton = (
+    <button
+      type="button"
+      onClick={cycleLiveBarMode}
+      title={liveCycleTitle}
+      aria-label={liveCycleTitle}
+      aria-pressed={effectiveMode !== 'minimal'}
+      className="px-2 py-1 rounded-md bg-red-600 hover:bg-red-500 text-white text-[10px] font-bold tracking-wider uppercase flex items-center gap-1 shrink-0 transition cursor-pointer"
+    >
+      <Radio className="w-3 h-3 animate-pulse" />
+      <span>
+        {effectiveMode === 'expanded'
+          ? 'LIVE NOW'
+          : effectiveMode === 'compact'
+            ? 'LIVE'
+            : `LIVE (${totalLiveStreams.length})`}
+      </span>
+    </button>
+  )
+
+  if (effectiveMode === 'minimal') {
+    return (
+      <div className="border-b border-fw-outline-variant bg-fw-surface-0/90 px-3 py-2 space-y-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            {liveCycleButton}
+            {spacesPillButton}
+            {listeningPillButton}
+            <Link
+              to="/live"
+              className="text-[11px] font-medium text-fw-accent-text hover:underline ml-1"
+            >
+              Browse all →
+            </Link>
+          </div>
+          {!forceShow && (
+            <button
+              type="button"
+              onClick={() => {
+                useSettingsStore.getState().setShowLiveNowBar(false)
+                useNostrStore.getState().setToast('Live Now bar hidden — re-enable in Settings')
+              }}
+              aria-label="Hide Live Now bar"
+              title="Hide Live Now bar"
+              className="p-1 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-2 transition cursor-pointer shrink-0"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+        {renderSpacesShelf()}
+        {renderListeningShelf()}
+      </div>
+    )
+  }
+
+  if (effectiveMode === 'compact') {
     return (
       <div className="border-b border-fw-outline-variant bg-fw-surface-0/90 px-3 py-2 space-y-1.5">
         <div className="flex items-center gap-2">
-        <Link
-          to="/live"
-          title="Browse all live streams"
-          className="px-2 py-1 rounded-md bg-red-600 hover:bg-red-500 text-white text-[10px] font-bold tracking-wider uppercase flex items-center gap-1 shrink-0 transition"
-        >
-          <Radio className="w-3 h-3 animate-pulse" />
-          LIVE
-        </Link>
+        {liveCycleButton}
         {spacesPillButton}
         {listeningPillButton}
-        {!forceShow && (
-          <button
-            type="button"
-            aria-expanded={false}
-            aria-label="Expand Live Now to full stream cards"
-            title="Expand to full stream cards"
-            onClick={() => setLiveBarExpanded(true)}
-            className="p-1 rounded-lg bg-fw-surface-2 hover:bg-fw-primary border border-fw-outline-variant text-fw-text-secondary hover:text-fw-on-primary transition cursor-pointer shrink-0"
-          >
-            <ChevronDown className="w-3.5 h-3.5" />
-          </button>
-        )}
         <div
           ref={scrollRef}
           onScroll={updateScrollArrows}
@@ -755,13 +805,17 @@ export function LiveNowRow({
           : 'mx-2.5 my-2.5 rounded-2xl bg-fw-surface-0 border border-fw-outline-variant shadow-sm dark:shadow-[inset_0_2px_10px_rgba(0,0,0,0.55)] px-3 pt-2.5 pb-2 space-y-2'
       }
     >
-      {/* Header Row: LIVE NOW count + Spaces & Listening pills + compact toggle + scroll arrows */}
+      {/* Header Row: LIVE NOW cycle button + Spaces & Listening pills + scroll arrows */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="px-2 py-0.5 rounded-md bg-red-600 text-white text-[10px] font-bold tracking-wider uppercase flex items-center gap-1">
-            <Radio className="w-3 h-3 animate-pulse" />
-            LIVE NOW
-          </span>
+          {forceShow ? (
+            <span className="px-2 py-0.5 rounded-md bg-red-600 text-white text-[10px] font-bold tracking-wider uppercase flex items-center gap-1">
+              <Radio className="w-3 h-3 animate-pulse" />
+              LIVE NOW
+            </span>
+          ) : (
+            liveCycleButton
+          )}
           {spacesPillButton}
           {listeningPillButton}
           <span className="text-[11px] text-fw-muted">
@@ -769,18 +823,6 @@ export function LiveNowRow({
               ? `${activeStreams.length} of ${totalLiveStreams.length} live`
               : `${totalLiveStreams.length} ${totalLiveStreams.length === 1 ? 'stream' : 'streams'}`}
           </span>
-          {!forceShow && (
-            <button
-              type="button"
-              aria-expanded={true}
-              aria-label="Collapse Live Now to compact bar"
-              title="Collapse to compact bar"
-              onClick={() => setLiveBarExpanded(false)}
-              className="p-1 rounded-lg bg-fw-surface-2 hover:bg-fw-primary border border-fw-outline-variant text-fw-text-secondary hover:text-fw-on-primary transition cursor-pointer shrink-0"
-            >
-              <ChevronUp className="w-3.5 h-3.5" />
-            </button>
-          )}
           {!forceShow && (
             <Link
               to="/live"

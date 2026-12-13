@@ -186,6 +186,7 @@ interface NoteCardProps {
   repostBlockHeight?: number | null
   hideParentPreview?: boolean
   showWotBadge?: boolean
+  priorityMedia?: boolean
 }
 
 /** Isolated mention chip so profile updates only re-render this chip, never the whole feed. */
@@ -591,7 +592,7 @@ const QuotedNoteCard = memo(function QuotedNoteCard({
             )}
           </div>
           {quoted.content && (
-            <p className="text-fw-text text-[13px] line-clamp-3 whitespace-pre-wrap break-words">
+            <p className="text-fw-text fw-quoted-note-body line-clamp-3 whitespace-pre-wrap break-words">
               <EmoteText
                 text={
                   quoted.content
@@ -849,6 +850,7 @@ export const NoteCard = memo(function NoteCard({
   repostBlockHeight,
   hideParentPreview = false,
   showWotBadge = false,
+  priorityMedia = false,
 }: NoteCardProps) {
   const t = useT()
   const navigate = useNavigate()
@@ -1422,7 +1424,7 @@ export const NoteCard = memo(function NoteCard({
           {hasVisibleBody && (
             <div className="relative">
               <div
-                className={`mt-1.5 text-[15px] leading-relaxed text-fw-text whitespace-pre-wrap break-words ${
+                className={`mt-1.5 fw-note-body text-fw-text whitespace-pre-wrap break-words ${
                   isLongNote && !expanded ? 'max-h-72 overflow-hidden' : ''
                 }`}
               >
@@ -1541,7 +1543,7 @@ export const NoteCard = memo(function NoteCard({
                 parsed.media.length === 1 ? 'grid-cols-1' : 'grid-cols-2'
               }`}
             >
-              {parsed.media.map((m) => {
+              {parsed.media.map((m, mediaIdx) => {
                 const holdBackAutoLoad =
                   (!inlineMediaPlayback || mobileDataSaving) && !revealedMediaUrls[m.url]
                 if (holdBackAutoLoad) {
@@ -1579,6 +1581,7 @@ export const NoteCard = memo(function NoteCard({
                         src={m.url}
                         sha256={m.sha256}
                         authorPubkey={event.pubkey}
+                        priority={priorityMedia && mediaIdx === 0}
                         alt={m.alt || 'Note image'}
                         width={m.width}
                         height={m.height}

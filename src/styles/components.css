@@ -90,8 +90,18 @@
 }
 
 .fw-prose {
-  font: var(--fw-body-large);
-  line-height: var(--fw-body-leading);
+  font-size: var(--fw-note-font-size, 15px);
+  line-height: var(--fw-note-line-height, var(--fw-body-leading));
+}
+
+.fw-note-body {
+  font-size: var(--fw-note-font-size, 15px);
+  line-height: var(--fw-note-line-height, 1.625);
+}
+
+.fw-quoted-note-body {
+  font-size: var(--fw-quoted-font-size, 13px);
+  line-height: var(--fw-quoted-line-height, 1.5);
 }
 
 .fw-prose p + p {

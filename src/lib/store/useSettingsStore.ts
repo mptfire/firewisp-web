@@ -97,6 +97,15 @@ function normalizeComposerSize(raw: unknown): ComposerSize {
   return raw === 'md' || raw === 'lg' ? raw : 'default'
 }
 
+export type LiveBarMode = 'expanded' | 'compact' | 'minimal'
+export type FeedViewMode = 'list' | 'grid' | 'masonry'
+
+export function nextLiveBarMode(mode: LiveBarMode): LiveBarMode {
+  if (mode === 'expanded') return 'compact'
+  if (mode === 'compact') return 'minimal'
+  return 'expanded'
+}
+
 const MUTE_LIST_NAME_RE = /(?:^|[\s:/_-])(mute|muted|mutes|block|blocked|blocks|spam|ignore|blacklist)(?:$|[\s:/_-])/i
 
 /**
@@ -292,7 +301,9 @@ export interface SettingsState {
   forYouIncludeWotZapped: boolean
   forYouIncludeTrending: boolean
   showLiveNowBar: boolean
+  liveBarMode: LiveBarMode
   liveBarExpanded: boolean
+  feedViewMode: FeedViewMode
   showLiveZaps: boolean
   showBlockClock: boolean
   showGlobalAudio: boolean
@@ -403,7 +414,10 @@ export interface SettingsState {
   setForYouIncludeWotZapped: (enabled: boolean) => void
   setForYouIncludeTrending: (enabled: boolean) => void
   setShowLiveNowBar: (enabled: boolean) => void
+  setLiveBarMode: (mode: LiveBarMode) => void
+  cycleLiveBarMode: () => void
   setLiveBarExpanded: (expanded: boolean) => void
+  setFeedViewMode: (mode: FeedViewMode) => void
   setShowLiveZaps: (enabled: boolean) => void
   setShowBlockClock: (show: boolean) => void
   setShowGlobalAudio: (enabled: boolean) => void
@@ -483,7 +497,9 @@ interface PersistedSettings {
   forYouIncludeWotZapped: boolean
   forYouIncludeTrending: boolean
   showLiveNowBar: boolean
+  liveBarMode: LiveBarMode
   liveBarExpanded: boolean
+  feedViewMode: FeedViewMode
   showLiveZaps: boolean
   showBlockClock: boolean
   showGlobalAudio: boolean
@@ -591,7 +607,9 @@ function loadInitial(): PersistedSettings & {
     forYouIncludeWotZapped: true,
     forYouIncludeTrending: true,
     showLiveNowBar: true,
+    liveBarMode: 'expanded',
     liveBarExpanded: true,
+    feedViewMode: 'list',
     showLiveZaps: false,
     showBlockClock: true,
     showGlobalAudio: true,
@@ -843,6 +861,20 @@ function loadInitial(): PersistedSettings & {
           }))
       : []
 
+    const liveBarMode: LiveBarMode =
+      parsed.liveBarMode === 'expanded' ||
+      parsed.liveBarMode === 'compact' ||
+      parsed.liveBarMode === 'minimal'
+        ? parsed.liveBarMode
+        : parsed.liveBarExpanded === false
+          ? 'compact'
+          : defaults.liveBarMode
+    const liveBarExpanded = liveBarMode === 'expanded'
+    const feedViewMode: FeedViewMode =
+      parsed.feedViewMode === 'grid' || parsed.feedViewMode === 'masonry'
+        ? parsed.feedViewMode
+        : 'list'
+
     const merged = {
       ...defaults,
       ...parsed,
@@ -877,6 +909,9 @@ function loadInitial(): PersistedSettings & {
       wotCollectiveMuteDownrank,
       wotCollectiveMuteThreshold,
       showListeningNowStrip,
+      liveBarMode,
+      liveBarExpanded,
+      feedViewMode,
       nip85ProviderPubkey,
       nip85RelayUrl,
       nip85MinRank,
@@ -945,7 +980,9 @@ function persist(state: SettingsState) {
     forYouIncludeWotZapped: state.forYouIncludeWotZapped,
     forYouIncludeTrending: state.forYouIncludeTrending,
     showLiveNowBar: state.showLiveNowBar,
+    liveBarMode: state.liveBarMode,
     liveBarExpanded: state.liveBarExpanded,
+    feedViewMode: state.feedViewMode,
     showLiveZaps: state.showLiveZaps,
     showBlockClock: state.showBlockClock,
     showGlobalAudio: state.showGlobalAudio,
@@ -1704,8 +1741,23 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     set({ showLiveNowBar })
     persist(get())
   },
+  setLiveBarMode: (liveBarMode) => {
+    if (liveBarMode !== 'expanded' && liveBarMode !== 'compact' && liveBarMode !== 'minimal') return
+    set({ liveBarMode, liveBarExpanded: liveBarMode === 'expanded' })
+    persist(get())
+  },
+  cycleLiveBarMode: () => {
+    const next = nextLiveBarMode(get().liveBarMode)
+    set({ liveBarMode: next, liveBarExpanded: next === 'expanded' })
+    persist(get())
+  },
   setLiveBarExpanded: (liveBarExpanded) => {
-    set({ liveBarExpanded })
+    set({ liveBarExpanded, liveBarMode: liveBarExpanded ? 'expanded' : 'compact' })
+    persist(get())
+  },
+  setFeedViewMode: (feedViewMode) => {
+    if (feedViewMode !== 'list' && feedViewMode !== 'grid' && feedViewMode !== 'masonry') return
+    set({ feedViewMode })
     persist(get())
   },
   setShowLiveZaps: (showLiveZaps) => {

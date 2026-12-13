@@ -20,6 +20,9 @@ import {
   ChevronDown,
   ChevronUp,
   Heart,
+  Columns3,
+  LayoutGrid,
+  LayoutList,
 } from 'lucide-react'
 import type { Event } from 'nostr-tools/pure'
 import { extractEventBlockHeight } from '../lib/blockClock'
@@ -44,6 +47,7 @@ import { useNostrStore, type FeedTab } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { useWotStore } from '../lib/store/useWotStore'
 import { Composer } from '../components/Composer'
+import { FeedGalleryGrid } from '../components/FeedGalleryGrid'
 import { LiveNowRow } from '../components/LiveNowRow'
 import { LiveZapsCard } from '../components/LiveZapsCard'
 import { NoteCard } from '../components/NoteCard'
@@ -117,6 +121,8 @@ export function FeedPage() {
   const deletedByAuthor = useNostrStore((s) => s.deletedByAuthor)
   const spamFilterEnabled = useSettingsStore((s) => s.spamFilterEnabled)
   const replyBotFilterEnabled = useSettingsStore((s) => s.replyBotFilterEnabled)
+  const feedViewMode = useSettingsStore((s) => s.feedViewMode)
+  const setFeedViewMode = useSettingsStore((s) => s.setFeedViewMode)
   const replyBotMaxSeconds = useSettingsStore((s) => s.replyBotMaxSeconds)
   const hideRepliesInExplore = useSettingsStore((s) => s.hideRepliesInExplore)
   const requirePowInExplore = useSettingsStore((s) => s.requirePowInExplore)
@@ -900,6 +906,54 @@ export function FeedPage() {
               {spamFilterEnabled ? 'Pause' : 'Enable'}
             </button>
           )}
+          <div
+            role="group"
+            aria-label="Feed layout"
+            className="inline-flex items-center rounded-md bg-fw-surface-0 border border-fw-outline-variant p-0.5 shrink-0"
+          >
+            <button
+              type="button"
+              onClick={() => setFeedViewMode('list')}
+              aria-pressed={feedViewMode === 'list'}
+              title="List view"
+              aria-label="List view"
+              className={`p-1 rounded transition cursor-pointer ${
+                feedViewMode === 'list'
+                  ? 'bg-fw-primary/25 text-fw-accent-text'
+                  : 'text-fw-muted hover:text-fw-text'
+              }`}
+            >
+              <LayoutList className="w-3 h-3" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setFeedViewMode('grid')}
+              aria-pressed={feedViewMode === 'grid'}
+              title="Gallery grid view (media posts)"
+              aria-label="Gallery grid view"
+              className={`p-1 rounded transition cursor-pointer ${
+                feedViewMode === 'grid'
+                  ? 'bg-fw-primary/25 text-fw-accent-text'
+                  : 'text-fw-muted hover:text-fw-text'
+              }`}
+            >
+              <LayoutGrid className="w-3 h-3" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setFeedViewMode('masonry')}
+              aria-pressed={feedViewMode === 'masonry'}
+              title="Masonry gallery view (natural aspect ratios)"
+              aria-label="Masonry gallery view"
+              className={`p-1 rounded transition cursor-pointer ${
+                feedViewMode === 'masonry'
+                  ? 'bg-fw-primary/25 text-fw-accent-text'
+                  : 'text-fw-muted hover:text-fw-text'
+              }`}
+            >
+              <Columns3 className="w-3 h-3" />
+            </button>
+          </div>
           <button
             onClick={handleRefresh}
             className="text-[11px] text-fw-text-secondary hover:text-fw-text flex items-center gap-1 cursor-pointer"
@@ -1024,17 +1078,26 @@ export function FeedPage() {
         </div>
       )}
 
-      <div>
-        {items.slice(0, visibleCount).map(({ event, repostedBy, repostBlockHeight }) => (
-          <div key={`${event.id}-${repostedBy || 'orig'}`} className="fw-feed-item">
-            <NoteCard
-              event={event}
-              repostedByPubkey={repostedBy}
-              repostBlockHeight={repostBlockHeight}
-            />
-          </div>
-        ))}
-      </div>
+      {feedViewMode === 'grid' || feedViewMode === 'masonry' ? (
+        <FeedGalleryGrid
+          items={items.slice(0, visibleCount)}
+          layout={feedViewMode}
+          onSwitchToList={() => setFeedViewMode('list')}
+        />
+      ) : (
+        <div>
+          {items.slice(0, visibleCount).map(({ event, repostedBy, repostBlockHeight }, idx) => (
+            <div key={`${event.id}-${repostedBy || 'orig'}`} className="fw-feed-item">
+              <NoteCard
+                event={event}
+                repostedByPubkey={repostedBy}
+                repostBlockHeight={repostBlockHeight}
+                priorityMedia={idx < 3}
+              />
+            </div>
+          ))}
+        </div>
+      )}
 
       {/* Pagination: reveal buffered notes first, then fetch older from relays (even when Replies: Off hid current batch) */}
       {(items.length > 0 || ids.length > 0) && (visibleCount < items.length || tab !== 'trending') && (

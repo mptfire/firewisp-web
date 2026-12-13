@@ -6,6 +6,8 @@ import { extractBlossomSha256 } from './content'
 import { nostrPool, type FireWispPool } from './pool'
 
 export const MAX_FAILOVER_BLOB_BYTES = 15 * 1024 * 1024
+export const FAILOVER_FETCH_TIMEOUT_MS = 4_500
+const FAILOVER_CONCURRENCY = 4
 const AUTHOR_SERVER_CACHE_MAX = 200
 const AUTHOR_SERVER_TTL_MS = 10 * 60 * 1000
 
@@ -91,8 +93,8 @@ export function buildFailoverCandidateUrls(params: {
   for (const raw of [
     ...params.authorServers,
     ...(params.userServers ?? []),
-    DEFAULT_BLOSSOM_PRIMARY,
     DEFAULT_BLOSSOM_FALLBACK,
+    DEFAULT_BLOSSOM_PRIMARY,
   ]) {
     const clean = sanitizeBlossomUrl(raw)
     if (!clean || seenServers.has(clean)) continue
@@ -124,10 +126,68 @@ export interface BlossomFailoverSuccess {
   url: string
 }
 
+async function probeAndVerifyCandidate(
+  candidateUrl: string,
+  expectedHash: string,
+  fetchImpl: typeof fetch,
+  timeoutMs: number,
+  parentSignal?: AbortSignal,
+): Promise<BlossomFailoverSuccess> {
+  if (parentSignal?.aborted) throw new Error('Aborted')
+  const ctrl = new AbortController()
+  const onParentAbort = () => ctrl.abort()
+  if (parentSignal) {
+    parentSignal.addEventListener('abort', onParentAbort, { once: true })
+  }
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs)
+  try {
+    const resp = await fetchImpl(candidateUrl, {
+      method: 'GET',
+      mode: 'cors',
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+      signal: ctrl.signal,
+    })
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`)
+
+    const declaredLen = Number(resp.headers.get('content-length') ?? 0)
+    if (Number.isFinite(declaredLen) && declaredLen > MAX_FAILOVER_BLOB_BYTES) {
+      throw new Error('Blob exceeds size limit')
+    }
+
+    const buf = await resp.arrayBuffer()
+    if (buf.byteLength === 0 || buf.byteLength > MAX_FAILOVER_BLOB_BYTES) {
+      throw new Error('Invalid blob size')
+    }
+
+    const actualHash = await sha256Hex(buf)
+    if (actualHash !== expectedHash) {
+      throw new Error('SHA-256 mismatch')
+    }
+
+    const contentType =
+      resp.headers.get('content-type')?.split(';')[0].trim() || 'application/octet-stream'
+    const server = new URL(candidateUrl).origin
+    return {
+      blob: new Blob([buf], { type: contentType }),
+      server,
+      host: formatBlossomHost(server),
+      sha256: actualHash,
+      url: candidateUrl,
+    }
+  } finally {
+    clearTimeout(timer)
+    if (parentSignal) {
+      parentSignal.removeEventListener('abort', onParentAbort)
+    }
+  }
+}
+
 /**
  * Attempts to recover a missing/broken Blossom media blob from the author's other
  * BUD-03 servers (plus default Blossom hosts), verifying the SHA-256 digest before
- * returning the Blob (fail-closed).
+ * returning the Blob (fail-closed). Races up to FAILOVER_CONCURRENCY mirrors at a
+ * time with a per-host timeout so one stalled server cannot block recovery.
  */
 export async function resolveBlossomFailover(params: {
   failedUrl: string
@@ -138,6 +198,7 @@ export async function resolveBlossomFailover(params: {
   fetchImpl?: typeof fetch
   pool?: FireWispPool
   signal?: AbortSignal
+  timeoutMs?: number
 }): Promise<BlossomFailoverSuccess | null> {
   const expectedHash = (params.sha256 ?? extractBlossomSha256(params.failedUrl) ?? '')
     .trim()
@@ -159,39 +220,37 @@ export async function resolveBlossomFailover(params: {
     authorServers,
     userServers: params.userServers,
   })
+  const timeoutMs = params.timeoutMs ?? FAILOVER_FETCH_TIMEOUT_MS
 
-  for (const candidateUrl of candidates) {
+  for (let i = 0; i < candidates.length; i += FAILOVER_CONCURRENCY) {
     if (params.signal?.aborted) return null
+    const batch = candidates.slice(i, i + FAILOVER_CONCURRENCY)
+    const batchCtrl = new AbortController()
+    const onAbort = () => batchCtrl.abort()
+    if (params.signal) {
+      params.signal.addEventListener('abort', onAbort, { once: true })
+    }
     try {
-      const resp = await fetchImpl(candidateUrl, {
-        method: 'GET',
-        mode: 'cors',
-        credentials: 'omit',
-        referrerPolicy: 'no-referrer',
-        signal: params.signal,
-      })
-      if (!resp.ok) continue
-
-      const declaredLen = Number(resp.headers.get('content-length') ?? 0)
-      if (Number.isFinite(declaredLen) && declaredLen > MAX_FAILOVER_BLOB_BYTES) continue
-
-      const buf = await resp.arrayBuffer()
-      if (buf.byteLength === 0 || buf.byteLength > MAX_FAILOVER_BLOB_BYTES) continue
-
-      const actualHash = await sha256Hex(buf)
-      if (actualHash !== expectedHash) continue
-
-      const contentType = resp.headers.get('content-type')?.split(';')[0].trim() || 'application/octet-stream'
-      const server = new URL(candidateUrl).origin
-      return {
-        blob: new Blob([buf], { type: contentType }),
-        server,
-        host: formatBlossomHost(server),
-        sha256: actualHash,
-        url: candidateUrl,
-      }
+      const winner = await Promise.any(
+        batch.map(async (candidateUrl) => {
+          const ok = await probeAndVerifyCandidate(
+            candidateUrl,
+            expectedHash,
+            fetchImpl,
+            timeoutMs,
+            batchCtrl.signal,
+          )
+          batchCtrl.abort()
+          return ok
+        }),
+      )
+      return winner
     } catch {
       if (params.signal?.aborted) return null
+    } finally {
+      if (params.signal) {
+        params.signal.removeEventListener('abort', onAbort)
+      }
     }
   }
   return null

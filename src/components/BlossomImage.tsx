@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type MouseEvent } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 import { ExternalLink, ImageOff, Loader2, RotateCcw } from 'lucide-react'
 import { formatBlossomHost } from '../lib/nostr/blossom'
 import { resolveBlossomFailover } from '../lib/nostr/blossomFailover'
@@ -10,6 +10,7 @@ export interface BlossomImageProps {
   alt: string
   sha256?: string
   authorPubkey?: string
+  priority?: boolean
   width?: number
   height?: number
   style?: CSSProperties
@@ -18,14 +19,15 @@ export interface BlossomImageProps {
 }
 
 /**
- * Renders an image with automatic SHA-256-verified BUD-03 Blossom server failover
- * when the primary host fails, and an honest host-attributed failure card with Retry.
+ * Renders an image with shimmer placeholder, automatic SHA-256-verified BUD-03
+ * Blossom server failover when the primary host fails, and an honest host-attributed failure card.
  */
 export function BlossomImage({
   src,
   alt,
   sha256,
   authorPubkey,
+  priority = false,
   width,
   height,
   style,
@@ -35,8 +37,9 @@ export function BlossomImage({
   const [attempt, setAttempt] = useState(0)
   const [resolvedSrc, setResolvedSrc] = useState(src)
   const [fallbackHost, setFallbackHost] = useState<string | null>(null)
-  const [status, setStatus] = useState<'loading' | 'recovering' | 'failed'>('loading')
+  const [status, setStatus] = useState<'loading' | 'loaded' | 'recovering' | 'failed'>('loading')
   const [objectUrl, setObjectUrl] = useState<string | null>(null)
+  const imgRef = useRef<HTMLImageElement | null>(null)
 
   useEffect(() => {
     setResolvedSrc(src)
@@ -47,6 +50,13 @@ export function BlossomImage({
       return null
     })
   }, [src])
+
+  useEffect(() => {
+    const el = imgRef.current
+    if (el && el.complete && el.naturalWidth > 0) {
+      setStatus('loaded')
+    }
+  }, [resolvedSrc])
 
   useEffect(() => {
     return () => {
@@ -146,19 +156,35 @@ export function BlossomImage({
   }
 
   return (
-    <img
-      src={resolvedSrc}
-      alt={alt}
-      loading="lazy"
-      decoding="async"
-      width={width}
-      height={height}
+    <div
+      className="relative inline-flex items-center justify-center w-full h-full max-w-full"
       style={style}
-      title={fallbackHost ? `Verified SHA-256 mirror from ${fallbackHost}` : undefined}
-      referrerPolicy="no-referrer"
-      onClick={onClick}
-      onError={() => void handlePrimaryError()}
-      className={className}
-    />
+    >
+      {status === 'loading' && (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 animate-pulse bg-fw-surface-2/60 pointer-events-none"
+        />
+      )}
+      <img
+        ref={imgRef}
+        src={resolvedSrc}
+        alt={alt}
+        loading={priority ? 'eager' : 'lazy'}
+        fetchPriority={priority ? 'high' : undefined}
+        decoding="async"
+        width={width}
+        height={height}
+        style={style}
+        title={fallbackHost ? `Verified SHA-256 mirror from ${fallbackHost}` : undefined}
+        referrerPolicy="no-referrer"
+        onLoad={() => setStatus('loaded')}
+        onClick={onClick}
+        onError={() => void handlePrimaryError()}
+        className={`${className || ''} transition-opacity duration-150 ${
+          status === 'loaded' ? 'opacity-100' : 'opacity-0'
+        }`}
+      />
+    </div>
   )
 }

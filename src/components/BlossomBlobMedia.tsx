@@ -18,6 +18,8 @@ type RenderMode =
   | 'fallback-video'
   | 'link'
 
+export const BLOSSOM_PROBE_TIMEOUT_MS = 2_500
+
 const MAX_PROBE_CACHE = 200
 const probeCache = new Map<string, BlossomProbeKind>()
 
@@ -40,7 +42,7 @@ export function clearBlossomProbeCacheForTests(): void {
  */
 export async function probeBlossomMediaKind(
   url: string,
-  options?: { signal?: AbortSignal; fetchFn?: typeof fetch },
+  options?: { signal?: AbortSignal; fetchFn?: typeof fetch; timeoutMs?: number },
 ): Promise<BlossomProbeKind> {
   const cleanUrl = url.trim()
   if (!cleanUrl) return 'unknown'
@@ -55,13 +57,21 @@ export async function probeBlossomMediaKind(
   const fetchImpl = options?.fetchFn ?? (typeof fetch === 'function' ? fetch : undefined)
   if (!fetchImpl) return 'unknown'
 
+  const ctrl = new AbortController()
+  const onParentAbort = () => ctrl.abort()
+  if (options?.signal) {
+    if (options.signal.aborted) return 'unknown'
+    options.signal.addEventListener('abort', onParentAbort, { once: true })
+  }
+  const timer = setTimeout(() => ctrl.abort(), options?.timeoutMs ?? BLOSSOM_PROBE_TIMEOUT_MS)
+
   let kind: BlossomProbeKind = 'unknown'
   try {
     const res = await fetchImpl(cleanUrl, {
       method: 'HEAD',
       mode: 'cors',
       referrerPolicy: 'no-referrer',
-      signal: options?.signal,
+      signal: ctrl.signal,
     })
     if (options?.signal?.aborted) return 'unknown'
     if (res.ok) {
@@ -73,6 +83,11 @@ export async function probeBlossomMediaKind(
   } catch {
     if (options?.signal?.aborted) return 'unknown'
     kind = 'unknown'
+  } finally {
+    clearTimeout(timer)
+    if (options?.signal) {
+      options.signal.removeEventListener('abort', onParentAbort)
+    }
   }
 
   if (!options?.signal?.aborted) {
@@ -315,7 +330,7 @@ export function BlossomBlobMedia({
       <img
         src={resolvedUrl}
         alt={variant === 'note' ? 'Note media' : 'Chat media'}
-        loading="lazy"
+        loading="eager"
         decoding="async"
         referrerPolicy="no-referrer"
         onError={() => void attemptFailover(nextOnImgError)}

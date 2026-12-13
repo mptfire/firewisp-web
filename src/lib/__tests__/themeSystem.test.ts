@@ -337,6 +337,20 @@ describe('Step 7 Stage A: Canonical Theme System, Pre-Paint Boot & WCAG Contrast
     expect(fakeDoc.documentElement.dataset.fwFontScale).toBe('large')
     expect(metaColor).toBe('#000000')
 
+    expect(
+      normalizeThemePreference({ theme: 'ember', mode: 'dark', accent: 'ember', fontScale: 'largest' }),
+    ).toEqual({
+      theme: 'ember',
+      mode: 'dark',
+      accent: 'ember',
+      fontScale: 'largest',
+    })
+    applyThemeToDocument(
+      { theme: 'ember', mode: 'dark', accent: 'ember', fontScale: 'largest' },
+      fakeDoc,
+    )
+    expect(fakeDoc.documentElement.dataset.fwFontScale).toBe('largest')
+
     applyThemeToDocument(DEFAULT_THEME_PREF, fakeDoc)
     expect(fakeDoc.documentElement.dataset.fwOled).toBeUndefined()
     expect(fakeDoc.documentElement.dataset.fwFontScale).toBeUndefined()
@@ -345,9 +359,12 @@ describe('Step 7 Stage A: Canonical Theme System, Pre-Paint Boot & WCAG Contrast
     const store = useSettingsStore.getState()
     store.setThemeMode('system')
     store.setThemeOledBlack(true)
-    store.setThemeFontScale('large')
+    store.setThemeFontScale('largest')
     expect(useSettingsStore.getState().themeMode).toBe('system')
     expect(useSettingsStore.getState().themeOledBlack).toBe(true)
+    expect(useSettingsStore.getState().themeFontScale).toBe('largest')
+
+    store.setThemeFontScale('large')
     expect(useSettingsStore.getState().themeFontScale).toBe('large')
 
     store.switchSettingsAccount('b'.repeat(64))

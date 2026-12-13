@@ -4,7 +4,7 @@ export type ThemeId = 'ember' | 'ink' | 'cyberpunk' | 'retro' | 'telemetry'
 export type ThemeMode = 'dark' | 'light' | 'system'
 export type ResolvedThemeMode = 'dark' | 'light'
 export type AccentId = 'ember' | 'bitcoin' | 'royal' | 'purple' | 'teal' | 'magenta'
-export type FontScale = 'compact' | 'default' | 'large'
+export type FontScale = 'compact' | 'default' | 'large' | 'largest'
 
 export interface ThemePreference {
   theme: ThemeId
@@ -197,7 +197,9 @@ export function normalizeThemePreference(raw: unknown): ThemePreference {
   const oledBlack = obj.oledBlack === true && def.id !== 'ink'
   const rawScale = typeof obj.fontScale === 'string' ? obj.fontScale.trim() : ''
   const fontScale: FontScale | undefined =
-    rawScale === 'compact' || rawScale === 'large' ? rawScale : undefined
+    rawScale === 'compact' || rawScale === 'large' || rawScale === 'largest'
+      ? rawScale
+      : undefined
 
   return {
     theme: def.id,
@@ -275,7 +277,11 @@ export function applyThemeToDocument(
     } else {
       root.removeAttribute('data-fw-oled')
     }
-    if (normalized.fontScale === 'compact' || normalized.fontScale === 'large') {
+    if (
+      normalized.fontScale === 'compact' ||
+      normalized.fontScale === 'large' ||
+      normalized.fontScale === 'largest'
+    ) {
       root.dataset.fwFontScale = normalized.fontScale
     } else {
       root.removeAttribute('data-fw-font-scale')

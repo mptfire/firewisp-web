@@ -56,7 +56,9 @@
           : 'ember'
       const oledBlack = parsed.oledBlack === true && themeId !== 'ink'
       const fontScale =
-        parsed.fontScale === 'compact' || parsed.fontScale === 'large' ? parsed.fontScale : 'default'
+        parsed.fontScale === 'compact' || parsed.fontScale === 'large' || parsed.fontScale === 'largest'
+          ? parsed.fontScale
+          : 'default'
       return { theme: themeId, mode, accent, oledBlack, fontScale }
     } catch {
       return fallback
@@ -80,7 +82,7 @@
       } else {
         root.removeAttribute('data-fw-oled')
       }
-      if (pref.fontScale === 'compact' || pref.fontScale === 'large') {
+      if (pref.fontScale === 'compact' || pref.fontScale === 'large' || pref.fontScale === 'largest') {
         root.dataset.fwFontScale = pref.fontScale
       } else {
         root.removeAttribute('data-fw-font-scale')

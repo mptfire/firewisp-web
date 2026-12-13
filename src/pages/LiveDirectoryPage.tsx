@@ -4,7 +4,10 @@ import { formatCompactCount } from '../lib/format'
 import {
   ArrowRight,
   CheckCircle2,
+  ExternalLink,
   Loader2,
+  Mic,
+  Music,
   PictureInPicture2,
   Play,
   Radio,
@@ -13,19 +16,28 @@ import {
   Users,
   X,
 } from 'lucide-react'
+import { FAVORITES_LIST_DTAG } from '../lib/nostr/followSets'
+import { selectActiveMusicListeners } from '../lib/nostr/nip38'
 import {
   decodeLiveNaddr,
   encodeLiveNaddr,
+  filterActiveAudioSpaces,
   getStreamPrimaryPubkey,
+  isAudioOnlyLiveActivity,
   isLiveStreamFresh,
   isStreamFollowed,
+  liveActivityToAudioSpace,
   sortLiveStreams,
+  type AudioSpace,
 } from '../lib/nostr/nip53'
 import { probeLiveStreamsBatch } from '../lib/nostr/streamProbe'
 import { formatAudioSourceLabel, isConnectionSaveData } from '../lib/mediaAudio'
+import { useAuthStore } from '../lib/store/useAuthStore'
+import { useListsStore } from '../lib/store/useListsStore'
 import { useLiveStore, type LiveStreamEntry } from '../lib/store/useLiveStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
+import { useStatusStore } from '../lib/store/useStatusStore'
 import { Avatar } from '../components/Avatar'
 import { LiveHoverPreview, type HoverPreviewStatus } from '../components/LiveHoverPreview'
 
@@ -304,15 +316,22 @@ function LiveDirectoryCard({
 export function LiveDirectoryPage() {
   const navigate = useNavigate()
   const liveStreams = useLiveStore((s) => s.liveStreams)
+  const audioSpacesMap = useLiveStore((s) => s.audioSpaces)
   const followerCounts = useLiveStore((s) => s.streamerFollowerCounts)
   const markStreamOffline = useLiveStore((s) => s.markStreamOffline)
+  const myPubkey = useAuthStore((s) => s.pubkey)
   const follows = useNostrStore((s) => s.follows)
   const profiles = useNostrStore((s) => s.profiles)
+  const fetchProfiles = useNostrStore((s) => s.fetchProfiles)
+  const lists = useListsStore((s) => s.lists)
+  const statuses = useStatusStore((s) => s.statuses)
   const mutedPubkeys = useSettingsStore((s) => s.mutedPubkeys)
   const privateMutedPubkeys = useSettingsStore((s) => s.privateMutedPubkeys)
 
   const [query, setQuery] = useState('')
   const [filterMode, setFilterMode] = useState<'all' | 'following'>('all')
+  const [spacesOpen, setSpacesOpen] = useState(false)
+  const [listeningOpen, setListeningOpen] = useState(false)
   const [selectedTag, setSelectedTag] = useState<string | null>(null)
   const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000))
   const [verifyingLive, setVerifyingLive] = useState(false)
@@ -345,6 +364,41 @@ export function LiveDirectoryPage() {
     () => allFreshSorted.filter((s) => isStreamFollowed(s.activity, followSet)).length,
     [allFreshSorted, followSet],
   )
+
+  const activeSpaces = useMemo<AudioSpace[]>(() => {
+    const merged: Record<string, AudioSpace> = { ...audioSpacesMap }
+    for (const entry of allFreshSorted) {
+      if (isAudioOnlyLiveActivity(entry.activity)) {
+        const mapped = liveActivityToAudioSpace(entry.activity)
+        if (!merged[mapped.aTag]) merged[mapped.aTag] = mapped
+      }
+    }
+    return filterActiveAudioSpaces(merged, [...mutedPubkeys, ...privateMutedPubkeys], nowSec).slice(
+      0,
+      16,
+    )
+  }, [audioSpacesMap, allFreshSorted, mutedPubkeys, privateMutedPubkeys, nowSec])
+
+  const activeListeners = useMemo(
+    () =>
+      selectActiveMusicListeners({
+        statuses,
+        myPubkey,
+        favoritePubkeys: lists[FAVORITES_LIST_DTAG]?.members ?? [],
+        followPubkeys: follows,
+        nowSec,
+      }),
+    [statuses, myPubkey, lists, follows, nowSec],
+  )
+
+  useEffect(() => {
+    if (activeListeners.length === 0) return
+    const currentProfiles = useNostrStore.getState().profiles
+    const missing = activeListeners.map((l) => l.pubkey).filter((pk) => !currentProfiles[pk])
+    if (missing.length > 0) {
+      void fetchProfiles(missing)
+    }
+  }, [activeListeners, fetchProfiles])
 
   const topTags = useMemo(() => {
     const counts = new Map<string, number>()
@@ -427,8 +481,8 @@ export function LiveDirectoryPage() {
     <div className="min-h-screen">
       {/* Sticky Header */}
       <div className="sticky top-[calc(52px+env(safe-area-inset-top,0px))] md:top-0 z-20 bg-fw-surface-0/92 backdrop-blur-md border-b border-fw-outline-variant px-4 py-3 space-y-2.5">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-center gap-2 flex-wrap min-w-0">
             <span className="px-2 py-0.5 rounded-md bg-red-600 text-white text-[10px] font-bold tracking-wider uppercase flex items-center gap-1 shrink-0">
               <Radio className="w-3 h-3 animate-pulse" />
               LIVE
@@ -437,6 +491,46 @@ export function LiveDirectoryPage() {
             <span className="text-xs text-fw-muted shrink-0">
               {allFreshSorted.length} {allFreshSorted.length === 1 ? 'stream' : 'streams'}
             </span>
+            <button
+              type="button"
+              onClick={() => {
+                setSpacesOpen((o) => {
+                  const next = !o
+                  if (next) setListeningOpen(false)
+                  return next
+                })
+              }}
+              aria-expanded={spacesOpen}
+              className={`px-2 py-1 rounded-full text-[11px] font-semibold border flex items-center gap-1 shrink-0 transition cursor-pointer ${
+                spacesOpen
+                  ? 'bg-violet-500/25 border-violet-400 text-violet-200'
+                  : 'bg-violet-500/12 hover:bg-violet-500/22 border-violet-500/35 text-violet-300'
+              }`}
+              title="Toggle live Audio Spaces"
+            >
+              <Mic className="w-3 h-3" />
+              <span>Spaces ({activeSpaces.length})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setListeningOpen((o) => {
+                  const next = !o
+                  if (next) setSpacesOpen(false)
+                  return next
+                })
+              }}
+              aria-expanded={listeningOpen}
+              className={`px-2 py-1 rounded-full text-[11px] font-semibold border flex items-center gap-1 shrink-0 transition cursor-pointer ${
+                listeningOpen
+                  ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200'
+                  : 'bg-emerald-500/12 hover:bg-emerald-500/22 border-emerald-500/35 text-emerald-300'
+              }`}
+              title="Toggle Listening Now (NIP-38 music statuses)"
+            >
+              <Music className="w-3 h-3" />
+              <span>Listening ({activeListeners.length})</span>
+            </button>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
@@ -555,6 +649,113 @@ export function LiveDirectoryPage() {
           </div>
         )}
       </div>
+
+      {/* Expandable Audio Spaces / Listening shelves (toggled via header pills, default unselected) */}
+      {spacesOpen && (
+        <div className="border-b border-fw-outline-variant bg-fw-surface-0/90 px-4 py-2.5">
+          {activeSpaces.length === 0 ? (
+            <p className="text-xs text-fw-muted">No live Audio Spaces active right now.</p>
+          ) : (
+            <div className="flex items-stretch gap-2 overflow-x-auto pb-1">
+              {activeSpaces.map((space) => {
+                const primaryPk = space.streamerPubkey || space.hostPubkey
+                const roomTitle = space.title || 'Live Audio Space'
+                const listenerCount = space.currentParticipants ?? space.participants.length
+                if (space.kind === 30311) {
+                  const naddr = encodeLiveNaddr(space.hostPubkey, space.dTag, space.relayHints)
+                  return (
+                    <Link
+                      key={space.aTag}
+                      to={`/live/${naddr}`}
+                      className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-violet-500/10 hover:bg-violet-500/20 border border-violet-500/35 text-xs shrink-0 max-w-[260px] transition"
+                    >
+                      <span className="w-7 h-7 rounded-lg bg-violet-500/20 text-violet-300 flex items-center justify-center shrink-0">
+                        <Mic className="w-3.5 h-3.5" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="font-semibold text-fw-text truncate">{roomTitle}</div>
+                        <div className="text-[11px] text-fw-muted truncate">
+                          {listenerCount > 0
+                            ? `${listenerCount.toLocaleString()} listening`
+                            : `${primaryPk.slice(0, 8)}…`}
+                        </div>
+                      </div>
+                    </Link>
+                  )
+                }
+                return (
+                  <a
+                    key={space.aTag}
+                    href={space.serviceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-violet-500/10 hover:bg-violet-500/20 border border-violet-500/35 text-xs shrink-0 max-w-[260px] transition"
+                  >
+                    <span className="w-7 h-7 rounded-lg bg-violet-500/20 text-violet-300 flex items-center justify-center shrink-0">
+                      <Mic className="w-3.5 h-3.5" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="font-semibold text-fw-text truncate">{roomTitle}</div>
+                      <div className="text-[11px] text-fw-muted truncate">
+                        {listenerCount > 0
+                          ? `${listenerCount.toLocaleString()} listening`
+                          : 'Audio room'}
+                      </div>
+                    </div>
+                    <ExternalLink className="w-3 h-3 text-violet-300 shrink-0" />
+                  </a>
+                )
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {listeningOpen && (
+        <div className="border-b border-fw-outline-variant bg-fw-surface-0/90 px-4 py-2.5">
+          {activeListeners.length === 0 ? (
+            <p className="text-xs text-fw-muted">No followed music listeners active right now.</p>
+          ) : (
+            <div className="flex items-stretch gap-2 overflow-x-auto pb-1">
+              {activeListeners.map(({ pubkey, entry }) => {
+                const prof = profiles[pubkey]
+                const name = prof?.display_name || prof?.name || `${pubkey.slice(0, 8)}…`
+                const cardBody = (
+                  <>
+                    <Avatar src={prof?.picture} pubkey={pubkey} name={name} size="sm" />
+                    <div className="min-w-0 flex-1 leading-tight">
+                      <div className="font-semibold text-fw-text truncate">{name}</div>
+                      <div className="text-[11px] text-emerald-300 truncate">{entry.content}</div>
+                    </div>
+                    {entry.url && <ExternalLink className="w-3 h-3 text-emerald-300 shrink-0" />}
+                  </>
+                )
+                return entry.url ? (
+                  <a
+                    key={pubkey}
+                    href={entry.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title={`${name}: ${entry.content}`}
+                    className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/35 text-xs shrink-0 max-w-[250px] transition"
+                  >
+                    {cardBody}
+                  </a>
+                ) : (
+                  <Link
+                    key={pubkey}
+                    to={`/p/${pubkey}`}
+                    title={`${name}: ${entry.content}`}
+                    className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/35 text-xs shrink-0 max-w-[250px] transition"
+                  >
+                    {cardBody}
+                  </Link>
+                )
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Stream Grid */}
       <div className="p-4">

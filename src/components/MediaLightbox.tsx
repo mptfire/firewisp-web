@@ -1,27 +1,51 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { X, ExternalLink, MessageSquare } from 'lucide-react'
+import { ChevronLeft, ChevronRight, X, ExternalLink, MessageSquare } from 'lucide-react'
 import type { MediaAttachment } from '../lib/nostr/content'
 import { formatAudioSourceLabel } from '../lib/mediaAudio'
 import { FireWispVideoPlayer } from './FireWispVideoPlayer'
 
 interface MediaLightboxProps {
   media: MediaAttachment | null
+  items?: MediaAttachment[]
+  initialIndex?: number
   threadEventId?: string
   onClose: () => void
 }
 
-export function MediaLightbox({ media, threadEventId, onClose }: MediaLightboxProps) {
+export function MediaLightbox({
+  media,
+  items,
+  initialIndex = 0,
+  threadEventId,
+  onClose,
+}: MediaLightboxProps) {
+  const activeItems = items && items.length > 0 ? items : media ? [media] : []
+  const [index, setIndex] = useState(initialIndex)
+
   useEffect(() => {
-    if (!media) return
+    setIndex(Math.max(0, Math.min(initialIndex, Math.max(0, activeItems.length - 1))))
+  }, [media, initialIndex, activeItems.length])
+
+  const activeMedia = activeItems[index] ?? media
+  const hasMultiple = activeItems.length > 1
+
+  useEffect(() => {
+    if (!activeMedia) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape') {
+        onClose()
+      } else if (hasMultiple && e.key === 'ArrowLeft') {
+        setIndex((i) => (i - 1 + activeItems.length) % activeItems.length)
+      } else if (hasMultiple && e.key === 'ArrowRight') {
+        setIndex((i) => (i + 1) % activeItems.length)
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [media, onClose])
+  }, [activeMedia, hasMultiple, activeItems.length, onClose])
 
-  if (!media) return null
+  if (!activeMedia) return null
 
   return (
     <div
@@ -31,6 +55,15 @@ export function MediaLightbox({ media, threadEventId, onClose }: MediaLightboxPr
       aria-modal="true"
       aria-label="Media preview"
     >
+      {hasMultiple && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="absolute top-4 left-4 px-2.5 py-1 rounded-full bg-white/10 text-white text-xs font-semibold tabular-nums"
+        >
+          {index + 1} / {activeItems.length}
+        </div>
+      )}
+
       <div className="absolute top-4 right-4 flex items-center gap-2">
         {threadEventId && (
           <Link
@@ -47,7 +80,7 @@ export function MediaLightbox({ media, threadEventId, onClose }: MediaLightboxPr
           </Link>
         )}
         <a
-          href={media.url}
+          href={activeMedia.url}
           target="_blank"
           rel="noopener noreferrer"
           onClick={(e) => e.stopPropagation()}
@@ -65,15 +98,43 @@ export function MediaLightbox({ media, threadEventId, onClose }: MediaLightboxPr
         </button>
       </div>
 
+      {hasMultiple && (
+        <>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation()
+              setIndex((i) => (i - 1 + activeItems.length) % activeItems.length)
+            }}
+            aria-label="Previous media"
+            className="absolute left-3 sm:left-5 top-1/2 -translate-y-1/2 p-2.5 rounded-full bg-black/60 hover:bg-black/85 text-white border border-white/15 transition cursor-pointer z-10"
+          >
+            <ChevronLeft className="w-5 h-5" />
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation()
+              setIndex((i) => (i + 1) % activeItems.length)
+            }}
+            aria-label="Next media"
+            className="absolute right-3 sm:right-5 top-1/2 -translate-y-1/2 p-2.5 rounded-full bg-black/60 hover:bg-black/85 text-white border border-white/15 transition cursor-pointer z-10"
+          >
+            <ChevronRight className="w-5 h-5" />
+          </button>
+        </>
+      )}
+
       <div
         className="max-w-[92vw] max-h-[92vh] flex flex-col items-center gap-3"
         onClick={(e) => e.stopPropagation()}
       >
-        {media.kind === 'video' ? (
+        {activeMedia.kind === 'video' ? (
           <FireWispVideoPlayer
-            src={media.url}
-            poster={media.poster}
-            sourceLabel={formatAudioSourceLabel(media.alt, undefined, media.url)}
+            key={activeMedia.url}
+            src={activeMedia.url}
+            poster={activeMedia.poster}
+            sourceLabel={formatAudioSourceLabel(activeMedia.alt, undefined, activeMedia.url)}
             notePath={threadEventId ? `/e/${threadEventId}` : undefined}
             autoPlay
             onPopOutComplete={onClose}
@@ -82,18 +143,18 @@ export function MediaLightbox({ media, threadEventId, onClose }: MediaLightboxPr
           />
         ) : (
           <img
-            src={media.url}
-            alt={media.alt || 'Attached image'}
+            src={activeMedia.url}
+            alt={activeMedia.alt || 'Attached image'}
             referrerPolicy="no-referrer"
             className="max-h-[88vh] max-w-full rounded-xl object-contain"
           />
         )}
-        {media.alt && (
+        {activeMedia.alt && (
           <div className="bg-fw-surface-1 border border-fw-outline-variant text-sm text-fw-text-secondary px-4 py-2.5 rounded-xl max-w-2xl">
             <span className="text-xs font-semibold uppercase tracking-wider text-fw-accent-text mr-2">
               ALT
             </span>
-            {media.alt}
+            {activeMedia.alt}
           </div>
         )}
       </div>
