@@ -39,6 +39,7 @@ import {
   loadChatMeta,
   parseDmPeerInput,
   saveChatMeta,
+  sortChatContacts,
   type ChatMetaState,
   type DmConversation,
   type DmTrustBucket,
@@ -55,6 +56,7 @@ import { useGroupsStore } from '../lib/store/useGroupsStore'
 import { useListsStore } from '../lib/store/useListsStore'
 import { useNostrStore, type NostrProfile } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
+import { useStatusStore } from '../lib/store/useStatusStore'
 import { useWotStore } from '../lib/store/useWotStore'
 import { Avatar } from '../components/Avatar'
 import { BlossomGalleryModal } from '../components/BlossomGalleryModal'
@@ -543,8 +545,10 @@ export function MessagesPage() {
   const openAuthModal = useAuthStore((s) => s.openAuthModal)
 
   const dms = useNostrStore((s) => s.dms)
+  const events = useNostrStore((s) => s.events)
   const profiles = useNostrStore((s) => s.profiles)
   const follows = useNostrStore((s) => s.follows)
+  const statuses = useStatusStore((s) => s.statuses)
   const userDmRelays = useNostrStore((s) => s.userDmRelays)
   const subscribeDms = useNostrStore((s) => s.subscribeDms)
   const sendDm = useNostrStore((s) => s.sendDm)
@@ -722,40 +726,51 @@ export function MessagesPage() {
     bucketed.unreadByBucket.wot +
     bucketed.unreadByBucket.requests
 
+  const lastContactByPeer = useMemo(() => {
+    const map: Record<string, number> = {}
+    for (const conv of conversations) {
+      if (conv.latestAt > (map[conv.peerPubkey] ?? 0)) {
+        map[conv.peerPubkey] = conv.latestAt
+      }
+    }
+    return map
+  }, [conversations])
+
+  const lastActiveByPubkey = useMemo(() => {
+    const map: Record<string, number> = {}
+    for (const ev of Object.values(events)) {
+      const pk = ev.pubkey.toLowerCase()
+      if (Number.isFinite(ev.created_at) && ev.created_at > (map[pk] ?? 0)) {
+        map[pk] = ev.created_at
+      }
+    }
+    for (const [rawPk, entry] of Object.entries(statuses)) {
+      const pk = rawPk.toLowerCase()
+      const ts = Math.max(entry?.general?.createdAt ?? 0, entry?.music?.createdAt ?? 0)
+      if (Number.isFinite(ts) && ts > (map[pk] ?? 0)) {
+        map[pk] = ts
+      }
+    }
+    for (const [rawPk, prof] of Object.entries(profiles)) {
+      const pk = rawPk.toLowerCase()
+      const ts = prof?.updatedAt ?? 0
+      if (Number.isFinite(ts) && ts > 0 && ts > (map[pk] ?? 0)) {
+        map[pk] = ts
+      }
+    }
+    return map
+  }, [events, statuses, profiles])
+
   const sortedContacts = useMemo(() => {
-    const myPkLower = pubkey?.toLowerCase() ?? ''
-    const seen = new Set<string>()
-    const favEntries: Array<{ pubkey: string; isFavorite: boolean }> = []
-    const followEntries: Array<{ pubkey: string; isFavorite: boolean }> = []
-
-    const sortByName = (a: { pubkey: string }, b: { pubkey: string }) => {
-      const pa = profiles[a.pubkey]
-      const pb = profiles[b.pubkey]
-      const hasA = Boolean(pa?.display_name?.trim() || pa?.name?.trim()) ? 0 : 1
-      const hasB = Boolean(pb?.display_name?.trim() || pb?.name?.trim()) ? 0 : 1
-      if (hasA !== hasB) return hasA - hasB
-      const nameA = (pa?.display_name?.trim() || pa?.name?.trim() || a.pubkey).toLowerCase()
-      const nameB = (pb?.display_name?.trim() || pb?.name?.trim() || b.pubkey).toLowerCase()
-      return nameA.localeCompare(nameB)
-    }
-
-    for (const rawPk of lists[FAVORITES_LIST_DTAG]?.members ?? []) {
-      const cleanPk = rawPk.trim().toLowerCase()
-      if (!cleanPk || cleanPk === myPkLower || mutedSet.has(cleanPk) || seen.has(cleanPk)) continue
-      seen.add(cleanPk)
-      favEntries.push({ pubkey: cleanPk, isFavorite: true })
-    }
-    for (const rawPk of follows) {
-      const cleanPk = rawPk.trim().toLowerCase()
-      if (!cleanPk || cleanPk === myPkLower || mutedSet.has(cleanPk) || seen.has(cleanPk)) continue
-      seen.add(cleanPk)
-      followEntries.push({ pubkey: cleanPk, isFavorite: false })
-    }
-
-    favEntries.sort(sortByName)
-    followEntries.sort(sortByName)
-
-    const combined = [...favEntries, ...followEntries]
+    const combined = sortChatContacts({
+      myPubkey: pubkey,
+      favoritePubkeys: lists[FAVORITES_LIST_DTAG]?.members ?? [],
+      followPubkeys: follows,
+      mutedSet,
+      lastContactByPeer,
+      lastActiveByPubkey,
+      profiles,
+    })
     const needle = contactsFilter.trim().toLowerCase()
     if (!needle) return combined
     return combined.filter((c) => {
@@ -764,7 +779,7 @@ export function MessagesPage() {
       const nip05 = (p?.nip05 || '').toLowerCase()
       return label.includes(needle) || nip05.includes(needle) || c.pubkey.includes(needle)
     })
-  }, [pubkey, lists, follows, mutedSet, profiles, contactsFilter])
+  }, [pubkey, lists, follows, mutedSet, lastContactByPeer, lastActiveByPubkey, profiles, contactsFilter])
 
   useEffect(() => {
     if (!pubkey) return
@@ -1966,15 +1981,33 @@ export function MessagesPage() {
                       disableHoverPreview
                     />
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1">
-                        <span className="text-xs font-medium text-fw-text truncate">
-                          <EmoteText
-                            text={cLabel}
-                            emojiMap={buildEmojiMapFromRecord(cProfile?.emojis)}
-                          />
-                        </span>
-                        {contact.isFavorite && (
-                          <Heart className="w-2.5 h-2.5 text-rose-400 fill-current shrink-0" />
+                      <div className="flex items-center justify-between gap-1.5">
+                        <div className="flex items-center gap-1 min-w-0">
+                          <span className="text-xs font-medium text-fw-text truncate">
+                            <EmoteText
+                              text={cLabel}
+                              emojiMap={buildEmojiMapFromRecord(cProfile?.emojis)}
+                            />
+                          </span>
+                          {contact.isFavorite && (
+                            <Heart className="w-2.5 h-2.5 text-rose-400 fill-current shrink-0" />
+                          )}
+                        </div>
+                        {(contact.lastContactAt > 0 || contact.lastActiveAt > 0) && (
+                          <span
+                            title={
+                              contact.lastContactAt > 0
+                                ? `Last messaged ${formatRelativeTime(contact.lastContactAt, { underMinuteLabel: 'now' })}`
+                                : `Last active on Nostr ${formatRelativeTime(contact.lastActiveAt, { underMinuteLabel: 'now' })}`
+                            }
+                            className={`text-[10px] tabular-nums shrink-0 ${
+                              contact.lastContactAt > 0 ? 'text-fw-accent-text' : 'text-fw-muted'
+                            }`}
+                          >
+                            {formatRelativeTime(contact.lastContactAt || contact.lastActiveAt, {
+                              underMinuteLabel: 'now',
+                            })}
+                          </span>
                         )}
                       </div>
                       {cProfile?.nip05 && (

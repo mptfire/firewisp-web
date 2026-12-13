@@ -11,6 +11,7 @@ import {
   Menu,
   MessageSquare,
   Music,
+  PanelRightOpen,
   Play,
   Share,
   ShieldCheck,
@@ -71,6 +72,7 @@ const SidebarAudioDeck = lazy(() =>
 export function Layout({ children }: { children: ReactNode }) {
   const t = useT()
   const location = useLocation()
+  const isMiniRoute = location.pathname === '/mini' || location.pathname.startsWith('/mini/')
   const isTheaterMode = location.pathname.startsWith('/live/')
   const profileRouteMatch = matchPath('/p/:pubkey', location.pathname)
   const sidebarProfilePubkey = useMemo(
@@ -522,6 +524,32 @@ export function Layout({ children }: { children: ReactNode }) {
     { to: '/settings', label: t('nav.settings'), icon: NavSettingsIcon },
   ]
 
+  if (isMiniRoute) {
+    return (
+      <div data-fw-shell="" className="min-h-dvh bg-fw-surface-0 text-fw-text">
+        {children}
+        {toastMessage && !powBusyMessage && (
+          <button
+            onClick={() => setToast(null)}
+            className="fixed bottom-4 right-4 z-50 px-3.5 py-2 rounded-xl bg-fw-surface-2 border border-fw-outline-variant shadow-xl text-xs text-fw-text hover:border-fw-primary cursor-pointer"
+          >
+            {toastMessage}
+          </button>
+        )}
+        {hasMiniPlayer && (
+          <Suspense fallback={null}>
+            <FloatingStreamPlayer />
+          </Suspense>
+        )}
+        {authModalOpen && (
+          <Suspense fallback={null}>
+            <AuthModal />
+          </Suspense>
+        )}
+      </div>
+    )
+  }
+
   return (
     <div data-fw-shell="" className="min-h-dvh bg-fw-surface-0 text-fw-text flex justify-center">
       <div
@@ -819,6 +847,40 @@ export function Layout({ children }: { children: ReactNode }) {
                       >
                         Off
                       </button>
+                    </div>
+                  </div>
+                  <div
+                    className="w-full flex items-center justify-between gap-1.5 text-[11px] text-fw-text-secondary"
+                    title="Open compact /mini companion window for side panels or split screen"
+                  >
+                    <span className="flex items-center gap-1 min-w-0">
+                      <PanelRightOpen className="w-3 h-3 text-fw-accent-text shrink-0" />
+                      <span className="truncate">Mini panel</span>
+                    </span>
+                    <div className="inline-flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (typeof window !== 'undefined') {
+                            window.open(
+                              '/mini',
+                              'firewisp-mini',
+                              'width=420,height=780,resizable=yes,scrollbars=yes',
+                            )
+                          }
+                        }}
+                        title="Pop out compact /mini companion window"
+                        className="px-1.5 py-0.5 rounded-md bg-fw-surface-0 hover:bg-fw-surface-2 border border-fw-outline-variant text-[10px] font-semibold text-fw-accent-text cursor-pointer transition"
+                      >
+                        Pop out
+                      </button>
+                      <Link
+                        to="/mini"
+                        title="Open /mini companion in this tab"
+                        className="px-1.5 py-0.5 rounded-md bg-fw-surface-0 hover:bg-fw-surface-2 border border-fw-outline-variant text-[10px] font-medium text-fw-text-secondary hover:text-fw-text transition"
+                      >
+                        Open
+                      </Link>
                     </div>
                   </div>
                 </div>

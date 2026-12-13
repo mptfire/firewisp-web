@@ -54,6 +54,9 @@ const LiveStreamPage = lazy(() =>
 const WotPage = lazy(() =>
   import('./pages/WotPage').then((m) => ({ default: m.WotPage })),
 )
+const MiniCompanionPage = lazy(() =>
+  import('./pages/MiniCompanionPage').then((m) => ({ default: m.MiniCompanionPage })),
+)
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
   state = { hasError: false }
@@ -286,6 +289,7 @@ export function App() {
               <Route path="/live" element={<LiveDirectoryPage />} />
               <Route path="/live/:naddr" element={<LiveStreamPage />} />
               <Route path="/wot" element={<WotPage />} />
+              <Route path="/mini" element={<MiniCompanionPage />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </Suspense>

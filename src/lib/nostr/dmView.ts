@@ -299,3 +299,71 @@ export function clearAllChatMeta(): void {
     // ignore storage errors
   }
 }
+
+export interface ChatContactItem {
+  pubkey: string
+  isFavorite: boolean
+  lastContactAt: number
+  lastActiveAt: number
+}
+
+export interface SortChatContactsInput {
+  myPubkey: string | null
+  favoritePubkeys: readonly string[]
+  followPubkeys: readonly string[]
+  mutedSet: ReadonlySet<string>
+  lastContactByPeer: Readonly<Record<string, number>>
+  lastActiveByPubkey: Readonly<Record<string, number>>
+  profiles: Readonly<Record<string, { name?: string; display_name?: string } | undefined>>
+}
+
+/**
+ * Orders chat contacts with Fire Wisp Favorites first, then Following.
+ * Within each group: most recently contacted DM peer -> most recently active on Nostr -> cached name -> pubkey.
+ */
+export function sortChatContacts({
+  myPubkey,
+  favoritePubkeys,
+  followPubkeys,
+  mutedSet,
+  lastContactByPeer,
+  lastActiveByPubkey,
+  profiles,
+}: SortChatContactsInput): ChatContactItem[] {
+  const myPkLower = myPubkey?.trim().toLowerCase() ?? ''
+  const seen = new Set<string>()
+  const favEntries: ChatContactItem[] = []
+  const followEntries: ChatContactItem[] = []
+
+  const pushUnique = (rawPk: string, isFavorite: boolean, target: ChatContactItem[]) => {
+    const cleanPk = rawPk.trim().toLowerCase()
+    if (!cleanPk || cleanPk === myPkLower || mutedSet.has(cleanPk) || seen.has(cleanPk)) return
+    seen.add(cleanPk)
+    target.push({
+      pubkey: cleanPk,
+      isFavorite,
+      lastContactAt: lastContactByPeer[cleanPk] ?? 0,
+      lastActiveAt: lastActiveByPubkey[cleanPk] ?? 0,
+    })
+  }
+
+  for (const pk of favoritePubkeys) pushUnique(pk, true, favEntries)
+  for (const pk of followPubkeys) pushUnique(pk, false, followEntries)
+
+  const compareEntries = (a: ChatContactItem, b: ChatContactItem): number => {
+    if (b.lastContactAt !== a.lastContactAt) return b.lastContactAt - a.lastContactAt
+    if (b.lastActiveAt !== a.lastActiveAt) return b.lastActiveAt - a.lastActiveAt
+    const pa = profiles[a.pubkey]
+    const pb = profiles[b.pubkey]
+    const hasA = Boolean(pa?.display_name?.trim() || pa?.name?.trim()) ? 0 : 1
+    const hasB = Boolean(pb?.display_name?.trim() || pb?.name?.trim()) ? 0 : 1
+    if (hasA !== hasB) return hasA - hasB
+    const nameA = (pa?.display_name?.trim() || pa?.name?.trim() || a.pubkey).toLowerCase()
+    const nameB = (pb?.display_name?.trim() || pb?.name?.trim() || b.pubkey).toLowerCase()
+    return nameA.localeCompare(nameB)
+  }
+
+  favEntries.sort(compareEntries)
+  followEntries.sort(compareEntries)
+  return [...favEntries, ...followEntries]
+}
