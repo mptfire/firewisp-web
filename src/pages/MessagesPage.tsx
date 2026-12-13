@@ -10,7 +10,9 @@ import {
   Eye,
   Loader2,
   Lock,
+  Maximize2,
   MessageSquare,
+  Minimize2,
   Plus,
   Search,
   Send,
@@ -90,6 +92,145 @@ function DayDivider({ timestampSec }: { timestampSec: number }) {
       </span>
       <div className="h-px flex-1 bg-fw-outline-variant" />
     </div>
+  )
+}
+
+interface ChatComposerProps {
+  value: string
+  onChange: (value: string) => void
+  onSubmit: () => void
+  onOpenCloud: () => void
+  onToggleEmotes: () => void
+  onNsecBlocked: () => void
+  sending: boolean
+  placeholder: string
+  sendAriaLabel: string
+  expanded: boolean
+  onToggleExpanded: () => void
+  textareaRef: React.RefObject<HTMLTextAreaElement | null>
+  emoteBtnRef: React.RefObject<HTMLButtonElement | null>
+}
+
+function ChatComposer({
+  value,
+  onChange,
+  onSubmit,
+  onOpenCloud,
+  onToggleEmotes,
+  onNsecBlocked,
+  sending,
+  placeholder,
+  sendAriaLabel,
+  expanded,
+  onToggleExpanded,
+  textareaRef,
+  emoteBtnRef,
+}: ChatComposerProps) {
+  useEffect(() => {
+    const el = textareaRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    const maxHeight = expanded ? 320 : 200
+    el.style.height = `${Math.min(el.scrollHeight, maxHeight)}px`
+  }, [value, expanded, textareaRef])
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        onSubmit()
+      }}
+      className="px-3.5 sm:px-5 pt-2.5 pb-4 border-t border-fw-outline-variant bg-fw-surface-0 shrink-0"
+    >
+      <div className="max-w-4xl mx-auto w-full rounded-2xl bg-fw-surface-1 border border-fw-outline-variant focus-within:border-fw-primary focus-within:ring-1 focus-within:ring-fw-primary/30 shadow-sm transition">
+        <textarea
+          ref={textareaRef}
+          rows={expanded ? 5 : 2}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault()
+              if (!sending && value.trim()) {
+                onSubmit()
+              }
+            }
+          }}
+          onPaste={(e) => {
+            const pastedText = e.clipboardData?.getData('text/plain')
+            if (pastedText && containsNsecSecret(pastedText)) {
+              e.preventDefault()
+              onNsecBlocked()
+            }
+          }}
+          autoComplete="off"
+          placeholder={placeholder}
+          className={`w-full px-3.5 pt-3 pb-2 bg-transparent text-sm leading-relaxed text-fw-text placeholder:text-fw-muted focus:outline-none resize-none ${
+            expanded ? 'min-h-[140px] max-h-[320px]' : 'min-h-[60px] max-h-[200px]'
+          }`}
+        />
+        <div className="px-2.5 pb-2 pt-1.5 flex items-center justify-between gap-2 border-t border-fw-outline-variant/60">
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              disabled={sending}
+              onClick={onOpenCloud}
+              title="Browse Blossom Cloud uploads"
+              aria-label="Browse Blossom Cloud"
+              className="px-2 py-1.5 rounded-xl text-fw-muted hover:text-fw-accent-text hover:bg-fw-surface-3 disabled:opacity-40 inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer shrink-0 transition"
+            >
+              <Cloud className="w-4 h-4" />
+              <span className="hidden sm:inline">Cloud</span>
+            </button>
+            <button
+              ref={emoteBtnRef}
+              type="button"
+              disabled={sending}
+              onClick={onToggleEmotes}
+              title="Insert emote"
+              aria-label="Insert emote"
+              className="px-2 py-1.5 rounded-xl text-fw-muted hover:text-fw-accent-text hover:bg-fw-surface-3 disabled:opacity-40 inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer shrink-0 transition"
+            >
+              <Smile className="w-4 h-4" />
+              <span className="hidden sm:inline">Emotes</span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={expanded}
+              onClick={onToggleExpanded}
+              title={expanded ? 'Compact composer' : 'Expand composer'}
+              aria-label={expanded ? 'Compact composer' : 'Expand composer'}
+              className="p-1.5 rounded-xl text-fw-muted hover:text-fw-accent-text hover:bg-fw-surface-3 cursor-pointer shrink-0 transition"
+            >
+              {expanded ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+            </button>
+          </div>
+          <div className="flex items-center gap-2.5">
+            {value.length > 200 && (
+              <span className="text-[11px] text-fw-muted tabular-nums">
+                {value.length} chars
+              </span>
+            )}
+            <span className="hidden md:inline text-[11px] text-fw-muted">
+              Enter to send · Shift+Enter newline
+            </span>
+            <button
+              type="submit"
+              disabled={sending || !value.trim()}
+              aria-label={sendAriaLabel}
+              className="px-4 py-1.5 rounded-xl bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-45 text-fw-on-primary text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer shrink-0"
+            >
+              {sending ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Send className="w-4 h-4" />
+              )}
+              <span>{sending ? 'Sending…' : 'Send'}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </form>
   )
 }
 
@@ -423,6 +564,7 @@ export function MessagesPage() {
   const [sendError, setSendError] = useState<string | null>(null)
   const [blossomGalleryOpen, setBlossomGalleryOpen] = useState(false)
   const [emotePickerOpen, setEmotePickerOpen] = useState(false)
+  const [composerExpanded, setComposerExpanded] = useState(false)
   const [revealedMediaUrls, setRevealedMediaUrls] = useState<Set<string>>(() => new Set())
   const [lightboxMedia, setLightboxMedia] = useState<MediaAttachment | null>(null)
   const [chatMeta, setChatMeta] = useState<ChatMetaState>(() =>
@@ -430,7 +572,7 @@ export function MessagesPage() {
   )
 
   const threadBottomRef = useRef<HTMLDivElement>(null)
-  const inputRef = useRef<HTMLInputElement>(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
   const emoteBtnRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
@@ -788,12 +930,12 @@ export function MessagesPage() {
   }
 
   return (
-    <div className="h-[calc(100dvh-52px-5rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] md:h-[calc(100dvh-1.5rem)] flex overflow-hidden">
+    <div className="h-[calc(100dvh-52px-5rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] md:h-dvh flex overflow-hidden">
       {/* Left pane: Trust Inbox / WoT / Requests / Groups */}
       <section
         className={`${
           isThreadSelected ? 'hidden md:flex' : 'flex'
-        } flex-col w-full md:w-72 lg:w-80 shrink-0 border-r border-fw-outline-variant bg-fw-surface-0 min-h-0`}
+        } flex-col w-full md:w-72 lg:w-80 xl:w-96 shrink-0 border-r border-fw-outline-variant bg-fw-surface-0 min-h-0`}
       >
         <div className="px-4 py-3 border-b border-fw-outline-variant flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
@@ -1292,9 +1434,9 @@ export function MessagesPage() {
               )
             })()}
 
-            <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5 min-h-0">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-5 min-h-0">
               {activeGroupMessages.length === 0 ? (
-                <div className="h-full flex items-center justify-center text-xs text-fw-muted text-center px-6">
+                <div className="h-full max-w-4xl mx-auto w-full flex items-center justify-center text-xs text-fw-muted text-center px-6">
                   {activeGroupConn?.status === 'error' ? (
                     <div className="max-w-sm rounded-xl bg-red-500/10 border border-red-500/30 p-3.5 space-y-2 text-left">
                       <div className="flex items-center gap-1.5 font-semibold text-fw-error-text">
@@ -1325,21 +1467,23 @@ export function MessagesPage() {
                   )}
                 </div>
               ) : (
-                activeGroupMessages.map((msg, idx) => {
-                  const prev = activeGroupMessages[idx - 1]
-                  const showDay =
-                    !prev || getLocalDayKey(prev.createdAt) !== getLocalDayKey(msg.createdAt)
-                  return (
-                    <div key={msg.id} className="space-y-2">
-                      {showDay && <DayDivider timestampSec={msg.createdAt} />}
-                      <GroupBubble
-                        msg={msg}
-                        isMine={msg.pubkey.toLowerCase() === pubkey.toLowerCase()}
-                        profile={profiles[msg.pubkey]}
-                      />
-                    </div>
-                  )
-                })
+                <div className="max-w-4xl mx-auto w-full space-y-2.5">
+                  {activeGroupMessages.map((msg, idx) => {
+                    const prev = activeGroupMessages[idx - 1]
+                    const showDay =
+                      !prev || getLocalDayKey(prev.createdAt) !== getLocalDayKey(msg.createdAt)
+                    return (
+                      <div key={msg.id} className="space-y-2">
+                        {showDay && <DayDivider timestampSec={msg.createdAt} />}
+                        <GroupBubble
+                          msg={msg}
+                          isMine={msg.pubkey.toLowerCase() === pubkey.toLowerCase()}
+                          profile={profiles[msg.pubkey]}
+                        />
+                      </div>
+                    )
+                  })}
+                </div>
               )}
               <div ref={threadBottomRef} />
             </div>
@@ -1358,67 +1502,26 @@ export function MessagesPage() {
               </div>
             )}
 
-            <form
-              onSubmit={(e) => {
-                e.preventDefault()
+            <ChatComposer
+              value={groupDraft}
+              onChange={(val) => {
+                setGroupDraft(val)
+                if (sendError) setSendError(null)
+              }}
+              onSubmit={() => {
                 void handleSendGroup()
               }}
-              className="relative p-2.5 border-t border-fw-outline-variant bg-fw-surface-0 flex items-center gap-2 shrink-0"
-            >
-              <button
-                type="button"
-                disabled={groupSending}
-                onClick={() => setBlossomGalleryOpen(true)}
-                title="Browse Blossom Cloud uploads"
-                aria-label="Browse Blossom Cloud"
-                className="p-2 rounded-xl text-fw-muted hover:text-fw-accent-text hover:bg-fw-surface-3 disabled:opacity-40 cursor-pointer shrink-0"
-              >
-                <Cloud className="w-4 h-4" />
-              </button>
-              <button
-                ref={emoteBtnRef}
-                type="button"
-                disabled={groupSending}
-                onClick={() => setEmotePickerOpen((o) => !o)}
-                title="Insert emote"
-                aria-label="Insert emote"
-                className="p-2 rounded-xl text-fw-muted hover:text-fw-accent-text hover:bg-fw-surface-3 disabled:opacity-40 cursor-pointer shrink-0"
-              >
-                <Smile className="w-4 h-4" />
-              </button>
-              <input
-                ref={inputRef}
-                type="text"
-                value={groupDraft}
-                onChange={(e) => {
-                  setGroupDraft(e.target.value)
-                  if (sendError) setSendError(null)
-                }}
-                onPaste={(e) => {
-                  const pastedText = e.clipboardData?.getData('text/plain')
-                  if (pastedText && containsNsecSecret(pastedText)) {
-                    e.preventDefault()
-                    setSendError(NSEC_BLOCK_MESSAGE)
-                  }
-                }}
-                autoComplete="off"
-                placeholder={`Message #${activeGroup.id}…`}
-                className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-fw-surface-0 border border-fw-outline-variant focus:border-fw-primary text-sm text-fw-text focus:outline-none"
-              />
-              <button
-                type="submit"
-                disabled={groupSending || !groupDraft.trim()}
-                aria-label="Send group message"
-                className="px-3.5 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-45 text-fw-on-primary text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer shrink-0"
-              >
-                {groupSending ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <Send className="w-4 h-4" />
-                )}
-                <span className="hidden sm:inline">{groupSending ? 'Sending…' : 'Send'}</span>
-              </button>
-            </form>
+              onOpenCloud={() => setBlossomGalleryOpen(true)}
+              onToggleEmotes={() => setEmotePickerOpen((o) => !o)}
+              onNsecBlocked={() => setSendError(NSEC_BLOCK_MESSAGE)}
+              sending={groupSending}
+              placeholder={`Message #${activeGroup.id}…`}
+              sendAriaLabel="Send group message"
+              expanded={composerExpanded}
+              onToggleExpanded={() => setComposerExpanded((prev) => !prev)}
+              textareaRef={inputRef}
+              emoteBtnRef={emoteBtnRef}
+            />
           </>
         ) : !activePeer ? (
           <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-3">
@@ -1519,38 +1622,40 @@ export function MessagesPage() {
               </div>
             )}
 
-            <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5 min-h-0">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-5 min-h-0">
               {activeMessages.length === 0 ? (
-                <div className="h-full flex items-center justify-center text-xs text-fw-muted text-center px-6">
+                <div className="h-full max-w-4xl mx-auto w-full flex items-center justify-center text-xs text-fw-muted text-center px-6">
                   No messages with {activePeerName} yet. Say hello — messages are NIP-44 encrypted
                   and gift-wrapped per NIP-17.
                 </div>
               ) : (
-                activeMessages.map((dm, idx) => {
-                  const prev = activeMessages[idx - 1]
-                  const showDay =
-                    !prev || getLocalDayKey(prev.createdAt) !== getLocalDayKey(dm.createdAt)
-                  return (
-                    <div key={dm.id} className="space-y-2.5">
-                      {showDay && <DayDivider timestampSec={dm.createdAt} />}
-                      <DmBubble
-                        dm={dm}
-                        isMine={dm.senderPubkey.toLowerCase() === pubkey.toLowerCase()}
-                        dmAutoLoadMedia={dmAutoLoadMedia}
-                        revealedMediaUrls={revealedMediaUrls}
-                        onRevealMedia={(url) =>
-                          setRevealedMediaUrls((prevSet) => {
-                            if (prevSet.has(url)) return prevSet
-                            const next = new Set(prevSet)
-                            next.add(url)
-                            return next
-                          })
-                        }
-                        onOpenLightbox={setLightboxMedia}
-                      />
-                    </div>
-                  )
-                })
+                <div className="max-w-4xl mx-auto w-full space-y-2.5">
+                  {activeMessages.map((dm, idx) => {
+                    const prev = activeMessages[idx - 1]
+                    const showDay =
+                      !prev || getLocalDayKey(prev.createdAt) !== getLocalDayKey(dm.createdAt)
+                    return (
+                      <div key={dm.id} className="space-y-2.5">
+                        {showDay && <DayDivider timestampSec={dm.createdAt} />}
+                        <DmBubble
+                          dm={dm}
+                          isMine={dm.senderPubkey.toLowerCase() === pubkey.toLowerCase()}
+                          dmAutoLoadMedia={dmAutoLoadMedia}
+                          revealedMediaUrls={revealedMediaUrls}
+                          onRevealMedia={(url) =>
+                            setRevealedMediaUrls((prevSet) => {
+                              if (prevSet.has(url)) return prevSet
+                              const next = new Set(prevSet)
+                              next.add(url)
+                              return next
+                            })
+                          }
+                          onOpenLightbox={setLightboxMedia}
+                        />
+                      </div>
+                    )
+                  })}
+                </div>
               )}
               <div ref={threadBottomRef} />
             </div>
@@ -1569,67 +1674,26 @@ export function MessagesPage() {
               </div>
             )}
 
-            <form
-              onSubmit={(e) => {
-                e.preventDefault()
+            <ChatComposer
+              value={draft}
+              onChange={(val) => {
+                setDraft(val)
+                if (sendError) setSendError(null)
+              }}
+              onSubmit={() => {
                 void handleSend()
               }}
-              className="relative p-2.5 border-t border-fw-outline-variant bg-fw-surface-0 flex items-center gap-2 shrink-0"
-            >
-              <button
-                type="button"
-                disabled={sending}
-                onClick={() => setBlossomGalleryOpen(true)}
-                title="Browse Blossom Cloud uploads"
-                aria-label="Browse Blossom Cloud"
-                className="p-2 rounded-xl text-fw-muted hover:text-fw-accent-text hover:bg-fw-surface-3 disabled:opacity-40 cursor-pointer shrink-0"
-              >
-                <Cloud className="w-4 h-4" />
-              </button>
-              <button
-                ref={emoteBtnRef}
-                type="button"
-                disabled={sending}
-                onClick={() => setEmotePickerOpen((o) => !o)}
-                title="Insert emote"
-                aria-label="Insert emote"
-                className="p-2 rounded-xl text-fw-muted hover:text-fw-accent-text hover:bg-fw-surface-3 disabled:opacity-40 cursor-pointer shrink-0"
-              >
-                <Smile className="w-4 h-4" />
-              </button>
-              <input
-                ref={inputRef}
-                type="text"
-                value={draft}
-                onChange={(e) => {
-                  setDraft(e.target.value)
-                  if (sendError) setSendError(null)
-                }}
-                onPaste={(e) => {
-                  const pastedText = e.clipboardData?.getData('text/plain')
-                  if (pastedText && containsNsecSecret(pastedText)) {
-                    e.preventDefault()
-                    setSendError(NSEC_BLOCK_MESSAGE)
-                  }
-                }}
-                autoComplete="off"
-                placeholder="Write an encrypted message…"
-                className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-fw-surface-0 border border-fw-outline-variant focus:border-fw-primary text-sm text-fw-text focus:outline-none"
-              />
-              <button
-                type="submit"
-                disabled={sending || !draft.trim()}
-                aria-label="Send encrypted message"
-                className="px-3.5 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-45 text-fw-on-primary text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer shrink-0"
-              >
-                {sending ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <Send className="w-4 h-4" />
-                )}
-                <span className="hidden sm:inline">{sending ? 'Sending…' : 'Send'}</span>
-              </button>
-            </form>
+              onOpenCloud={() => setBlossomGalleryOpen(true)}
+              onToggleEmotes={() => setEmotePickerOpen((o) => !o)}
+              onNsecBlocked={() => setSendError(NSEC_BLOCK_MESSAGE)}
+              sending={sending}
+              placeholder="Write an encrypted message…"
+              sendAriaLabel="Send encrypted message"
+              expanded={composerExpanded}
+              onToggleExpanded={() => setComposerExpanded((prev) => !prev)}
+              textareaRef={inputRef}
+              emoteBtnRef={emoteBtnRef}
+            />
           </>
         )}
       </section>

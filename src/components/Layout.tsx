@@ -100,7 +100,12 @@ export function Layout({ children }: { children: ReactNode }) {
   const feedViewMode = useSettingsStore((s) => s.feedViewMode)
   const isGalleryWideMode =
     location.pathname === '/' && (feedViewMode === 'grid' || feedViewMode === 'masonry')
-  const hideRightSidebar = isTheaterMode || isGalleryWideMode
+  const isChatRoute =
+    location.pathname === '/chat' ||
+    location.pathname.startsWith('/chat/') ||
+    location.pathname === '/messages' ||
+    location.pathname.startsWith('/messages/')
+  const hideRightSidebar = isTheaterMode || isGalleryWideMode || isChatRoute
   const showBlockClock = useSettingsStore((s) => s.showBlockClock)
   const showGlobalAudio = useSettingsStore((s) => s.showGlobalAudio)
   const showBookmarksNav = useSettingsStore((s) => s.showBookmarksNav)
@@ -890,7 +895,7 @@ export function Layout({ children }: { children: ReactNode }) {
         <main
           className={`flex-1 min-w-0 ${
             hideRightSidebar ? '' : 'border-r border-fw-outline-variant'
-          } pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:pb-6`}
+          } pb-[calc(5rem+env(safe-area-inset-bottom,0px))] ${isChatRoute ? 'md:pb-0' : 'md:pb-6'}`}
         >
           {/* Mobile top bar */}
           <header className="md:hidden sticky top-0 z-30 bg-fw-surface-0/90 backdrop-blur-md border-b border-fw-outline-variant fw-safe-top">
