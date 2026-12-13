@@ -58,6 +58,7 @@ import { Avatar } from '../components/Avatar'
 import { BlossomGalleryModal } from '../components/BlossomGalleryModal'
 import { BlossomBlobMedia } from '../components/BlossomBlobMedia'
 import { ChatQuotedNoteCard } from '../components/ChatQuotedNoteCard'
+import { GatedMedia } from '../components/GatedMedia'
 import { HlsVideoPlayer } from '../components/HlsVideoPlayer'
 import { LiveNowRow } from '../components/LiveNowRow'
 import { MediaLightbox } from '../components/MediaLightbox'
@@ -213,32 +214,36 @@ const ChatBubble = memo(function ChatBubble({
         <div className="mt-1.5 space-y-1.5 relative z-[6]">
           {parsed.media.map((m) =>
             m.kind === 'image' ? (
-              <button
-                key={m.url}
-                type="button"
-                onClick={() => onOpenLightbox(m)}
-                className="block rounded-lg overflow-hidden border border-fw-outline-variant bg-fw-surface-0 hover:border-fw-primary/60 transition cursor-pointer"
-              >
-                <img
-                  src={m.url}
-                  alt={m.alt || 'Chat media'}
-                  loading="lazy"
-                  referrerPolicy="no-referrer"
-                  className="max-h-44 max-w-full object-contain"
-                />
-              </button>
+              <GatedMedia key={m.url} url={m.url} kind="image" compact>
+                <button
+                  type="button"
+                  onClick={() => onOpenLightbox(m)}
+                  className="block rounded-lg overflow-hidden border border-fw-outline-variant bg-fw-surface-0 hover:border-fw-primary/60 transition cursor-pointer"
+                >
+                  <img
+                    src={m.url}
+                    alt={m.alt || 'Chat media'}
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                    className="max-h-44 max-w-full object-contain"
+                  />
+                </button>
+              </GatedMedia>
             ) : m.kind === 'video' ? (
-              <video
-                key={m.url}
-                src={withVideoPreviewFragment(m.url)}
-                poster={m.poster}
-                controls
-                playsInline
-                preload="metadata"
-                className="max-h-44 max-w-full rounded-lg border border-fw-outline-variant bg-black"
-              />
+              <GatedMedia key={m.url} url={m.url} kind="video" compact>
+                <video
+                  src={withVideoPreviewFragment(m.url)}
+                  poster={m.poster}
+                  controls
+                  playsInline
+                  preload="metadata"
+                  className="max-h-44 max-w-full rounded-lg border border-fw-outline-variant bg-black"
+                />
+              </GatedMedia>
             ) : (
-              <audio key={m.url} src={m.url} controls preload="none" className="w-full h-8" />
+              <GatedMedia key={m.url} url={m.url} kind="audio" compact>
+                <audio src={m.url} controls preload="none" className="w-full h-8" />
+              </GatedMedia>
             ),
           )}
         </div>

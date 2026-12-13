@@ -284,3 +284,18 @@ export function clearChatMeta(pubkey: string): void {
     // ignore storage errors
   }
 }
+
+export function clearAllChatMeta(): void {
+  if (typeof localStorage === 'undefined') return
+  try {
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i)
+      if (k && k.startsWith(CHAT_META_KEY_PREFIX)) localStorage.removeItem(k)
+    }
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('fw-chat-meta-updated'))
+    }
+  } catch {
+    // ignore storage errors
+  }
+}

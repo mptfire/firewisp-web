@@ -19,12 +19,23 @@ import {
   isNcryptsec,
 } from '../crypto/nip49'
 import { isValidHex64 } from '../sanitize'
-import { clearChatMeta } from '../nostr/dmView'
+import { clearAllChatMeta, clearChatMeta } from '../nostr/dmView'
+import { clearNip05Cache } from '../nostr/nip05'
+import {
+  clearAllReplaceableBaselines,
+  clearReplaceableBaselinesForAccount,
+} from '../nostr/replaceableBaseline'
+import { clearAllSearchHistory, clearSearchHistory } from '../nostr/searchHelpers'
 import { useListsStore } from './useListsStore'
 import { useGroupsStore } from './useGroupsStore'
 import { useStatusStore } from './useStatusStore'
-import { useNostrStore } from './useNostrStore'
+import {
+  clearAllBookmarksStorage,
+  clearBookmarksForAccount,
+  useNostrStore,
+} from './useNostrStore'
 import { useSettingsStore } from './useSettingsStore'
+import { useWotStore } from './useWotStore'
 
 const SESSION_META_KEY = 'firewisp_auth_meta_v1'
 const ENCRYPTED_VAULT_KEY = 'firewisp_ncryptsec_vault_v1'
@@ -298,7 +309,9 @@ function switchAccountIfNeeded(nextPubkey: string) {
     useListsStore.getState().resetLists()
     useGroupsStore.getState().resetGroups()
     useStatusStore.getState().resetStatuses()
+    useWotStore.getState().resetSession()
   }
+  useNostrStore.getState().hydrateAccountBookmarks(cleanNext)
 }
 
 const initialMeta = readMeta()
@@ -805,12 +818,37 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   removeSavedAccount: (targetPubkey: string) => {
     const cleanPk = targetPubkey.trim().toLowerCase()
+    const currentAccounts = get().accounts
+    const removed = currentAccounts.find((a) => a.pubkey === cleanPk)
     const isCurrent = get().pubkey?.toLowerCase() === cleanPk
-    const nextAccounts = get().accounts.filter((a) => a.pubkey !== cleanPk)
+    const nextAccounts = currentAccounts.filter((a) => a.pubkey !== cleanPk)
     writeSavedAccounts(nextAccounts)
     removeBunkerSession(cleanPk)
-    useSettingsStore.getState().clearAccountNwc(cleanPk)
-    set({ accounts: nextAccounts })
+    const nextVault = nextAccounts.find((a) => a.method === 'vault' && a.ncryptsec)
+    let nextHasVault = Boolean(nextVault)
+    try {
+      if (typeof localStorage !== 'undefined') {
+        const legacyVault = localStorage.getItem(ENCRYPTED_VAULT_KEY)
+        if (!nextVault) {
+          localStorage.removeItem(ENCRYPTED_VAULT_KEY)
+          nextHasVault = false
+        } else if (removed?.ncryptsec && legacyVault === removed.ncryptsec) {
+          localStorage.setItem(ENCRYPTED_VAULT_KEY, nextVault.ncryptsec!)
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+    if (readMeta()?.pubkey?.toLowerCase() === cleanPk) {
+      writeMeta(null)
+    }
+    useSettingsStore.getState().removeAccountSettings(cleanPk)
+    clearChatMeta(cleanPk)
+    clearSearchHistory(cleanPk)
+    clearBookmarksForAccount(cleanPk)
+    clearReplaceableBaselinesForAccount(cleanPk)
+    void useWotStore.getState().clearLocalCache(cleanPk)
+    set({ accounts: nextAccounts, hasEncryptedVault: nextHasVault })
     if (isCurrent) {
       get().softLogout()
     }
@@ -818,12 +856,19 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   softLogout: () => {
     const prevMeta = readMeta()
+    const prevPk = get().pubkey?.toLowerCase()
     get().signer?.destroy()
     bindBunkerStatus(null, set)
+    if (prevPk) {
+      removeBunkerSession(prevPk)
+    } else {
+      removeBunkerSession()
+    }
     useNostrStore.getState().resetUserSessionSoft()
     useListsStore.getState().resetLists()
     useGroupsStore.getState().resetGroups()
     useStatusStore.getState().resetStatuses()
+    useWotStore.getState().resetSession()
     useSettingsStore.getState().switchSettingsAccount(null)
     if (prevMeta) {
       writeMeta({ ...prevMeta, locked: true })
@@ -839,15 +884,31 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   hardLogout: () => {
-    const prevPk = get().pubkey
+    const prevPk = get().pubkey?.toLowerCase()
+    const knownPubkeys = [
+      ...new Set(
+        [prevPk, ...get().accounts.map((a) => a.pubkey.toLowerCase())].filter(
+          (pk): pk is string => Boolean(pk && isValidHex64(pk)),
+        ),
+      ),
+    ]
     get().signer?.destroy()
     bindBunkerStatus(null, set)
     useNostrStore.getState().resetUserState()
     useListsStore.getState().resetLists()
+    useListsStore.getState().clearPublicCaches()
     useGroupsStore.getState().resetGroups()
     useStatusStore.getState().resetStatuses()
+    useWotStore.getState().resetSession()
+    for (const pk of knownPubkeys) {
+      void useWotStore.getState().clearLocalCache(pk)
+    }
     useSettingsStore.getState().clearAllAccountSettings()
-    if (prevPk) clearChatMeta(prevPk)
+    clearAllChatMeta()
+    clearAllSearchHistory()
+    clearAllBookmarksStorage()
+    clearAllReplaceableBaselines()
+    clearNip05Cache()
     writeMeta(null)
     writeSavedAccounts([])
     removeBunkerSession()

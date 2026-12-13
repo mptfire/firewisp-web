@@ -6,12 +6,16 @@ import {
   ArrowLeft,
   Ban,
   Check,
+  CheckCheck,
   Cloud,
   Eye,
+  Heart,
+  ImagePlus,
   Loader2,
   Lock,
   Maximize2,
   MessageSquare,
+  MessageSquarePlus,
   Minimize2,
   Plus,
   Search,
@@ -44,6 +48,7 @@ import type { DecryptedDm } from '../lib/nostr/nip17'
 import { makeGroupKey, parseGroupInput, type Nip29GroupMessage } from '../lib/nostr/nip29'
 import { containsNsecSecret, NSEC_BLOCK_MESSAGE } from '../lib/nostr/nsecGuard'
 import { matchProfilesLocally } from '../lib/nostr/profileSearch'
+import { formatBlossomHost, uploadToBlossom } from '../lib/nostr/blossom'
 import { sanitizePublicHttpsUrl } from '../lib/sanitize'
 import { useAuthStore } from '../lib/store/useAuthStore'
 import { useGroupsStore } from '../lib/store/useGroupsStore'
@@ -99,10 +104,12 @@ interface ChatComposerProps {
   value: string
   onChange: (value: string) => void
   onSubmit: () => void
+  onUploadFiles: (files: FileList | null) => void
   onOpenCloud: () => void
   onToggleEmotes: () => void
   onNsecBlocked: () => void
   sending: boolean
+  uploading: boolean
   placeholder: string
   sendAriaLabel: string
   expanded: boolean
@@ -115,10 +122,12 @@ function ChatComposer({
   value,
   onChange,
   onSubmit,
+  onUploadFiles,
   onOpenCloud,
   onToggleEmotes,
   onNsecBlocked,
   sending,
+  uploading,
   placeholder,
   sendAriaLabel,
   expanded,
@@ -126,6 +135,8 @@ function ChatComposer({
   textareaRef,
   emoteBtnRef,
 }: ChatComposerProps) {
+  const fileInputRef = useRef<HTMLInputElement>(null)
+
   useEffect(() => {
     const el = textareaRef.current
     if (!el) return
@@ -142,6 +153,17 @@ function ChatComposer({
       }}
       className="px-3.5 sm:px-5 pt-3 pb-5 border-t border-fw-outline-variant bg-fw-surface-0 shrink-0"
     >
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*,video/*"
+        multiple
+        className="hidden"
+        onChange={(e) => {
+          onUploadFiles(e.target.files)
+          e.target.value = ''
+        }}
+      />
       <div className="max-w-4xl mx-auto w-full rounded-2xl bg-fw-surface-1 border border-fw-outline-variant focus-within:border-fw-primary focus-within:ring-1 focus-within:ring-fw-primary/30 shadow-sm transition">
         <textarea
           ref={textareaRef}
@@ -151,7 +173,7 @@ function ChatComposer({
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault()
-              if (!sending && value.trim()) {
+              if (!sending && !uploading && value.trim()) {
                 onSubmit()
               }
             }
@@ -173,7 +195,18 @@ function ChatComposer({
           <div className="flex items-center gap-1">
             <button
               type="button"
-              disabled={sending}
+              disabled={sending || uploading}
+              onClick={() => fileInputRef.current?.click()}
+              title="Upload image or video via Blossom (EXIF stripped)"
+              aria-label="Upload media"
+              className="px-2 py-1.5 rounded-xl text-fw-muted hover:text-fw-accent-text hover:bg-fw-surface-3 disabled:opacity-40 inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer shrink-0 transition"
+            >
+              {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImagePlus className="w-4 h-4" />}
+              <span className="hidden sm:inline">{uploading ? 'Uploading…' : 'Media'}</span>
+            </button>
+            <button
+              type="button"
+              disabled={sending || uploading}
               onClick={onOpenCloud}
               title="Browse Blossom Cloud uploads"
               aria-label="Browse Blossom Cloud"
@@ -216,7 +249,7 @@ function ChatComposer({
             </span>
             <button
               type="submit"
-              disabled={sending || !value.trim()}
+              disabled={sending || uploading || !value.trim()}
               aria-label={sendAriaLabel}
               className="px-4 py-1.5 rounded-xl bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-45 text-fw-on-primary text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer shrink-0"
             >
@@ -536,6 +569,7 @@ export function MessagesPage() {
   const removeGroup = useGroupsStore((s) => s.removeGroup)
 
   const dmAutoLoadMedia = useSettingsStore((s) => s.dmAutoLoadMedia)
+  const blossomServers = useSettingsStore((s) => s.blossomServers)
   const mutedPubkeys = useSettingsStore((s) => s.mutedPubkeys)
   const privateMutedPubkeys = useSettingsStore((s) => s.privateMutedPubkeys)
   const mutePubkey = useSettingsStore((s) => s.mutePubkey)
@@ -560,11 +594,13 @@ export function MessagesPage() {
   const [groupDraft, setGroupDraft] = useState('')
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
+  const [mediaUploading, setMediaUploading] = useState(false)
   const [publishingDmRelays, setPublishingDmRelays] = useState(false)
   const [sendError, setSendError] = useState<string | null>(null)
   const [blossomGalleryOpen, setBlossomGalleryOpen] = useState(false)
   const [emotePickerOpen, setEmotePickerOpen] = useState(false)
   const [composerExpanded, setComposerExpanded] = useState(false)
+  const [contactsFilter, setContactsFilter] = useState('')
   const [revealedMediaUrls, setRevealedMediaUrls] = useState<Set<string>>(() => new Set())
   const [lightboxMedia, setLightboxMedia] = useState<MediaAttachment | null>(null)
   const [chatMeta, setChatMeta] = useState<ChatMetaState>(() =>
@@ -680,6 +716,66 @@ export function MessagesPage() {
     wotCollectiveMuteThreshold,
     chatMeta.lastReadByPeer,
   ])
+
+  const totalUnreadCount =
+    bucketed.unreadByBucket.inbox +
+    bucketed.unreadByBucket.wot +
+    bucketed.unreadByBucket.requests
+
+  const sortedContacts = useMemo(() => {
+    const myPkLower = pubkey?.toLowerCase() ?? ''
+    const seen = new Set<string>()
+    const favEntries: Array<{ pubkey: string; isFavorite: boolean }> = []
+    const followEntries: Array<{ pubkey: string; isFavorite: boolean }> = []
+
+    const sortByName = (a: { pubkey: string }, b: { pubkey: string }) => {
+      const pa = profiles[a.pubkey]
+      const pb = profiles[b.pubkey]
+      const hasA = Boolean(pa?.display_name?.trim() || pa?.name?.trim()) ? 0 : 1
+      const hasB = Boolean(pb?.display_name?.trim() || pb?.name?.trim()) ? 0 : 1
+      if (hasA !== hasB) return hasA - hasB
+      const nameA = (pa?.display_name?.trim() || pa?.name?.trim() || a.pubkey).toLowerCase()
+      const nameB = (pb?.display_name?.trim() || pb?.name?.trim() || b.pubkey).toLowerCase()
+      return nameA.localeCompare(nameB)
+    }
+
+    for (const rawPk of lists[FAVORITES_LIST_DTAG]?.members ?? []) {
+      const cleanPk = rawPk.trim().toLowerCase()
+      if (!cleanPk || cleanPk === myPkLower || mutedSet.has(cleanPk) || seen.has(cleanPk)) continue
+      seen.add(cleanPk)
+      favEntries.push({ pubkey: cleanPk, isFavorite: true })
+    }
+    for (const rawPk of follows) {
+      const cleanPk = rawPk.trim().toLowerCase()
+      if (!cleanPk || cleanPk === myPkLower || mutedSet.has(cleanPk) || seen.has(cleanPk)) continue
+      seen.add(cleanPk)
+      followEntries.push({ pubkey: cleanPk, isFavorite: false })
+    }
+
+    favEntries.sort(sortByName)
+    followEntries.sort(sortByName)
+
+    const combined = [...favEntries, ...followEntries]
+    const needle = contactsFilter.trim().toLowerCase()
+    if (!needle) return combined
+    return combined.filter((c) => {
+      const p = profiles[c.pubkey]
+      const label = (p?.display_name || p?.name || '').toLowerCase()
+      const nip05 = (p?.nip05 || '').toLowerCase()
+      return label.includes(needle) || nip05.includes(needle) || c.pubkey.includes(needle)
+    })
+  }, [pubkey, lists, follows, mutedSet, profiles, contactsFilter])
+
+  useEffect(() => {
+    if (!pubkey) return
+    const missing = sortedContacts
+      .slice(0, 40)
+      .map((c) => c.pubkey)
+      .filter((pk) => !profiles[pk])
+    if (missing.length > 0) {
+      void fetchProfiles(missing)
+    }
+  }, [pubkey, sortedContacts, profiles, fetchProfiles])
 
   const activeConversation = useMemo(
     () =>
@@ -905,6 +1001,63 @@ export function MessagesPage() {
     }
   }
 
+  const handleMarkAllRead = () => {
+    if (!pubkey || conversations.length === 0) return
+    const nowSec = Math.floor(Date.now() / 1000)
+    const nextRead: Record<string, number> = { ...chatMeta.lastReadByPeer }
+    for (const conv of conversations) {
+      nextRead[conv.peerPubkey] = Math.max(nextRead[conv.peerPubkey] ?? 0, conv.latestAt, nowSec)
+    }
+    const nextMeta: ChatMetaState = {
+      ...chatMeta,
+      lastReadByPeer: nextRead,
+    }
+    setChatMeta(nextMeta)
+    saveChatMeta(pubkey, nextMeta)
+    useNostrStore.getState().setToast('Marked all conversations read')
+  }
+
+  const handleUploadFiles = async (files: FileList | null) => {
+    if (!files || files.length === 0) return
+    if (!signer?.canSign) {
+      openAuthModal()
+      return
+    }
+    const list = Array.from(files).filter(
+      (f) => f.type.startsWith('image/') || f.type.startsWith('video/'),
+    )
+    if (list.length === 0) {
+      useNostrStore.getState().setToast('Pick an image or video to upload via Blossom')
+      return
+    }
+    setSendError(null)
+    setMediaUploading(true)
+    try {
+      for (const file of list.slice(0, 3)) {
+        const res = await uploadToBlossom(
+          file,
+          file.type || 'application/octet-stream',
+          signer,
+          blossomServers,
+          fetch,
+        )
+        if (activeGroup) {
+          setGroupDraft((prev) => (prev.trim() ? `${prev.trim()} ${res.url}` : res.url))
+        } else {
+          setDraft((prev) => (prev.trim() ? `${prev.trim()} ${res.url}` : res.url))
+        }
+        useNostrStore.getState().setToast(`Uploaded to ${formatBlossomHost(res.server)}`)
+      }
+      requestAnimationFrame(() => inputRef.current?.focus())
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Blossom upload failed'
+      setSendError(msg)
+      useNostrStore.getState().setToast(msg)
+    } finally {
+      setMediaUploading(false)
+    }
+  }
+
   const handleAcceptPeer = (peer: string) => {
     if (!pubkey) return
     const cleanPeer = peer.toLowerCase()
@@ -935,7 +1088,7 @@ export function MessagesPage() {
       <section
         className={`${
           isThreadSelected ? 'hidden md:flex' : 'flex'
-        } flex-col w-full md:w-72 lg:w-80 xl:w-96 shrink-0 border-r border-fw-outline-variant bg-fw-surface-0 min-h-0`}
+        } flex-col w-full md:w-72 lg:w-80 shrink-0 border-r border-fw-outline-variant bg-fw-surface-0 min-h-0`}
       >
         <div className="px-4 py-3 border-b border-fw-outline-variant flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
@@ -965,21 +1118,35 @@ export function MessagesPage() {
               <span>{joinGroupOpen ? 'Close' : 'Join'}</span>
             </button>
           ) : (
-            <button
-              type="button"
-              onClick={() => {
-                setNewChatOpen((o) => !o)
-                setPeerQuery('')
-              }}
-              className={`px-2.5 py-1 rounded-lg border text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer ${
-                newChatOpen
-                  ? 'bg-fw-primary/20 border-fw-primary text-fw-accent-text'
-                  : 'bg-fw-surface-1 hover:bg-fw-surface-2 border-fw-outline-variant text-fw-text'
-              }`}
-            >
-              {newChatOpen ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
-              <span>{newChatOpen ? 'Close' : 'New'}</span>
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {totalUnreadCount > 0 && (
+                <button
+                  type="button"
+                  onClick={handleMarkAllRead}
+                  title="Mark all conversations read"
+                  aria-label="Mark all conversations read"
+                  className="px-2 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-[11px] font-medium text-fw-text-secondary hover:text-fw-text inline-flex items-center gap-1 transition cursor-pointer"
+                >
+                  <CheckCheck className="w-3.5 h-3.5 text-fw-success-text" />
+                  <span>Mark read</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setNewChatOpen((o) => !o)
+                  setPeerQuery('')
+                }}
+                className={`px-2.5 py-1 rounded-lg border text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer ${
+                  newChatOpen
+                    ? 'bg-fw-primary/20 border-fw-primary text-fw-accent-text'
+                    : 'bg-fw-surface-1 hover:bg-fw-surface-2 border-fw-outline-variant text-fw-text'
+                }`}
+              >
+                {newChatOpen ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                <span>{newChatOpen ? 'Close' : 'New'}</span>
+              </button>
+            </div>
           )}
         </div>
 
@@ -1511,10 +1678,14 @@ export function MessagesPage() {
               onSubmit={() => {
                 void handleSendGroup()
               }}
+              onUploadFiles={(files) => {
+                void handleUploadFiles(files)
+              }}
               onOpenCloud={() => setBlossomGalleryOpen(true)}
               onToggleEmotes={() => setEmotePickerOpen((o) => !o)}
               onNsecBlocked={() => setSendError(NSEC_BLOCK_MESSAGE)}
               sending={groupSending}
+              uploading={mediaUploading}
               placeholder={`Message #${activeGroup.id}…`}
               sendAriaLabel="Send group message"
               expanded={composerExpanded}
@@ -1524,12 +1695,23 @@ export function MessagesPage() {
             />
           </>
         ) : !activePeer ? (
-          <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-3">
-            <Lock className="w-8 h-8 text-fw-muted" />
+          <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-4">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('inbox')
+                setNewChatOpen(true)
+              }}
+              aria-label="Start new encrypted conversation"
+              className="w-24 h-24 rounded-full bg-red-600 hover:bg-red-500 active:scale-95 text-white shadow-lg shadow-red-600/30 ring-4 ring-red-500/20 flex flex-col items-center justify-center gap-1 transition hover:scale-105 cursor-pointer"
+            >
+              <MessageSquarePlus className="w-8 h-8" />
+              <span className="text-xs font-extrabold uppercase tracking-wider">New</span>
+            </button>
             <div className="space-y-1">
               <p className="text-sm font-semibold text-fw-text">Select a conversation or group</p>
-              <p className="text-xs text-fw-muted">
-                Or click <strong>New</strong> to start a NIP-17 encrypted conversation.
+              <p className="text-xs text-fw-muted max-w-xs mx-auto">
+                Tap <strong>New</strong> or pick a contact on the right to start a NIP-17 encrypted chat.
               </p>
             </div>
           </div>
@@ -1683,10 +1865,14 @@ export function MessagesPage() {
               onSubmit={() => {
                 void handleSend()
               }}
+              onUploadFiles={(files) => {
+                void handleUploadFiles(files)
+              }}
               onOpenCloud={() => setBlossomGalleryOpen(true)}
               onToggleEmotes={() => setEmotePickerOpen((o) => !o)}
               onNsecBlocked={() => setSendError(NSEC_BLOCK_MESSAGE)}
               sending={sending}
+              uploading={mediaUploading}
               placeholder="Write an encrypted message…"
               sendAriaLabel="Send encrypted message"
               expanded={composerExpanded}
@@ -1697,6 +1883,113 @@ export function MessagesPage() {
           </>
         )}
       </section>
+
+      {/* Right pane (desktop xl+): Favorites -> Following contacts rail */}
+      <aside
+        aria-label="Chat contacts"
+        className="hidden xl:flex flex-col w-64 shrink-0 border-l border-fw-outline-variant bg-fw-surface-0 min-h-0"
+      >
+        <div className="px-3.5 py-3 border-b border-fw-outline-variant space-y-2 shrink-0">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-fw-text">Contacts</h2>
+            <span className="text-[11px] text-fw-muted tabular-nums">
+              {sortedContacts.length.toLocaleString()}
+            </span>
+          </div>
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-fw-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={contactsFilter}
+              onChange={(e) => setContactsFilter(e.target.value)}
+              placeholder="Filter contacts…"
+              className="w-full pl-8 pr-7 py-1.5 rounded-lg bg-fw-surface-1 border border-fw-outline-variant focus:border-fw-primary text-xs text-fw-text focus:outline-none"
+            />
+            {contactsFilter && (
+              <button
+                type="button"
+                onClick={() => setContactsFilter('')}
+                aria-label="Clear contacts filter"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-fw-muted hover:text-fw-text cursor-pointer"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            )}
+          </div>
+        </div>
+        <div className="flex-1 overflow-y-auto divide-y divide-fw-outline-variant/50 min-h-0">
+          {sortedContacts.length === 0 ? (
+            <div className="p-6 text-center text-xs text-fw-muted">
+              {contactsFilter.trim()
+                ? 'No matching contacts.'
+                : 'Follow accounts or star Fire Wisp Favorites to quick-start chats here.'}
+            </div>
+          ) : (
+            sortedContacts.map((contact, idx) => {
+              const prev = sortedContacts[idx - 1]
+              const showFavHeader = contact.isFavorite && idx === 0
+              const showFollowHeader =
+                !contact.isFavorite && (idx === 0 || Boolean(prev?.isFavorite))
+              const cProfile = profiles[contact.pubkey]
+              const cLabel = formatPeerLabel(contact.pubkey, cProfile)
+              const isSelected = activePeer === contact.pubkey && !activeGroup
+              return (
+                <div key={contact.pubkey}>
+                  {showFavHeader && (
+                    <div className="px-3 py-1.5 bg-fw-surface-1 text-[10px] font-semibold uppercase tracking-wider text-rose-300 flex items-center gap-1 border-b border-fw-outline-variant/60">
+                      <Heart className="w-3 h-3 text-rose-400 fill-current" />
+                      <span>Fire Wisp Favorites</span>
+                    </div>
+                  )}
+                  {showFollowHeader && (
+                    <div className="px-3 py-1.5 bg-fw-surface-1 text-[10px] font-semibold uppercase tracking-wider text-fw-muted border-b border-fw-outline-variant/60">
+                      Following
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveGroupKey(null)
+                      navigate(`/chat/${contact.pubkey}`)
+                    }}
+                    className={`w-full px-3 py-2 flex items-center gap-2.5 text-left transition cursor-pointer ${
+                      isSelected
+                        ? 'bg-fw-primary/12 border-l-2 border-l-fw-primary'
+                        : 'hover:bg-fw-surface-2/60'
+                    }`}
+                  >
+                    <Avatar
+                      src={cProfile?.picture}
+                      pubkey={contact.pubkey}
+                      name={cLabel}
+                      size="sm"
+                      disableHoverPreview
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1">
+                        <span className="text-xs font-medium text-fw-text truncate">
+                          <EmoteText
+                            text={cLabel}
+                            emojiMap={buildEmojiMapFromRecord(cProfile?.emojis)}
+                          />
+                        </span>
+                        {contact.isFavorite && (
+                          <Heart className="w-2.5 h-2.5 text-rose-400 fill-current shrink-0" />
+                        )}
+                      </div>
+                      {cProfile?.nip05 && (
+                        <div className="text-[10px] text-fw-muted truncate">
+                          {cProfile.nip05.replace(/^_@/, '')}
+                        </div>
+                      )}
+                    </div>
+                  </button>
+                </div>
+              )
+            })
+          )}
+        </div>
+      </aside>
 
       <EmotePicker
         isOpen={emotePickerOpen}

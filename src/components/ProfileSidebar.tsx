@@ -73,6 +73,8 @@ export function ProfileSidebar({ pubkey: rawPubkey }: ProfileSidebarProps) {
   const fetchProfiles = useNostrStore((s) => s.fetchProfiles)
   const userReadRelays = useNostrStore((s) => s.userReadRelays)
   const relays = useSettingsStore((s) => s.relays)
+  const strictRelayOnly = useSettingsStore((s) => s.strictRelayOnly)
+  const allowPublicNip50Search = useSettingsStore((s) => s.allowPublicNip50Search)
 
   const activePubkey = useProfileViewStore((s) => s.activePubkey)
   const storeLoadedEvents = useProfileViewStore((s) => s.loadedEvents)
@@ -221,7 +223,10 @@ export function ProfileSidebar({ pubkey: rawPubkey }: ProfileSidebarProps) {
     setRelaySearchBusy(true)
     setRelaySearchTerm(q)
     try {
-      const searchRelays = [...new Set([...sidebarRelays, ...NIP50_SEARCH_RELAYS])].slice(0, 6)
+      const searchRelays =
+        !strictRelayOnly && allowPublicNip50Search
+          ? [...new Set([...sidebarRelays, ...NIP50_SEARCH_RELAYS])].slice(0, 6)
+          : sidebarRelays.slice(0, 6)
       const res = await nostrPool.queryFast(
         searchRelays,
         { kinds: [1], authors: [pubkey], search: q, limit: 20 },

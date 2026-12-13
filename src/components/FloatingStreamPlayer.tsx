@@ -48,6 +48,7 @@ import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { BlossomBlobMedia } from './BlossomBlobMedia'
 import { ChatQuotedNoteCard } from './ChatQuotedNoteCard'
 import { FireWispVideoPlayer } from './FireWispVideoPlayer'
+import { GatedMedia } from './GatedMedia'
 import { HlsVideoPlayer } from './HlsVideoPlayer'
 import { MediaLightbox } from './MediaLightbox'
 import { YouTubeCard } from './YouTubeCard'
@@ -279,32 +280,36 @@ const MiniChatRow = memo(function MiniChatRow({
         <div className="mt-1 space-y-1 relative z-[6]">
           {parsed.media.map((m) =>
             m.kind === 'image' ? (
-              <button
-                key={m.url}
-                type="button"
-                onClick={() => onOpenLightbox(m)}
-                className="block rounded-md overflow-hidden border border-fw-outline-variant bg-fw-surface-0 hover:border-fw-primary/60 transition cursor-pointer"
-              >
-                <img
-                  src={m.url}
-                  alt={m.alt || 'Chat attachment'}
-                  loading="lazy"
-                  referrerPolicy="no-referrer"
-                  className="max-h-24 max-w-full object-contain"
-                />
-              </button>
+              <GatedMedia key={m.url} url={m.url} kind="image" compact>
+                <button
+                  type="button"
+                  onClick={() => onOpenLightbox(m)}
+                  className="block rounded-md overflow-hidden border border-fw-outline-variant bg-fw-surface-0 hover:border-fw-primary/60 transition cursor-pointer"
+                >
+                  <img
+                    src={m.url}
+                    alt={m.alt || 'Chat attachment'}
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                    className="max-h-24 max-w-full object-contain"
+                  />
+                </button>
+              </GatedMedia>
             ) : m.kind === 'video' ? (
-              <video
-                key={m.url}
-                src={withVideoPreviewFragment(m.url)}
-                poster={m.poster}
-                controls
-                playsInline
-                preload="metadata"
-                className="rounded-md max-h-24 max-w-full border border-fw-outline-variant bg-black"
-              />
+              <GatedMedia key={m.url} url={m.url} kind="video" compact>
+                <video
+                  src={withVideoPreviewFragment(m.url)}
+                  poster={m.poster}
+                  controls
+                  playsInline
+                  preload="metadata"
+                  className="rounded-md max-h-24 max-w-full border border-fw-outline-variant bg-black"
+                />
+              </GatedMedia>
             ) : (
-              <audio key={m.url} src={m.url} controls preload="none" className="w-full h-7" />
+              <GatedMedia key={m.url} url={m.url} kind="audio" compact>
+                <audio src={m.url} controls preload="none" className="w-full h-7" />
+              </GatedMedia>
             ),
           )}
         </div>

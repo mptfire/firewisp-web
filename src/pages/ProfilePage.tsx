@@ -78,6 +78,7 @@ import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { useStatusStore } from '../lib/store/useStatusStore'
 import { AddToListButton } from '../components/AddToListButton'
 import { Avatar } from '../components/Avatar'
+import { GatedMedia } from '../components/GatedMedia'
 import { MediaLightbox } from '../components/MediaLightbox'
 import { Nip05Badge } from '../components/Nip05Badge'
 import { WotBadge } from '../components/WotBadge'
@@ -284,56 +285,62 @@ function MediaGridTile({
         className="w-full h-full block text-left cursor-pointer focus:outline-none focus:ring-2 focus:ring-fw-primary"
         aria-label={tile.media.alt || `Open ${tile.media.kind}`}
       >
-        {tile.media.kind === 'image' ? (
-          !imgFailed ? (
-            <img
-              src={tile.media.url}
-              alt={tile.media.alt || 'Profile media'}
-              loading="lazy"
-              referrerPolicy="no-referrer"
-              onError={() => setImgFailed(true)}
-              className="w-full h-full object-cover group-hover:scale-105 transition duration-200"
-            />
-          ) : (
-            <div className="w-full h-full flex flex-col items-center justify-center gap-1 text-fw-muted">
-              <ImageOff className="w-5 h-5" />
-              <span className="text-[10px]">Image unavailable</span>
-            </div>
-          )
-        ) : tile.media.kind === 'video' ? (
-          <>
-            {tile.media.poster && !imgFailed ? (
+        <GatedMedia
+          url={tile.media.kind === 'video' ? tile.media.poster || tile.media.url : tile.media.url}
+          kind={tile.media.kind === 'video' ? 'video' : tile.media.kind === 'audio' ? 'audio' : 'image'}
+          variant="tile"
+        >
+          {tile.media.kind === 'image' ? (
+            !imgFailed ? (
               <img
-                src={tile.media.poster}
-                alt={tile.media.alt || 'Video thumbnail'}
+                src={tile.media.url}
+                alt={tile.media.alt || 'Profile media'}
                 loading="lazy"
                 referrerPolicy="no-referrer"
                 onError={() => setImgFailed(true)}
                 className="w-full h-full object-cover group-hover:scale-105 transition duration-200"
               />
             ) : (
-              <video
-                src={tile.media.url}
-                preload="metadata"
-                muted
-                playsInline
-                className="w-full h-full object-cover bg-black"
-              />
-            )}
-            <span className="absolute inset-0 flex items-center justify-center pointer-events-none">
-              <span className="w-9 h-9 rounded-full bg-black/65 border border-white/20 flex items-center justify-center text-white shadow-lg">
-                <Play className="w-4 h-4 fill-white ml-0.5" />
+              <div className="w-full h-full flex flex-col items-center justify-center gap-1 text-fw-muted">
+                <ImageOff className="w-5 h-5" />
+                <span className="text-[10px]">Image unavailable</span>
+              </div>
+            )
+          ) : tile.media.kind === 'video' ? (
+            <>
+              {tile.media.poster && !imgFailed ? (
+                <img
+                  src={tile.media.poster}
+                  alt={tile.media.alt || 'Video thumbnail'}
+                  loading="lazy"
+                  referrerPolicy="no-referrer"
+                  onError={() => setImgFailed(true)}
+                  className="w-full h-full object-cover group-hover:scale-105 transition duration-200"
+                />
+              ) : (
+                <video
+                  src={tile.media.url}
+                  preload="metadata"
+                  muted
+                  playsInline
+                  className="w-full h-full object-cover bg-black"
+                />
+              )}
+              <span className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                <span className="w-9 h-9 rounded-full bg-black/65 border border-white/20 flex items-center justify-center text-white shadow-lg">
+                  <Play className="w-4 h-4 fill-white ml-0.5" />
+                </span>
               </span>
-            </span>
-          </>
-        ) : (
-          <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 px-2 bg-gradient-to-br from-fw-surface-2 to-fw-surface-1 text-fw-text-secondary">
-            <Music className="w-6 h-6 text-fw-accent-text" />
-            <span className="text-[10px] text-center text-fw-muted truncate max-w-full">
-              {tile.media.alt || 'Audio clip'}
-            </span>
-          </div>
-        )}
+            </>
+          ) : (
+            <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 px-2 bg-gradient-to-br from-fw-surface-2 to-fw-surface-1 text-fw-text-secondary">
+              <Music className="w-6 h-6 text-fw-accent-text" />
+              <span className="text-[10px] text-center text-fw-muted truncate max-w-full">
+                {tile.media.alt || 'Audio clip'}
+              </span>
+            </div>
+          )}
+        </GatedMedia>
       </button>
 
       {/* Top-left multi-media or repost indicator */}

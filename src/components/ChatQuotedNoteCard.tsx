@@ -13,6 +13,7 @@ import { useNostrStore } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { Avatar } from './Avatar'
 import { EmoteText } from './emotes/EmoteText'
+import { GatedMedia } from './GatedMedia'
 import { YouTubeCard } from './YouTubeCard'
 
 const QUOTE_FETCH_TIMEOUT_MS = 4500
@@ -111,11 +112,14 @@ export const ChatQuotedNoteCard = memo(function ChatQuotedNoteCard({
   eventId,
   bech32,
   compact = false,
-  allowAutoMedia = true,
+  allowAutoMedia,
   revealedMediaUrls,
   onRevealMedia,
   onOpenLightbox,
 }: ChatQuotedNoteCardProps) {
+  const inlineMediaPlayback = useSettingsStore((s) => s.inlineMediaPlayback)
+  const mobileDataSaving = useSettingsStore((s) => s.mobileDataSaving)
+  const effectiveAutoMedia = allowAutoMedia ?? (inlineMediaPlayback && !mobileDataSaving)
   const navigate = useNavigate()
   const cleanId = eventId.toLowerCase()
   const quoted = useNostrStore((s) => s.events[cleanId] ?? s.events[eventId])
@@ -215,7 +219,7 @@ export const ChatQuotedNoteCard = memo(function ChatQuotedNoteCard({
     if (firstImage) {
       const safeImg = sanitizePublicHttpsUrl(firstImage.url)
       if (!safeImg) return null
-      const allowed = allowAutoMedia || Boolean(revealedMediaUrls?.has(safeImg))
+      const allowed = effectiveAutoMedia || Boolean(revealedMediaUrls?.has(safeImg))
       if (!allowed) {
         return (
           <button
@@ -267,7 +271,7 @@ export const ChatQuotedNoteCard = memo(function ChatQuotedNoteCard({
     if (firstVideo) {
       const safeVid = sanitizePublicHttpsUrl(firstVideo.url)
       if (!safeVid) return null
-      const allowed = allowAutoMedia || Boolean(revealedMediaUrls?.has(safeVid))
+      const allowed = effectiveAutoMedia || Boolean(revealedMediaUrls?.has(safeVid))
       if (!allowed) {
         return (
           <button

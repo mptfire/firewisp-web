@@ -46,6 +46,7 @@ const STORAGE_KEY = 'firewisp_settings_v1'
 const NWC_STORAGE_KEY = 'firewisp_nwc_v1'
 const ACCOUNT_RELAYS_KEY = 'firewisp_account_relays_v1'
 const ACCOUNT_ARCHIVAL_RELAY_KEY = 'firewisp_account_archival_relays_v1'
+const ACCOUNT_MUTES_KEY = 'firewisp_account_mutes_v1'
 
 export type BuiltinSidebarFeedMode = 'trending' | 'zapped' | 'extended' | 'global' | 'firewisp'
 export type SidebarFeedMode =
@@ -240,6 +241,109 @@ function saveAccountArchivalRelay(pubkey: string | null, url: string): void {
   }
 }
 
+interface AccountMutesEntry {
+  pubkeys: string[]
+  hashtags: string[]
+  words: string[]
+}
+
+function loadAllAccountMutes(): Record<string, AccountMutesEntry> {
+  if (typeof localStorage === 'undefined') return {}
+  try {
+    const raw = localStorage.getItem(ACCOUNT_MUTES_KEY)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw) as unknown
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+    const out: Record<string, AccountMutesEntry> = {}
+    for (const [pk, val] of Object.entries(parsed as Record<string, unknown>)) {
+      const cleanPk = pk.trim().toLowerCase()
+      if (!isValidHex64(cleanPk) || !val || typeof val !== 'object' || Array.isArray(val)) continue
+      const entry = val as Partial<AccountMutesEntry>
+      out[cleanPk] = {
+        pubkeys: Array.isArray(entry.pubkeys)
+          ? [...new Set(entry.pubkeys.filter((p): p is string => typeof p === 'string').map((p) => p.trim().toLowerCase()).filter(Boolean))]
+          : [],
+        hashtags: Array.isArray(entry.hashtags)
+          ? [...new Set(entry.hashtags.filter((t): t is string => typeof t === 'string').map((t) => t.trim().toLowerCase().replace(/^#+/, '')).filter(Boolean))]
+          : [],
+        words: Array.isArray(entry.words)
+          ? [...new Set(entry.words.filter((w): w is string => typeof w === 'string').map((w) => w.trim().toLowerCase()).filter((w) => w.length >= 2))]
+          : [],
+      }
+    }
+    return out
+  } catch {
+    return {}
+  }
+}
+
+function saveAccountMutes(pubkey: string | null, mutes: AccountMutesEntry): void {
+  const clean = pubkey?.trim().toLowerCase()
+  if (!clean || !isValidHex64(clean) || typeof localStorage === 'undefined') return
+  try {
+    const all = loadAllAccountMutes()
+    all[clean] = {
+      pubkeys: [...new Set(mutes.pubkeys.map((p) => p.trim().toLowerCase()).filter(Boolean))],
+      hashtags: [...new Set(mutes.hashtags.map((t) => t.trim().toLowerCase().replace(/^#+/, '')).filter(Boolean))],
+      words: [...new Set(mutes.words.map((w) => w.trim().toLowerCase()).filter((w) => w.length >= 2))],
+    }
+    localStorage.setItem(ACCOUNT_MUTES_KEY, JSON.stringify(all))
+  } catch {
+    // ignore quota errors
+  }
+}
+
+function deleteAccountMutes(pubkey: string): void {
+  const clean = pubkey.trim().toLowerCase()
+  if (!isValidHex64(clean) || typeof localStorage === 'undefined') return
+  try {
+    const all = loadAllAccountMutes()
+    if (!(clean in all)) return
+    delete all[clean]
+    if (Object.keys(all).length === 0) {
+      localStorage.removeItem(ACCOUNT_MUTES_KEY)
+    } else {
+      localStorage.setItem(ACCOUNT_MUTES_KEY, JSON.stringify(all))
+    }
+  } catch {
+    // ignore quota errors
+  }
+}
+
+function deleteAccountRelays(pubkey: string): void {
+  const clean = pubkey.trim().toLowerCase()
+  if (!isValidHex64(clean) || typeof localStorage === 'undefined') return
+  try {
+    const all = loadAllAccountRelays()
+    if (!(clean in all)) return
+    delete all[clean]
+    if (Object.keys(all).length === 0) {
+      localStorage.removeItem(ACCOUNT_RELAYS_KEY)
+    } else {
+      localStorage.setItem(ACCOUNT_RELAYS_KEY, JSON.stringify(all))
+    }
+  } catch {
+    // ignore quota errors
+  }
+}
+
+function deleteAccountArchivalRelay(pubkey: string): void {
+  const clean = pubkey.trim().toLowerCase()
+  if (!isValidHex64(clean) || typeof localStorage === 'undefined') return
+  try {
+    const all = loadAllAccountArchivalRelays()
+    if (!(clean in all)) return
+    delete all[clean]
+    if (Object.keys(all).length === 0) {
+      localStorage.removeItem(ACCOUNT_ARCHIVAL_RELAY_KEY)
+    } else {
+      localStorage.setItem(ACCOUNT_ARCHIVAL_RELAY_KEY, JSON.stringify(all))
+    }
+  } catch {
+    // ignore quota errors
+  }
+}
+
 function sanitizeStoredRelayEntries(rawList: unknown): RelayEntry[] | null {
   if (!Array.isArray(rawList) || rawList.length === 0) return null
   const map = new Map<string, RelayEntry>()
@@ -315,6 +419,8 @@ export interface SettingsState {
   hoverStreamPreview: boolean
   inlineMediaPlayback: boolean
   strictRelayOnly: boolean
+  allowPublicNip50Search: boolean
+  autoVerifyNip05: boolean
   mobileDataSaving: boolean
   mediaVolume: number
   mediaMuted: boolean
@@ -353,6 +459,7 @@ export interface SettingsState {
 
   switchSettingsAccount: (nextPubkey: string | null) => void
   clearAccountNwc: (pubkey?: string | null) => void
+  removeAccountSettings: (pubkey: string) => void
   clearAllAccountSettings: () => void
 
   addRelay: (url: string) => boolean
@@ -431,6 +538,8 @@ export interface SettingsState {
   setHoverStreamPreview: (enabled: boolean) => void
   setInlineMediaPlayback: (enabled: boolean) => void
   setStrictRelayOnly: (enabled: boolean) => void
+  setAllowPublicNip50Search: (enabled: boolean) => void
+  setAutoVerifyNip05: (enabled: boolean) => void
   setMobileDataSaving: (enabled: boolean) => void
   setMediaVolume: (volume: number) => void
   setMediaMuted: (muted: boolean) => void
@@ -511,6 +620,8 @@ interface PersistedSettings {
   hoverStreamPreview: boolean
   inlineMediaPlayback: boolean
   strictRelayOnly: boolean
+  allowPublicNip50Search: boolean
+  autoVerifyNip05: boolean
   mobileDataSaving: boolean
   mediaVolume: number
   mediaMuted: boolean
@@ -621,6 +732,8 @@ function loadInitial(): PersistedSettings & {
     hoverStreamPreview: true,
     inlineMediaPlayback: true,
     strictRelayOnly: false,
+    allowPublicNip50Search: false,
+    autoVerifyNip05: false,
     mobileDataSaving: false,
     mediaVolume: 0.85,
     mediaMuted: false,
@@ -815,6 +928,14 @@ function loadInitial(): PersistedSettings & {
         ? Math.min(100, Math.max(1, Math.round(parsed.nip85MinRank)))
         : defaults.nip85MinRank
 
+    const allowPublicNip50Search =
+      typeof parsed.allowPublicNip50Search === 'boolean'
+        ? parsed.allowPublicNip50Search
+        : defaults.allowPublicNip50Search
+    const autoVerifyNip05 =
+      typeof parsed.autoVerifyNip05 === 'boolean'
+        ? parsed.autoVerifyNip05
+        : defaults.autoVerifyNip05
     const forYouIncludeFollows =
       typeof parsed.forYouIncludeFollows === 'boolean'
         ? parsed.forYouIncludeFollows
@@ -912,6 +1033,8 @@ function loadInitial(): PersistedSettings & {
       liveBarMode,
       liveBarExpanded,
       feedViewMode,
+      allowPublicNip50Search,
+      autoVerifyNip05,
       nip85ProviderPubkey,
       nip85RelayUrl,
       nip85MinRank,
@@ -940,6 +1063,14 @@ function loadInitial(): PersistedSettings & {
 
 function persist(state: SettingsState) {
   if (typeof localStorage === 'undefined') return
+  const hasScopedAccount = Boolean(state.activeAccountPubkey && isValidHex64(state.activeAccountPubkey))
+  if (hasScopedAccount) {
+    saveAccountMutes(state.activeAccountPubkey, {
+      pubkeys: state.mutedPubkeys,
+      hashtags: state.mutedHashtags,
+      words: state.mutedWords,
+    })
+  }
   const snap: PersistedSettings = {
     relays: state.relays,
     archivalRelay: state.archivalRelay,
@@ -949,9 +1080,9 @@ function persist(state: SettingsState) {
     notePowBits: state.notePowBits,
     reactionPowEnabled: state.reactionPowEnabled,
     reactionPowBits: state.reactionPowBits,
-    mutedPubkeys: state.mutedPubkeys,
-    mutedHashtags: state.mutedHashtags,
-    mutedWords: state.mutedWords,
+    mutedPubkeys: hasScopedAccount ? [] : state.mutedPubkeys,
+    mutedHashtags: hasScopedAccount ? [] : state.mutedHashtags,
+    mutedWords: hasScopedAccount ? [] : state.mutedWords,
     dmAutoLoadMedia: state.dmAutoLoadMedia,
     asciiEmoticonsEnabled: state.asciiEmoticonsEnabled,
     defaultEmotePack: state.defaultEmotePack,
@@ -994,6 +1125,8 @@ function persist(state: SettingsState) {
     hoverStreamPreview: state.hoverStreamPreview,
     inlineMediaPlayback: state.inlineMediaPlayback,
     strictRelayOnly: state.strictRelayOnly,
+    allowPublicNip50Search: state.allowPublicNip50Search,
+    autoVerifyNip05: state.autoVerifyNip05,
     mobileDataSaving: state.mobileDataSaving,
     mediaVolume: state.mediaVolume,
     mediaMuted: state.mediaMuted,
@@ -1169,6 +1302,11 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     if (prevPk) {
       saveAccountRelays(prevPk, get().relays)
       saveAccountArchivalRelay(prevPk, get().archivalRelay)
+      saveAccountMutes(prevPk, {
+        pubkeys: get().mutedPubkeys,
+        hashtags: get().mutedHashtags,
+        words: get().mutedWords,
+      })
     }
     const nextNwc = loadStoredNwc(targetPk)
     let nextRelays = get().relays
@@ -1178,8 +1316,12 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     }
     const savedArchival = targetPk ? loadAllAccountArchivalRelays()[targetPk] : ''
     const nextArchivalRelay = savedArchival ? (sanitizeRelayUrl(savedArchival) ?? '') : ''
+    const savedMutes = targetPk ? loadAllAccountMutes()[targetPk] : undefined
     set({
       activeAccountPubkey: targetPk,
+      mutedPubkeys: savedMutes?.pubkeys ?? [],
+      mutedHashtags: savedMutes?.hashtags ?? [],
+      mutedWords: savedMutes?.words ?? [],
       privateMutedPubkeys: [],
       privateMutedHashtags: [],
       privateMutedWords: [],
@@ -1197,12 +1339,22 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     set({ nwcUri: '' })
   },
 
+  removeAccountSettings: (pubkey) => {
+    const cleanPk = pubkey.trim().toLowerCase()
+    if (!isValidHex64(cleanPk)) return
+    deleteAccountRelays(cleanPk)
+    deleteAccountArchivalRelay(cleanPk)
+    deleteAccountMutes(cleanPk)
+    get().clearAccountNwc(cleanPk)
+  },
+
   clearAllAccountSettings: () => {
     const prefix = `${NWC_STORAGE_KEY}:`
     try {
       if (typeof localStorage !== 'undefined') {
         localStorage.removeItem(ACCOUNT_RELAYS_KEY)
         localStorage.removeItem(ACCOUNT_ARCHIVAL_RELAY_KEY)
+        localStorage.removeItem(ACCOUNT_MUTES_KEY)
         localStorage.removeItem(NWC_STORAGE_KEY)
         for (let i = localStorage.length - 1; i >= 0; i--) {
           const k = localStorage.key(i)
@@ -1221,12 +1373,16 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     }
     set({
       activeAccountPubkey: null,
+      mutedPubkeys: [],
+      mutedHashtags: [],
+      mutedWords: [],
       privateMutedPubkeys: [],
       privateMutedHashtags: [],
       privateMutedWords: [],
       nwcUri: '',
       archivalRelay: '',
     })
+    persist(get())
   },
 
   addRelay: (rawUrl) => {
@@ -1829,6 +1985,14 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   },
   setStrictRelayOnly: (strictRelayOnly) => {
     set({ strictRelayOnly })
+    persist(get())
+  },
+  setAllowPublicNip50Search: (allowPublicNip50Search) => {
+    set({ allowPublicNip50Search })
+    persist(get())
+  },
+  setAutoVerifyNip05: (autoVerifyNip05) => {
+    set({ autoVerifyNip05 })
     persist(get())
   },
   setMobileDataSaving: (mobileDataSaving) => {

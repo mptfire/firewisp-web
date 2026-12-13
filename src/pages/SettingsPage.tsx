@@ -2910,6 +2910,40 @@ export function SettingsPage() {
           />
         </label>
 
+        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
+          <div>
+            <div className="font-medium text-fw-text">Public NIP-50 search relays</div>
+            <div className="text-fw-muted">
+              OFF by default so search queries stay on your configured relays unless you opt in to public NIP-50 indexers (search.nos.today, antiprimal.net).
+            </div>
+          </div>
+          <input
+            id="fw-setting-public-nip50-search"
+            name="setting-public-nip50-search"
+            type="checkbox"
+            checked={settings.allowPublicNip50Search}
+            onChange={(e) => settings.setAllowPublicNip50Search(e.target.checked)}
+            className="accent-fw-primary"
+          />
+        </label>
+
+        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
+          <div>
+            <div className="font-medium text-fw-text">Auto-verify NIP-05 identities</div>
+            <div className="text-fw-muted">
+              OFF by default so background .well-known/nostr.json checks do not leak profile views to third-party domains — click any handle to verify on demand.
+            </div>
+          </div>
+          <input
+            id="fw-setting-auto-verify-nip05"
+            name="setting-auto-verify-nip05"
+            type="checkbox"
+            checked={settings.autoVerifyNip05}
+            onChange={(e) => settings.setAutoVerifyNip05(e.target.checked)}
+            className="accent-fw-primary"
+          />
+        </label>
+
         {signer?.exportSecretKey && (
           <div className="p-3.5 rounded-xl bg-fw-surface-1 border border-fw-outline-variant space-y-2.5">
             <div className="text-xs font-semibold">Export NIP-49 Encrypted Key (ncryptsec1)</div>

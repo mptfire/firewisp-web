@@ -38,6 +38,7 @@ import {
 } from '../lib/nostr/content'
 import { sanitizePublicHttpsUrl } from '../lib/sanitize'
 import { extractNeventHintsFromBech32 } from '../lib/nostr/threadFallback'
+import { GatedMedia } from './GatedMedia'
 import {
   CUSTOM_REACTION_EMOTES,
   getBuiltinEmoteByKey,
@@ -604,28 +605,36 @@ const QuotedNoteCard = memo(function QuotedNoteCard({
             </p>
           )}
           {firstImage && (
-            <img
-              src={firstImage.url}
-              alt={firstImage.alt || 'Quoted image'}
-              loading="lazy"
-              referrerPolicy="no-referrer"
-              className="relative z-[6] mt-2 rounded-lg max-h-72 max-w-full w-auto h-auto object-contain bg-fw-surface-0 border border-fw-outline-variant"
-            />
+            <div className="relative z-[6] mt-2">
+              <GatedMedia url={firstImage.url} kind="image">
+                <img
+                  src={firstImage.url}
+                  alt={firstImage.alt || 'Quoted image'}
+                  loading="lazy"
+                  referrerPolicy="no-referrer"
+                  className="rounded-lg max-h-72 max-w-full w-auto h-auto object-contain bg-fw-surface-0 border border-fw-outline-variant"
+                />
+              </GatedMedia>
+            </div>
           )}
           {!firstImage && firstVideo && (
-            <div className="relative z-[6] mt-2 rounded-lg overflow-hidden border border-fw-outline-variant">
-              <FireWispVideoPlayer
-                src={firstVideo.url}
-                poster={firstVideo.poster}
-                sourceLabel={formatAudioSourceLabel(
-                  authorProfile?.display_name || authorProfile?.name,
-                  firstVideo.alt || 'Quoted video',
-                  firstVideo.url,
-                )}
-                notePath={`/e/${quoted.id}`}
-                compact
-                videoClassName="max-h-64 w-full object-contain bg-black"
-              />
+            <div className="relative z-[6] mt-2">
+              <GatedMedia url={firstVideo.url} kind="video">
+                <div className="rounded-lg overflow-hidden border border-fw-outline-variant">
+                  <FireWispVideoPlayer
+                    src={firstVideo.url}
+                    poster={firstVideo.poster}
+                    sourceLabel={formatAudioSourceLabel(
+                      authorProfile?.display_name || authorProfile?.name,
+                      firstVideo.alt || 'Quoted video',
+                      firstVideo.url,
+                    )}
+                    notePath={`/e/${quoted.id}`}
+                    compact
+                    videoClassName="max-h-64 w-full object-contain bg-black"
+                  />
+                </div>
+              </GatedMedia>
             </div>
           )}
           {!firstImage && !firstVideo && firstYoutube && (

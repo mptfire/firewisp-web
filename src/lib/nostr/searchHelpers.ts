@@ -1,4 +1,5 @@
 import type { Event } from 'nostr-tools/pure'
+import { isValidHex64 } from '../sanitize'
 import { extractEventHashtags, parseNoteContent } from './content'
 import type { LiveActivity } from './nip53'
 import { resolveDirectPubkey } from './profileSearch'
@@ -66,6 +67,7 @@ export function getSearchRelays(
   readRelays: readonly string[],
   strictRelayOnly: boolean,
   maxRelays = 12,
+  includePublicNip50 = true,
 ): string[] {
   const out: string[] = []
   const seen = new Set<string>()
@@ -80,7 +82,7 @@ export function getSearchRelays(
     if (out.length >= maxRelays) return out
   }
 
-  if (strictRelayOnly) return out
+  if (strictRelayOnly || !includePublicNip50) return out
 
   for (const raw of EXTRA_NIP50_SEARCH_RELAYS) {
     const clean = sanitizeOutboxRelayUrl(raw)
@@ -296,10 +298,15 @@ export function searchLiveStreams(
   return matched
 }
 
-export function loadSearchHistory(): string[] {
+function searchHistoryStorageKey(pubkey?: string | null): string {
+  const clean = pubkey?.trim().toLowerCase() ?? ''
+  return clean && isValidHex64(clean) ? `${SEARCH_HISTORY_KEY}:${clean}` : SEARCH_HISTORY_KEY
+}
+
+export function loadSearchHistory(pubkey?: string | null): string[] {
   if (typeof localStorage === 'undefined') return []
   try {
-    const raw = localStorage.getItem(SEARCH_HISTORY_KEY)
+    const raw = localStorage.getItem(searchHistoryStorageKey(pubkey))
     if (!raw) return []
     const parsed = JSON.parse(raw) as unknown
     if (!Array.isArray(parsed)) return []
@@ -313,44 +320,59 @@ export function loadSearchHistory(): string[] {
   }
 }
 
-export function saveSearchHistory(items: readonly string[]): void {
+export function saveSearchHistory(items: readonly string[], pubkey?: string | null): void {
   if (typeof localStorage === 'undefined') return
+  const key = searchHistoryStorageKey(pubkey)
   try {
     const clean = items.map((s) => s.trim()).filter(Boolean).slice(0, MAX_SEARCH_HISTORY)
     if (clean.length === 0) {
-      localStorage.removeItem(SEARCH_HISTORY_KEY)
+      localStorage.removeItem(key)
     } else {
-      localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(clean))
+      localStorage.setItem(key, JSON.stringify(clean))
     }
   } catch {
     // ignore storage quota errors
   }
 }
 
-export function addSearchHistoryItem(query: string): string[] {
+export function addSearchHistoryItem(query: string, pubkey?: string | null): string[] {
   const clean = query.trim()
-  if (!clean) return loadSearchHistory()
+  if (!clean) return loadSearchHistory(pubkey)
   const lower = clean.toLowerCase()
-  const current = loadSearchHistory()
+  const current = loadSearchHistory(pubkey)
   const next = [clean, ...current.filter((item) => item.toLowerCase() !== lower)].slice(
     0,
     MAX_SEARCH_HISTORY,
   )
-  saveSearchHistory(next)
+  saveSearchHistory(next, pubkey)
   return next
 }
 
-export function removeSearchHistoryItem(query: string): string[] {
+export function removeSearchHistoryItem(query: string, pubkey?: string | null): string[] {
   const lower = query.trim().toLowerCase()
-  const next = loadSearchHistory().filter((item) => item.toLowerCase() !== lower)
-  saveSearchHistory(next)
+  const next = loadSearchHistory(pubkey).filter((item) => item.toLowerCase() !== lower)
+  saveSearchHistory(next, pubkey)
   return next
 }
 
-export function clearSearchHistory(): void {
+export function clearSearchHistory(pubkey?: string | null): void {
   if (typeof localStorage === 'undefined') return
   try {
+    localStorage.removeItem(searchHistoryStorageKey(pubkey))
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function clearAllSearchHistory(): void {
+  if (typeof localStorage === 'undefined') return
+  const prefix = `${SEARCH_HISTORY_KEY}:`
+  try {
     localStorage.removeItem(SEARCH_HISTORY_KEY)
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i)
+      if (k && k.startsWith(prefix)) localStorage.removeItem(k)
+    }
   } catch {
     // ignore storage errors
   }

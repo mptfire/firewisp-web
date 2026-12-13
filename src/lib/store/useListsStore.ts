@@ -291,6 +291,7 @@ export interface ListsState {
   deletedCoords: Record<string, number>
 
   fetchOwnLists: (pubkey: string) => Promise<void>
+  clearPublicCaches: () => void
   createList: (name: string, isPrivate?: boolean) => Promise<FollowSet | null>
   renameList: (dTag: string, newName: string) => Promise<boolean>
   deleteList: (dTag: string) => Promise<boolean>
@@ -1299,5 +1300,15 @@ export const useListsStore = create<ListsState>((set, get) => ({
       syncStatus: 'idle',
       deletedCoords: {},
     })
+  },
+
+  clearPublicCaches: () => {
+    if (typeof localStorage === 'undefined') return
+    try {
+      localStorage.removeItem(PUBLIC_LISTS_CACHE_KEY)
+      localStorage.removeItem(PUBLIC_SETS_CACHE_KEY)
+    } catch {
+      // ignore storage errors
+    }
   },
 }))

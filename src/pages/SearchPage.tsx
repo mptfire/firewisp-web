@@ -173,6 +173,8 @@ export function SearchPage() {
   const archivalRelay = useSettingsStore((s) => s.archivalRelay)
   const setArchivalRelay = useSettingsStore((s) => s.setArchivalRelay)
   const strictRelayOnly = useSettingsStore((s) => s.strictRelayOnly)
+  const allowPublicNip50Search = useSettingsStore((s) => s.allowPublicNip50Search)
+  const setAllowPublicNip50Search = useSettingsStore((s) => s.setAllowPublicNip50Search)
   const wotFilterSearch = useSettingsStore((s) => s.wotFilterSearch)
   const setWotFilterSearch = useSettingsStore((s) => s.setWotFilterSearch)
   const wotMinVouches = useSettingsStore((s) => s.wotMinVouches)
@@ -194,8 +196,8 @@ export function SearchPage() {
     [relays, userReadRelays],
   )
   const searchRelays = useMemo(
-    () => getSearchRelays(readRelays, strictRelayOnly),
-    [readRelays, strictRelayOnly],
+    () => getSearchRelays(readRelays, strictRelayOnly, 12, allowPublicNip50Search),
+    [readRelays, strictRelayOnly, allowPublicNip50Search],
   )
   const archiveRelayOptions = useMemo(() => {
     const out: string[] = []
@@ -226,7 +228,10 @@ export function SearchPage() {
   const [replyFilter, setReplyFilter] = useState<SearchReplyFilter>('all')
   const [sortMode, setSortMode] = useState<SearchSortMode>('recent')
   const [filtersOpen, setFiltersOpen] = useState(false)
-  const [history, setHistory] = useState<string[]>(() => loadSearchHistory())
+  const [history, setHistory] = useState<string[]>(() => loadSearchHistory(myPubkey))
+  useEffect(() => {
+    setHistory(loadSearchHistory(myPubkey))
+  }, [myPubkey])
   const [followBusy, setFollowBusy] = useState<Record<string, boolean>>({})
   const [searching, setSearching] = useState(false)
   const searchGenRef = useRef(0)
@@ -898,7 +903,7 @@ export function SearchPage() {
 
       const directTarget = resolveDirectJump(q)
       if (directTarget) {
-        setHistory(addSearchHistoryItem(q))
+        setHistory(addSearchHistoryItem(q, myPubkey))
         navigate(directTarget, { replace: replaceJump })
         return
       }
@@ -913,7 +918,7 @@ export function SearchPage() {
         return
       }
 
-      setHistory(addSearchHistoryItem(q))
+      setHistory(addSearchHistoryItem(q, myPubkey))
       const gen = ++searchGenRef.current
       setSearching(true)
       setNip05DirectMatch(null)
@@ -1429,7 +1434,7 @@ export function SearchPage() {
             if (searchScope === 'archive') {
               const trimmedArchiveQ = query.trim()
               if (trimmedArchiveQ) {
-                setHistory(addSearchHistoryItem(trimmedArchiveQ))
+                setHistory(addSearchHistoryItem(trimmedArchiveQ, myPubkey))
               }
               if (archiveEvents.length === 0 && !archiveScanning) {
                 void handleStartArchiveScan(false, false)
@@ -1680,11 +1685,24 @@ export function SearchPage() {
         )}
 
         {searchScope !== 'archive' && (
-          <p className="text-[11px] text-fw-muted">
-            {strictRelayOnly
-              ? 'Search notes, #hashtags, streams, or NIP-05 (user@domain) on your configured relays only.'
-              : 'Search notes, #hashtags, streams, or NIP-05 (user@domain) across your relays + NIP-50 search relays.'}
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-fw-muted">
+            <span>
+              {strictRelayOnly
+                ? 'Search notes, #hashtags, streams, or NIP-05 (user@domain) on your configured relays only.'
+                : !allowPublicNip50Search
+                  ? 'Public NIP-50 search relays (search.nos.today, antiprimal.net) are off by default — searching your configured relays only.'
+                  : 'Public NIP-50 search relays enabled (search.nos.today, antiprimal.net).'}
+            </span>
+            {!strictRelayOnly && (
+              <button
+                type="button"
+                onClick={() => setAllowPublicNip50Search(!allowPublicNip50Search)}
+                className="px-2 py-0.5 rounded-md border border-fw-outline-variant bg-fw-surface-1 hover:bg-fw-surface-2 text-[11px] font-medium text-fw-accent-text shrink-0 cursor-pointer transition"
+              >
+                {allowPublicNip50Search ? 'Turn off' : 'Enable public search'}
+              </button>
+            )}
+          </div>
         )}
       </div>
 
@@ -1698,7 +1716,7 @@ export function SearchPage() {
             <button
               type="button"
               onClick={() => {
-                clearSearchHistory()
+                clearSearchHistory(myPubkey)
                 setHistory([])
               }}
               className="text-[11px] text-fw-muted hover:text-fw-error-text inline-flex items-center gap-1 cursor-pointer transition"
@@ -1730,7 +1748,7 @@ export function SearchPage() {
                 <button
                   type="button"
                   aria-label={`Remove ${item} from search history`}
-                  onClick={() => setHistory(removeSearchHistoryItem(item))}
+                  onClick={() => setHistory(removeSearchHistoryItem(item, myPubkey))}
                   className="pr-2 py-1 text-fw-muted hover:text-fw-error-text cursor-pointer"
                 >
                   <X className="w-3 h-3" />

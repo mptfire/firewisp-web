@@ -89,9 +89,13 @@ export function getCachedNip05Result(
   return existing
 }
 
-export function clearNip05CacheForTests(): void {
+export function clearNip05Cache(): void {
   cache.clear()
   inFlight.clear()
+}
+
+export function clearNip05CacheForTests(): void {
+  clearNip05Cache()
 }
 
 export async function verifyNip05(

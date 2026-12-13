@@ -151,6 +151,28 @@ export function resetReplaceableBaselinesForTests(): void {
   }
 }
 
+export function clearAllReplaceableBaselines(): void {
+  resetReplaceableBaselinesForTests()
+}
+
+export function clearReplaceableBaselinesForAccount(pubkey: string): void {
+  const cleanPk = pubkey.trim().toLowerCase()
+  if (!cleanPk) return
+  const prefix = `${cleanPk}:`
+  for (const k of Object.keys(memoryBaselines)) {
+    if (k.startsWith(prefix)) delete memoryBaselines[k]
+  }
+  const map = loadBaselines()
+  let changed = false
+  for (const k of Object.keys(map)) {
+    if (k.startsWith(prefix)) {
+      delete map[k]
+      changed = true
+    }
+  }
+  if (changed) saveBaselines(map)
+}
+
 export function checkReplaceableOverwrite(
   pubkey: string,
   kind: TrackedReplaceableKind,

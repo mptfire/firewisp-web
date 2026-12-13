@@ -86,6 +86,7 @@ import {
 } from '../emotes/userEmojiPacks'
 import { clearRecentEmotes } from '../../hooks/useEmoteInput'
 import { clearArchiveCache } from '../nostr/archiveSearch'
+import { clearAllSearchHistory } from '../nostr/searchHelpers'
 import { extractQuoteTagsFromContent } from '../nostr/quote'
 import {
   applyMuteListMutations,
@@ -161,13 +162,51 @@ function saveShowRepliesInFollows(enabled: boolean): void {
   }
 }
 
-function loadBookmarks(): string[] {
+function bookmarksStorageKey(pubkey?: string | null): string {
+  const clean = pubkey?.trim().toLowerCase() ?? ''
+  return clean && isValidHex64(clean) ? `${BOOKMARKS_KEY}:${clean}` : BOOKMARKS_KEY
+}
+
+function loadBookmarks(pubkey?: string | null): string[] {
   if (typeof localStorage === 'undefined') return []
   try {
-    const raw = localStorage.getItem(BOOKMARKS_KEY)
+    const raw = localStorage.getItem(bookmarksStorageKey(pubkey))
     return raw ? (JSON.parse(raw) as string[]) : []
   } catch {
     return []
+  }
+}
+
+function saveBookmarks(ids: readonly string[], pubkey?: string | null): void {
+  if (typeof localStorage === 'undefined') return
+  try {
+    localStorage.setItem(bookmarksStorageKey(pubkey), JSON.stringify(ids))
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function clearBookmarksForAccount(pubkey: string): void {
+  const clean = pubkey.trim().toLowerCase()
+  if (!isValidHex64(clean) || typeof localStorage === 'undefined') return
+  try {
+    localStorage.removeItem(bookmarksStorageKey(clean))
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function clearAllBookmarksStorage(): void {
+  if (typeof localStorage === 'undefined') return
+  const prefix = `${BOOKMARKS_KEY}:`
+  try {
+    localStorage.removeItem(BOOKMARKS_KEY)
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i)
+      if (k && k.startsWith(prefix)) localStorage.removeItem(k)
+    }
+  } catch {
+    // ignore storage errors
   }
 }
 
@@ -309,6 +348,7 @@ export interface NostrState {
   }>
   loadExtendedNetwork: () => Promise<string[]>
   clearFeedTab: (tab: FeedTab) => void
+  hydrateAccountBookmarks: (pubkey: string | null) => void
   resetUserSessionSoft: () => void
   resetUserState: () => void
   subscribeFeed: (
@@ -1104,6 +1144,10 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     })
   },
 
+  hydrateAccountBookmarks: (pubkey) => {
+    set({ bookmarks: loadBookmarks(pubkey) })
+  },
+
   resetUserSessionSoft: () => {
     if (activeUserGraphAbort) {
       activeUserGraphAbort.abort()
@@ -1159,6 +1203,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       userReadRelays: [],
       userWriteRelays: [],
       userDmRelays: [],
+      bookmarks: [],
       userLiked: {},
       userReactions: {},
       userRepostIds: {},
@@ -1267,13 +1312,13 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     if (typeof localStorage !== 'undefined') {
       try {
         localStorage.removeItem(PROFILES_CACHE_KEY)
-        localStorage.removeItem(BOOKMARKS_KEY)
         localStorage.removeItem(NOTIF_SEEN_STORAGE_KEY)
-        localStorage.removeItem('firewisp_search_history_v1')
       } catch {
         // ignore
       }
     }
+    clearAllBookmarksStorage()
+    clearAllSearchHistory()
     set((s) => ({
       profiles: {},
       relayLists: {},
@@ -2194,13 +2239,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
           .filter((t) => t[0] === 'e' && t[1])
           .map((t) => t[1])
         nextBookmarks = [...new Set([...remoteIds, ...get().bookmarks])]
-        if (typeof localStorage !== 'undefined') {
-          try {
-            localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(nextBookmarks))
-          } catch {
-            // ignore quota errors
-          }
-        }
+        saveBookmarks(nextBookmarks, pubkey)
       }
 
       committedLoaded = true
@@ -5199,14 +5238,9 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     const next = wasBookmarked
       ? current.filter((id) => id !== eventId)
       : [eventId, ...current]
+    const activePk = useAuthStore.getState().pubkey
     set({ bookmarks: next })
-    if (typeof localStorage !== 'undefined') {
-      try {
-        localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(next))
-      } catch {
-        // ignore quota errors
-      }
-    }
+    saveBookmarks(next, activePk)
     const signer = useAuthStore.getState().signer
     if (signer?.canSign) {
       try {
@@ -5241,13 +5275,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
           content: baseEvent?.content || '',
         })
         set({ bookmarks: mergedEIds, rawBookmarksEvent: ev })
-        if (typeof localStorage !== 'undefined') {
-          try {
-            localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(mergedEIds))
-          } catch {
-            // ignore quota errors
-          }
-        }
+        saveBookmarks(mergedEIds, activePk)
         const writeRelays = [
           ...new Set([...useSettingsStore.getState().getWriteRelays(), ...get().userWriteRelays]),
         ]
