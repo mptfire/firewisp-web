@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { formatChatTime } from '../lib/format'
 import {
@@ -52,6 +52,15 @@ import { GatedMedia } from './GatedMedia'
 import { HlsVideoPlayer } from './HlsVideoPlayer'
 import { MediaLightbox } from './MediaLightbox'
 import { YouTubeCard } from './YouTubeCard'
+
+const ZapModal = lazy(() => import('./ZapModal').then((m) => ({ default: m.ZapModal })))
+
+interface ChatZapTarget {
+  pubkey: string
+  name: string
+  lud16: string
+  eventId?: string
+}
 
 interface DragPosition {
   x: number
@@ -158,12 +167,16 @@ const MiniChatMention = memo(function MiniChatMention({
 const MiniChatRow = memo(function MiniChatRow({
   msg,
   replyParent,
+  myPubkey,
   onReply,
+  onZap,
   onOpenLightbox,
 }: {
   msg: LiveChatMessage
   replyParent?: LiveChatMessage
+  myPubkey: string | null
   onReply: (m: LiveChatMessage) => void
+  onZap: (target: ChatZapTarget) => void
   onOpenLightbox: (m: MediaAttachment) => void
 }) {
   const profile = useNostrStore((s) => s.profiles[msg.senderPubkey])
@@ -172,6 +185,7 @@ const MiniChatRow = memo(function MiniChatRow({
   )
   const senderName =
     profile?.display_name || profile?.name || `${msg.senderPubkey.slice(0, 8)}…`
+  const isMe = Boolean(myPubkey && myPubkey.toLowerCase() === msg.senderPubkey.toLowerCase())
   const senderEmojiMap = useMemo(
     () => buildEmojiMapFromRecord(profile?.emojis),
     [profile?.emojis],
@@ -344,7 +358,7 @@ const MiniChatRow = memo(function MiniChatRow({
       parsed.youtube.length > 0 ||
       quoteSegments.length > 0
     return (
-      <div className="px-2 py-1 rounded-lg bg-fw-zap/12 border border-fw-zap/30 text-[11px] leading-snug">
+      <div className="group px-2 py-1 rounded-lg bg-fw-zap/12 border border-fw-zap/30 text-[11px] leading-snug">
         <div className="flex items-center justify-between gap-1.5">
           <span className="font-semibold text-fw-zap-text flex items-center gap-1 truncate">
             <Zap className="w-3 h-3 fill-fw-zap shrink-0" />
@@ -353,7 +367,37 @@ const MiniChatRow = memo(function MiniChatRow({
             </Link>
             <span className="shrink-0">· {(msg.zapAmountSats || 0).toLocaleString()} sats</span>
           </span>
-          <span className="text-[9px] text-fw-muted shrink-0">{formatChatTime(msg.createdAt)}</span>
+          <div className="flex items-center gap-1 shrink-0">
+            <span className="text-[9px] text-fw-muted">{formatChatTime(msg.createdAt)}</span>
+            {!isMe && (
+              <button
+                type="button"
+                disabled={!profile?.lud16}
+                onClick={() => {
+                  if (profile?.lud16) {
+                    onZap({
+                      pubkey: msg.senderPubkey,
+                      name: senderName,
+                      lud16: profile.lud16,
+                    })
+                  }
+                }}
+                title={
+                  profile?.lud16
+                    ? `Zap ${senderName} (${profile.lud16})`
+                    : 'Author has no Lightning Address'
+                }
+                aria-label={profile?.lud16 ? `Zap ${senderName}` : 'Zap unavailable'}
+                className={
+                  profile?.lud16
+                    ? 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 p-0.5 rounded text-fw-muted hover:text-fw-zap-text hover:bg-fw-zap/15 transition cursor-pointer'
+                    : 'opacity-30 p-0.5 rounded text-fw-muted cursor-not-allowed'
+                }
+              >
+                <Zap className="w-3 h-3" />
+              </button>
+            )}
+          </div>
         </div>
         {hasRichContent && <div className="mt-0.5">{richBody}</div>}
       </div>
@@ -398,15 +442,46 @@ const MiniChatRow = memo(function MiniChatRow({
           </Link>
           {richBody}
         </div>
-        <button
-          type="button"
-          onClick={() => onReply(msg)}
-          title={`Reply to ${senderName}`}
-          aria-label={`Reply to ${senderName}`}
-          className="opacity-0 group-hover:opacity-100 p-0.5 rounded text-fw-muted hover:text-fw-text hover:bg-fw-surface-3 transition shrink-0 cursor-pointer"
-        >
-          <MessageCircle className="w-3 h-3" />
-        </button>
+        <div className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 flex items-center gap-0.5 transition shrink-0">
+          <button
+            type="button"
+            onClick={() => onReply(msg)}
+            title={`Reply to ${senderName}`}
+            aria-label={`Reply to ${senderName}`}
+            className="p-0.5 rounded text-fw-muted hover:text-fw-text hover:bg-fw-surface-3 cursor-pointer"
+          >
+            <MessageCircle className="w-3 h-3" />
+          </button>
+          {!isMe && (
+            <button
+              type="button"
+              disabled={!profile?.lud16}
+              onClick={() => {
+                if (profile?.lud16) {
+                  onZap({
+                    pubkey: msg.senderPubkey,
+                    name: senderName,
+                    lud16: profile.lud16,
+                    eventId: msg.id,
+                  })
+                }
+              }}
+              title={
+                profile?.lud16
+                  ? `Zap ${senderName} (${profile.lud16})`
+                  : 'Author has no Lightning Address'
+              }
+              aria-label={profile?.lud16 ? `Zap ${senderName}` : 'Zap unavailable'}
+              className={
+                profile?.lud16
+                  ? 'p-0.5 rounded text-fw-muted hover:text-fw-zap-text hover:bg-fw-zap/15 cursor-pointer'
+                  : 'p-0.5 rounded text-fw-muted opacity-30 cursor-not-allowed'
+              }
+            >
+              <Zap className="w-3 h-3" />
+            </button>
+          )}
+        </div>
       </div>
     </div>
   )
@@ -494,6 +569,7 @@ function FloatingMiniWindow({
   const sendChatMessage = useLiveStore((s) => s.sendChatMessage)
 
   const signer = useAuthStore((s) => s.signer)
+  const myPubkey = useAuthStore((s) => s.pubkey)
   const openAuthModal = useAuthStore((s) => s.openAuthModal)
   const blossomServers = useSettingsStore((s) => s.blossomServers)
   const asciiEmoticonsEnabled = useSettingsStore((s) => s.asciiEmoticonsEnabled)
@@ -519,6 +595,7 @@ function FloatingMiniWindow({
   const [uploadingHost, setUploadingHost] = useState<string | null>(null)
   const [dragOver, setDragOver] = useState(false)
   const [lightboxMedia, setLightboxMedia] = useState<MediaAttachment | null>(null)
+  const [chatZapTarget, setChatZapTarget] = useState<ChatZapTarget | null>(null)
   const [nativePipSupported, setNativePipSupported] = useState(false)
   const [pos, setPos] = useState<DragPosition | null>(null)
   const [dragging, setDragging] = useState(false)
@@ -623,6 +700,7 @@ function FloatingMiniWindow({
   useEffect(() => {
     setDraft('')
     setReplyTarget(null)
+    setChatZapTarget(null)
     setAttachments([])
     setDragOver(false)
     closeEmotePicker()
@@ -1280,10 +1358,12 @@ function FloatingMiniWindow({
                     key={m.id}
                     msg={m}
                     replyParent={m.replyToId ? messageById.get(m.replyToId) : undefined}
+                    myPubkey={myPubkey}
                     onReply={(target) => {
                       setReplyTarget(target)
                       chatInputRef.current?.focus()
                     }}
+                    onZap={setChatZapTarget}
                     onOpenLightbox={setLightboxMedia}
                   />
                 ))
@@ -1493,6 +1573,17 @@ function FloatingMiniWindow({
       </div>
 
       <MediaLightbox media={lightboxMedia} onClose={() => setLightboxMedia(null)} />
+      {chatZapTarget && (
+        <Suspense fallback={null}>
+          <ZapModal
+            recipientPubkey={chatZapTarget.pubkey}
+            recipientName={chatZapTarget.name}
+            lud16={chatZapTarget.lud16}
+            eventId={chatZapTarget.eventId}
+            onClose={() => setChatZapTarget(null)}
+          />
+        </Suspense>
+      )}
     </>
   )
 }

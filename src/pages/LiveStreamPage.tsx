@@ -73,6 +73,16 @@ const ShareStreamModal = lazy(() =>
 const WatchWithModal = lazy(() =>
   import('../components/WatchWithModal').then((m) => ({ default: m.WatchWithModal })),
 )
+const ZapModal = lazy(() =>
+  import('../components/ZapModal').then((m) => ({ default: m.ZapModal })),
+)
+
+interface ChatZapTarget {
+  pubkey: string
+  name: string
+  lud16: string
+  eventId?: string
+}
 
 function ChatMention({ pubkey, bech32 }: { pubkey: string; bech32: string }) {
   const profile = useNostrStore((s) => s.profiles[pubkey])
@@ -91,6 +101,7 @@ const ChatBubble = memo(function ChatBubble({
   isMutedMsg = false,
   onReply,
   onBlock,
+  onZap,
   onOpenLightbox,
 }: {
   msg: LiveChatMessage
@@ -99,6 +110,7 @@ const ChatBubble = memo(function ChatBubble({
   isMutedMsg?: boolean
   onReply: (m: LiveChatMessage) => void
   onBlock: (pk: string, name: string) => void
+  onZap: (target: ChatZapTarget) => void
   onOpenLightbox: (m: MediaAttachment) => void
 }) {
   const profile = useNostrStore((s) => s.profiles[msg.senderPubkey])
@@ -315,7 +327,7 @@ const ChatBubble = memo(function ChatBubble({
                 · {msg.blockHeight.toLocaleString()}
               </span>
             )}
-            <div className="opacity-0 group-hover:opacity-100 flex items-center gap-0.5 transition">
+            <div className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 flex items-center gap-0.5 transition">
               <button
                 type="button"
                 onClick={() => onReply(msg)}
@@ -326,15 +338,41 @@ const ChatBubble = memo(function ChatBubble({
                 <MessageCircle className="w-3 h-3" />
               </button>
               {!isMe && (
-                <button
-                  type="button"
-                  onClick={() => onBlock(msg.senderPubkey, name)}
-                  title={`Block ${name}`}
-                  aria-label={`Block ${name}`}
-                  className="p-1 rounded text-fw-error-text hover:bg-red-500/15 cursor-pointer"
-                >
-                  <Ban className="w-3 h-3" />
-                </button>
+                <>
+                  <button
+                    type="button"
+                    disabled={!profile?.lud16}
+                    onClick={() => {
+                      if (profile?.lud16) {
+                        onZap({
+                          pubkey: msg.senderPubkey,
+                          name,
+                          lud16: profile.lud16,
+                        })
+                      }
+                    }}
+                    title={
+                      profile?.lud16 ? `Zap ${name} (${profile.lud16})` : 'Author has no Lightning Address'
+                    }
+                    aria-label={profile?.lud16 ? `Zap ${name}` : 'Zap unavailable'}
+                    className={
+                      profile?.lud16
+                        ? 'p-1 rounded text-fw-muted hover:text-fw-zap-text hover:bg-fw-zap/15 cursor-pointer'
+                        : 'p-1 rounded text-fw-muted opacity-30 cursor-not-allowed'
+                    }
+                  >
+                    <Zap className="w-3 h-3" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onBlock(msg.senderPubkey, name)}
+                    title={`Block ${name}`}
+                    aria-label={`Block ${name}`}
+                    className="p-1 rounded text-fw-error-text hover:bg-red-500/15 cursor-pointer"
+                  >
+                    <Ban className="w-3 h-3" />
+                  </button>
+                </>
               )}
             </div>
             <AddToListButton pubkey={msg.senderPubkey} displayName={name} variant="icon" />
@@ -400,7 +438,7 @@ const ChatBubble = memo(function ChatBubble({
                 </span>
               )}
             </div>
-            <div className="opacity-0 group-hover:opacity-100 flex items-center gap-1 transition shrink-0">
+            <div className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 flex items-center gap-1 transition shrink-0">
               <button
                 type="button"
                 onClick={() => onReply(msg)}
@@ -412,6 +450,31 @@ const ChatBubble = memo(function ChatBubble({
               </button>
               {!isMe && (
                 <>
+                  <button
+                    type="button"
+                    disabled={!profile?.lud16}
+                    onClick={() => {
+                      if (profile?.lud16) {
+                        onZap({
+                          pubkey: msg.senderPubkey,
+                          name,
+                          lud16: profile.lud16,
+                          eventId: msg.id,
+                        })
+                      }
+                    }}
+                    title={
+                      profile?.lud16 ? `Zap ${name} (${profile.lud16})` : 'Author has no Lightning Address'
+                    }
+                    aria-label={profile?.lud16 ? `Zap ${name}` : 'Zap unavailable'}
+                    className={
+                      profile?.lud16
+                        ? 'p-1 rounded text-fw-muted hover:text-fw-zap-text hover:bg-fw-zap/15 cursor-pointer'
+                        : 'p-1 rounded text-fw-muted opacity-30 cursor-not-allowed'
+                    }
+                  >
+                    <Zap className="w-3 h-3" />
+                  </button>
                   <AddToListButton pubkey={msg.senderPubkey} displayName={name} variant="icon" />
                   <button
                     type="button"
@@ -524,6 +587,7 @@ export function LiveStreamPage() {
   const [showMutedChat, setShowMutedChat] = useState(false)
   const [showOtherStreams, setShowOtherStreams] = useState(false)
   const [lightboxMedia, setLightboxMedia] = useState<MediaAttachment | null>(null)
+  const [chatZapTarget, setChatZapTarget] = useState<ChatZapTarget | null>(null)
 
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const chatInputRef = useRef<HTMLInputElement | null>(null)
@@ -582,6 +646,7 @@ export function LiveStreamPage() {
   useEffect(() => {
     if (!focusedChatHost || !focusedChatDTag) return
     setReplyTarget(null)
+    setChatZapTarget(null)
     setShowMutedChat(false)
     stickToBottomRef.current = true
     return subscribeFocusedChat(
@@ -1442,6 +1507,7 @@ export function LiveStreamPage() {
                         isMutedMsg={mutedMessageIds.has(m.id)}
                         onReply={setReplyTarget}
                         onBlock={handleBlockChatter}
+                        onZap={setChatZapTarget}
                         onOpenLightbox={setLightboxMedia}
                       />
                     ))}
@@ -1863,6 +1929,17 @@ export function LiveStreamPage() {
       )}
 
       <MediaLightbox media={lightboxMedia} onClose={() => setLightboxMedia(null)} />
+      {chatZapTarget && (
+        <Suspense fallback={null}>
+          <ZapModal
+            recipientPubkey={chatZapTarget.pubkey}
+            recipientName={chatZapTarget.name}
+            lud16={chatZapTarget.lud16}
+            eventId={chatZapTarget.eventId}
+            onClose={() => setChatZapTarget(null)}
+          />
+        </Suspense>
+      )}
       <BlossomGalleryModal
         isOpen={blossomGalleryOpen}
         onClose={() => setBlossomGalleryOpen(false)}
