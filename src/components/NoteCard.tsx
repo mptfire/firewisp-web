@@ -1,4 +1,5 @@
 import { Suspense, lazy, memo, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
 import * as nip19 from 'nostr-tools/nip19'
 import type { Event } from 'nostr-tools/pure'
@@ -2286,62 +2287,65 @@ export const NoteCard = memo(function NoteCard({
           <EventInspectorModal event={event} onClose={() => setInspectorOpen(false)} />
         </Suspense>
       )}
-      {deleteConfirmOpen && (
-        <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
-          onClick={(e) => {
-            e.stopPropagation()
-            if (!deleteBusy) setDeleteConfirmOpen(false)
-          }}
-        >
+      {deleteConfirmOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
           <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Delete note confirmation"
-            className="w-full max-w-sm rounded-2xl bg-fw-surface-1 border border-fw-outline-variant p-5 shadow-2xl space-y-3"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-[90] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+            onClick={(e) => {
+              e.stopPropagation()
+              if (!deleteBusy) setDeleteConfirmOpen(false)
+            }}
           >
-            <div className="flex items-center gap-2 text-fw-error-text">
-              <Trash2 className="w-5 h-5" />
-              <h3 className="font-semibold text-base text-fw-text">Delete Note?</h3>
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Delete note confirmation"
+              className="w-full max-w-sm rounded-2xl bg-fw-surface-1 border border-fw-outline-variant p-5 shadow-2xl space-y-3"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center gap-2 text-fw-error-text">
+                <Trash2 className="w-5 h-5" />
+                <h3 className="font-semibold text-base text-fw-text">Delete Note?</h3>
+              </div>
+              <p className="text-xs text-fw-muted leading-relaxed">
+                This broadcasts a signed NIP-09 deletion request (<span className="font-mono">kind: 5</span>) to your write relays and removes the note from Fire Wisp. Third-party relays are not forced to delete copies they have already stored.
+              </p>
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  disabled={deleteBusy}
+                  onClick={() => setDeleteConfirmOpen(false)}
+                  className="px-3.5 py-2 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant text-xs font-medium text-fw-text cursor-pointer disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={deleteBusy}
+                  onClick={async () => {
+                    setDeleteBusy(true)
+                    try {
+                      await deleteOwnNote(event)
+                      setDeleteConfirmOpen(false)
+                    } finally {
+                      setDeleteBusy(false)
+                    }
+                  }}
+                  className="px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  {deleteBusy ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Trash2 className="w-3.5 h-3.5" />
+                  )}
+                  {deleteBusy ? 'Deleting…' : 'Confirm Delete'}
+                </button>
+              </div>
             </div>
-            <p className="text-xs text-fw-muted leading-relaxed">
-              This broadcasts a signed NIP-09 deletion request (<span className="font-mono">kind: 5</span>) to your write relays and removes the note from Fire Wisp. Third-party relays are not forced to delete copies they have already stored.
-            </p>
-            <div className="flex justify-end gap-2 pt-1">
-              <button
-                type="button"
-                disabled={deleteBusy}
-                onClick={() => setDeleteConfirmOpen(false)}
-                className="px-3.5 py-2 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant text-xs font-medium text-fw-text cursor-pointer disabled:opacity-50"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={deleteBusy}
-                onClick={async () => {
-                  setDeleteBusy(true)
-                  try {
-                    await deleteOwnNote(event)
-                    setDeleteConfirmOpen(false)
-                  } finally {
-                    setDeleteBusy(false)
-                  }
-                }}
-                className="px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-              >
-                {deleteBusy ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <Trash2 className="w-3.5 h-3.5" />
-                )}
-                {deleteBusy ? 'Deleting…' : 'Confirm Delete'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body,
+        )}
     </article>
   )
 })

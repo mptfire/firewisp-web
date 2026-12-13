@@ -133,8 +133,8 @@ describe('NoteTranslationRow UI', () => {
     });
     await flush();
 
-    expect(container.textContent).toContain('Download offline translation model?');
-    const dlBtn = findButton(container, /Download \(23\.5 MB\)/);
+    expect(document.body.textContent).toContain('Download offline translation model?');
+    const dlBtn = findButton(document.body, /Download \(23\.5 MB\)/);
     expect(dlBtn).toBeDefined();
 
     await act(async () => {
@@ -171,7 +171,7 @@ describe('NoteTranslationRow UI', () => {
     });
     await flush();
 
-    expect(container.textContent).toContain('Choose note language');
+    expect(document.body.textContent).toContain('Choose note language');
   });
 
   it('allows cancelling an active translation and returns to IDLE', async () => {

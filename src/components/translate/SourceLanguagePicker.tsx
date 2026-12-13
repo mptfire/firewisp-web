@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import {
   displayLanguageName,
   translatableSourceLanguages,
@@ -43,13 +44,14 @@ export const SourceLanguagePicker: React.FC<SourceLanguagePickerProps> = ({
 
   const options = translatableSourceLanguages(manifest, targetCode);
 
-  return (
+  const modal = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+      className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="fw-translate-src-title"
       onClick={(e) => {
+        e.stopPropagation();
         if (e.target === e.currentTarget) onCancel();
       }}
     >
@@ -87,4 +89,6 @@ export const SourceLanguagePicker: React.FC<SourceLanguagePickerProps> = ({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modal, document.body) : null;
 };

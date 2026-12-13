@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import QRCode from 'qrcode'
 import { Zap, X, Copy, Check, Wallet, ExternalLink } from 'lucide-react'
 import {
@@ -247,9 +248,9 @@ export function ZapModal({
     }
   }
 
-  return (
+  const modal = (
     <div
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-[90] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
       onClick={(e) => {
         e.stopPropagation()
         handleModalClose()
@@ -538,4 +539,6 @@ export function ZapModal({
       </div>
     </div>
   )
+
+  return typeof document !== 'undefined' ? createPortal(modal, document.body) : null
 }

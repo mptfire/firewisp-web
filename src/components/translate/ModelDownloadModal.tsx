@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { formatBytes } from '../../lib/translate/manifest';
 import { useT } from '../../lib/i18n';
 
@@ -33,13 +34,14 @@ export const ModelDownloadModal: React.FC<ModelDownloadModalProps> = ({
 
   if (!open) return null;
 
-  return (
+  const modal = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+      className="fixed inset-0 z-[90] flex items-center justify-center bg-black/60 p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="fw-translate-dl-title"
       onClick={(e) => {
+        e.stopPropagation();
         if (e.target === e.currentTarget) onCancel();
       }}
     >
@@ -90,4 +92,6 @@ export const ModelDownloadModal: React.FC<ModelDownloadModalProps> = ({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modal, document.body) : null;
 };

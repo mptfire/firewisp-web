@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import * as nip19 from 'nostr-tools/nip19'
 import type { Event } from 'nostr-tools/pure'
 import { Check, Copy, FileCode2, X } from 'lucide-react'
@@ -125,9 +126,9 @@ export function EventInspectorModal({ event, onClose }: EventInspectorModalProps
     }
   }
 
-  return (
+  const modal = (
     <div
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-[90] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
       onClick={(e) => {
         e.stopPropagation()
         onClose()
@@ -217,4 +218,6 @@ export function EventInspectorModal({ event, onClose }: EventInspectorModalProps
       </div>
     </div>
   )
+
+  return typeof document !== 'undefined' ? createPortal(modal, document.body) : null
 }

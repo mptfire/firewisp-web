@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Shield, VolumeX, X } from 'lucide-react'
 import { extractMuteCandidates } from '../lib/nostr/lists'
 import { useAuthStore } from '../lib/store/useAuthStore'
@@ -43,7 +44,7 @@ export function MuteWordModal({ noteContent, onClose }: MuteWordModalProps) {
     }
   }
 
-  return (
+  const modal = (
     <div
       onClick={(e) => {
         e.stopPropagation()
@@ -52,7 +53,7 @@ export function MuteWordModal({ noteContent, onClose }: MuteWordModalProps) {
       role="dialog"
       aria-modal="true"
       aria-label="Mute word or domain"
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-4"
+      className="fixed inset-0 z-[90] bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-4"
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -144,4 +145,6 @@ export function MuteWordModal({ noteContent, onClose }: MuteWordModalProps) {
       </div>
     </div>
   )
+
+  return typeof document !== 'undefined' ? createPortal(modal, document.body) : null
 }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { ChevronLeft, ChevronRight, X, ExternalLink, MessageSquare } from 'lucide-react'
 import type { MediaAttachment } from '../lib/nostr/content'
@@ -47,10 +48,13 @@ export function MediaLightbox({
 
   if (!activeMedia) return null
 
-  return (
+  const modal = (
     <div
-      className="fixed inset-0 z-50 bg-black/90 backdrop-blur-sm flex flex-col items-center justify-center p-4"
-      onClick={onClose}
+      className="fixed inset-0 z-[90] bg-black/90 backdrop-blur-sm flex flex-col items-center justify-center p-4"
+      onClick={(e) => {
+        e.stopPropagation()
+        onClose()
+      }}
       role="dialog"
       aria-modal="true"
       aria-label="Media preview"
@@ -160,4 +164,6 @@ export function MediaLightbox({
       </div>
     </div>
   )
+
+  return typeof document !== 'undefined' ? createPortal(modal, document.body) : null
 }
