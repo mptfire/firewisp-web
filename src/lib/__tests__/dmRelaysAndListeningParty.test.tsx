@@ -2,8 +2,9 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
-import { generateSecretKey } from 'nostr-tools/pure'
+import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { AudioSpaceCard } from '../../components/AudioSpaceCard'
 import { LiveNowRow } from '../../components/LiveNowRow'
 import { DmRelaysCard } from '../../components/settings/DmRelaysCard'
 import { extractPastedMediaFiles } from '../../pages/MessagesPage'
@@ -15,12 +16,15 @@ import {
   KIND_LIVE_ACTIVITY,
   liveActivityToAudioSpace,
   parseLiveActivity,
+  selectSpaceDisplayParticipants,
 } from '../nostr/nip53'
+import { nostrPool } from '../nostr/pool'
 import { LocalKeySigner } from '../nostr/signer'
 import { useAuthStore } from '../store/useAuthStore'
 import { useLiveStore } from '../store/useLiveStore'
 import { useNostrStore } from '../store/useNostrStore'
 import { useSettingsStore } from '../store/useSettingsStore'
+import { buildStatusSubscriptionFilters, useStatusStore } from '../store/useStatusStore'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -48,7 +52,8 @@ describe('DM Relay Editor, Ostrify Listening Parties, and LiveNowRow Cleanup', (
     }
     vi.restoreAllMocks()
     useLiveStore.setState({ liveStreams: {}, audioSpaces: {} })
-    useNostrStore.setState({ userDmRelays: [] })
+    useNostrStore.setState({ userDmRelays: [], profiles: {} })
+    useStatusStore.getState().resetStatuses()
     useAuthStore.setState({ signer: null, pubkey: null, method: null })
     useSettingsStore.setState({ liveBarMode: 'expanded', showLiveNowBar: true })
   })
@@ -279,5 +284,163 @@ describe('DM Relay Editor, Ostrify Listening Parties, and LiveNowRow Cleanup', (
 
     expect(extractPastedMediaFiles({ files: [pdf], items: [] } as unknown as DataTransfer)).toEqual([])
     expect(extractPastedMediaFiles(null)).toEqual([])
+  })
+
+  it('chunks 929 follows + self across 5 filters (<= 200 authors) and caps at 1200 in subscribeStatuses', () => {
+    const mkHex = (n: number) => n.toString(16).padStart(64, '0')
+    const me = mkHex(999999)
+    const follows = Array.from({ length: 929 }, (_, i) => mkHex(i + 1))
+
+    const filters = buildStatusSubscriptionFilters(me, follows)
+    expect(filters).toHaveLength(5)
+    expect(filters.map((f) => f.authors?.length)).toEqual([200, 200, 200, 200, 130])
+    expect(filters[0].authors?.[0]).toBe(me)
+    expect(filters[4].authors).toContain(follows[900])
+
+    const oversized = Array.from({ length: 1400 }, (_, i) => mkHex(i + 10000))
+    const capped = buildStatusSubscriptionFilters(me, oversized)
+    expect(capped).toHaveLength(6)
+    expect(capped.reduce((acc, f) => acc + (f.authors?.length ?? 0), 0)).toBe(1200)
+  })
+
+  it('passes chunked filters to subscribeVerified and ingests kind:30315 music from follow #901', () => {
+    const mkHex = (n: number) => n.toString(16).padStart(64, '0')
+    const me = mkHex(999999)
+    const followSk = generateSecretKey()
+    const follow901 = getPublicKey(followSk)
+    const follows = Array.from({ length: 929 }, (_, i) => (i === 900 ? follow901 : mkHex(i + 1)))
+
+    let capturedOnevent: ((ev: any) => void) | undefined
+    let capturedFilters: any[] = []
+    const closeSpy = vi.fn()
+    vi.spyOn(nostrPool, 'subscribeVerified').mockImplementation((_relays, filters, handlers) => {
+      capturedFilters = Array.isArray(filters) ? filters : [filters]
+      capturedOnevent = handlers.onevent
+      return { close: closeSpy }
+    })
+
+    const unsub = useStatusStore.getState().subscribeStatuses(me, follows)
+    expect(capturedFilters).toHaveLength(5)
+    expect(capturedFilters[4].authors).toContain(follow901)
+
+    const musicEvent = finalizeEvent(
+      {
+        kind: 30315,
+        created_at: Math.floor(Date.now() / 1000),
+        tags: [['d', 'music']],
+        content: 'Mr Bello AI — Stop Chasing Shadows',
+      },
+      followSk,
+    )
+    capturedOnevent?.(musicEvent)
+
+    expect(useStatusStore.getState().statuses[follow901]?.music?.content).toBe(
+      'Mr Bello AI — Stop Chasing Shadows',
+    )
+    unsub()
+    expect(closeSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('orders space listeners Favorites -> Follows -> Others, excludes host, and computes +N overflow', () => {
+    const mkHex = (n: number) => n.toString(16).padStart(64, '0')
+    const host = mkHex(1)
+    const other1 = mkHex(2)
+    const other2 = mkHex(3)
+    const follow1 = mkHex(4)
+    const fav1 = mkHex(5)
+    const other3 = mkHex(6)
+    const follow2 = mkHex(7)
+
+    const summary = selectSpaceDisplayParticipants({
+      space: {
+        hostPubkey: host,
+        currentParticipants: 9,
+        participants: [
+          { pubkey: host, role: 'Host' },
+          { pubkey: other1, role: 'Participant' },
+          { pubkey: follow1, role: 'Participant' },
+          { pubkey: other2, role: 'Participant' },
+          { pubkey: fav1, role: 'Participant' },
+          { pubkey: follow2, role: 'Participant' },
+          { pubkey: other3, role: 'Participant' },
+        ],
+      },
+      favoritePubkeys: [fav1],
+      followPubkeys: [follow1, follow2],
+      limit: 4,
+    })
+
+    expect(summary.hostPubkey).toBe(host)
+    expect(summary.visibleListeners).toEqual([fav1, follow1, follow2, other1])
+    expect(summary.visibleListeners).not.toContain(host)
+    expect(summary.totalCount).toBe(9)
+    expect(summary.overflowCount).toBe(4)
+  })
+
+  it('renders AudioSpaceCard with host, stacked listener avatars, +N overflow badge, and external service link', async () => {
+    const mkHex = (n: number) => n.toString(16).padStart(64, '0')
+    const host = mkHex(10)
+    const favListener = mkHex(11)
+    const p2 = mkHex(12)
+    const p3 = mkHex(13)
+    const p4 = mkHex(14)
+    const p5 = mkHex(15)
+
+    useNostrStore.setState({
+      profiles: {
+        [host]: { pubkey: host, display_name: 'Studio314', updatedAt: 1 },
+        [favListener]: { pubkey: favListener, name: 'Alice', updatedAt: 1 },
+        [p2]: { pubkey: p2, name: 'Bob', updatedAt: 1 },
+        [p3]: { pubkey: p3, name: 'Carol', updatedAt: 1 },
+        [p4]: { pubkey: p4, name: 'Dave', updatedAt: 1 },
+        [p5]: { pubkey: p5, name: 'Eve', updatedAt: 1 },
+      },
+    })
+
+    const space = liveActivityToAudioSpace({
+      eventId: mkHex(99),
+      dTag: '2912d10ec2438d3b626d6f8d',
+      hostPubkey: host,
+      title: 'Ostrify Party Room',
+      status: 'live',
+      serviceUrl: `https://ostrify.studio314.us/rooms/2912d10ec2438d3b626d6f8d?host=${host}`,
+      currentParticipants: 8,
+      participants: [
+        { pubkey: host, role: 'Host' },
+        { pubkey: p2 },
+        { pubkey: p3 },
+        { pubkey: favListener },
+        { pubkey: p4 },
+        { pubkey: p5 },
+      ],
+      hashtags: ['ostrify-listening-room-v1'],
+      relayHints: [],
+      createdAt: Math.floor(Date.now() / 1000),
+    })
+
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+
+    await act(async () => {
+      root?.render(
+        <MemoryRouter>
+          <AudioSpaceCard space={space} favoritePubkeys={[favListener]} followPubkeys={[]} />
+        </MemoryRouter>,
+      )
+    })
+
+    const link = container.querySelector('a')
+    expect(link?.getAttribute('href')).toBe(
+      `https://ostrify.studio314.us/rooms/2912d10ec2438d3b626d6f8d?host=${host}`,
+    )
+    expect(link?.getAttribute('target')).toBe('_blank')
+    expect(container.textContent).toContain('Ostrify Party Room')
+    expect(container.textContent).toContain('Studio314 · 8 listening')
+    expect(container.textContent).toContain('+3')
+    const titledListeners = Array.from(container.querySelectorAll('span[title]')).map((el) =>
+      el.getAttribute('title'),
+    )
+    expect(titledListeners).toEqual(['Alice', 'Bob', 'Carol', 'Dave'])
   })
 })

@@ -1,4 +1,5 @@
 import type { Event } from 'nostr-tools/pure'
+import type { Filter } from 'nostr-tools/filter'
 import { create } from 'zustand'
 import { FIREWISP_RELAY } from '../constants'
 import {
@@ -17,7 +18,46 @@ import { useSettingsStore } from './useSettingsStore'
 
 const STATUS_COOLDOWN_MS = 60_000
 const MAX_STATUS_CACHE = 2_000
+export const STATUS_SUB_CHUNK_SIZE = 200
+export const STATUS_SUB_MAX_AUTHORS = 1_200
 const lastFetchedAt = new Map<string, number>()
+
+export function buildStatusSubscriptionFilters(
+  myPubkey: string,
+  followPubkeys: readonly string[],
+  chunkSize = STATUS_SUB_CHUNK_SIZE,
+  maxAuthors = STATUS_SUB_MAX_AUTHORS,
+): Filter[] {
+  const cleanMe = myPubkey.trim().toLowerCase()
+  const authors: string[] = []
+  const seen = new Set<string>()
+  const pushAuthor = (raw: string) => {
+    const pk = raw.trim().toLowerCase()
+    if (!isValidHex64(pk) || seen.has(pk)) return
+    seen.add(pk)
+    authors.push(pk)
+  }
+
+  if (cleanMe) pushAuthor(cleanMe)
+  for (const raw of followPubkeys) {
+    if (authors.length >= maxAuthors) break
+    pushAuthor(raw)
+  }
+  if (authors.length === 0) return []
+
+  const step = Math.max(1, chunkSize)
+  const filters: Filter[] = []
+  for (let i = 0; i < authors.length; i += step) {
+    const chunk = authors.slice(i, i + step)
+    filters.push({
+      kinds: [KIND_USER_STATUS],
+      authors: chunk,
+      '#d': ['general', 'music'],
+      limit: Math.min(250, chunk.length * 2),
+    })
+  }
+  return filters
+}
 
 export interface StatusState {
   statuses: Record<string, UserStatusRecord>
@@ -151,41 +191,19 @@ export const useStatusStore = create<StatusState>((set, get) => ({
   },
 
   subscribeStatuses: (myPubkey, followPubkeys) => {
-    const cleanMe = myPubkey.trim().toLowerCase()
-    const authors: string[] = []
-    const seen = new Set<string>()
-    if (isValidHex64(cleanMe)) {
-      seen.add(cleanMe)
-      authors.push(cleanMe)
-    }
-    for (const raw of followPubkeys) {
-      const pk = raw.trim().toLowerCase()
-      if (!isValidHex64(pk) || seen.has(pk)) continue
-      seen.add(pk)
-      authors.push(pk)
-      if (authors.length >= 220) break
-    }
-    if (authors.length === 0) return () => {}
+    const filters = buildStatusSubscriptionFilters(myPubkey, followPubkeys)
+    if (filters.length === 0) return () => {}
 
     const { readRelays } = getStatusRelays()
     if (readRelays.length === 0) return () => {}
 
     let active = true
-    const sub = nostrPool.subscribe(
-      readRelays,
-      {
-        kinds: [KIND_USER_STATUS],
-        authors,
-        '#d': ['general', 'music'],
-        limit: 250,
+    const sub = nostrPool.subscribeVerified(readRelays, filters, {
+      onevent: (ev) => {
+        if (!active) return
+        get().ingestStatusEvents([ev as Event])
       },
-      {
-        onevent: (ev) => {
-          if (!active) return
-          get().ingestStatusEvents([ev])
-        },
-      },
-    )
+    })
 
     return () => {
       active = false

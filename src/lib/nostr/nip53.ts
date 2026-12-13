@@ -728,3 +728,58 @@ export function filterActiveAudioSpaces(
       b.createdAt - a.createdAt,
   )
 }
+
+/**
+ * Splits an Audio Space / Listening Party's participants into the host and up to `limit`
+ * overlapping listener avatars prioritized by Favorites -> Follows -> Others.
+ */
+export function selectSpaceDisplayParticipants(params: {
+  space: Pick<AudioSpace, 'hostPubkey' | 'streamerPubkey' | 'participants' | 'currentParticipants'>
+  favoritePubkeys?: Iterable<string>
+  followPubkeys?: Iterable<string>
+  limit?: number
+}): {
+  hostPubkey: string
+  visibleListeners: string[]
+  overflowCount: number
+  totalCount: number
+} {
+  const hostPubkey = (params.space.streamerPubkey || params.space.hostPubkey).toLowerCase()
+  const favSet = new Set<string>()
+  if (params.favoritePubkeys) {
+    for (const raw of params.favoritePubkeys) {
+      if (raw) favSet.add(raw.toLowerCase())
+    }
+  }
+  const followSet = new Set<string>()
+  if (params.followPubkeys) {
+    for (const raw of params.followPubkeys) {
+      if (raw) followSet.add(raw.toLowerCase())
+    }
+  }
+
+  const seenListeners = new Set<string>()
+  const ranked: Array<{ pubkey: string; tier: 0 | 1 | 2; index: number }> = []
+  params.space.participants.forEach((p, index) => {
+    const pk = p.pubkey.toLowerCase()
+    if (!isValidHex64(pk) || pk === hostPubkey || seenListeners.has(pk)) return
+    seenListeners.add(pk)
+    const tier: 0 | 1 | 2 = favSet.has(pk) ? 0 : followSet.has(pk) ? 1 : 2
+    ranked.push({ pubkey: pk, tier, index })
+  })
+
+  ranked.sort((a, b) => a.tier - b.tier || a.index - b.index)
+
+  const cap = Math.max(0, params.limit ?? 4)
+  const visibleListeners = ranked.slice(0, cap).map((r) => r.pubkey)
+  const totalCount = params.space.currentParticipants ?? params.space.participants.length
+  const extraKnown = Math.max(ranked.length, Math.max(0, totalCount - 1))
+  const overflowCount = Math.max(0, extraKnown - visibleListeners.length)
+
+  return {
+    hostPubkey,
+    visibleListeners,
+    overflowCount,
+    totalCount,
+  }
+}

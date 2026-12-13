@@ -21,7 +21,6 @@ import {
   filterActiveLiveStreams,
   getStreamPrimaryPubkey,
   isAudioOnlyLiveActivity,
-  isListeningPartySpace,
   isStreamFollowed,
   liveActivityToAudioSpace,
   sortLiveStreams,
@@ -36,6 +35,7 @@ import { useLiveStore, type LiveStreamEntry } from '../lib/store/useLiveStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
 import { useSettingsStore, type LiveBarMode } from '../lib/store/useSettingsStore'
 import { useStatusStore } from '../lib/store/useStatusStore'
+import { AudioSpaceCard } from './AudioSpaceCard'
 import { Avatar } from './Avatar'
 import { LiveHoverPreview, type HoverPreviewStatus } from './LiveHoverPreview'
 
@@ -495,6 +495,23 @@ export function LiveNowRow({
     }
   }, [activeListeners, fetchProfiles])
 
+  useEffect(() => {
+    if (!spacesOpen || activeSpaces.length === 0) return
+    const currentProfiles = useNostrStore.getState().profiles
+    const missing = new Set<string>()
+    for (const space of activeSpaces) {
+      const hostPk = (space.streamerPubkey || space.hostPubkey).toLowerCase()
+      if (!currentProfiles[hostPk]) missing.add(hostPk)
+      for (const p of space.participants.slice(0, 5)) {
+        const pk = p.pubkey.toLowerCase()
+        if (!currentProfiles[pk]) missing.add(pk)
+      }
+    }
+    if (missing.size > 0) {
+      void fetchProfiles([...missing])
+    }
+  }, [spacesOpen, activeSpaces, fetchProfiles])
+
   const updateScrollArrows = () => {
     const el = scrollRef.current
     if (!el) return
@@ -535,57 +552,17 @@ export function LiveNowRow({
 
   const renderSpacesShelf = () => {
     if (!spacesOpen || activeSpaces.length === 0) return null
+    const favMembers = lists[FAVORITES_LIST_DTAG]?.members ?? []
     return (
       <div className="flex items-stretch gap-2 overflow-x-auto pb-1.5 pt-1">
-        {activeSpaces.map((space) => {
-          const primaryPk = space.streamerPubkey || space.hostPubkey
-          const roomTitle = space.title || 'Live Audio Space'
-          const listeners = space.currentParticipants ?? space.participants.length
-          if (space.kind === 30311 && !space.serviceUrl) {
-            const naddr = encodeLiveNaddr(space.hostPubkey, space.dTag, space.relayHints)
-            return (
-              <Link
-                key={space.aTag}
-                to={`/live/${naddr}`}
-                className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-violet-500/10 hover:bg-violet-500/20 border border-violet-500/35 text-xs shrink-0 max-w-[260px] transition"
-              >
-                <span className="w-7 h-7 rounded-lg bg-violet-500/20 text-violet-300 flex items-center justify-center shrink-0">
-                  <Mic className="w-3.5 h-3.5" />
-                </span>
-                <div className="min-w-0">
-                  <div className="font-semibold text-fw-text truncate">{roomTitle}</div>
-                  <div className="text-[11px] text-fw-muted truncate">
-                    {listeners > 0 ? `${listeners.toLocaleString()} listening` : `${primaryPk.slice(0, 8)}…`}
-                  </div>
-                </div>
-              </Link>
-            )
-          }
-          return (
-            <a
-              key={space.aTag}
-              href={space.serviceUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-violet-500/10 hover:bg-violet-500/20 border border-violet-500/35 text-xs shrink-0 max-w-[260px] transition"
-            >
-              <span className="w-7 h-7 rounded-lg bg-violet-500/20 text-violet-300 flex items-center justify-center shrink-0">
-                <Mic className="w-3.5 h-3.5" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="font-semibold text-fw-text truncate">{roomTitle}</div>
-                <div className="text-[11px] text-fw-muted truncate">
-                  {listeners > 0
-                    ? `${listeners.toLocaleString()} listening`
-                    : isListeningPartySpace(space)
-                      ? 'Listening party'
-                      : 'Audio room'}
-                </div>
-              </div>
-              <ExternalLink className="w-3 h-3 text-violet-300 shrink-0" />
-            </a>
-          )
-        })}
+        {activeSpaces.map((space) => (
+          <AudioSpaceCard
+            key={space.aTag}
+            space={space}
+            favoritePubkeys={favMembers}
+            followPubkeys={follows}
+          />
+        ))}
       </div>
     )
   }
