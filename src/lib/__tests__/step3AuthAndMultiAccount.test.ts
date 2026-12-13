@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as nip19 from 'nostr-tools/nip19'
 import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure'
 import { decryptNcryptsecAsync, encryptNcryptsecAsync } from '../crypto/nip49'
 import { NIP07_SIGN_TIMEOUT_MS, Nip07Signer } from '../nostr/signer'
@@ -126,8 +127,8 @@ describe('Step 3 auth, NIP-07/NIP-49 hardening & multi-account', () => {
     const pk2 = getPublicKey(generateSecretKey())
     ls.setItem('firewisp_bookmarks_v1', JSON.stringify(['e'.repeat(64)]))
 
-    await useAuthStore.getState().loginWithKeyInput(pk1)
-    await useAuthStore.getState().loginWithKeyInput(pk2)
+    await useAuthStore.getState().loginWithKeyInput(nip19.npubEncode(pk1))
+    await useAuthStore.getState().loginWithKeyInput(nip19.npubEncode(pk2))
     expect(useAuthStore.getState().accounts.map((a) => a.pubkey)).toEqual([pk2, pk1])
 
     useAuthStore.getState().softLogout()
@@ -158,13 +159,13 @@ describe('Step 3 auth, NIP-07/NIP-49 hardening & multi-account', () => {
     const nwc1 = `nostr+walletconnect://${'1'.repeat(64)}?relay=wss://relay.one&secret=${'a'.repeat(64)}`
     const nwc2 = `nostr+walletconnect://${'2'.repeat(64)}?relay=wss://relay.two&secret=${'b'.repeat(64)}`
 
-    await useAuthStore.getState().loginWithKeyInput(pk1)
+    await useAuthStore.getState().loginWithKeyInput(nip19.npubEncode(pk1))
     useSettingsStore.getState().setNwcUri(nwc1, true)
     useSettingsStore.getState().mergePrivateMutes({ words: ['secret-a'] })
     expect(useSettingsStore.getState().nwcUri).toBe(nwc1)
     expect(useSettingsStore.getState().privateMutedWords).toEqual(['secret-a'])
 
-    await useAuthStore.getState().loginWithKeyInput(pk2)
+    await useAuthStore.getState().loginWithKeyInput(nip19.npubEncode(pk2))
     expect(useSettingsStore.getState().nwcUri).toBe('')
     expect(useSettingsStore.getState().privateMutedWords).toEqual([])
     useSettingsStore.getState().setNwcUri(nwc2, true)
@@ -174,5 +175,17 @@ describe('Step 3 auth, NIP-07/NIP-49 hardening & multi-account', () => {
 
     await useAuthStore.getState().switchToAccount(pk2)
     expect(useSettingsStore.getState().nwcUri).toBe(nwc2)
+  })
+
+  it('rejects bare 64-char hex keys (raw secret or raw pubkey) without persisting anything', async () => {
+    const skHex = Buffer.from(generateSecretKey()).toString('hex')
+    const pkHex = getPublicKey(generateSecretKey())
+
+    await expect(useAuthStore.getState().loginWithKeyInput(skHex)).rejects.toThrow(/Bare 64-character hex/i)
+    await expect(useAuthStore.getState().loginWithKeyInput(pkHex)).rejects.toThrow(/Bare 64-character hex/i)
+    expect(useAuthStore.getState().pubkey).toBeNull()
+    expect(useAuthStore.getState().accounts).toEqual([])
+    expect(ls.getItem('firewisp_auth_meta_v1')).toBeNull()
+    expect(ls.getItem('firewisp_accounts_v1')).toBeNull()
   })
 })

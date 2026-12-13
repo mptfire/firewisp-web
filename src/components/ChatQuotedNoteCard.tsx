@@ -6,6 +6,7 @@ import { buildEmojiMapFromRecord, extractNip30EmojiMap } from '../lib/emotes/nip
 import { formatRelativeTime } from '../lib/format'
 import { parseNoteContent, withVideoPreviewFragment, type MediaAttachment } from '../lib/nostr/content'
 import { nostrPool } from '../lib/nostr/pool'
+import { sanitizeOutboxRelayUrl } from '../lib/nostr/relayHealth'
 import { extractNeventHintsFromBech32 } from '../lib/nostr/threadFallback'
 import { isValidHex64, sanitizePublicHttpsUrl } from '../lib/sanitize'
 import { useNostrStore } from '../lib/store/useNostrStore'
@@ -41,12 +42,15 @@ export function fetchQuotedEventOnce(eventId: string, bech32?: string): Promise<
   }
 
   const hints = bech32 ? extractNeventHintsFromBech32(bech32) : { relays: [] as string[] }
+  const safeHintRelays = hints.relays
+    .map((r) => sanitizeOutboxRelayUrl(r))
+    .filter((r): r is string => Boolean(r))
   // nostr.wine removed: paywalled with a 300-second unauthenticated window, so it
   // cannot return a quoted note that is older than five minutes. The union below
   // (nevent hints + user read relays + defaults) already provides ample coverage.
   const relays = [
     ...new Set([
-      ...hints.relays,
+      ...safeHintRelays,
       ...useSettingsStore.getState().getReadRelays(),
       ...store.userReadRelays,
       ...DEFAULT_RELAYS.filter((r) => r.read).map((r) => r.url),

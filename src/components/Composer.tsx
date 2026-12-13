@@ -43,7 +43,7 @@ import { useAuthStore } from '../lib/store/useAuthStore'
 import { useT } from '../lib/i18n'
 import { useLiveStore } from '../lib/store/useLiveStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
-import { useSettingsStore } from '../lib/store/useSettingsStore'
+import { useSettingsStore, type ComposerSize } from '../lib/store/useSettingsStore'
 import { Avatar } from './Avatar'
 import { BlossomGalleryModal } from './BlossomGalleryModal'
 import { YouTubeCard } from './YouTubeCard'
@@ -371,6 +371,10 @@ export function Composer({
   const notePowBits = useSettingsStore((s) => s.notePowBits)
   const blossomServers = useSettingsStore((s) => s.blossomServers)
   const asciiEmoticonsEnabled = useSettingsStore((s) => s.asciiEmoticonsEnabled)
+  const persistedComposerSize = useSettingsStore((s) => s.composerSize)
+  const setPersistedComposerSize = useSettingsStore((s) => s.setComposerSize)
+  const [localComposerSize, setLocalComposerSize] = useState<ComposerSize>('default')
+  const composerSize: ComposerSize = compact ? localComposerSize : persistedComposerSize
 
   const [text, setText] = useState('')
   const [attachments, setAttachments] = useState<StagedAttachment[]>([])
@@ -430,6 +434,28 @@ export function Composer({
   const isPollActive = pollMode && !replyTo
   const canPublishPoll =
     !isPollActive || (Boolean(text.trim()) && trimmedPollOptions.length >= 2)
+  const handleSetComposerSize = (next: ComposerSize) => {
+    if (textareaRef.current) textareaRef.current.style.height = ''
+    if (compact) {
+      setLocalComposerSize(next)
+    } else {
+      setPersistedComposerSize(next)
+    }
+  }
+
+  const composerRows =
+    composerSize === 'lg' ? (compact ? 9 : 14) : composerSize === 'md' ? (compact ? 5 : 8) : compact ? 2 : 3
+  const composerHeightClass =
+    composerSize === 'lg'
+      ? compact
+        ? 'min-h-[220px]'
+        : 'min-h-[328px]'
+      : composerSize === 'md'
+        ? compact
+          ? 'min-h-[132px]'
+          : 'min-h-[196px]'
+        : ''
+
   const hasDraft = Boolean(text.trim() || attachments.length > 0)
 
   const editingAttachment = useMemo(
@@ -873,13 +899,13 @@ export function Composer({
                       }
                     }
                   }}
-                  rows={compact ? 2 : 3}
+                  rows={composerRows}
                   placeholder={
                     isPollActive
                       ? 'Ask a poll question… (Ctrl+Enter to post)'
                       : `${effectivePlaceholder} (Ctrl+Enter to post)`
                   }
-                  className="w-full rounded-xl bg-fw-surface-0 border-2 border-fw-outline-variant ring-1 ring-fw-outline-variant focus:ring-fw-primary/85 focus:border-fw-primary/45 shadow-[inset_0_2px_8px_rgba(0,0,0,0.75)] px-3.5 py-2.5 resize-none text-[15px] leading-relaxed text-fw-text placeholder-fw-muted focus:outline-none transition"
+                  className={`w-full rounded-xl bg-fw-surface-0 border-2 border-fw-outline-variant ring-1 ring-fw-outline-variant focus:ring-fw-primary/85 focus:border-fw-primary/45 shadow-[inset_0_2px_8px_rgba(0,0,0,0.75)] px-3.5 py-2.5 resize-y text-[15px] leading-relaxed text-fw-text placeholder-fw-muted focus:outline-none transition ${composerHeightClass}`}
                 />
               </div>
 
@@ -1276,24 +1302,57 @@ export function Composer({
               )}
             </div>
 
-            <button
-              type="button"
-              disabled={
-                publishing ||
-                uploading ||
-                (!text.trim() && attachments.length === 0) ||
-                !canPublishPoll
-              }
-              onClick={() => void handlePublish()}
-              className="px-4 py-1.5 rounded-xl bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-40 text-fw-on-primary text-sm font-semibold flex items-center gap-1.5 transition cursor-pointer"
-            >
-              {publishing ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <Send className="w-3.5 h-3.5" />
+            <div className="flex items-center gap-2 shrink-0">
+              {!previewMode && (
+                <div
+                  role="group"
+                  aria-label="Post box size"
+                  className="inline-flex items-center rounded-lg bg-fw-surface-0 border border-fw-outline-variant p-0.5 text-[10px] font-semibold shrink-0"
+                >
+                  {(
+                    [
+                      { id: 'default', label: 'S', title: 'Default size' },
+                      { id: 'md', label: 'M', title: 'Medium size' },
+                      { id: 'lg', label: 'L', title: 'Large size' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => handleSetComposerSize(opt.id)}
+                      aria-pressed={composerSize === opt.id}
+                      title={opt.title}
+                      className={`px-1.5 py-0.5 rounded transition cursor-pointer ${
+                        composerSize === opt.id
+                          ? 'bg-fw-primary/25 text-fw-accent-text'
+                          : 'text-fw-muted hover:text-fw-text'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
               )}
-              {publishing ? t('compose.publishing') : replyTo ? t('compose.reply') : isPollActive ? t('compose.new_post') : t('compose.publish')}
-            </button>
+
+              <button
+                type="button"
+                disabled={
+                  publishing ||
+                  uploading ||
+                  (!text.trim() && attachments.length === 0) ||
+                  !canPublishPoll
+                }
+                onClick={() => void handlePublish()}
+                className="px-4 py-1.5 rounded-xl bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-40 text-fw-on-primary text-sm font-semibold flex items-center gap-1.5 transition cursor-pointer"
+              >
+                {publishing ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Send className="w-3.5 h-3.5" />
+                )}
+                {publishing ? t('compose.publishing') : replyTo ? t('compose.reply') : isPollActive ? t('compose.new_post') : t('compose.publish')}
+              </button>
+            </div>
           </div>
         </div>
       </div>

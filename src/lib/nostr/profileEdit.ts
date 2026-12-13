@@ -1,5 +1,6 @@
 import { verifyEvent, type Event, type UnsignedEvent } from 'nostr-tools/pure'
 import { appendNip30EmojiTags } from './customEmotes'
+import { containsNsecSecret, NSEC_BLOCK_MESSAGE } from './nsecGuard'
 import { nostrPool } from './pool'
 import { isValidHex64, sanitizePublicHttpsUrl, sanitizePublicRelayUrl } from '../sanitize'
 
@@ -156,6 +157,20 @@ export function buildProfileUpdateEvent(
   const err = validateProfileEditDraft(draft)
   if (err) {
     throw new Error(err)
+  }
+
+  const profileFields = [
+    draft.name,
+    draft.display_name,
+    draft.about,
+    draft.nip05,
+    draft.lud16,
+    draft.website,
+    draft.picture,
+    draft.banner,
+  ]
+  if (profileFields.some((val) => typeof val === 'string' && containsNsecSecret(val))) {
+    throw new Error(NSEC_BLOCK_MESSAGE)
   }
 
   const baseNow = Math.floor(nowSeconds ?? Date.now() / 1000)

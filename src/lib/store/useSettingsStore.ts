@@ -91,6 +91,12 @@ function isValidEmotePackDefault(raw: unknown): raw is EmotePackDefault {
   return typeof raw === 'string' && VALID_EMOTE_PACK_DEFAULTS.has(raw as EmotePackDefault)
 }
 
+export type ComposerSize = 'default' | 'md' | 'lg'
+
+function normalizeComposerSize(raw: unknown): ComposerSize {
+  return raw === 'md' || raw === 'lg' ? raw : 'default'
+}
+
 const MUTE_LIST_NAME_RE = /(?:^|[\s:/_-])(mute|muted|mutes|block|blocked|blocks|spam|ignore|blacklist)(?:$|[\s:/_-])/i
 
 /**
@@ -264,6 +270,7 @@ export interface SettingsState {
   emotePackStandardEnabled: boolean
   emotePackFireWispEnabled: boolean
   emotePackUserNip30Enabled: boolean
+  composerSize: ComposerSize
   externalZapWallet: ExternalZapWalletId
   preferredZapMethod: PreferredZapMethod
   clientTagEnabled: boolean
@@ -312,7 +319,6 @@ export interface SettingsState {
   wotCollectiveMuteDownrank: boolean
   wotCollectiveMuteThreshold: number
   showListeningNowStrip: boolean
-  listeningNowExpanded: boolean
   nip85Enabled: boolean
   nip85ProviderPubkey: string
   nip85RelayUrl: string
@@ -374,6 +380,7 @@ export interface SettingsState {
   setEmotePackStandardEnabled: (enabled: boolean) => void
   setEmotePackFireWispEnabled: (enabled: boolean) => void
   setEmotePackUserNip30Enabled: (enabled: boolean) => void
+  setComposerSize: (size: ComposerSize) => void
   setExternalZapWallet: (wallet: ExternalZapWalletId) => void
   setPreferredZapMethod: (method: PreferredZapMethod) => void
   setClientTagEnabled: (enabled: boolean) => void
@@ -425,7 +432,6 @@ export interface SettingsState {
   setWotCollectiveMuteDownrank: (enabled: boolean) => void
   setWotCollectiveMuteThreshold: (threshold: number) => void
   setShowListeningNowStrip: (enabled: boolean) => void
-  setListeningNowExpanded: (expanded: boolean) => void
   setNip85Enabled: (enabled: boolean) => void
   setNip85ProviderPubkey: (raw: string) => boolean
   setNip85RelayUrl: (raw: string) => boolean
@@ -455,6 +461,7 @@ interface PersistedSettings {
   emotePackStandardEnabled: boolean
   emotePackFireWispEnabled: boolean
   emotePackUserNip30Enabled: boolean
+  composerSize: ComposerSize
   externalZapWallet: ExternalZapWalletId
   preferredZapMethod: PreferredZapMethod
   clientTagEnabled: boolean
@@ -503,7 +510,6 @@ interface PersistedSettings {
   wotCollectiveMuteDownrank: boolean
   wotCollectiveMuteThreshold: number
   showListeningNowStrip: boolean
-  listeningNowExpanded: boolean
   nip85Enabled: boolean
   nip85ProviderPubkey: string
   nip85RelayUrl: string
@@ -563,6 +569,7 @@ function loadInitial(): PersistedSettings & {
     emotePackStandardEnabled: true,
     emotePackFireWispEnabled: true,
     emotePackUserNip30Enabled: true,
+    composerSize: 'default',
     externalZapWallet: 'default',
     preferredZapMethod: 'auto',
     clientTagEnabled: true,
@@ -611,7 +618,6 @@ function loadInitial(): PersistedSettings & {
     wotCollectiveMuteDownrank: true,
     wotCollectiveMuteThreshold: 3,
     showListeningNowStrip: true,
-    listeningNowExpanded: true,
     nip85Enabled: false,
     nip85ProviderPubkey: '',
     nip85RelayUrl: '',
@@ -773,6 +779,7 @@ function loadInitial(): PersistedSettings & {
       typeof parsed.showListeningNowStrip === 'boolean'
         ? parsed.showListeningNowStrip
         : defaults.showListeningNowStrip
+    const composerSize = normalizeComposerSize(parsed.composerSize)
     const nip85ProviderPubkey =
       typeof parsed.nip85ProviderPubkey === 'string'
         ? normalizeProviderPubkey(parsed.nip85ProviderPubkey) ?? ''
@@ -836,11 +843,6 @@ function loadInitial(): PersistedSettings & {
           }))
       : []
 
-    const listeningNowExpanded =
-      typeof parsed.listeningNowExpanded === 'boolean'
-        ? parsed.listeningNowExpanded
-        : defaults.listeningNowExpanded
-
     const merged = {
       ...defaults,
       ...parsed,
@@ -857,6 +859,7 @@ function loadInitial(): PersistedSettings & {
       emotePackStandardEnabled,
       emotePackFireWispEnabled,
       emotePackUserNip30Enabled,
+      composerSize,
       externalZapWallet,
       preferredZapMethod,
       blockHeightTagEnabled,
@@ -874,7 +877,6 @@ function loadInitial(): PersistedSettings & {
       wotCollectiveMuteDownrank,
       wotCollectiveMuteThreshold,
       showListeningNowStrip,
-      listeningNowExpanded,
       nip85ProviderPubkey,
       nip85RelayUrl,
       nip85MinRank,
@@ -921,6 +923,7 @@ function persist(state: SettingsState) {
     emotePackStandardEnabled: state.emotePackStandardEnabled,
     emotePackFireWispEnabled: state.emotePackFireWispEnabled,
     emotePackUserNip30Enabled: state.emotePackUserNip30Enabled,
+    composerSize: state.composerSize,
     externalZapWallet: state.externalZapWallet,
     preferredZapMethod: state.preferredZapMethod,
     clientTagEnabled: state.clientTagEnabled,
@@ -969,7 +972,6 @@ function persist(state: SettingsState) {
     wotCollectiveMuteDownrank: state.wotCollectiveMuteDownrank,
     wotCollectiveMuteThreshold: state.wotCollectiveMuteThreshold,
     showListeningNowStrip: state.showListeningNowStrip,
-    listeningNowExpanded: state.listeningNowExpanded,
     nip85Enabled: state.nip85Enabled,
     nip85ProviderPubkey: state.nip85ProviderPubkey,
     nip85RelayUrl: state.nip85RelayUrl,
@@ -1520,6 +1522,11 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     set({ emotePackUserNip30Enabled })
     persist(get())
   },
+  setComposerSize: (rawSize) => {
+    if (rawSize !== 'default' && rawSize !== 'md' && rawSize !== 'lg') return
+    set({ composerSize: rawSize })
+    persist(get())
+  },
   setExternalZapWallet: (externalZapWallet) => {
     if (!isValidExternalZapWalletId(externalZapWallet)) return
     set({ externalZapWallet })
@@ -1663,10 +1670,6 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   },
   setShowListeningNowStrip: (showListeningNowStrip) => {
     set({ showListeningNowStrip })
-    persist(get())
-  },
-  setListeningNowExpanded: (listeningNowExpanded) => {
-    set({ listeningNowExpanded })
     persist(get())
   },
   setNip85Enabled: (nip85Enabled) => {

@@ -558,26 +558,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         return
       }
 
-      // 5. 64-char hex pubkey (watch-only)
+      // 5. Reject bare 64-char hex so a pasted raw private key is never persisted/broadcast as a pubkey
       if (isValidHex64(lower)) {
-        const signer = new ReadOnlySigner(lower)
-        switchAccountIfNeeded(signer.pubkey)
-        get().signer?.destroy()
-        writeMeta({ method: 'readonly', pubkey: signer.pubkey, locked: false })
-        const accounts = upsertAccountRecord(get().accounts, {
-          pubkey: signer.pubkey,
-          method: 'readonly',
-        })
-        bindBunkerStatus(signer, set)
-        set({
-          signer,
-          pubkey: signer.pubkey,
-          method: 'readonly',
-          accounts,
-          pendingMnemonicBackup: null,
-          authModalOpen: false,
-        })
-        return
+        throw new Error(
+          'Bare 64-character hex keys are not accepted to prevent exposing a raw private key. Use npub1… for watch-only mode, or nsec1… / hexsec:<64-hex> to sign in.',
+        )
       }
 
       // 6. Optional hex secret only if explicitly prefixed with hexsec:
@@ -603,7 +588,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       }
 
       throw new Error(
-        'Unrecognized input. Enter an ncryptsec1, 12/24-word recovery phrase, nsec1, npub1, or 64-character hex pubkey.',
+        'Unrecognized input. Enter an ncryptsec1, 12/24-word recovery phrase, nsec1, or npub1.',
       )
     }),
 

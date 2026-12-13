@@ -44,7 +44,6 @@ import { useNostrStore, type FeedTab } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { useWotStore } from '../lib/store/useWotStore'
 import { Composer } from '../components/Composer'
-import { ListeningNowStrip } from '../components/ListeningNowStrip'
 import { LiveNowRow } from '../components/LiveNowRow'
 import { LiveZapsCard } from '../components/LiveZapsCard'
 import { NoteCard } from '../components/NoteCard'
@@ -913,9 +912,6 @@ export function FeedPage() {
       </div>
 
       <LiveNowRow />
-      <div className="lg:hidden">
-        <ListeningNowStrip variant="bar" />
-      </div>
 
       {/* Mobile collapsible Live Zaps feed (desktop shows Live Zaps in the left sidebar column) */}
       {showLiveZaps && (

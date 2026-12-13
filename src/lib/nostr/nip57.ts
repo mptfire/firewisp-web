@@ -3,6 +3,7 @@ import { SimplePool } from 'nostr-tools/pool'
 import * as nip04 from 'nostr-tools/nip04'
 import { hexToBytes } from 'nostr-tools/utils'
 import type { FireWispSigner } from './signer'
+import { containsNsecSecret, NSEC_BLOCK_MESSAGE } from './nsecGuard'
 import { getBlockHeightForTag } from '../blockClock'
 import { useSettingsStore } from '../store/useSettingsStore'
 import { sanitizePublicHttpsUrl, sanitizeRelayUrl } from '../sanitize'
@@ -110,6 +111,9 @@ export async function requestZapInvoice(params: {
   fetchImpl?: typeof fetch
   blockHeight?: number | null
 }): Promise<string> {
+  if (params.comment && containsNsecSecret(params.comment)) {
+    throw new Error(NSEC_BLOCK_MESSAGE)
+  }
   if (params.requireNostrZap && !params.signer?.canSign) {
     throw new Error('Sign in with a signing method to cast a verifiable Zap Poll vote')
   }

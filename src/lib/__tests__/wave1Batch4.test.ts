@@ -24,16 +24,20 @@ import {
   KIND_GROUP_CHAT_MESSAGE,
   KIND_GROUP_LIST,
   KIND_GROUP_METADATA,
+  KIND_GROUP_THREAD,
+  makeGroupKey,
   parseGroupInput,
   parseGroupListEvent,
   parseGroupMessageEvent,
   parseGroupMetadataEvent,
 } from '../nostr/nip29'
+import { selectActiveMusicListeners } from '../nostr/nip38'
 import { nostrPool } from '../nostr/pool'
 import type { FireWispSigner } from '../nostr/signer'
 import { useAuthStore } from '../store/useAuthStore'
 import { useGroupsStore } from '../store/useGroupsStore'
 import { useNostrStore } from '../store/useNostrStore'
+import { useSettingsStore } from '../store/useSettingsStore'
 
 function makeNip44LocalSigner(sk: Uint8Array): FireWispSigner {
   const pubkey = getPublicKey(sk)
@@ -384,5 +388,150 @@ describe('Wave 1 Batch 4 — NIP-17 Hardening, Chat Trust Inbox & NIP-29 Groups'
         'wss://groups.0xchat.com',
       ),
     ).toBeNull()
+  })
+
+  it('orders active NIP-38 music listeners by Favorites > Self > Follows and filters expired or non-follows', () => {
+    const me = 'a'.repeat(64)
+    const fav = 'b'.repeat(64)
+    const follow = 'c'.repeat(64)
+    const stranger = 'd'.repeat(64)
+    const expiredFav = 'e'.repeat(64)
+
+    const result = selectActiveMusicListeners({
+      statuses: {
+        [follow]: {
+          music: {
+            pubkey: follow,
+            type: 'music',
+            content: 'Follow Track',
+            createdAt: 500,
+            eventId: '1'.repeat(64),
+          },
+        },
+        [me]: {
+          music: {
+            pubkey: me,
+            type: 'music',
+            content: 'Self Track',
+            createdAt: 200,
+            eventId: '2'.repeat(64),
+          },
+        },
+        [fav]: {
+          music: {
+            pubkey: fav,
+            type: 'music',
+            content: 'Fav Track',
+            createdAt: 100,
+            eventId: '3'.repeat(64),
+          },
+        },
+        [stranger]: {
+          music: {
+            pubkey: stranger,
+            type: 'music',
+            content: 'Stranger Track',
+            createdAt: 900,
+            eventId: '4'.repeat(64),
+          },
+        },
+        [expiredFav]: {
+          music: {
+            pubkey: expiredFav,
+            type: 'music',
+            content: 'Expired Track',
+            expiration: 999,
+            createdAt: 800,
+            eventId: '5'.repeat(64),
+          },
+        },
+      },
+      myPubkey: me,
+      favoritePubkeys: [fav, expiredFav],
+      followPubkeys: [follow],
+      nowSec: 1000,
+      limit: 2,
+    })
+
+    expect(result.map((r) => [r.pubkey, r.tier])).toEqual([
+      [fav, 0],
+      [me, 1],
+    ])
+  })
+
+  it('defaults composerSize to default, updates to md and lg, and ignores invalid values', () => {
+    const store = useSettingsStore.getState()
+    expect(store.composerSize).toBe('default')
+
+    store.setComposerSize('md')
+    expect(useSettingsStore.getState().composerSize).toBe('md')
+
+    store.setComposerSize('lg')
+    expect(useSettingsStore.getState().composerSize).toBe('lg')
+
+    // @ts-expect-error runtime guard test for invalid input
+    store.setComposerSize('xl')
+    expect(useSettingsStore.getState().composerSize).toBe('lg')
+
+    store.setComposerSize('default')
+    expect(useSettingsStore.getState().composerSize).toBe('default')
+  })
+
+  it('tracks real NIP-29 group relay status (error/auth/connected) and parses kind 11 + dot group IDs', () => {
+    const dotted = parseGroupInput("wss://groups.example.com'btc.devs")
+    expect(dotted).toEqual({ id: 'btc.devs', relay: 'wss://groups.example.com' })
+
+    const threadMsg = parseGroupMessageEvent(
+      {
+        id: '9'.repeat(64),
+        kind: KIND_GROUP_THREAD,
+        pubkey: 'c'.repeat(64),
+        created_at: 400,
+        tags: [['h', 'btc.devs']],
+        content: 'thread hello',
+        sig: '0'.repeat(128),
+      },
+      'wss://groups.example.com',
+    )
+    expect(threadMsg?.groupId).toBe('btc.devs')
+
+    let capturedHandlers:
+      | {
+          onevent: (ev: Event) => void
+          oneose?: () => void
+          onclose?: (relayUrl: string, reasons: string[]) => void
+        }
+      | undefined
+    const closeSpy = vi.fn()
+    const subSpy = vi.spyOn(nostrPool, 'subscribeVerified').mockImplementation((_relays, _filters, handlers) => {
+      capturedHandlers = handlers
+      return { close: closeSpy }
+    })
+
+    const group = { id: 'btc.devs', relay: 'wss://groups.example.com' }
+    const gKey = makeGroupKey(group.relay, group.id)
+
+    const unsub1 = useGroupsStore.getState().subscribeGroupChat(group)
+    expect(useGroupsStore.getState().connectionByKey[gKey]).toEqual({ status: 'connecting' })
+
+    capturedHandlers?.onclose?.(group.relay, ['auth-required: sign in'])
+    expect(useGroupsStore.getState().connectionByKey[gKey]?.status).toBe('error')
+    expect(useGroupsStore.getState().connectionByKey[gKey]?.reason).toMatch(/NIP-42 authentication/i)
+    unsub1()
+
+    const unsub2 = useGroupsStore.getState().subscribeGroupChat(group)
+    capturedHandlers?.onclose?.(group.relay, ['connection failed'])
+    expect(useGroupsStore.getState().connectionByKey[gKey]?.status).toBe('error')
+    expect(useGroupsStore.getState().connectionByKey[gKey]?.reason).toMatch(/connection failed/i)
+    unsub2()
+
+    const unsub3 = useGroupsStore.getState().subscribeGroupChat(group)
+    capturedHandlers?.oneose?.()
+    expect(useGroupsStore.getState().connectionByKey[gKey]).toEqual({ status: 'connected' })
+    unsub3()
+
+    expect(subSpy).toHaveBeenCalledTimes(3)
+    expect(closeSpy).toHaveBeenCalledTimes(3)
+    useGroupsStore.getState().resetGroups()
   })
 })

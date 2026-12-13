@@ -9,6 +9,7 @@ import {
   Columns2,
   ExternalLink,
   Mic,
+  Music,
   PictureInPicture2,
   Play,
   Radio,
@@ -26,9 +27,14 @@ import {
   type AudioSpace,
 } from '../lib/nostr/nip53'
 import { formatAudioSourceLabel, isConnectionSaveData } from '../lib/mediaAudio'
+import { FAVORITES_LIST_DTAG } from '../lib/nostr/followSets'
+import { selectActiveMusicListeners } from '../lib/nostr/nip38'
+import { useAuthStore } from '../lib/store/useAuthStore'
+import { useListsStore } from '../lib/store/useListsStore'
 import { useLiveStore, type LiveStreamEntry } from '../lib/store/useLiveStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
+import { useStatusStore } from '../lib/store/useStatusStore'
 import { Avatar } from './Avatar'
 import { LiveHoverPreview, type HoverPreviewStatus } from './LiveHoverPreview'
 
@@ -359,7 +365,13 @@ export function LiveNowRow({
   const isExpanded = forceShow || liveBarExpandedSetting
   const mutedPubkeys = useSettingsStore((s) => s.mutedPubkeys)
   const privateMutedPubkeys = useSettingsStore((s) => s.privateMutedPubkeys)
+  const showListeningNowStrip = useSettingsStore((s) => s.showListeningNowStrip)
+  const myPubkey = useAuthStore((s) => s.pubkey)
   const follows = useNostrStore((s) => s.follows)
+  const profiles = useNostrStore((s) => s.profiles)
+  const fetchProfiles = useNostrStore((s) => s.fetchProfiles)
+  const lists = useListsStore((s) => s.lists)
+  const statuses = useStatusStore((s) => s.statuses)
   const liveStreams = useLiveStore((s) => s.liveStreams)
   const audioSpacesMap = useLiveStore((s) => s.audioSpaces)
   const followerCounts = useLiveStore((s) => s.streamerFollowerCounts)
@@ -367,6 +379,7 @@ export function LiveNowRow({
   const [canScrollLeft, setCanScrollLeft] = useState(false)
   const [canScrollRight, setCanScrollRight] = useState(false)
   const [spacesOpen, setSpacesOpen] = useState(false)
+  const [listeningOpen, setListeningOpen] = useState(false)
   const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000))
 
   // Periodically prune stale/expired streams while the tab stays open
@@ -410,6 +423,25 @@ export function LiveNowRow({
     )
   }, [audioSpacesMap, totalLiveStreams, mutedPubkeys, privateMutedPubkeys, nowSec])
 
+  const activeListeners = useMemo(() => {
+    if (!showListeningNowStrip) return []
+    return selectActiveMusicListeners({
+      statuses,
+      myPubkey,
+      favoritePubkeys: lists[FAVORITES_LIST_DTAG]?.members ?? [],
+      followPubkeys: follows,
+      nowSec,
+    })
+  }, [showListeningNowStrip, statuses, myPubkey, lists, follows, nowSec])
+
+  useEffect(() => {
+    if (activeListeners.length === 0) return
+    const missing = activeListeners.map((l) => l.pubkey).filter((pk) => !profiles[pk])
+    if (missing.length > 0) {
+      void fetchProfiles(missing)
+    }
+  }, [activeListeners, profiles, fetchProfiles])
+
   const updateScrollArrows = () => {
     const el = scrollRef.current
     if (!el) return
@@ -441,7 +473,12 @@ export function LiveNowRow({
     return () => el.removeEventListener('wheel', onWheel)
   }, [activeStreams.length, showLiveNowBar, isExpanded])
 
-  if (!showLiveNowBar || (activeStreams.length === 0 && activeSpaces.length === 0)) return null
+  if (
+    !showLiveNowBar ||
+    (activeStreams.length === 0 && activeSpaces.length === 0 && activeListeners.length === 0)
+  ) {
+    return null
+  }
 
   const renderSpacesShelf = () => {
     if (!spacesOpen || activeSpaces.length === 0) return null
@@ -496,11 +533,61 @@ export function LiveNowRow({
     )
   }
 
+  const renderListeningShelf = () => {
+    if (!listeningOpen || activeListeners.length === 0) return null
+    return (
+      <div className="flex items-stretch gap-2 overflow-x-auto pb-1.5 pt-1">
+        {activeListeners.map(({ pubkey, entry }) => {
+          const prof = profiles[pubkey]
+          const name = prof?.display_name || prof?.name || `${pubkey.slice(0, 8)}…`
+          const cardBody = (
+            <>
+              <Avatar src={prof?.picture} pubkey={pubkey} name={name} size="sm" />
+              <div className="min-w-0 flex-1 leading-tight">
+                <div className="font-semibold text-fw-text truncate">{name}</div>
+                <div className="text-[11px] text-emerald-300 truncate">{entry.content}</div>
+              </div>
+              {entry.url && <ExternalLink className="w-3 h-3 text-emerald-300 shrink-0" />}
+            </>
+          )
+
+          return entry.url ? (
+            <a
+              key={pubkey}
+              href={entry.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={`${name}: ${entry.content}`}
+              className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/35 text-xs shrink-0 max-w-[250px] transition"
+            >
+              {cardBody}
+            </a>
+          ) : (
+            <Link
+              key={pubkey}
+              to={`/p/${pubkey}`}
+              title={`${name}: ${entry.content}`}
+              className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/35 text-xs shrink-0 max-w-[250px] transition"
+            >
+              {cardBody}
+            </Link>
+          )
+        })}
+      </div>
+    )
+  }
+
   const spacesPillButton =
     activeSpaces.length > 0 ? (
       <button
         type="button"
-        onClick={() => setSpacesOpen((o) => !o)}
+        onClick={() => {
+          setSpacesOpen((o) => {
+            const next = !o
+            if (next) setListeningOpen(false)
+            return next
+          })
+        }}
         aria-expanded={spacesOpen}
         className={`px-2 py-1 rounded-full text-[11px] font-semibold border flex items-center gap-1 shrink-0 transition cursor-pointer ${
           spacesOpen
@@ -514,18 +601,47 @@ export function LiveNowRow({
       </button>
     ) : null
 
+  const listeningPillButton =
+    activeListeners.length > 0 ? (
+      <button
+        type="button"
+        onClick={() => {
+          setListeningOpen((o) => {
+            const next = !o
+            if (next) setSpacesOpen(false)
+            return next
+          })
+        }}
+        aria-expanded={listeningOpen}
+        className={`px-2 py-1 rounded-full text-[11px] font-semibold border flex items-center gap-1 shrink-0 transition cursor-pointer ${
+          listeningOpen
+            ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200'
+            : 'bg-emerald-500/12 hover:bg-emerald-500/22 border-emerald-500/35 text-emerald-300'
+        }`}
+        title="Toggle Listening Now (NIP-38 music statuses)"
+      >
+        <Music className="w-3 h-3" />
+        <span>Listening ({activeListeners.length})</span>
+      </button>
+    ) : null
+
   const scrollByAmount = (delta: number) => {
     scrollRef.current?.scrollBy({ left: delta, behavior: 'smooth' })
   }
 
-  if (activeStreams.length === 0 && activeSpaces.length > 0) {
+  if (activeStreams.length === 0 && (activeSpaces.length > 0 || activeListeners.length > 0)) {
     return (
       <div className="border-b border-fw-outline-variant bg-fw-surface-0/90 px-3 py-2 space-y-1.5">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             {spacesPillButton}
+            {listeningPillButton}
             <span className="text-[11px] text-fw-muted">
-              Live Nostr audio rooms
+              {activeSpaces.length > 0 && activeListeners.length > 0
+                ? 'Live audio & listening'
+                : activeSpaces.length > 0
+                  ? 'Live Nostr audio rooms'
+                  : 'Listening now via NIP-38'}
             </span>
           </div>
           {!forceShow && (
@@ -544,6 +660,7 @@ export function LiveNowRow({
           )}
         </div>
         {renderSpacesShelf()}
+        {renderListeningShelf()}
       </div>
     )
   }
@@ -561,6 +678,7 @@ export function LiveNowRow({
           LIVE
         </Link>
         {spacesPillButton}
+        {listeningPillButton}
         {!forceShow && (
           <button
             type="button"
@@ -624,6 +742,7 @@ export function LiveNowRow({
         )}
         </div>
         {renderSpacesShelf()}
+        {renderListeningShelf()}
       </div>
     )
   }
@@ -636,14 +755,15 @@ export function LiveNowRow({
           : 'mx-2.5 my-2.5 rounded-2xl bg-fw-surface-0 border border-fw-outline-variant shadow-sm dark:shadow-[inset_0_2px_10px_rgba(0,0,0,0.55)] px-3 pt-2.5 pb-2 space-y-2'
       }
     >
-      {/* Header Row: LIVE NOW count + Spaces pill + compact toggle + scroll arrows */}
+      {/* Header Row: LIVE NOW count + Spaces & Listening pills + compact toggle + scroll arrows */}
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <span className="px-2 py-0.5 rounded-md bg-red-600 text-white text-[10px] font-bold tracking-wider uppercase flex items-center gap-1">
             <Radio className="w-3 h-3 animate-pulse" />
             LIVE NOW
           </span>
           {spacesPillButton}
+          {listeningPillButton}
           <span className="text-[11px] text-fw-muted">
             {totalLiveStreams.length > activeStreams.length
               ? `${activeStreams.length} of ${totalLiveStreams.length} live`
@@ -733,6 +853,7 @@ export function LiveNowRow({
         })}
       </div>
       {renderSpacesShelf()}
+      {renderListeningShelf()}
     </div>
   )
 }

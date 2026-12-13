@@ -700,9 +700,9 @@ export function SettingsPage() {
 
         <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
           <div>
-            <div className="font-medium text-fw-text">Show Listening Now strip</div>
+            <div className="font-medium text-fw-text">Show Listening pill in Live Now bar</div>
             <div className="text-fw-muted">
-              Displays live NIP-38 music statuses from Favorites and Follows at the top of your feed when someone is playing music.
+              Displays a Listening pill next to Spaces in the Live Now bar when Favorites or Follows are playing music via NIP-38.
             </div>
           </div>
           <input

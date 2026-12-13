@@ -385,6 +385,7 @@ export function MessagesPage() {
   const groups = useGroupsStore((s) => s.groups)
   const groupMetadataByKey = useGroupsStore((s) => s.metadataByKey)
   const groupMessagesByKey = useGroupsStore((s) => s.messagesByKey)
+  const groupConnectionByKey = useGroupsStore((s) => s.connectionByKey)
   const groupsLoading = useGroupsStore((s) => s.loading)
   const groupSending = useGroupsStore((s) => s.sending)
   const fetchSubscribedGroups = useGroupsStore((s) => s.fetchSubscribedGroups)
@@ -414,6 +415,7 @@ export function MessagesPage() {
   const [joinGroupOpen, setJoinGroupOpen] = useState(false)
   const [groupInput, setGroupInput] = useState('')
   const [groupError, setGroupError] = useState<string | null>(null)
+  const [groupRetryNonce, setGroupRetryNonce] = useState(0)
   const [groupDraft, setGroupDraft] = useState('')
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
@@ -463,11 +465,14 @@ export function MessagesPage() {
         : null,
     [groups, activeGroupKey],
   )
+  const activeGroupConn = activeGroup
+    ? groupConnectionByKey[makeGroupKey(activeGroup.relay, activeGroup.id)]
+    : undefined
 
   useEffect(() => {
     if (!activeGroup) return
     return subscribeGroupChat(activeGroup)
-  }, [activeGroup, subscribeGroupChat])
+  }, [activeGroup, subscribeGroupChat, groupRetryNonce])
 
   const mutedSet = useMemo(
     () => new Set([...mutedPubkeys, ...privateMutedPubkeys].map((p) => p.toLowerCase())),
@@ -1021,7 +1026,7 @@ export function MessagesPage() {
               setGroupError(null)
               const parsed = parseGroupInput(groupInput)
               if (!parsed) {
-                setGroupError("Use relay'groupId (e.g. wss://groups.0xchat.com'mygroup)")
+                setGroupError("Use relay'groupId (e.g. wss://relay.example.com'mygroup)")
                 return
               }
               try {
@@ -1041,7 +1046,7 @@ export function MessagesPage() {
               type="text"
               value={groupInput}
               onChange={(e) => setGroupInput(e.target.value)}
-              placeholder="wss://groups.0xchat.com'group-id"
+              placeholder="wss://relay.example.com'group-id"
               aria-label="NIP-29 group address"
               className="w-full px-2.5 py-1.5 rounded-lg bg-fw-surface-0 border border-fw-outline-variant focus:border-fw-primary text-xs text-fw-text font-mono focus:outline-none"
               autoFocus
@@ -1237,7 +1242,33 @@ export function MessagesPage() {
                       </div>
                     )}
                     <div className="min-w-0">
-                      <div className="text-sm font-semibold text-fw-text truncate">{title}</div>
+                      <div className="flex items-center gap-2">
+                        <div className="text-sm font-semibold text-fw-text truncate">{title}</div>
+                        <span
+                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-medium shrink-0 ${
+                            activeGroupConn?.status === 'connected'
+                              ? 'bg-emerald-500/15 text-emerald-300'
+                              : activeGroupConn?.status === 'error'
+                                ? 'bg-red-500/15 text-fw-error-text'
+                                : 'bg-amber-500/15 text-amber-300'
+                          }`}
+                        >
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              activeGroupConn?.status === 'connected'
+                                ? 'bg-emerald-400'
+                                : activeGroupConn?.status === 'error'
+                                  ? 'bg-red-400'
+                                  : 'bg-amber-400 animate-pulse'
+                            }`}
+                          />
+                          {activeGroupConn?.status === 'connected'
+                            ? 'Connected'
+                            : activeGroupConn?.status === 'error'
+                              ? 'Unreachable'
+                              : 'Connecting…'}
+                        </span>
+                      </div>
                       <div className="text-[10px] text-fw-muted truncate">
                         {getHostname(activeGroup.relay)} · #{activeGroup.id}
                         {meta?.about ? ` · ${meta.about}` : ''}
@@ -1264,7 +1295,34 @@ export function MessagesPage() {
             <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5 min-h-0">
               {activeGroupMessages.length === 0 ? (
                 <div className="h-full flex items-center justify-center text-xs text-fw-muted text-center px-6">
-                  Connected to {getHostname(activeGroup.relay)}. No messages loaded yet for #{activeGroup.id}.
+                  {activeGroupConn?.status === 'error' ? (
+                    <div className="max-w-sm rounded-xl bg-red-500/10 border border-red-500/30 p-3.5 space-y-2 text-left">
+                      <div className="flex items-center gap-1.5 font-semibold text-fw-error-text">
+                        <AlertTriangle className="w-4 h-4 shrink-0" />
+                        <span>Group relay unreachable</span>
+                      </div>
+                      <p className="text-xs text-fw-text-secondary leading-relaxed">
+                        {activeGroupConn.reason}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => setGroupRetryNonce((n) => n + 1)}
+                        className="px-2.5 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-xs font-medium text-fw-text cursor-pointer"
+                      >
+                        Retry
+                      </button>
+                    </div>
+                  ) : !activeGroupConn || activeGroupConn.status === 'connecting' ? (
+                    <span className="inline-flex items-center gap-2">
+                      <Loader2 className="w-4 h-4 animate-spin text-fw-accent-text" />
+                      <span>Connecting to {getHostname(activeGroup.relay)}…</span>
+                    </span>
+                  ) : (
+                    <span>
+                      Connected to {getHostname(activeGroup.relay)}. No messages yet in #
+                      {activeGroup.id}.
+                    </span>
+                  )}
                 </div>
               ) : (
                 activeGroupMessages.map((msg, idx) => {

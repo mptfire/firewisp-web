@@ -649,7 +649,15 @@ export class Nip46BunkerSigner implements FireWispSigner {
   }
 
   async signEvent(template: EventTemplate): Promise<Event> {
-    return this.withAutoReconnect('Bunker signing', (bunker) => bunker.signEvent(template))
+    const signed = await this.withAutoReconnect('Bunker signing', (bunker) =>
+      bunker.signEvent(template),
+    )
+    if (!signed?.pubkey || signed.pubkey.toLowerCase() !== this.pubkey.toLowerCase()) {
+      throw new Error(
+        'Remote bunker returned an event signed by a different public key than the active session.',
+      )
+    }
+    return signed
   }
 
   async nip44Encrypt(peerPubkey: string, plaintext: string): Promise<string> {

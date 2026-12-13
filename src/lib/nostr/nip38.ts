@@ -87,3 +87,52 @@ export function buildUserStatusEventTemplate(params: {
     content: params.content.trim().slice(0, 180),
   }
 }
+
+export interface ActiveMusicListener {
+  pubkey: string
+  entry: UserStatusEntry
+  tier: 0 | 1 | 2
+}
+
+/**
+ * Selects active NIP-38 `music` listeners ordered by Favorites (tier 0) > Self (tier 1) > Follows (tier 2),
+ * then most recently updated.
+ */
+export function selectActiveMusicListeners(params: {
+  statuses: Record<string, { music?: UserStatusEntry } | undefined>
+  myPubkey: string | null
+  favoritePubkeys: string[]
+  followPubkeys: string[]
+  nowSec?: number
+  limit?: number
+}): ActiveMusicListener[] {
+  const myPk = params.myPubkey?.toLowerCase() ?? null
+  if (!myPk) return []
+
+  const favSet = new Set(params.favoritePubkeys.map((p) => p.toLowerCase()))
+  const followSet = new Set(params.followPubkeys.map((p) => p.toLowerCase()))
+  const nowSec = params.nowSec ?? Math.floor(Date.now() / 1000)
+  const limit = params.limit ?? 12
+
+  const items: ActiveMusicListener[] = []
+  for (const [rawPk, rec] of Object.entries(params.statuses)) {
+    const pk = rawPk.toLowerCase()
+    const music = rec?.music
+    if (!music || !isUserStatusActive(music, nowSec)) continue
+    const tier: 0 | 1 | 2 | null = favSet.has(pk)
+      ? 0
+      : pk === myPk
+        ? 1
+        : followSet.has(pk)
+          ? 2
+          : null
+    if (tier === null) continue
+    items.push({ pubkey: pk, entry: music, tier })
+  }
+
+  items.sort((a, b) => {
+    if (a.tier !== b.tier) return a.tier - b.tier
+    return b.entry.createdAt - a.entry.createdAt
+  })
+  return items.slice(0, Math.max(0, limit))
+}

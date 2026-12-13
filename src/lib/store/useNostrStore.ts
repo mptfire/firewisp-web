@@ -30,6 +30,7 @@ import {
   isEventDeleted as checkEventDeleted,
   makeScopedDeletionKey,
 } from '../nostr/deletions'
+import { containsNsecSecret, NSEC_BLOCK_MESSAGE } from '../nostr/nsecGuard'
 import {
   CLIENT_TAG_VALUE,
   CURATED_EXPLORE_RELAYS,
@@ -4562,6 +4563,12 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     const signer = useAuthStore.getState().signer
     if (!signer?.canSign) {
       throw new Error('Sign in with a signing method (NIP-07, Bunker, or key) to publish')
+    }
+    if (
+      containsNsecSecret(content) ||
+      extraTags.some((t) => Array.isArray(t) && t.some((v) => containsNsecSecret(v)))
+    ) {
+      throw new Error(NSEC_BLOCK_MESSAGE)
     }
     const cleanedContent = stripTrackingParamsInText(content).text
     const settings = useSettingsStore.getState()

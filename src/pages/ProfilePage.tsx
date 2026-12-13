@@ -397,6 +397,9 @@ export function ProfilePage() {
   const profileStatusRecord = useStatusStore((s) =>
     hexPubkey ? s.statuses[hexPubkey.toLowerCase()] : undefined,
   )
+  const statusPublishing = useStatusStore((s) => s.publishing)
+  const publishStatus = useStatusStore((s) => s.publishStatus)
+  const clearStatus = useStatusStore((s) => s.clearStatus)
   const toggleFollow = useNostrStore((s) => s.toggleFollow)
   const blockPubkey = useNostrStore((s) => s.blockPubkey)
   const unblockPubkey = useNostrStore((s) => s.unblockPubkey)
@@ -465,6 +468,9 @@ export function ProfilePage() {
   const [followModalTab, setFollowModalTab] = useState<'all' | 'followers' | 'mutuals' | null>(null)
   const [copiedNpub, setCopiedNpub] = useState(false)
   const [bannerFailed, setBannerFailed] = useState(false)
+  const [statusEditorOpen, setStatusEditorOpen] = useState(false)
+  const [statusDraft, setStatusDraft] = useState('')
+  const [statusTtlMinutes, setStatusTtlMinutes] = useState<string>('240')
   const [lightboxState, setLightboxState] = useState<{
     media: MediaAttachment
     threadEventId?: string
@@ -642,6 +648,7 @@ export function ProfilePage() {
         setSentZapsLoadingMore(false)
         setNoMoreOlderReceivedZaps(false)
         setNoMoreOlderSentZaps(false)
+        setStatusEditorOpen(false)
         void fetchProfiles([hexPubkey], { force: true })
       }
       void useStatusStore.getState().fetchStatusesForPubkeys([hexPubkey])
@@ -1830,31 +1837,151 @@ export function ProfilePage() {
             const general = isUserStatusActive(profileStatusRecord?.general, nowSec)
               ? profileStatusRecord?.general
               : undefined
-            if (!music && !general) return null
+            const canEditStatus = Boolean(isMe && signer?.canSign)
+            if (!music && !general && !canEditStatus) return null
             return (
-              <div className="flex flex-wrap gap-1.5 text-xs">
-                {music &&
-                  (music.url ? (
-                    <a
-                      href={music.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-fw-surface-1 border border-fw-outline-variant text-fw-accent-text hover:underline max-w-full truncate"
-                    >
-                      <Music className="w-3.5 h-3.5 shrink-0" />
-                      <span className="truncate">{music.content}</span>
-                    </a>
-                  ) : (
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-fw-surface-1 border border-fw-outline-variant text-fw-accent-text max-w-full truncate">
-                      <Music className="w-3.5 h-3.5 shrink-0" />
-                      <span className="truncate">{music.content}</span>
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                  {music &&
+                    (music.url ? (
+                      <a
+                        href={music.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-fw-surface-1 border border-fw-outline-variant text-fw-accent-text hover:underline max-w-full truncate"
+                      >
+                        <Music className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">{music.content}</span>
+                      </a>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-fw-surface-1 border border-fw-outline-variant text-fw-accent-text max-w-full truncate">
+                        <Music className="w-3.5 h-3.5 shrink-0" />
+                        <span className="truncate">{music.content}</span>
+                      </span>
+                    ))}
+                  {general && (
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-fw-surface-1 border border-fw-outline-variant text-fw-text-secondary max-w-full">
+                      <MessageCircle className="w-3.5 h-3.5 shrink-0 text-fw-success-text" />
+                      <span className="truncate">{general.content}</span>
+                      {canEditStatus && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStatusDraft(general.content)
+                            setStatusEditorOpen((o) => !o)
+                          }}
+                          title="Edit status"
+                          aria-label="Edit status"
+                          aria-expanded={statusEditorOpen}
+                          className="p-0.5 rounded-full text-fw-muted hover:text-fw-accent-text hover:bg-fw-surface-3 transition cursor-pointer shrink-0"
+                        >
+                          <Pencil className="w-3 h-3" />
+                        </button>
+                      )}
                     </span>
-                  ))}
-                {general && (
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-fw-surface-1 border border-fw-outline-variant text-fw-text-secondary max-w-full truncate">
-                    <MessageCircle className="w-3.5 h-3.5 shrink-0 text-fw-success-text" />
-                    <span className="truncate">{general.content}</span>
-                  </span>
+                  )}
+                  {!general && canEditStatus && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStatusDraft('')
+                        setStatusEditorOpen((o) => !o)
+                      }}
+                      aria-expanded={statusEditorOpen}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-fw-muted hover:text-fw-text transition cursor-pointer"
+                    >
+                      <MessageCircle className="w-3.5 h-3.5 text-fw-accent-text shrink-0" />
+                      <span>Set status…</span>
+                      <Pencil className="w-3 h-3 shrink-0" />
+                    </button>
+                  )}
+                </div>
+
+                {statusEditorOpen && canEditStatus && (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault()
+                      try {
+                        const ttl = statusTtlMinutes === 'none' ? null : Number(statusTtlMinutes)
+                        await publishStatus({
+                          type: 'general',
+                          content: statusDraft,
+                          ttlMinutes: ttl,
+                        })
+                        useNostrStore
+                          .getState()
+                          .setToast(statusDraft.trim() ? 'Status updated' : 'Status cleared')
+                        setStatusEditorOpen(false)
+                      } catch (err) {
+                        useNostrStore
+                          .getState()
+                          .setToast(err instanceof Error ? err.message : 'Failed to update status')
+                      }
+                    }}
+                    className="max-w-md p-2.5 rounded-xl bg-fw-surface-1 border border-fw-outline-variant space-y-2 text-xs"
+                  >
+                    <input
+                      type="text"
+                      value={statusDraft}
+                      onChange={(e) => setStatusDraft(e.target.value)}
+                      maxLength={180}
+                      placeholder="Set NIP-38 status…"
+                      aria-label="NIP-38 general status"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-fw-surface-0 border border-fw-outline-variant text-fw-text focus:outline-none focus:border-fw-primary"
+                    />
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <select
+                        aria-label="Status expiration"
+                        value={statusTtlMinutes}
+                        onChange={(e) => setStatusTtlMinutes(e.target.value)}
+                        className="px-2 py-1 rounded-lg bg-fw-surface-0 border border-fw-outline-variant text-fw-text-secondary cursor-pointer"
+                      >
+                        <option value="none">No expiry</option>
+                        <option value="60">1h</option>
+                        <option value="240">4h</option>
+                        <option value="1440">24h</option>
+                      </select>
+                      <div className="flex items-center gap-1.5">
+                        {general && (
+                          <button
+                            type="button"
+                            disabled={statusPublishing}
+                            onClick={async () => {
+                              try {
+                                await clearStatus('general')
+                                setStatusDraft('')
+                                setStatusEditorOpen(false)
+                                useNostrStore.getState().setToast('Status cleared')
+                              } catch (err) {
+                                useNostrStore
+                                  .getState()
+                                  .setToast(
+                                    err instanceof Error ? err.message : 'Failed to clear status',
+                                  )
+                              }
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-fw-surface-2 hover:bg-red-500/20 text-fw-error-text cursor-pointer disabled:opacity-50"
+                          >
+                            Clear
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setStatusEditorOpen(false)}
+                          className="px-2.5 py-1 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 text-fw-text-secondary cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={statusPublishing}
+                          className="px-3 py-1 rounded-lg bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary font-semibold cursor-pointer disabled:opacity-50"
+                        >
+                          {statusPublishing ? 'Saving…' : 'Save'}
+                        </button>
+                      </div>
+                    </div>
+                  </form>
                 )}
               </div>
             )

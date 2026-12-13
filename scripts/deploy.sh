@@ -6,14 +6,38 @@ SSH_KEY="${FIREWISP_SSH_KEY:-$HOME/.ssh/oracle_key}"
 REMOTE_TARGET="${FIREWISP_REMOTE:-billy@178.254.39.208:/srv/firewisp.rtard.de/}"
 SITE_URL="${FIREWISP_URL:-https://firewisp.de}"
 
-if [[ "${1:-}" == "--build" ]]; then
+ALLOW_DIRTY=0
+SKIP_BUILD=0
+for arg in "$@"; do
+  case "$arg" in
+    --allow-dirty) ALLOW_DIRTY=1 ;;
+    --skip-build) SKIP_BUILD=1 ;;
+    --build) ;;
+    *)
+      echo "Unknown option: $arg" >&2
+      exit 1
+      ;;
+  esac
+done
+
+if [[ "$ALLOW_DIRTY" -eq 0 ]]; then
+  if [[ -n "$(git -C "$REPO_ROOT" status --porcelain)" ]]; then
+    echo "Error: working tree has uncommitted changes. Commit first (or pass --allow-dirty)." >&2
+    exit 1
+  fi
+fi
+
+if [[ "$SKIP_BUILD" -eq 0 ]]; then
   (cd "$REPO_ROOT" && npm run build)
 fi
 
 if [[ ! -f "$REPO_ROOT/dist/index.html" ]]; then
-  echo "Error: $REPO_ROOT/dist/index.html not found. Run 'npm run build' or pass --build." >&2
+  echo "Error: $REPO_ROOT/dist/index.html not found. Run 'npm run build' or omit --skip-build." >&2
   exit 1
 fi
+
+HEAD_COMMIT="$(git -C "$REPO_ROOT" rev-parse HEAD)"
+printf '%s\n' "$HEAD_COMMIT" > "$REPO_ROOT/dist/build-commit.txt"
 
 # --exclude='advent/': the Advent calendar is a SEPARATE live app served from
 # /srv/firewisp.rtard.de/advent (Caddy handle_path /advent/*). It is not part of
@@ -32,12 +56,20 @@ curl -fsSI "$SITE_URL/.well-known/nostr.json"
 
 LOCAL_SHA="$(sha256sum "$REPO_ROOT/dist/index.html" | awk '{print $1}')"
 LIVE_SHA="$(curl -fsSL "$SITE_URL/" | sha256sum | awk '{print $1}')"
+LIVE_COMMIT="$(curl -fsSL "$SITE_URL/build-commit.txt" | tr -d '[:space:]')"
 
 echo "local dist/index.html: $LOCAL_SHA"
 echo "live  $SITE_URL/: $LIVE_SHA"
+echo "head  commit: $HEAD_COMMIT"
+echo "live  commit: $LIVE_COMMIT"
 
 if [[ "$LOCAL_SHA" != "$LIVE_SHA" ]]; then
   echo "Error: live index.html sha256 does not match dist/index.html" >&2
+  exit 1
+fi
+
+if [[ "$LIVE_COMMIT" != "$HEAD_COMMIT" ]]; then
+  echo "Error: live build-commit.txt ($LIVE_COMMIT) does not match HEAD ($HEAD_COMMIT)" >&2
   exit 1
 fi
 

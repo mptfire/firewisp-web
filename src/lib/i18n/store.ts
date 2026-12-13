@@ -120,7 +120,11 @@ export const useLocaleStore = create<LocaleStoreState>()(
       partialize: (state) => ({ language: state.language }),
       onRehydrateStorage: () => (state) => {
         if (!state) return
-        const resolved = resolveEffectiveLocale(state.language)
+        const validPref: LanguagePreference = isLanguagePreference(state.language)
+          ? state.language
+          : 'system'
+        state.language = validPref
+        const resolved = resolveEffectiveLocale(validPref)
         state.resolvedLocale = resolved
         syncDocumentLang(resolved)
         if (resolved !== 'en' && !getCatalogSync(resolved)) {

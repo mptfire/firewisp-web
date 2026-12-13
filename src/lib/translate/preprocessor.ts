@@ -27,10 +27,26 @@ const UNICODE_EMOJI_REGEX = new RegExp(UNICODE_EMOJI_PATTERN, 'gu');
 
 const TOKEN_UNION = `(?:${NOSTR_URI_PATTERN}|${URL_PATTERN}|${BARE_BECH32_PATTERN}|${FW_EMOTE_PATTERN}|${CUSTOM_EMOJI_PATTERN}|${HASHTAG_INLINE_PATTERN}|${UNICODE_EMOJI_PATTERN})`;
 
+export const MAX_PREPROCESS_LINE_CHARS = 8_000;
+
 const NON_TRANSLATABLE_TOKEN_REGEX = new RegExp(TOKEN_UNION, 'gu');
-const LEADING_TOKEN_REGEX = new RegExp(String.raw`^\s*(?:${TOKEN_UNION}\s*)+`, 'u');
-const TRAILING_TOKEN_REGEX = new RegExp(String.raw`(?:\s*${TOKEN_UNION})+\s*$`, 'u');
 const HAS_LETTER_REGEX = /\p{L}/u;
+
+function escapeRegexChars(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function chooseSentinelPrefix(core: string): string {
+  if (!/w\s*t\s*o\s*k/i.test(core)) return 'WTOK';
+  const compactCore = core.replace(/\s+/g, '').toLowerCase();
+  for (let n = 1; ; n++) {
+    const prefix = `FWTK${n}_`;
+    const spaced = new RegExp(prefix.split('').map(escapeRegexChars).join('\\s*'), 'i');
+    if (!compactCore.includes(prefix.toLowerCase()) && !spaced.test(core)) {
+      return prefix;
+    }
+  }
+}
 
 export interface PreparedLine {
   kind: 'passthrough' | 'translate';
@@ -39,6 +55,7 @@ export interface PreparedLine {
   leadingPrefix: string;
   maskedCore: string;
   tokens: string[];
+  sentinelPrefix?: string;
   trailingSuffix: string;
   trailingWhitespace: string;
 }
@@ -58,7 +75,7 @@ export function stripForDetection(text: string): string {
 }
 
 export function prepareLineForTranslation(line: string): PreparedLine {
-  if (!line || line.trim().length === 0) {
+  if (!line || line.trim().length === 0 || line.length > MAX_PREPROCESS_LINE_CHARS) {
     return {
       kind: 'passthrough',
       rawLine: line,
@@ -92,22 +109,43 @@ export function prepareLineForTranslation(line: string): PreparedLine {
       leadingPrefix: '',
       maskedCore: '',
       tokens: [],
-      // Bounded fix (TS2448/TS2454): body is pure whitespace here, so no trailing
-      // token suffix exists — trailingSuffix is declared further below.
       trailingSuffix: '',
       trailingWhitespace,
     };
   }
 
-  const leadMatch = LEADING_TOKEN_REGEX.exec(body);
-  const leadingPrefix = leadMatch ? leadMatch[0] : '';
-  let core = body.slice(leadingPrefix.length);
-
-  const trailMatch = TRAILING_TOKEN_REGEX.exec(core);
-  const trailingSuffix = trailMatch ? trailMatch[0] : '';
-  if (trailMatch) {
-    core = core.slice(0, trailMatch.index);
+  // Linear single-pass boundary token scanning avoids nested-quantifier backtracking.
+  const bodyMatches = Array.from(body.matchAll(NON_TRANSLATABLE_TOKEN_REGEX));
+  let leadEnd = 0;
+  for (const m of bodyMatches) {
+    const start = m.index ?? 0;
+    const end = start + m[0].length;
+    if (body.slice(leadEnd, start).trim().length !== 0) break;
+    leadEnd = end;
   }
+  if (leadEnd > 0) {
+    while (leadEnd < body.length && /\s/.test(body[leadEnd])) {
+      leadEnd++;
+    }
+  }
+  const leadingPrefix = body.slice(0, leadEnd);
+
+  let suffixStart = body.length;
+  for (let i = bodyMatches.length - 1; i >= 0; i--) {
+    const m = bodyMatches[i];
+    const start = m.index ?? 0;
+    const end = start + m[0].length;
+    if (start < leadEnd) break;
+    if (body.slice(end, suffixStart).trim().length !== 0) break;
+    suffixStart = start;
+  }
+  if (suffixStart < body.length) {
+    while (suffixStart > leadEnd && /\s/.test(body[suffixStart - 1])) {
+      suffixStart--;
+    }
+  }
+  const trailingSuffix = body.slice(suffixStart);
+  const core = body.slice(leadEnd, suffixStart);
 
   if (core.trim().length === 0 || !HAS_LETTER_REGEX.test(core)) {
     return {
@@ -122,11 +160,12 @@ export function prepareLineForTranslation(line: string): PreparedLine {
     };
   }
 
+  const sentinelPrefix = chooseSentinelPrefix(core);
   const tokens: string[] = [];
   const maskedCore = core.replace(NON_TRANSLATABLE_TOKEN_REGEX, (match) => {
     const idx = tokens.length;
     tokens.push(match);
-    return `WTOK${idx}X`;
+    return `${sentinelPrefix}${idx}X`;
   });
 
   return {
@@ -136,23 +175,28 @@ export function prepareLineForTranslation(line: string): PreparedLine {
     leadingPrefix,
     maskedCore,
     tokens,
+    sentinelPrefix,
     trailingSuffix,
     trailingWhitespace,
   };
 }
 
-export function restoreInlineTokens(text: string, tokens: string[]): string {
+export function restoreInlineTokens(
+  text: string,
+  tokens: string[],
+  sentinelPrefix = 'WTOK',
+): string {
   if (tokens.length === 0) return text;
   let out = text;
   const missing: string[] = [];
+  const spacedPrefix = sentinelPrefix.split('').map(escapeRegexChars).join('\\s*');
 
   for (let idx = 0; idx < tokens.length; idx++) {
     const tok = tokens[idx];
     // Bounded fix: scan without \b — adjacent placeholders (WTOK0XWTOK1X) occur
     // when NMT collapses the whitespace separating two tokens, and \b fails
-    // between the trailing X and the next W. Literal-index matching is safe
-    // against index-prefix collisions (WTOK1X never matches inside WTOK10X).
-    const regex = new RegExp(`W\\s*T\\s*O\\s*K\\s*${idx}\\s*X`, 'i');
+    // between the trailing X and the next prefix.
+    const regex = new RegExp(`${spacedPrefix}\\s*${idx}\\s*X`, 'gi');
     if (regex.test(out)) {
       // Use function replacer so '$' in URLs/tokens is never interpreted as backreference
       out = out.replace(regex, () => tok);
@@ -169,7 +213,11 @@ export function restoreInlineTokens(text: string, tokens: string[]): string {
 
 export function reassembleLine(prepared: PreparedLine, translatedCore: string): string {
   if (prepared.kind === 'passthrough') return prepared.rawLine;
-  const restored = restoreInlineTokens(translatedCore.trim(), prepared.tokens);
+  const restored = restoreInlineTokens(
+    translatedCore.trim(),
+    prepared.tokens,
+    prepared.sentinelPrefix,
+  );
   return `${prepared.leadingWhitespace}${prepared.leadingPrefix}${restored}${prepared.trailingSuffix}${prepared.trailingWhitespace}`;
 }
 

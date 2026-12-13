@@ -8,6 +8,7 @@ import {
   KIND_GROUP_CHAT_MESSAGE,
   KIND_GROUP_LIST,
   KIND_GROUP_METADATA,
+  KIND_GROUP_THREAD,
   makeGroupKey,
   parseGroupListEvent,
   parseGroupMessageEvent,
@@ -23,12 +24,45 @@ import { useNostrStore } from './useNostrStore'
 import { useSettingsStore } from './useSettingsStore'
 
 const MAX_MESSAGES_PER_GROUP = 250
+const GROUP_CONNECT_TIMEOUT_MS = 10_000
+
+export interface GroupConnectionState {
+  status: 'connecting' | 'connected' | 'error'
+  reason?: string
+}
+
+function extractRelayHost(relay: string): string {
+  try {
+    return new URL(relay).hostname
+  } catch {
+    return relay
+  }
+}
+
+function formatGroupCloseReason(relay: string, reasons: string[]): string {
+  const host = extractRelayHost(relay)
+  const raw = reasons
+    .map((r) => r.trim())
+    .filter(Boolean)
+    .join('; ')
+  if (/auth-required/i.test(raw)) {
+    return `Relay ${host} requires NIP-42 authentication for this group (${raw}).`
+  }
+  if (/restricted/i.test(raw)) {
+    return `Relay ${host} restricted access to this group (${raw}).`
+  }
+  if (raw) {
+    return `Could not load messages from ${host}: ${raw}`
+  }
+  return `Could not connect to ${host} — the group relay may be offline or unreachable.`
+}
 
 export interface GroupsState {
   ownerPubkey: string | null
   groups: Nip29GroupRef[]
   metadataByKey: Record<string, Nip29GroupMetadata>
   messagesByKey: Record<string, Nip29GroupMessage[]>
+  connectionByKey: Record<string, GroupConnectionState>
   rawGroupListEvent: Event | null
   loading: boolean
   sending: boolean
@@ -75,6 +109,7 @@ export const useGroupsStore = create<GroupsState>((set, get) => ({
   groups: [],
   metadataByKey: {},
   messagesByKey: {},
+  connectionByKey: {},
   rawGroupListEvent: null,
   loading: false,
   sending: false,
@@ -149,29 +184,88 @@ export const useGroupsStore = create<GroupsState>((set, get) => ({
 
   subscribeGroupChat: (group) => {
     const key = makeGroupKey(group.relay, group.id)
+    const host = extractRelayHost(group.relay)
     let active = true
+    let hadCloseError = false
 
-    const sub = nostrPool.subscribe(
+    set((s) => ({
+      connectionByKey: {
+        ...s.connectionByKey,
+        [key]: { status: 'connecting' },
+      },
+    }))
+
+    const timeoutId = setTimeout(() => {
+      if (!active) return
+      if (get().connectionByKey[key]?.status === 'connecting') {
+        set((s) => ({
+          connectionByKey: {
+            ...s.connectionByKey,
+            [key]: {
+              status: 'error',
+              reason: `Timed out connecting to ${host} — relay may be offline or unreachable.`,
+            },
+          },
+        }))
+      }
+    }, GROUP_CONNECT_TIMEOUT_MS)
+
+    const sub = nostrPool.subscribeVerified(
       [group.relay],
-      { kinds: [KIND_GROUP_CHAT_MESSAGE], '#h': [group.id], limit: 80 },
+      [{ kinds: [KIND_GROUP_CHAT_MESSAGE, KIND_GROUP_THREAD], '#h': [group.id], limit: 80 }],
       {
         onevent: (ev) => {
           if (!active) return
-          const msg = parseGroupMessageEvent(ev, group.relay)
+          clearTimeout(timeoutId)
+          const msg = parseGroupMessageEvent(ev as Event, group.relay)
           if (!msg) return
           void useNostrStore.getState().fetchProfiles([msg.pubkey])
           set((s) => {
             const prev = s.messagesByKey[key] ?? []
             const next = mergeGroupMessages(prev, msg)
-            if (next === prev) return s
-            return { messagesByKey: { ...s.messagesByKey, [key]: next } }
+            const prevConn = s.connectionByKey[key]
+            const nextConn: GroupConnectionState = { status: 'connected' }
+            if (next === prev && prevConn?.status === 'connected') return s
+            return {
+              messagesByKey: next === prev ? s.messagesByKey : { ...s.messagesByKey, [key]: next },
+              connectionByKey:
+                prevConn?.status === 'connected'
+                  ? s.connectionByKey
+                  : { ...s.connectionByKey, [key]: nextConn },
+            }
           })
+        },
+        oneose: () => {
+          if (!active) return
+          clearTimeout(timeoutId)
+          if (hadCloseError) return
+          set((s) => ({
+            connectionByKey: {
+              ...s.connectionByKey,
+              [key]: { status: 'connected' },
+            },
+          }))
+        },
+        onclose: (_relayUrl, reasons) => {
+          if (!active) return
+          clearTimeout(timeoutId)
+          hadCloseError = true
+          set((s) => ({
+            connectionByKey: {
+              ...s.connectionByKey,
+              [key]: {
+                status: 'error',
+                reason: formatGroupCloseReason(group.relay, reasons),
+              },
+            },
+          }))
         },
       },
     )
 
     return () => {
       active = false
+      clearTimeout(timeoutId)
       sub.close()
     }
   },
@@ -301,6 +395,7 @@ export const useGroupsStore = create<GroupsState>((set, get) => ({
       groups: [],
       metadataByKey: {},
       messagesByKey: {},
+      connectionByKey: {},
       rawGroupListEvent: null,
       loading: false,
       sending: false,

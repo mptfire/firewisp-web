@@ -4,9 +4,10 @@ import { isValidHex64, sanitizePublicHttpsUrl, sanitizePublicRelayUrl } from '..
 export const KIND_GROUP_LIST = 10009
 export const KIND_GROUP_METADATA = 39000
 export const KIND_GROUP_CHAT_MESSAGE = 9
+export const KIND_GROUP_THREAD = 11
 
 export const MAX_SUBSCRIBED_GROUPS = 50
-const GROUP_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/
+const GROUP_ID_RE = /^[a-zA-Z0-9._-]{1,64}$/
 
 export interface Nip29GroupRef {
   id: string
@@ -159,7 +160,12 @@ export function parseGroupMessageEvent(
   relay: string,
 ): Nip29GroupMessage | null {
   const cleanRelay = sanitizePublicRelayUrl(relay)
-  if (!ev || ev.kind !== KIND_GROUP_CHAT_MESSAGE || !cleanRelay || !Array.isArray(ev.tags)) {
+  if (
+    !ev ||
+    (ev.kind !== KIND_GROUP_CHAT_MESSAGE && ev.kind !== KIND_GROUP_THREAD) ||
+    !cleanRelay ||
+    !Array.isArray(ev.tags)
+  ) {
     return null
   }
   const pubkey = ev.pubkey?.trim().toLowerCase() || ''
