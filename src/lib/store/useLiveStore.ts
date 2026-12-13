@@ -7,17 +7,20 @@ import {
   mergeLiveChatRelays,
   startLiveStreamSubscription,
 } from '../nostr/liveStreamSub'
-import { appendBuiltinNip30EmojiTags } from '../nostr/customEmotes'
+import { appendNip30EmojiTags } from '../nostr/customEmotes'
 import { extractMentionPubkeysFromContent } from '../nostr/mentions'
 import {
   buildLiveATag,
   getChatActivityRef,
   isPlayableStreamUrl,
+  KIND_AUDIO_SPACE,
   KIND_LIVE_ACTIVITY,
   KIND_LIVE_CHAT_MESSAGE,
   LIVE_DISCOVERY_RELAYS,
+  parseAudioSpace,
   parseLiveActivity,
   shouldAcceptLiveActivityUpdate,
+  type AudioSpace,
   type LiveActivity,
   type StreamZapperSummary,
 } from '../nostr/nip53'
@@ -72,6 +75,7 @@ export interface MiniPlayerStream {
 
 interface LiveState {
   liveStreams: Record<string, LiveStreamEntry>
+  audioSpaces: Record<string, AudioSpace>
   streamerFollowerCounts: Record<string, number>
   activeATag: string | null
   activeActivity: LiveActivity | null
@@ -256,6 +260,7 @@ async function queryNip45FollowerBatch(
 
 export const useLiveStore = create<LiveState>((set, get) => ({
   liveStreams: {},
+  audioSpaces: {},
   streamerFollowerCounts: {},
   activeATag: null,
   activeActivity: null,
@@ -529,7 +534,9 @@ export const useLiveStore = create<LiveState>((set, get) => ({
 
   subscribeLiveDiscovery: () => {
     const readRelays = useSettingsStore.getState().getReadRelays()
-    const relays = [...new Set([...LIVE_DISCOVERY_RELAYS, ...readRelays])].slice(0, 8)
+    const relays = [
+      ...new Set([FIREWISP_RELAY, ...LIVE_DISCOVERY_RELAYS, ...readRelays]),
+    ].slice(0, 8)
     const nowSec = Math.floor(Date.now() / 1000)
     const since = nowSec - 3600
     const activitySince = nowSec - 12 * 3600
@@ -553,9 +560,59 @@ export const useLiveStore = create<LiveState>((set, get) => ({
 
     const subActivities = nostrPool.subscribe(
       relays,
-      { kinds: [KIND_LIVE_ACTIVITY], since: activitySince, limit: 80 },
+      { kinds: [KIND_LIVE_ACTIVITY, KIND_AUDIO_SPACE], since: activitySince, limit: 100 },
       {
         onevent: (ev: Event) => {
+          if (ev.kind === KIND_AUDIO_SPACE) {
+            const space = parseAudioSpace(ev)
+            if (!space) return
+            const prevSeen = latestActivitySeen.get(space.aTag)
+            const normalizedStatus =
+              space.status === 'open' || space.status === 'live' ? 'live' : space.status || ''
+            if (
+              !shouldAcceptLiveActivityUpdate(prevSeen, {
+                createdAt: space.createdAt,
+                status: normalizedStatus,
+              })
+            ) {
+              return
+            }
+            latestActivitySeen.set(space.aTag, {
+              createdAt: space.createdAt,
+              status: normalizedStatus,
+            })
+
+            const isExpired = Boolean(
+              space.ends && space.ends > 0 && space.ends <= Math.floor(Date.now() / 1000),
+            )
+            const isOpen =
+              (space.status === 'open' || space.status === 'live') &&
+              Boolean(space.serviceUrl) &&
+              !isExpired
+
+            if (!isOpen) {
+              set((s) => {
+                if (!s.audioSpaces[space.aTag]) return s
+                const next = { ...s.audioSpaces }
+                delete next[space.aTag]
+                return { audioSpaces: next }
+              })
+              return
+            }
+
+            queueProfile(space.streamerPubkey || space.hostPubkey)
+            for (const p of space.participants.slice(0, 4)) {
+              queueProfile(p.pubkey)
+            }
+            set((s) => ({
+              audioSpaces: {
+                ...s.audioSpaces,
+                [space.aTag]: space,
+              },
+            }))
+            return
+          }
+
           const activity = parseLiveActivity(ev)
           if (!activity) return
           const aTag = buildLiveATag(activity.hostPubkey, activity.dTag)
@@ -1435,7 +1492,7 @@ export const useLiveStore = create<LiveState>((set, get) => ({
         tags.push(['p', pk])
       }
     }
-    appendBuiltinNip30EmojiTags(cleanText, tags)
+    appendNip30EmojiTags(cleanText, tags, useNostrStore.getState().userEmojiLookup)
     if (replyToId) {
       tags.push(['e', replyToId, '', 'reply'])
     }

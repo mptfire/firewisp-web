@@ -21,7 +21,12 @@ import {
   UserMinus,
   UserPlus,
   FileCode2,
+  Trash2,
+  CloudUpload,
+  Check,
+  Loader2,
 } from 'lucide-react'
+import { formatBlossomHost, mirrorMediaToBlossom } from '../lib/nostr/blossom'
 import { formatByteSize, formatRelativeTime } from '../lib/format'
 import { extractEventBlockHeight } from '../lib/blockClock'
 import {
@@ -40,9 +45,15 @@ import {
   searchCustomEmotes,
 } from '../lib/nostr/customEmotes'
 import {
+  NOTE_REACTION_QUICK_EMOJIS,
+  NOTE_REACTION_QUICK_TEXTS,
+  searchAllEmotes,
   searchEmotes,
+  UNICODE_EMOTES,
+  userPacksToEmoteDefs,
   type UnicodeEmoteDef,
 } from '../lib/emotes/catalog'
+import type { UserNip30Pack } from '../lib/emotes/userEmojiPacks'
 import { AnchoredPopover } from './AnchoredPopover'
 import { FireWispEmoteGrid } from './emotes/FireWispEmoteGrid'
 import { buildEmojiMapFromRecord, extractNip30EmojiMap } from '../lib/emotes/nip30'
@@ -86,6 +97,8 @@ const QuoteNoteModal = lazy(() =>
 const EventInspectorModal = lazy(() =>
   import('./EventInspectorModal').then((m) => ({ default: m.EventInspectorModal })),
 )
+
+const EMPTY_USER_EMOJI_PACKS: readonly UserNip30Pack[] = []
 
 const requestedQuotes = new Set<string>()
 const requestedParents = new Set<string>()
@@ -867,6 +880,8 @@ export const NoteCard = memo(function NoteCard({
   const blockPubkey = useNostrStore((s) => s.blockPubkey)
   const unblockPubkey = useNostrStore((s) => s.unblockPubkey)
   const muteHashtagGlobal = useNostrStore((s) => s.muteHashtagGlobal)
+  const deleteOwnNote = useNostrStore((s) => s.deleteOwnNote)
+  const blossomServers = useSettingsStore((s) => s.blossomServers)
   const isFollowingAuthor = useNostrStore((s) =>
     s.follows.includes(event.pubkey.toLowerCase()),
   )
@@ -879,6 +894,24 @@ export const NoteCard = memo(function NoteCard({
   })
   const inlineMediaPlayback = useSettingsStore((s) => s.inlineMediaPlayback)
   const mobileDataSaving = useSettingsStore((s) => s.mobileDataSaving)
+  const defaultEmotePack = useSettingsStore((s) => s.defaultEmotePack)
+  const emotePackStandardEnabled = useSettingsStore((s) => s.emotePackStandardEnabled)
+  const emotePackFireWispEnabled = useSettingsStore((s) => s.emotePackFireWispEnabled)
+  const emotePackUserNip30Enabled = useSettingsStore((s) => s.emotePackUserNip30Enabled)
+  const userEmojiPacks = useNostrStore((s) => s.userEmojiPacks ?? EMPTY_USER_EMOJI_PACKS)
+  const hasUserEmojiPacks = emotePackUserNip30Enabled && userEmojiPacks.length > 0
+  const defaultReactTab: 'standard' | 'firewisp' | 'custom' =
+    defaultEmotePack === 'custom' && hasUserEmojiPacks
+      ? 'custom'
+      : defaultEmotePack === 'firewisp' && emotePackFireWispEnabled
+        ? 'firewisp'
+        : emotePackStandardEnabled
+          ? 'standard'
+          : emotePackFireWispEnabled
+            ? 'firewisp'
+            : hasUserEmojiPacks
+              ? 'custom'
+              : 'standard'
   const isMyNote = Boolean(myPubkey && myPubkey.toLowerCase() === event.pubkey.toLowerCase())
 
   const [lightboxMedia, setLightboxMedia] = useState<MediaAttachment | null>(null)
@@ -888,11 +921,17 @@ export const NoteCard = memo(function NoteCard({
   const [saveSetOpen, setSaveSetOpen] = useState(false)
   const [quoteOpen, setQuoteOpen] = useState(false)
   const [inspectorOpen, setInspectorOpen] = useState(false)
+  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
+  const [deleteBusy, setDeleteBusy] = useState(false)
+  const [mirrorStates, setMirrorStates] = useState<Record<string, 'busy' | 'done'>>({})
   const [revealedMediaUrls, setRevealedMediaUrls] = useState<Record<string, true>>({})
   const [menuOpen, setMenuOpen] = useState(false)
   const [repostMenuOpen, setRepostMenuOpen] = useState(false)
   const [reactPickerOpen, setReactPickerOpen] = useState(false)
   const [reactSearchQuery, setReactSearchQuery] = useState('')
+  const [reactPackTab, setReactPackTab] = useState<'standard' | 'firewisp' | 'custom'>(
+    defaultReactTab,
+  )
   const [expanded, setExpanded] = useState(false)
   const [followBusy, setFollowBusy] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -902,15 +941,21 @@ export const NoteCard = memo(function NoteCard({
 
   const matchingCustomReactions = useMemo(() => {
     const q = reactSearchQuery.trim()
-    if (!q) return []
+    if (!q || !emotePackFireWispEnabled) return []
     return searchCustomEmotes(q, 15)
-  }, [reactSearchQuery])
+  }, [reactSearchQuery, emotePackFireWispEnabled])
+
+  const matchingUserPackReactions = useMemo(() => {
+    const q = reactSearchQuery.trim()
+    if (!q || !hasUserEmojiPacks) return []
+    return searchAllEmotes(q, userPacksToEmoteDefs(userEmojiPacks), 15)
+  }, [reactSearchQuery, hasUserEmojiPacks, userEmojiPacks])
 
   const matchingUnicodeReactions = useMemo<UnicodeEmoteDef[]>(() => {
     const q = reactSearchQuery.trim()
-    if (!q) return []
+    if (!q || !emotePackStandardEnabled) return []
     return searchEmotes(q, 16).filter((e): e is UnicodeEmoteDef => e.kind === 'unicode')
-  }, [reactSearchQuery])
+  }, [reactSearchQuery, emotePackStandardEnabled])
 
   const npub = useMemo(() => encodeNpubCached(event.pubkey), [event.pubkey])
   const displayName =
@@ -1016,6 +1061,7 @@ export const NoteCard = memo(function NoteCard({
       setReactSearchQuery('')
       return
     }
+    setReactPackTab(defaultReactTab)
     const isFinePointer =
       typeof window !== 'undefined' &&
       typeof window.matchMedia === 'function' &&
@@ -1023,7 +1069,7 @@ export const NoteCard = memo(function NoteCard({
     if (isFinePointer) {
       requestAnimationFrame(() => reactSearchInputRef.current?.focus())
     }
-  }, [reactPickerOpen])
+  }, [reactPickerOpen, defaultReactTab])
 
   // Lazily fetch quoted events & mentioned author profiles
   useEffect(() => {
@@ -1277,6 +1323,58 @@ export const NoteCard = memo(function NoteCard({
                       <FileCode2 className="w-3.5 h-3.5" />
                       Inspect raw event
                     </button>
+                    {signer?.canSign && parsed.media.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          setMenuOpen(false)
+                          const target = parsed.media[0]
+                          if (!target) return
+                          setMirrorStates((prev) => ({ ...prev, [target.url]: 'busy' }))
+                          try {
+                            const res = await mirrorMediaToBlossom(
+                              target.url,
+                              signer,
+                              blossomServers,
+                              { sha256: target.sha256, mimeType: target.mime },
+                            )
+                            setMirrorStates((prev) => ({ ...prev, [target.url]: 'done' }))
+                            useNostrStore
+                              .getState()
+                              .setToast(`Mirrored to ${formatBlossomHost(res.server)}`)
+                          } catch (err) {
+                            setMirrorStates((prev) => {
+                              const next = { ...prev }
+                              delete next[target.url]
+                              return next
+                            })
+                            useNostrStore
+                              .getState()
+                              .setToast(err instanceof Error ? err.message : 'Mirror failed')
+                          }
+                        }}
+                        className="w-full px-3 py-2 text-left text-fw-accent-text hover:bg-fw-surface-3 font-medium flex items-center gap-2 cursor-pointer"
+                      >
+                        <CloudUpload className="w-3.5 h-3.5 shrink-0" />
+                        Mirror media to Blossom
+                      </button>
+                    )}
+                    {isMyNote && event.kind !== 5 && (
+                      <>
+                        <div className="my-1 border-t border-fw-outline-variant" />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeleteConfirmOpen(true)
+                            setMenuOpen(false)
+                          }}
+                          className="w-full px-3 py-2 text-left text-fw-error-text hover:bg-fw-error-container/50 font-medium flex items-center gap-2 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                          Delete note…
+                        </button>
+                      </>
+                    )}
                     {!isMyNote && (
                       <>
                         <div className="my-1 border-t border-fw-outline-variant" />
@@ -1525,6 +1623,53 @@ export const NoteCard = memo(function NoteCard({
                         ALT
                       </button>
                     )}
+                    {signer?.canSign && (
+                      <button
+                        type="button"
+                        disabled={mirrorStates[m.url] === 'busy'}
+                        onClick={async (e) => {
+                          e.stopPropagation()
+                          if (mirrorStates[m.url] === 'busy') return
+                          setMirrorStates((prev) => ({ ...prev, [m.url]: 'busy' }))
+                          try {
+                            const res = await mirrorMediaToBlossom(
+                              m.url,
+                              signer,
+                              blossomServers,
+                              { sha256: m.sha256, mimeType: m.mime },
+                            )
+                            setMirrorStates((prev) => ({ ...prev, [m.url]: 'done' }))
+                            useNostrStore
+                              .getState()
+                              .setToast(`Mirrored to ${formatBlossomHost(res.server)}`)
+                          } catch (err) {
+                            setMirrorStates((prev) => {
+                              const next = { ...prev }
+                              delete next[m.url]
+                              return next
+                            })
+                            useNostrStore
+                              .getState()
+                              .setToast(err instanceof Error ? err.message : 'Mirror failed')
+                          }
+                        }}
+                        title={
+                          mirrorStates[m.url] === 'done'
+                            ? 'Mirrored to your Blossom server'
+                            : 'Mirror to your Blossom server'
+                        }
+                        aria-label="Mirror media to Blossom"
+                        className="absolute top-2 right-2 p-1.5 rounded-lg bg-black/75 hover:bg-black text-white/90 hover:text-white border border-white/15 transition cursor-pointer disabled:opacity-60"
+                      >
+                        {mirrorStates[m.url] === 'busy' ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : mirrorStates[m.url] === 'done' ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-400" />
+                        ) : (
+                          <CloudUpload className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                    )}
                   </div>
                 )
               })}
@@ -1745,10 +1890,64 @@ export const NoteCard = memo(function NoteCard({
                   type="text"
                   value={reactSearchQuery}
                   onChange={(e) => setReactSearchQuery(e.target.value)}
-                  placeholder="Search Fire Wisp & emoji…"
+                  placeholder="Search emoji & custom packs…"
                   aria-label="Search reaction emoji"
                   className="shrink-0 w-full px-2.5 py-1.5 rounded-lg bg-fw-surface-0 border border-fw-outline-variant text-xs text-fw-text placeholder:text-fw-muted focus:outline-none focus:border-fw-primary"
                 />
+                {!reactSearchQuery.trim() && (
+                  <div
+                    role="tablist"
+                    aria-label="Reaction pack tabs"
+                    className="shrink-0 flex items-center gap-1 border-b border-fw-outline-variant pb-1.5 text-[11px]"
+                  >
+                    {emotePackStandardEnabled && (
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={reactPackTab === 'standard'}
+                        onClick={() => setReactPackTab('standard')}
+                        className={`px-2 py-1 rounded-lg font-medium transition cursor-pointer ${
+                          reactPackTab === 'standard'
+                            ? 'bg-fw-primary/20 text-fw-accent-text ring-1 ring-fw-primary/40'
+                            : 'text-fw-muted hover:text-fw-text hover:bg-fw-surface-3'
+                        }`}
+                      >
+                        😄 Standard
+                      </button>
+                    )}
+                    {emotePackFireWispEnabled && (
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={reactPackTab === 'firewisp'}
+                        onClick={() => setReactPackTab('firewisp')}
+                        className={`px-2 py-1 rounded-lg font-medium flex items-center gap-1 transition cursor-pointer ${
+                          reactPackTab === 'firewisp'
+                            ? 'bg-fw-primary/20 text-fw-accent-text ring-1 ring-fw-primary/40'
+                            : 'text-fw-muted hover:text-fw-text hover:bg-fw-surface-3'
+                        }`}
+                      >
+                        <img src="/emotes/small/bolt.webp" alt="" className="w-3.5 h-3.5 object-contain" />
+                        Fire Wisp
+                      </button>
+                    )}
+                    {hasUserEmojiPacks && (
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={reactPackTab === 'custom'}
+                        onClick={() => setReactPackTab('custom')}
+                        className={`px-2 py-1 rounded-lg font-medium transition cursor-pointer ${
+                          reactPackTab === 'custom'
+                            ? 'bg-fw-primary/20 text-fw-accent-text ring-1 ring-fw-primary/40'
+                            : 'text-fw-muted hover:text-fw-text hover:bg-fw-surface-3'
+                        }`}
+                      >
+                        ✨ My Packs
+                      </button>
+                    )}
+                  </div>
+                )}
                 <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
                   {reactSearchQuery.trim() ? (
                     <div className="space-y-2">
@@ -1792,6 +1991,46 @@ export const NoteCard = memo(function NoteCard({
                           })}
                         </div>
                       )}
+                      {matchingUserPackReactions.length > 0 && (
+                        <div className="grid grid-cols-6 gap-1 border-t border-fw-outline-variant pt-1.5">
+                          {matchingUserPackReactions.map((em) => {
+                            if (em.kind !== 'custom') return null
+                            const key = `:${em.shortcode}:`
+                            const mine = Boolean(myReactions[key])
+                            const cnt = emojiCounts[key] || 0
+                            return (
+                              <button
+                                key={em.id}
+                                type="button"
+                                onClick={() => {
+                                  setReactPickerOpen(false)
+                                  void toggleLike(event, key, em.publicUrl)
+                                }}
+                                title={`:${em.shortcode}:`}
+                                aria-label={`React with ${em.shortcode}`}
+                                className={`relative min-h-[40px] flex items-center justify-center rounded-xl border transition cursor-pointer ${
+                                  mine
+                                    ? 'bg-fw-primary-container border-fw-primary/70 text-fw-text'
+                                    : 'border-transparent hover:bg-fw-surface-3 hover:border-fw-primary/40 text-fw-text'
+                                }`}
+                              >
+                                <img
+                                  src={em.localSrc}
+                                  alt={em.label}
+                                  loading="lazy"
+                                  referrerPolicy="no-referrer"
+                                  className="h-7 w-7 object-contain"
+                                />
+                                {cnt > 0 && (
+                                  <span className="absolute bottom-0.5 right-1 rounded bg-fw-surface-0/90 px-1 text-[9px] font-mono tabular-nums text-fw-muted">
+                                    {cnt}
+                                  </span>
+                                )}
+                              </button>
+                            )
+                          })}
+                        </div>
+                      )}
                       {matchingUnicodeReactions.length > 0 && (
                         <div className="grid grid-cols-8 gap-1 border-t border-fw-outline-variant pt-1.5">
                           {matchingUnicodeReactions.map(({ unicode, label }) => {
@@ -1819,13 +2058,14 @@ export const NoteCard = memo(function NoteCard({
                         </div>
                       )}
                       {matchingCustomReactions.length === 0 &&
+                        matchingUserPackReactions.length === 0 &&
                         matchingUnicodeReactions.length === 0 && (
                           <div className="py-4 text-center text-xs text-fw-muted">
                             No matching emoji
                           </div>
                         )}
                     </div>
-                  ) : (
+                  ) : reactPackTab === 'firewisp' && emotePackFireWispEnabled ? (
                     <FireWispEmoteGrid
                       emotes={CUSTOM_REACTION_EMOTES}
                       counts={emojiCounts}
@@ -1835,6 +2075,134 @@ export const NoteCard = memo(function NoteCard({
                         void toggleLike(event, em.key, em.publicUrl)
                       }}
                     />
+                  ) : reactPackTab === 'custom' && hasUserEmojiPacks ? (
+                    <div className="space-y-2.5">
+                      {userEmojiPacks.map((pack) => (
+                        <div key={pack.id}>
+                          <div className="mb-1 px-0.5 text-[11px] font-semibold text-fw-muted truncate">
+                            {pack.title}
+                          </div>
+                          <div className="grid grid-cols-6 gap-1">
+                            {pack.emojis.map((em) => {
+                              const key = `:${em.shortcode}:`
+                              const mine = Boolean(myReactions[key])
+                              const cnt = emojiCounts[key] || 0
+                              return (
+                                <button
+                                  key={`${pack.id}:${em.shortcode}`}
+                                  type="button"
+                                  onClick={() => {
+                                    setReactPickerOpen(false)
+                                    void toggleLike(event, key, em.url)
+                                  }}
+                                  title={key}
+                                  aria-label={`React with ${em.shortcode}`}
+                                  className={`relative min-h-[40px] flex items-center justify-center rounded-xl border transition cursor-pointer ${
+                                    mine
+                                      ? 'bg-fw-primary-container border-fw-primary/70 text-fw-text'
+                                      : 'border-transparent hover:bg-fw-surface-3 hover:border-fw-primary/40 text-fw-text'
+                                  }`}
+                                >
+                                  <img
+                                    src={em.url}
+                                    alt={em.shortcode}
+                                    loading="lazy"
+                                    referrerPolicy="no-referrer"
+                                    className="h-7 w-7 object-contain"
+                                  />
+                                  {cnt > 0 && (
+                                    <span className="absolute bottom-0.5 right-1 rounded bg-fw-surface-0/90 px-1 text-[9px] font-mono tabular-nums text-fw-muted">
+                                      {cnt}
+                                    </span>
+                                  )}
+                                </button>
+                              )
+                            })}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="space-y-2.5">
+                      <div className="grid grid-cols-6 gap-1">
+                        {NOTE_REACTION_QUICK_EMOJIS.map(({ emoji, label }) => {
+                          const mine = Boolean(myReactions[emoji])
+                          const cnt = emojiCounts[emoji] || 0
+                          return (
+                            <button
+                              key={emoji}
+                              type="button"
+                              onClick={() => {
+                                setReactPickerOpen(false)
+                                void toggleLike(event, emoji)
+                              }}
+                              title={label}
+                              aria-label={`React with ${label}`}
+                              className={`relative h-9 rounded-lg text-lg flex items-center justify-center transition cursor-pointer ${
+                                mine
+                                  ? 'bg-fw-primary-container ring-1 ring-fw-primary text-fw-text'
+                                  : 'hover:bg-fw-surface-3 text-fw-text'
+                              }`}
+                            >
+                              <span className="leading-none">{emoji}</span>
+                              {cnt > 0 && (
+                                <span className="absolute bottom-0.5 right-1 rounded bg-fw-surface-0/90 px-1 text-[9px] font-mono tabular-nums text-fw-muted">
+                                  {cnt}
+                                </span>
+                              )}
+                            </button>
+                          )
+                        })}
+                      </div>
+                      <div className="flex flex-wrap gap-1 border-t border-fw-outline-variant pt-1.5">
+                        {NOTE_REACTION_QUICK_TEXTS.map(({ token, label }) => {
+                          const mine = Boolean(myReactions[token])
+                          return (
+                            <button
+                              key={token}
+                              type="button"
+                              onClick={() => {
+                                setReactPickerOpen(false)
+                                void toggleLike(event, token)
+                              }}
+                              className={`px-2 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
+                                mine
+                                  ? 'bg-fw-primary-container border-fw-primary text-fw-text'
+                                  : 'bg-fw-surface-0 border-fw-outline-variant text-fw-text-secondary hover:bg-fw-surface-3'
+                              }`}
+                            >
+                              {label}
+                            </button>
+                          )
+                        })}
+                      </div>
+                      <div className="border-t border-fw-outline-variant pt-1.5">
+                        <div className="grid grid-cols-7 gap-1">
+                          {UNICODE_EMOTES.slice(0, 42).map((em) => {
+                            const mine = Boolean(myReactions[em.unicode])
+                            return (
+                              <button
+                                key={em.shortcode}
+                                type="button"
+                                onClick={() => {
+                                  setReactPickerOpen(false)
+                                  void toggleLike(event, em.unicode)
+                                }}
+                                title={em.label}
+                                aria-label={`React with ${em.label}`}
+                                className={`h-8 rounded-lg text-base flex items-center justify-center transition cursor-pointer ${
+                                  mine
+                                    ? 'bg-fw-primary-container ring-1 ring-fw-primary text-fw-text'
+                                    : 'hover:bg-fw-surface-3 text-fw-text'
+                                }`}
+                              >
+                                <span className="leading-none">{em.unicode}</span>
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    </div>
                   )}
                 </div>
               </AnchoredPopover>
@@ -1905,6 +2273,62 @@ export const NoteCard = memo(function NoteCard({
         <Suspense fallback={null}>
           <EventInspectorModal event={event} onClose={() => setInspectorOpen(false)} />
         </Suspense>
+      )}
+      {deleteConfirmOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={(e) => {
+            e.stopPropagation()
+            if (!deleteBusy) setDeleteConfirmOpen(false)
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Delete note confirmation"
+            className="w-full max-w-sm rounded-2xl bg-fw-surface-1 border border-fw-outline-variant p-5 shadow-2xl space-y-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-2 text-fw-error-text">
+              <Trash2 className="w-5 h-5" />
+              <h3 className="font-semibold text-base text-fw-text">Delete Note?</h3>
+            </div>
+            <p className="text-xs text-fw-muted leading-relaxed">
+              This broadcasts a signed NIP-09 deletion request (<span className="font-mono">kind: 5</span>) to your write relays and removes the note from Fire Wisp. Third-party relays are not forced to delete copies they have already stored.
+            </p>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={deleteBusy}
+                onClick={() => setDeleteConfirmOpen(false)}
+                className="px-3.5 py-2 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant text-xs font-medium text-fw-text cursor-pointer disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deleteBusy}
+                onClick={async () => {
+                  setDeleteBusy(true)
+                  try {
+                    await deleteOwnNote(event)
+                    setDeleteConfirmOpen(false)
+                  } finally {
+                    setDeleteBusy(false)
+                  }
+                }}
+                className="px-3.5 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                {deleteBusy ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Trash2 className="w-3.5 h-3.5" />
+                )}
+                {deleteBusy ? 'Deleting…' : 'Confirm Delete'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </article>
   )

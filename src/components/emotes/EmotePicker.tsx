@@ -1,11 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ALL_EMOTES,
-  searchEmotes,
+  FIREWISP_EMOTES,
+  searchAllEmotes,
+  UNICODE_EMOTES,
+  userPacksToEmoteDefs,
+  type CustomEmoteDef,
   type EmoteCategory,
   type EmoteDef,
 } from '../../lib/emotes/catalog'
 import { getBuiltinEmoteByShortcode } from '../../lib/nostr/customEmotes'
+import { useNostrStore } from '../../lib/store/useNostrStore'
+import { useSettingsStore, type EmotePackDefault } from '../../lib/store/useSettingsStore'
 import { AnchoredPopover } from '../AnchoredPopover'
 import { FireWispEmoteGrid } from './FireWispEmoteGrid'
 
@@ -19,7 +25,6 @@ interface TabDef {
 }
 
 const BASE_TABS: readonly TabDef[] = [
-  { id: 'firewisp', label: 'Fire Wisp Emotes', icon: '🔥', iconImg: '/emotes/small/bolt.webp' },
   { id: 'bitcoin', label: 'Bitcoin & Nostr', icon: '⚡' },
   { id: 'smileys', label: 'Smileys', icon: '😄' },
   { id: 'gestures', label: 'Gestures', icon: '🤙' },
@@ -27,7 +32,21 @@ const BASE_TABS: readonly TabDef[] = [
   { id: 'food', label: 'Food & Drink', icon: '🥩' },
   { id: 'objects', label: 'Objects & Tech', icon: '💻' },
   { id: 'symbols', label: 'Symbols', icon: '🧡' },
+  { id: 'firewisp', label: 'Fire Wisp Emotes', icon: '🔥', iconImg: '/emotes/small/bolt.webp' },
+  { id: 'user_pack', label: 'My Nostr Packs', icon: '✨' },
 ]
+
+function resolveDefaultTab(
+  defaultPack: EmotePackDefault,
+  opts: { standard: boolean; firewisp: boolean; hasUserPacks: boolean },
+): PickerTab {
+  if (defaultPack === 'custom' && opts.hasUserPacks) return 'user_pack'
+  if (defaultPack === 'firewisp' && opts.firewisp) return 'firewisp'
+  if (opts.standard) return 'bitcoin'
+  if (opts.firewisp) return 'firewisp'
+  if (opts.hasUserPacks) return 'user_pack'
+  return 'bitcoin'
+}
 
 export interface EmotePickerProps {
   isOpen: boolean
@@ -50,29 +69,74 @@ export const EmotePicker: React.FC<EmotePickerProps> = ({
   align = 'left',
   className = '',
 }) => {
-  const [activeTab, setActiveTab] = useState<PickerTab>('firewisp')
+  const defaultEmotePack = useSettingsStore((s) => s.defaultEmotePack)
+  const emotePackStandardEnabled = useSettingsStore((s) => s.emotePackStandardEnabled)
+  const emotePackFireWispEnabled = useSettingsStore((s) => s.emotePackFireWispEnabled)
+  const emotePackUserNip30Enabled = useSettingsStore((s) => s.emotePackUserNip30Enabled)
+  const userEmojiPacks = useNostrStore((s) => s.userEmojiPacks)
+
+  const hasUserPacks = emotePackUserNip30Enabled && userEmojiPacks.length > 0
+  const preferredTab = resolveDefaultTab(defaultEmotePack, {
+    standard: emotePackStandardEnabled,
+    firewisp: emotePackFireWispEnabled,
+    hasUserPacks,
+  })
+
+  const [activeTab, setActiveTab] = useState<PickerTab>(preferredTab)
   const [query, setQuery] = useState('')
   const [hovered, setHovered] = useState<EmoteDef | null>(null)
 
   const searchInputRef = useRef<HTMLInputElement | null>(null)
   const prevOpenRef = useRef(false)
 
-  const effectiveTab: PickerTab =
-    activeTab === 'recent' && recentEmotes.length === 0 ? 'firewisp' : activeTab
+  const userPackEmotes = useMemo<readonly CustomEmoteDef[]>(
+    () => (hasUserPacks ? userPacksToEmoteDefs(userEmojiPacks) : []),
+    [hasUserPacks, userEmojiPacks],
+  )
+
+  const activePool = useMemo<readonly EmoteDef[]>(
+    () => [
+      ...(emotePackStandardEnabled ? UNICODE_EMOTES : []),
+      ...(emotePackFireWispEnabled ? FIREWISP_EMOTES : []),
+      ...userPackEmotes,
+    ],
+    [emotePackStandardEnabled, emotePackFireWispEnabled, userPackEmotes],
+  )
 
   const tabs = useMemo<TabDef[]>(() => {
     const out: TabDef[] = []
     if (recentEmotes.length > 0) {
       out.push({ id: 'recent', label: 'Recently Used', icon: '🕒' })
     }
-    const populatedCategories = new Set(ALL_EMOTES.map((e) => e.category))
+    const populatedCategories = new Set(activePool.map((e) => e.category))
     for (const t of BASE_TABS) {
+      if (t.id === 'firewisp' && !emotePackFireWispEnabled) continue
+      if (t.id === 'user_pack' && !hasUserPacks) continue
+      if (
+        t.id !== 'firewisp' &&
+        t.id !== 'user_pack' &&
+        !emotePackStandardEnabled
+      ) {
+        continue
+      }
       if (populatedCategories.has(t.id as EmoteCategory)) {
         out.push(t)
       }
     }
     return out
-  }, [recentEmotes.length])
+  }, [
+    recentEmotes.length,
+    activePool,
+    emotePackFireWispEnabled,
+    emotePackStandardEnabled,
+    hasUserPacks,
+  ])
+
+  const effectiveTab: PickerTab = useMemo(() => {
+    if (activeTab === 'recent' && recentEmotes.length === 0) return preferredTab
+    if (tabs.some((t) => t.id === activeTab)) return activeTab
+    return tabs.find((t) => t.id === preferredTab)?.id ?? tabs[0]?.id ?? 'bitcoin'
+  }, [activeTab, recentEmotes.length, tabs, preferredTab])
 
   useEffect(() => {
     const justOpened = isOpen && !prevOpenRef.current
@@ -81,6 +145,7 @@ export const EmotePicker: React.FC<EmotePickerProps> = ({
 
     setQuery('')
     setHovered(null)
+    setActiveTab(preferredTab)
 
     const isFinePointer =
       typeof window !== 'undefined' &&
@@ -90,21 +155,22 @@ export const EmotePicker: React.FC<EmotePickerProps> = ({
     if (isFinePointer) {
       requestAnimationFrame(() => searchInputRef.current?.focus())
     }
-  }, [isOpen])
+  }, [isOpen, preferredTab])
 
   const visibleEmotes = useMemo<readonly EmoteDef[]>(() => {
     const trimmed = query.trim()
     if (trimmed.length > 0) {
-      return searchEmotes(trimmed, 48)
+      return searchAllEmotes(trimmed, activePool, 48)
     }
     if (effectiveTab === 'recent') {
       return recentEmotes
     }
-    return ALL_EMOTES.filter((e) => e.category === effectiveTab)
-  }, [effectiveTab, query, recentEmotes])
+    return activePool.filter((e) => e.category === effectiveTab)
+  }, [effectiveTab, query, recentEmotes, activePool])
 
   const isSearching = query.trim().length > 0
   const showFireWispGrid = !isSearching && effectiveTab === 'firewisp'
+  const showUserPackGroups = !isSearching && effectiveTab === 'user_pack'
 
   const renderEmoteButton = (emote: EmoteDef) => {
     const isCustom = emote.kind === 'custom'
@@ -126,6 +192,8 @@ export const EmotePicker: React.FC<EmotePickerProps> = ({
           <img
             src={emote.localSrc}
             alt={emote.label}
+            loading="lazy"
+            referrerPolicy="no-referrer"
             className={isWord ? 'h-7 w-14 object-contain' : 'h-8 w-8 object-contain'}
           />
         ) : (
@@ -212,6 +280,39 @@ export const EmotePicker: React.FC<EmotePickerProps> = ({
               setHovered(found ?? null)
             }}
           />
+        ) : showUserPackGroups ? (
+          <div className="space-y-3">
+            {userEmojiPacks.map((pack) => (
+              <div key={pack.id}>
+                <div className="mb-1 px-0.5 flex items-center justify-between text-[11px] font-semibold text-fw-muted">
+                  <span className="truncate">{pack.title}</span>
+                  <span className="tabular-nums shrink-0">{pack.emojis.length}</span>
+                </div>
+                <div className="grid grid-cols-7 gap-1">
+                  {pack.emojis.map((em) => {
+                    const def: CustomEmoteDef = {
+                      kind: 'custom',
+                      id: `${pack.id}:${em.shortcode.toLowerCase()}`,
+                      shortcode: em.shortcode,
+                      label: em.shortcode,
+                      fallback: `:${em.shortcode}:`,
+                      group: 'Originals',
+                      width: 128,
+                      height: 128,
+                      localSrc: em.url,
+                      smallSrc: em.url,
+                      publicUrl: em.url,
+                      category: 'user_pack',
+                      packId: pack.id,
+                      packTitle: pack.title,
+                      keywords: [em.shortcode.toLowerCase()],
+                    }
+                    return renderEmoteButton(def)
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
         ) : visibleEmotes.length === 0 ? (
           <div className="py-8 text-center text-xs text-fw-muted">
             No emojis matching &ldquo;{query.trim()}&rdquo;

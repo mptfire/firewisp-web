@@ -3,6 +3,7 @@ import type { Event } from 'nostr-tools/pure'
 import { isValidHex64, sanitizePublicHttpsUrl, sanitizePublicRelayUrl } from '../sanitize'
 
 export const KIND_LIVE_ACTIVITY = 30311
+export const KIND_AUDIO_SPACE = 30312
 export const KIND_LIVE_CHAT_MESSAGE = 1311
 
 export const LIVE_DISCOVERY_RELAYS = [
@@ -449,4 +450,224 @@ export function rankTopZappers(
         b.totalSats - a.totalSats || b.zapCount - a.zapCount || b.lastZapAt - a.lastZapAt,
     )
     .slice(0, limit)
+}
+
+export const AUDIO_SPACE_HEARTBEAT_MAX_AGE_SEC = 4 * 3600
+
+const AUDIO_FILE_RE = /\.(?:mp3|ogg|oga|opus|m4a|aac|flac|wav)(?:[?#].*)?$/i
+const AUDIO_SPACE_TAGS = new Set([
+  'audio',
+  'space',
+  'spaces',
+  'radio',
+  'podcast',
+  'nostrnests',
+  'cornychat',
+])
+
+export interface AudioSpace {
+  kind: 30312 | 30311
+  eventId: string
+  aTag: string
+  dTag: string
+  hostPubkey: string
+  streamerPubkey?: string
+  title?: string
+  summary?: string
+  image?: string
+  status?: string
+  serviceUrl?: string
+  streamingUrl?: string
+  starts?: number
+  ends?: number
+  currentParticipants?: number
+  participants: Array<{ pubkey: string; role?: string }>
+  hashtags: string[]
+  relayHints: string[]
+  createdAt: number
+}
+
+export function buildAudioSpaceATag(hostPubkey: string, dTag: string): string {
+  return `${KIND_AUDIO_SPACE}:${hostPubkey.toLowerCase()}:${dTag}`
+}
+
+/**
+ * Parses a NIP-53 Audio Space (`kind: 30312`) event into a normalized `AudioSpace` entry.
+ */
+export function parseAudioSpace(
+  event: Pick<Event, 'id' | 'kind' | 'pubkey' | 'tags' | 'created_at'>,
+): AudioSpace | null {
+  if (event.kind !== KIND_AUDIO_SPACE || !isValidHex64(event.pubkey)) return null
+  const dTag = event.tags.find((t) => t[0] === 'd' && t[1])?.[1]?.trim()
+  if (!dTag) return null
+
+  const getTag = (name: string) => event.tags.find((t) => t[0] === name && t[1])?.[1]
+  const hostPubkey = event.pubkey.toLowerCase()
+  const title = clip(getTag('room') || getTag('title'), 140)
+  const summary = clip(getTag('summary'), 600)
+  const image =
+    sanitizePublicHttpsUrl(getTag('image')) ||
+    sanitizePublicHttpsUrl(getTag('thumb')) ||
+    undefined
+  const status = getTag('status')?.trim().toLowerCase()
+  const serviceUrl =
+    sanitizePublicHttpsUrl(getTag('service')) ||
+    sanitizePublicHttpsUrl(getTag('streaming')) ||
+    undefined
+
+  const rawCount = getTag('current_participants')
+  const parsedCount = rawCount ? parseInt(rawCount, 10) : NaN
+  const currentParticipants =
+    Number.isFinite(parsedCount) && parsedCount >= 0 ? parsedCount : undefined
+
+  const rawStarts = getTag('starts')
+  const parsedStarts = rawStarts ? parseInt(rawStarts, 10) : NaN
+  const starts = Number.isFinite(parsedStarts) && parsedStarts > 0 ? parsedStarts : undefined
+
+  const rawEnds = getTag('ends')
+  const parsedEnds = rawEnds ? parseInt(rawEnds, 10) : NaN
+  const ends = Number.isFinite(parsedEnds) && parsedEnds > 0 ? parsedEnds : undefined
+
+  const participants: Array<{ pubkey: string; role?: string }> = []
+  let streamerPubkey: string | undefined
+  for (const t of event.tags) {
+    if (t[0] !== 'p' || !t[1] || !isValidHex64(t[1])) continue
+    const pk = t[1].toLowerCase()
+    const role = t[3]?.trim()
+    participants.push({ pubkey: pk, role })
+    if (!streamerPubkey && role && role.toLowerCase() === 'host') {
+      streamerPubkey = pk
+    }
+  }
+
+  const relayHints: string[] = []
+  const seenRelays = new Set<string>()
+  for (const t of event.tags) {
+    if (t[0] !== 'relays' && t[0] !== 'relay' && t[0] !== 'r') continue
+    const vals = t[0] === 'relays' ? t.slice(1) : [t[1]]
+    for (const raw of vals) {
+      const clean = sanitizePublicRelayUrl(raw)
+      if (clean && !seenRelays.has(clean)) {
+        seenRelays.add(clean)
+        relayHints.push(clean)
+      }
+    }
+  }
+
+  const hashtags: string[] = []
+  const seenTags = new Set<string>()
+  for (const t of event.tags) {
+    if (t[0] !== 't' || !t[1]) continue
+    const clean = t[1].trim().replace(/^#+/, '').toLowerCase()
+    if (clean && clean.length <= 32 && !seenTags.has(clean)) {
+      seenTags.add(clean)
+      hashtags.push(clean)
+      if (hashtags.length >= 10) break
+    }
+  }
+
+  return {
+    kind: KIND_AUDIO_SPACE,
+    eventId: event.id,
+    aTag: buildAudioSpaceATag(hostPubkey, dTag),
+    dTag,
+    hostPubkey,
+    streamerPubkey,
+    title,
+    summary,
+    image,
+    status,
+    serviceUrl,
+    starts,
+    ends,
+    currentParticipants,
+    participants,
+    hashtags,
+    relayHints: relayHints.slice(0, 8),
+    createdAt: event.created_at,
+  }
+}
+
+/**
+ * Returns true when a `kind: 30311` live activity looks like an audio-only room/radio/space.
+ */
+export function isAudioOnlyLiveActivity(
+  activity: Pick<LiveActivity, 'streamingUrl' | 'hashtags'>,
+): boolean {
+  if (activity.streamingUrl && AUDIO_FILE_RE.test(activity.streamingUrl)) {
+    return true
+  }
+  return Boolean(activity.hashtags?.some((t) => AUDIO_SPACE_TAGS.has(t.toLowerCase())))
+}
+
+/**
+ * Checks whether an Audio Space (`kind: 30312` or audio-only `kind: 30311`) is open/live, unexpired,
+ * and backed by a sanitized HTTPS room or stream URL.
+ */
+export function isAudioSpaceFresh(
+  space: Pick<AudioSpace, 'status' | 'serviceUrl' | 'streamingUrl' | 'ends' | 'createdAt'>,
+  nowSec = Math.floor(Date.now() / 1000),
+): boolean {
+  const cleanStatus = (space.status || '').toLowerCase()
+  if (cleanStatus !== 'open' && cleanStatus !== 'live') return false
+  if (!sanitizePublicHttpsUrl(space.serviceUrl) && !sanitizePublicHttpsUrl(space.streamingUrl)) {
+    return false
+  }
+  if (space.ends && space.ends > 0 && space.ends <= nowSec) return false
+  if (space.createdAt > nowSec + 300) return false
+  return nowSec - space.createdAt <= AUDIO_SPACE_HEARTBEAT_MAX_AGE_SEC
+}
+
+/**
+ * Converts an audio-only `kind: 30311` live activity into an `AudioSpace` summary for the Spaces pill.
+ */
+export function liveActivityToAudioSpace(activity: LiveActivity): AudioSpace {
+  const cleanStreamUrl = sanitizePublicHttpsUrl(activity.streamingUrl)
+  return {
+    kind: KIND_LIVE_ACTIVITY,
+    eventId: activity.eventId,
+    aTag: buildLiveATag(activity.hostPubkey, activity.dTag),
+    dTag: activity.dTag,
+    hostPubkey: activity.hostPubkey,
+    streamerPubkey: activity.streamerPubkey,
+    title: activity.title,
+    summary: activity.summary,
+    image: activity.image,
+    status: activity.status,
+    streamingUrl: cleanStreamUrl ?? undefined,
+    starts: activity.starts,
+    ends: activity.ends,
+    currentParticipants: activity.currentParticipants,
+    participants: activity.participants,
+    hashtags: activity.hashtags || [],
+    relayHints: activity.relayHints,
+    createdAt: activity.createdAt,
+  }
+}
+
+/**
+ * Filters active fresh audio spaces by muted hosts/streamers and ranks by participants then recency.
+ */
+export function filterActiveAudioSpaces(
+  spaces: Readonly<Record<string, AudioSpace>>,
+  mutedPubkeys: Iterable<string>,
+  nowSec = Math.floor(Date.now() / 1000),
+): AudioSpace[] {
+  const mutedSet = new Set<string>()
+  for (const p of mutedPubkeys) {
+    if (p) mutedSet.add(p.toLowerCase())
+  }
+  const out: AudioSpace[] = []
+  for (const space of Object.values(spaces)) {
+    if (!isAudioSpaceFresh(space, nowSec)) continue
+    const primaryPk = (space.streamerPubkey || space.hostPubkey).toLowerCase()
+    if (mutedSet.has(primaryPk) || mutedSet.has(space.hostPubkey.toLowerCase())) continue
+    out.push(space)
+  }
+  return out.sort(
+    (a, b) =>
+      (b.currentParticipants || b.participants.length) -
+        (a.currentParticipants || a.participants.length) ||
+      b.createdAt - a.createdAt,
+  )
 }

@@ -16,6 +16,22 @@ import { createGuardedWebSocket } from './wsGuard'
 
 export const NIP07_CONNECT_TIMEOUT_MS = 15_000
 export const NIP07_SIGN_TIMEOUT_MS = 60_000
+export const BUNKER_SIGN_TIMEOUT_MS = 25_000
+export const DEFAULT_BUNKER_RELAYS: readonly string[] = [
+  FIREWISP_RELAY,
+  'wss://nos.lol',
+  'wss://relay.primal.net',
+  'wss://offchain.pub',
+]
+
+export type BunkerConnectionStatus = 'connected' | 'checking' | 'disconnected'
+
+export interface BunkerStatusSnapshot {
+  status: BunkerConnectionStatus
+  lastPingAt: number | null
+  lastError: string | null
+  relays: string[]
+}
 
 async function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | null = null
@@ -310,6 +326,12 @@ export class Nip46BunkerSigner implements FireWispSigner {
   private bunker: BunkerSigner
   private clientSk: Uint8Array
   private pool: SimplePool
+  private status: BunkerConnectionStatus = 'connected'
+  private lastPingAt: number | null = Date.now()
+  private lastError: string | null = null
+  private statusListeners = new Set<(snap: BunkerStatusSnapshot) => void>()
+  private reconnectInFlight: Promise<boolean> | null = null
+  private destroyed = false
 
   private constructor(
     pubkey: string,
@@ -323,14 +345,132 @@ export class Nip46BunkerSigner implements FireWispSigner {
     this.pool = pool
   }
 
-  exportSession(): SerializedBunkerSession {
-    const relays = (this.bunker.bp?.relays || [])
+  getRelays(): string[] {
+    return (this.bunker.bp?.relays || [])
       .map((u) => sanitizeRelayUrl(u))
       .filter((u): u is string => Boolean(u))
+  }
+
+  getStatusSnapshot(): BunkerStatusSnapshot {
+    return {
+      status: this.status,
+      lastPingAt: this.lastPingAt,
+      lastError: this.lastError,
+      relays: this.getRelays(),
+    }
+  }
+
+  subscribeStatus(listener: (snap: BunkerStatusSnapshot) => void): () => void {
+    this.statusListeners.add(listener)
+    listener(this.getStatusSnapshot())
+    return () => {
+      this.statusListeners.delete(listener)
+    }
+  }
+
+  private emitStatus(
+    status: BunkerConnectionStatus,
+    lastPingAt: number | null,
+    lastError: string | null,
+  ): void {
+    this.status = status
+    this.lastPingAt = lastPingAt
+    this.lastError = lastError
+    const snap = this.getStatusSnapshot()
+    for (const listener of this.statusListeners) {
+      try {
+        listener(snap)
+      } catch {
+        // ignore subscriber errors
+      }
+    }
+  }
+
+  async ping(timeoutMs = 7000): Promise<boolean> {
+    if (this.destroyed) return false
+    this.emitStatus('checking', this.lastPingAt, null)
+    try {
+      await withTimeout(this.bunker.ping(), timeoutMs, 'Bunker ping timed out.')
+      if (this.destroyed) return false
+      this.emitStatus('connected', Date.now(), null)
+      return true
+    } catch (err) {
+      if (this.destroyed) return false
+      const msg = err instanceof Error ? err.message : 'Bunker ping failed'
+      this.emitStatus('disconnected', this.lastPingAt, msg)
+      return false
+    }
+  }
+
+  async reconnect(timeoutMs = 10_000): Promise<boolean> {
+    if (this.destroyed) return false
+    if (this.reconnectInFlight) return this.reconnectInFlight
+
+    const run = async (): Promise<boolean> => {
+      this.emitStatus('checking', this.lastPingAt, null)
+      const relays = this.getRelays()
+      if (relays.length === 0) {
+        this.emitStatus('disconnected', this.lastPingAt, 'No valid bunker relays configured')
+        return false
+      }
+      const remotePubkey = (this.bunker.bp?.pubkey || this.pubkey).toLowerCase()
+      const nextPool = createBunkerPool()
+      const nextBunker = BunkerSigner.fromBunker(
+        new Uint8Array(this.clientSk),
+        { pubkey: remotePubkey, relays, secret: null },
+        { pool: nextPool },
+      )
+      try {
+        try {
+          await withTimeout(nextBunker.ping(), timeoutMs, 'Bunker reconnect timed out.')
+        } catch (pingErr) {
+          const msg = pingErr instanceof Error ? pingErr.message : ''
+          if (/timed out/i.test(msg)) throw pingErr
+          await withTimeout(nextBunker.getPublicKey(), timeoutMs, 'Bunker reconnect timed out.')
+        }
+        if (this.destroyed) {
+          await nextBunker.close().catch(() => {})
+          nextPool.destroy()
+          return false
+        }
+        const prevBunker = this.bunker
+        const prevPool = this.pool
+        this.bunker = nextBunker
+        this.pool = nextPool
+        prevBunker.close().catch(() => {})
+        try {
+          prevPool.destroy()
+        } catch {
+          // ignore
+        }
+        this.emitStatus('connected', Date.now(), null)
+        return true
+      } catch (err) {
+        await nextBunker.close().catch(() => {})
+        try {
+          nextPool.destroy()
+        } catch {
+          // ignore
+        }
+        if (!this.destroyed) {
+          const msg = err instanceof Error ? err.message : 'Bunker reconnect failed'
+          this.emitStatus('disconnected', this.lastPingAt, msg)
+        }
+        return false
+      }
+    }
+
+    this.reconnectInFlight = run().finally(() => {
+      this.reconnectInFlight = null
+    })
+    return this.reconnectInFlight
+  }
+
+  exportSession(): SerializedBunkerSession {
     return {
       pubkey: this.pubkey,
       remotePubkey: (this.bunker.bp?.pubkey || this.pubkey).toLowerCase(),
-      relays,
+      relays: this.getRelays(),
       clientSkHex: bytesToHex(this.clientSk),
     }
   }
@@ -404,7 +544,7 @@ export class Nip46BunkerSigner implements FireWispSigner {
     const clientSk = generateSecretKey()
     const clientPubkey = getPublicKey(clientSk)
     const secret = bytesToHex(crypto.getRandomValues(new Uint8Array(16)))
-    const relays = [FIREWISP_RELAY, 'wss://relay.nsec.app', 'wss://relay.damus.io']
+    const relays = [...DEFAULT_BUNKER_RELAYS]
     const uri = createNostrConnectURI({
       clientPubkey,
       relays,
@@ -449,7 +589,29 @@ export class Nip46BunkerSigner implements FireWispSigner {
   }
 
   async signEvent(template: EventTemplate): Promise<Event> {
-    return this.bunker.signEvent(template)
+    try {
+      const signed = await withTimeout(
+        this.bunker.signEvent(template),
+        BUNKER_SIGN_TIMEOUT_MS,
+        'Bunker signing timed out.',
+      )
+      this.emitStatus('connected', Date.now(), null)
+      return signed
+    } catch (firstErr) {
+      const recovered = await this.reconnect(10_000)
+      if (!recovered) {
+        const msg = firstErr instanceof Error ? firstErr.message : 'Bunker signing failed'
+        this.emitStatus('disconnected', this.lastPingAt, msg)
+        throw firstErr
+      }
+      const retried = await withTimeout(
+        this.bunker.signEvent(template),
+        BUNKER_SIGN_TIMEOUT_MS,
+        'Bunker signing timed out after reconnect.',
+      )
+      this.emitStatus('connected', Date.now(), null)
+      return retried
+    }
   }
 
   async nip44Encrypt(peerPubkey: string, plaintext: string): Promise<string> {
@@ -469,6 +631,8 @@ export class Nip46BunkerSigner implements FireWispSigner {
   }
 
   destroy(): void {
+    this.destroyed = true
+    this.statusListeners.clear()
     this.bunker.close().catch(() => {})
     this.clientSk.fill(0)
     try {

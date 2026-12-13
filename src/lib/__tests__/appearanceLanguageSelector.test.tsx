@@ -3,6 +3,7 @@ import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { AppearanceSection } from '../../components/settings/AppearanceSection'
+import { TranslationSection } from '../../components/settings/TranslationSection'
 import { LANGUAGE_STORAGE_KEY, loadCatalog, useLocaleStore } from '../i18n'
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -13,7 +14,7 @@ async function flush(): Promise<void> {
   })
 }
 
-describe('AppearanceSection Language selector', () => {
+describe('Language & Translation section Language selector', () => {
   let container: HTMLDivElement
   let root: Root
 
@@ -35,7 +36,12 @@ describe('AppearanceSection Language selector', () => {
 
   it('switches UI labels instantly to German, updates <html lang>, and persists', async () => {
     await act(async () => {
-      root.render(<AppearanceSection isOpen={true} onToggle={() => {}} />)
+      root.render(
+        <>
+          <TranslationSection isOpen={true} onToggle={() => {}} />
+          <AppearanceSection isOpen={true} onToggle={() => {}} />
+        </>,
+      )
     })
 
     const select = container.querySelector('#fw-ui-language-select') as HTMLSelectElement

@@ -179,6 +179,15 @@
   scrollbar-width: auto;
   scrollbar-color: var(--color-primary) var(--color-surface-1);
 }
+
+/* Scrollable sidebars without visible scrollbar tracks */
+.fw-no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.fw-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
 .live-scroll::-webkit-scrollbar {
   height: 12px;
 }

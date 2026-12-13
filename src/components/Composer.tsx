@@ -23,7 +23,7 @@ import { useMentionInput } from '../hooks/useMentionInput'
 import { EmoteAutocomplete } from './emotes/EmoteAutocomplete'
 import { EmotePicker } from './emotes/EmotePicker'
 import { EmoteText } from './emotes/EmoteText'
-import { buildBuiltinEmojiMapFromText } from '../lib/nostr/customEmotes'
+import { buildEmojiMapFromText } from '../lib/nostr/customEmotes'
 import { MentionAutocomplete } from './MentionAutocomplete'
 import {
   blobItemToUploadResult,
@@ -93,6 +93,7 @@ const ComposerPreview = memo(function ComposerPreview({
 }) {
   const profiles = useNostrStore((s) => s.profiles)
   const events = useNostrStore((s) => s.events)
+  const userEmojiLookup = useNostrStore((s) => s.userEmojiLookup)
   const liveStreams = useLiveStore((s) => s.liveStreams)
 
   const parsedPreview = useMemo(() => {
@@ -149,7 +150,10 @@ const ComposerPreview = memo(function ComposerPreview({
     }
   }, [parsedPreview])
 
-  const previewEmojiMap = useMemo(() => buildBuiltinEmojiMapFromText(text), [text])
+  const previewEmojiMap = useMemo(
+    () => buildEmojiMapFromText(text, userEmojiLookup),
+    [text, userEmojiLookup],
+  )
 
   return (
     <div className="rounded-xl bg-fw-surface-0 border border-fw-outline-variant p-3 space-y-2.5">

@@ -34,6 +34,7 @@ export function BlossomSection({ isOpen, onToggle }: BlossomSectionProps) {
       id="blossom"
       title="Blossom Media Servers"
       icon={UploadCloud}
+      accent="network"
       badge={<span className="text-[11px] text-fw-muted">{blossomServers.length} servers</span>}
       isOpen={isOpen}
       onToggle={onToggle}

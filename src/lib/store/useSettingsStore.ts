@@ -24,6 +24,12 @@ import {
   MAX_REPLY_BOT_SECONDS,
 } from '../nostr/spamFilter'
 import {
+  isValidExternalZapWalletId,
+  isValidPreferredZapMethod,
+  type ExternalZapWalletId,
+  type PreferredZapMethod,
+} from '../nostr/externalWallets'
+import {
   applyThemeToDocument,
   DEFAULT_THEME_PREF,
   normalizeThemePreference,
@@ -71,6 +77,18 @@ function isValidPinnedTabKey(raw: unknown): raw is string {
   if (!clean) return false
   if (isInterestFeedKey(clean) || isRelaySetFeedKey(clean)) return true
   return !clean.includes(':') && !isAppStateDTag(clean)
+}
+
+export type EmotePackDefault = 'standard' | 'firewisp' | 'custom'
+
+const VALID_EMOTE_PACK_DEFAULTS: ReadonlySet<EmotePackDefault> = new Set([
+  'standard',
+  'firewisp',
+  'custom',
+])
+
+function isValidEmotePackDefault(raw: unknown): raw is EmotePackDefault {
+  return typeof raw === 'string' && VALID_EMOTE_PACK_DEFAULTS.has(raw as EmotePackDefault)
 }
 
 const MUTE_LIST_NAME_RE = /(?:^|[\s:/_-])(mute|muted|mutes|block|blocked|blocks|spam|ignore|blacklist)(?:$|[\s:/_-])/i
@@ -242,6 +260,12 @@ export interface SettingsState {
   privateMutedWords: string[]
   dmAutoLoadMedia: boolean
   asciiEmoticonsEnabled: boolean
+  defaultEmotePack: EmotePackDefault
+  emotePackStandardEnabled: boolean
+  emotePackFireWispEnabled: boolean
+  emotePackUserNip30Enabled: boolean
+  externalZapWallet: ExternalZapWalletId
+  preferredZapMethod: PreferredZapMethod
   clientTagEnabled: boolean
   blockHeightTagEnabled: boolean
   outboxRoutingEnabled: boolean
@@ -340,6 +364,12 @@ export interface SettingsState {
 
   setDmAutoLoadMedia: (enabled: boolean) => void
   setAsciiEmoticonsEnabled: (enabled: boolean) => void
+  setDefaultEmotePack: (pack: EmotePackDefault) => void
+  setEmotePackStandardEnabled: (enabled: boolean) => void
+  setEmotePackFireWispEnabled: (enabled: boolean) => void
+  setEmotePackUserNip30Enabled: (enabled: boolean) => void
+  setExternalZapWallet: (wallet: ExternalZapWalletId) => void
+  setPreferredZapMethod: (method: PreferredZapMethod) => void
   setClientTagEnabled: (enabled: boolean) => void
   setBlockHeightTagEnabled: (enabled: boolean) => void
   setOutboxRoutingEnabled: (enabled: boolean) => void
@@ -409,6 +439,12 @@ interface PersistedSettings {
   mutedWords: string[]
   dmAutoLoadMedia: boolean
   asciiEmoticonsEnabled: boolean
+  defaultEmotePack: EmotePackDefault
+  emotePackStandardEnabled: boolean
+  emotePackFireWispEnabled: boolean
+  emotePackUserNip30Enabled: boolean
+  externalZapWallet: ExternalZapWalletId
+  preferredZapMethod: PreferredZapMethod
   clientTagEnabled: boolean
   blockHeightTagEnabled: boolean
   outboxRoutingEnabled: boolean
@@ -505,6 +541,12 @@ function loadInitial(): PersistedSettings & {
     privateMutedWords: [],
     dmAutoLoadMedia: false,
     asciiEmoticonsEnabled: true,
+    defaultEmotePack: 'standard',
+    emotePackStandardEnabled: true,
+    emotePackFireWispEnabled: true,
+    emotePackUserNip30Enabled: true,
+    externalZapWallet: 'default',
+    preferredZapMethod: 'auto',
     clientTagEnabled: true,
     blockHeightTagEnabled: true,
     outboxRoutingEnabled: true,
@@ -640,6 +682,30 @@ function loadInitial(): PersistedSettings & {
       typeof parsed.asciiEmoticonsEnabled === 'boolean'
         ? parsed.asciiEmoticonsEnabled
         : defaults.asciiEmoticonsEnabled
+    let emotePackStandardEnabled =
+      typeof parsed.emotePackStandardEnabled === 'boolean'
+        ? parsed.emotePackStandardEnabled
+        : defaults.emotePackStandardEnabled
+    const emotePackFireWispEnabled =
+      typeof parsed.emotePackFireWispEnabled === 'boolean'
+        ? parsed.emotePackFireWispEnabled
+        : defaults.emotePackFireWispEnabled
+    if (!emotePackStandardEnabled && !emotePackFireWispEnabled) {
+      emotePackStandardEnabled = true
+    }
+    const emotePackUserNip30Enabled =
+      typeof parsed.emotePackUserNip30Enabled === 'boolean'
+        ? parsed.emotePackUserNip30Enabled
+        : defaults.emotePackUserNip30Enabled
+    const defaultEmotePack = isValidEmotePackDefault(parsed.defaultEmotePack)
+      ? parsed.defaultEmotePack
+      : defaults.defaultEmotePack
+    const externalZapWallet = isValidExternalZapWalletId(parsed.externalZapWallet)
+      ? parsed.externalZapWallet
+      : defaults.externalZapWallet
+    const preferredZapMethod = isValidPreferredZapMethod(parsed.preferredZapMethod)
+      ? parsed.preferredZapMethod
+      : defaults.preferredZapMethod
     const blockHeightTagEnabled =
       typeof parsed.blockHeightTagEnabled === 'boolean'
         ? parsed.blockHeightTagEnabled
@@ -737,6 +803,12 @@ function loadInitial(): PersistedSettings & {
       hoverProfilePreview,
       showBlockClock,
       asciiEmoticonsEnabled,
+      defaultEmotePack,
+      emotePackStandardEnabled,
+      emotePackFireWispEnabled,
+      emotePackUserNip30Enabled,
+      externalZapWallet,
+      preferredZapMethod,
       blockHeightTagEnabled,
       forYouIncludeFollows,
       forYouIncludeExtended,
@@ -789,6 +861,12 @@ function persist(state: SettingsState) {
     mutedWords: state.mutedWords,
     dmAutoLoadMedia: state.dmAutoLoadMedia,
     asciiEmoticonsEnabled: state.asciiEmoticonsEnabled,
+    defaultEmotePack: state.defaultEmotePack,
+    emotePackStandardEnabled: state.emotePackStandardEnabled,
+    emotePackFireWispEnabled: state.emotePackFireWispEnabled,
+    emotePackUserNip30Enabled: state.emotePackUserNip30Enabled,
+    externalZapWallet: state.externalZapWallet,
+    preferredZapMethod: state.preferredZapMethod,
     clientTagEnabled: state.clientTagEnabled,
     blockHeightTagEnabled: state.blockHeightTagEnabled,
     outboxRoutingEnabled: state.outboxRoutingEnabled,
@@ -1357,6 +1435,37 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   },
   setAsciiEmoticonsEnabled: (asciiEmoticonsEnabled) => {
     set({ asciiEmoticonsEnabled })
+    persist(get())
+  },
+  setDefaultEmotePack: (defaultEmotePack) => {
+    if (!isValidEmotePackDefault(defaultEmotePack)) return
+    set({ defaultEmotePack })
+    persist(get())
+  },
+  setEmotePackStandardEnabled: (enabled) => {
+    const cur = get()
+    if (!enabled && !cur.emotePackFireWispEnabled) return
+    set({ emotePackStandardEnabled: enabled })
+    persist(get())
+  },
+  setEmotePackFireWispEnabled: (enabled) => {
+    const cur = get()
+    if (!enabled && !cur.emotePackStandardEnabled) return
+    set({ emotePackFireWispEnabled: enabled })
+    persist(get())
+  },
+  setEmotePackUserNip30Enabled: (emotePackUserNip30Enabled) => {
+    set({ emotePackUserNip30Enabled })
+    persist(get())
+  },
+  setExternalZapWallet: (externalZapWallet) => {
+    if (!isValidExternalZapWalletId(externalZapWallet)) return
+    set({ externalZapWallet })
+    persist(get())
+  },
+  setPreferredZapMethod: (preferredZapMethod) => {
+    if (!isValidPreferredZapMethod(preferredZapMethod)) return
+    set({ preferredZapMethod })
     persist(get())
   },
   setClientTagEnabled: (clientTagEnabled) => {

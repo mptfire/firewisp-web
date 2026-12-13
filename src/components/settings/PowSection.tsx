@@ -23,6 +23,7 @@ export function PowSection({ isOpen, onToggle }: PowSectionProps) {
       id="pow"
       title="NIP-13 Anti-Spam Proof-of-Work"
       icon={Cpu}
+      accent="network"
       badge={
         <span className="text-[11px] text-fw-muted">
           {notePowEnabled ? `${notePowBits}b` : 'Off'} /{' '}

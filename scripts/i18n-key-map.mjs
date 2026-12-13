@@ -266,6 +266,7 @@ export const ANDROID_TO_WEB_KEY_MAP = {
 export const WEB_ONLY_EN_STRINGS = {
   // AppearanceSection (PA3)
   'settings.appearance': 'Appearance',
+  'settings.language_and_translation': 'Language & Translation',
   'settings.language_system': 'System Default',
   'settings.language_description': 'Interface language for menus, buttons, and dates. Instant switch, saved locally.',
   'settings.theme_palette': 'Theme Palette',

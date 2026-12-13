@@ -14,6 +14,7 @@ export function AndroidSection({ isOpen, onToggle }: AndroidSectionProps) {
       id="android"
       title="Fire Wisp for Android"
       icon={Smartphone}
+      accent="apps"
       badge={<span className="text-[11px] text-fw-muted">APK · Zapstore · GitHub</span>}
       isOpen={isOpen}
       onToggle={onToggle}

@@ -8,6 +8,7 @@ import {
   Radio,
   ChevronDown,
   ChevronUp,
+  LayoutGrid,
   Menu,
   MessageSquare,
   Play,
@@ -44,6 +45,7 @@ import { Avatar } from './Avatar'
 import { AccountSwitcher } from './AccountSwitcher'
 import { BlockClock } from './BlockClock'
 import { LiveZapsCard } from './LiveZapsCard'
+import { QuickSearchBar } from './QuickSearchBar'
 import { ThemeBrandLogo } from './ThemeBrandLogo'
 import { ProfileHoverCard } from './ProfileHoverCard'
 import { StreamTopZappersCard } from './StreamTopZappersCard'
@@ -74,6 +76,11 @@ export function Layout({ children }: { children: ReactNode }) {
   )
   const pubkey = useAuthStore((s) => s.pubkey)
   const method = useAuthStore((s) => s.method)
+  const bunkerStatus = useAuthStore((s) => s.bunkerStatus)
+  const bunkerLastPingAt = useAuthStore((s) => s.bunkerLastPingAt)
+  const bunkerError = useAuthStore((s) => s.bunkerError)
+  const pingBunker = useAuthStore((s) => s.pingBunker)
+  const reconnectBunker = useAuthStore((s) => s.reconnectBunker)
   const accounts = useAuthStore((s) => s.accounts)
   const authModalOpen = useAuthStore((s) => s.authModalOpen)
   const openAuthModal = useAuthStore((s) => s.openAuthModal)
@@ -83,9 +90,13 @@ export function Layout({ children }: { children: ReactNode }) {
   const userReadRelays = useNostrStore((s) => s.userReadRelays)
   const inlineMediaPlayback = useSettingsStore((s) => s.inlineMediaPlayback)
   const setInlineMediaPlayback = useSettingsStore((s) => s.setInlineMediaPlayback)
+  const showLiveNowBar = useSettingsStore((s) => s.showLiveNowBar)
+  const setShowLiveNowBar = useSettingsStore((s) => s.setShowLiveNowBar)
   const showLiveZaps = useSettingsStore((s) => s.showLiveZaps)
+  const setShowLiveZaps = useSettingsStore((s) => s.setShowLiveZaps)
   const showBlockClock = useSettingsStore((s) => s.showBlockClock)
   const showGlobalAudio = useSettingsStore((s) => s.showGlobalAudio)
+  const setShowGlobalAudio = useSettingsStore((s) => s.setShowGlobalAudio)
   const showBookmarksNav = useSettingsStore((s) => s.showBookmarksNav)
   const hideRepliesInExplore = useSettingsStore((s) => s.hideRepliesInExplore)
   const spamFilterEnabled = useSettingsStore((s) => s.spamFilterEnabled)
@@ -277,7 +288,26 @@ export function Layout({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('nostr:accountChanged', onAccountChanged)
   }, [])
   const [relaysExpanded, setRelaysExpanded] = useState(false)
+  const [widgetsOpen, setWidgetsOpen] = useState(false)
   const [iosInstallOpen, setIosInstallOpen] = useState(false)
+
+  useEffect(() => {
+    if (method !== 'bunker' || typeof window === 'undefined' || typeof document === 'undefined') {
+      return
+    }
+    const maybePing = () => {
+      if (document.hidden) return
+      if (!bunkerLastPingAt || Date.now() - bunkerLastPingAt > 15_000) {
+        void pingBunker()
+      }
+    }
+    document.addEventListener('visibilitychange', maybePing)
+    window.addEventListener('online', maybePing)
+    return () => {
+      document.removeEventListener('visibilitychange', maybePing)
+      window.removeEventListener('online', maybePing)
+    }
+  }, [method, bunkerLastPingAt, pingBunker])
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false)
   const mobileMoreBtnRef = useRef<HTMLButtonElement | null>(null)
   const closeMobileMore = (restoreFocus = false) => {
@@ -418,7 +448,7 @@ export function Layout({ children }: { children: ReactNode }) {
         className={`w-full ${isTheaterMode ? 'max-w-[1680px]' : 'max-w-[1440px]'} flex min-h-dvh`}
       >
         {/* Left Sidebar (desktop) */}
-        <aside className="hidden md:flex flex-col w-60 shrink-0 border-r border-fw-outline-variant px-3 py-4 sticky top-0 h-dvh overflow-y-auto gap-3.5">
+        <aside className="hidden md:flex flex-col w-60 shrink-0 border-r border-fw-outline-variant px-3 py-4 sticky top-0 h-dvh overflow-y-auto fw-no-scrollbar gap-3.5">
           <div>
             <div className="fw-flame-box mb-4 group">
               <div className="fw-flame-box-inner flex items-center gap-2.5 px-3 py-2.5">
@@ -504,7 +534,7 @@ export function Layout({ children }: { children: ReactNode }) {
               <div className="text-xs text-fw-text-secondary space-y-1">
                 {!relaysExpanded ? (
                   <div className="flex items-center justify-between gap-2">
-                    <span className="truncate font-mono text-[10px]">
+                    <span className="truncate font-mono text-[11px]">
                       {userReadRelays.length > 0
                         ? `${userReadRelays.length} NIP-65 + Fire Wisp`
                         : 'relay.firewisp.de'}
@@ -528,7 +558,7 @@ export function Layout({ children }: { children: ReactNode }) {
                               : 'bg-red-500/10'
                         }`}
                       >
-                        <span className="truncate font-mono text-[10px] text-fw-text-secondary">
+                        <span className="truncate font-mono text-[11px] text-fw-text-secondary">
                           {url.replace(/^wss?:\/\//, '')}
                         </span>
                         <span
@@ -544,9 +574,52 @@ export function Layout({ children }: { children: ReactNode }) {
                     ))}
                   </div>
                 )}
+                {method === 'bunker' && bunkerStatus && (
+                  <div
+                    className="flex items-center justify-between gap-1.5 pt-1 text-[11px]"
+                    title={bunkerError || 'NIP-46 remote bunker signer connection status'}
+                  >
+                    <span className="flex items-center gap-1.5 min-w-0">
+                      <span
+                        className={`w-2 h-2 rounded-full shrink-0 ${
+                          bunkerStatus === 'connected'
+                            ? 'bg-emerald-400'
+                            : bunkerStatus === 'checking'
+                              ? 'bg-amber-400 animate-pulse'
+                              : 'bg-red-500'
+                        }`}
+                      />
+                      <span
+                        className={`truncate font-medium ${
+                          bunkerStatus === 'connected'
+                            ? 'text-fw-success-text'
+                            : bunkerStatus === 'checking'
+                              ? 'text-fw-warning-text'
+                              : 'text-fw-error-text'
+                        }`}
+                      >
+                        {bunkerStatus === 'connected'
+                          ? 'Bunker · Live'
+                          : bunkerStatus === 'checking'
+                            ? 'Bunker · Checking…'
+                            : 'Bunker · Offline'}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      disabled={bunkerStatus === 'checking'}
+                      onClick={() =>
+                        void (bunkerStatus === 'disconnected' ? reconnectBunker() : pingBunker())
+                      }
+                      className="px-1.5 py-0.5 rounded-md bg-fw-surface-0 hover:bg-fw-surface-2 border border-fw-outline-variant text-[11px] font-medium text-fw-text-secondary hover:text-fw-text disabled:opacity-50 cursor-pointer shrink-0 transition"
+                    >
+                      {bunkerStatus === 'disconnected' ? 'Reconnect' : 'Ping'}
+                    </button>
+                  </div>
+                )}
                 <div className="pt-1.5 mt-1.5 border-t border-fw-outline-variant space-y-2">
                   <div
-                    className="w-full flex items-center justify-between gap-1.5 pt-0.5 text-[10px] text-fw-text-secondary"
+                    className="w-full flex items-center justify-between gap-1.5 pt-0.5 text-[11px] text-fw-text-secondary"
                     title="Privacy switch: Inline loads stream, YouTube & music previews inside notes; Links only blocks passive Google/Apple requests until you open links"
                   >
                     <span className="flex items-center gap-1 min-w-0">
@@ -567,7 +640,7 @@ export function Layout({ children }: { children: ReactNode }) {
                         aria-pressed={inlineMediaPlayback}
                         onClick={() => setInlineMediaPlayback(true)}
                         title="Play streams, YouTube & music previews inline inside notes"
-                        className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold border transition cursor-pointer ${
+                        className={`px-1.5 py-0.5 rounded-md text-[11px] font-semibold border transition cursor-pointer ${
                           inlineMediaPlayback
                             ? 'bg-fw-primary-container border-fw-primary/50 text-fw-accent-text'
                             : 'border-transparent text-fw-muted hover:text-fw-text-secondary'
@@ -580,7 +653,7 @@ export function Layout({ children }: { children: ReactNode }) {
                         aria-pressed={!inlineMediaPlayback}
                         onClick={() => setInlineMediaPlayback(false)}
                         title="Privacy mode: blocks passive YouTube/Google & Apple iTunes requests until you open links"
-                        className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold border transition cursor-pointer inline-flex items-center gap-0.5 ${
+                        className={`px-1.5 py-0.5 rounded-md text-[11px] font-semibold border transition cursor-pointer inline-flex items-center gap-0.5 ${
                           !inlineMediaPlayback
                             ? 'bg-emerald-600/20 border-emerald-500/45 text-fw-success-text'
                             : 'border-transparent text-fw-muted hover:text-fw-text-secondary'
@@ -592,7 +665,7 @@ export function Layout({ children }: { children: ReactNode }) {
                     </div>
                   </div>
                   <div
-                    className="w-full flex items-center justify-between gap-1.5 text-[10px] text-fw-text-secondary"
+                    className="w-full flex items-center justify-between gap-1.5 text-[11px] text-fw-text-secondary"
                     title="Show (On) or hide (Off) replies in your feed"
                   >
                     <span className="flex items-center gap-1 min-w-0">
@@ -609,7 +682,7 @@ export function Layout({ children }: { children: ReactNode }) {
                         aria-pressed={showRepliesInFollows}
                         onClick={() => setShowRepliesInFollows(true)}
                         title="Show replies in your feed"
-                        className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold border transition cursor-pointer ${
+                        className={`px-1.5 py-0.5 rounded-md text-[11px] font-semibold border transition cursor-pointer ${
                           showRepliesInFollows
                             ? 'bg-emerald-600/20 border-emerald-500/45 text-fw-success-text'
                             : 'border-transparent text-fw-muted hover:text-fw-text-secondary'
@@ -622,7 +695,7 @@ export function Layout({ children }: { children: ReactNode }) {
                         aria-pressed={!showRepliesInFollows}
                         onClick={() => setShowRepliesInFollows(false)}
                         title="Hide replies in your feed"
-                        className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold border transition cursor-pointer ${
+                        className={`px-1.5 py-0.5 rounded-md text-[11px] font-semibold border transition cursor-pointer ${
                           !showRepliesInFollows
                             ? 'bg-fw-surface-3 border-fw-outline text-fw-text'
                             : 'border-transparent text-fw-muted hover:text-fw-text-secondary'
@@ -631,6 +704,58 @@ export function Layout({ children }: { children: ReactNode }) {
                         Off
                       </button>
                     </div>
+                  </div>
+                  <div className="pt-1 border-t border-fw-outline-variant/60">
+                    <button
+                      type="button"
+                      aria-expanded={widgetsOpen}
+                      onClick={() => setWidgetsOpen((v) => !v)}
+                      className="w-full flex items-center justify-between gap-1.5 text-[11px] text-fw-text-secondary hover:text-fw-text cursor-pointer"
+                    >
+                      <span className="flex items-center gap-1 min-w-0">
+                        <LayoutGrid className="w-3 h-3 text-fw-accent-text shrink-0" />
+                        <span className="truncate">Widgets</span>
+                      </span>
+                      <span className="text-[11px] text-fw-muted flex items-center gap-0.5">
+                        {[showLiveNowBar, showGlobalAudio, showLiveZaps].filter(Boolean).length}/3 on
+                        {widgetsOpen ? (
+                          <ChevronUp className="w-3 h-3" />
+                        ) : (
+                          <ChevronDown className="w-3 h-3" />
+                        )}
+                      </span>
+                    </button>
+                    {widgetsOpen && (
+                      <div className="mt-1.5 p-2 rounded-xl bg-fw-surface-0 border border-fw-outline-variant space-y-1.5 text-[11px]">
+                        <label className="flex items-center justify-between gap-2 cursor-pointer text-fw-text-secondary hover:text-fw-text">
+                          <span>Live Now bar</span>
+                          <input
+                            type="checkbox"
+                            checked={showLiveNowBar}
+                            onChange={(e) => setShowLiveNowBar(e.target.checked)}
+                            className="accent-fw-primary"
+                          />
+                        </label>
+                        <label className="flex items-center justify-between gap-2 cursor-pointer text-fw-text-secondary hover:text-fw-text">
+                          <span>Global Audio</span>
+                          <input
+                            type="checkbox"
+                            checked={showGlobalAudio}
+                            onChange={(e) => setShowGlobalAudio(e.target.checked)}
+                            className="accent-fw-primary"
+                          />
+                        </label>
+                        <label className="flex items-center justify-between gap-2 cursor-pointer text-fw-text-secondary hover:text-fw-text">
+                          <span>Live Zaps</span>
+                          <input
+                            type="checkbox"
+                            checked={showLiveZaps}
+                            onChange={(e) => setShowLiveZaps(e.target.checked)}
+                            className="accent-fw-primary"
+                          />
+                        </label>
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -768,7 +893,8 @@ export function Layout({ children }: { children: ReactNode }) {
 
         {/* Right Info Sidebar (large desktop only — unmounted on mobile/tablet so zero hidden trending queries run) */}
         {!isTheaterMode && isDesktopLg && (
-          <aside className="hidden lg:flex flex-col w-[340px] shrink-0 px-4 py-4 gap-3.5 sticky top-0 h-dvh overflow-y-auto">
+          <aside className="hidden lg:flex flex-col w-[340px] shrink-0 px-4 py-4 gap-3.5 sticky top-0 h-dvh overflow-y-auto fw-no-scrollbar">
+            <QuickSearchBar />
             {sidebarProfilePubkey ? (
               <Suspense
                 fallback={

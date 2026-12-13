@@ -7,6 +7,7 @@ import {
   Nip46BunkerSigner,
   ReadOnlySigner,
   type AuthMethod,
+  type BunkerConnectionStatus,
   type FireWispSigner,
   type SerializedBunkerSession,
 } from '../nostr/signer'
@@ -48,6 +49,9 @@ export interface AuthState {
   signer: FireWispSigner | null
   pubkey: string | null
   method: AuthMethod | null
+  bunkerStatus: BunkerConnectionStatus | null
+  bunkerLastPingAt: number | null
+  bunkerError: string | null
   sessionRestored: boolean
   hasEncryptedVault: boolean
   accounts: SavedAccountRecord[]
@@ -75,6 +79,41 @@ export interface AuthState {
   softLogout: () => void
   hardLogout: () => void
   logout: () => void
+  pingBunker: () => Promise<boolean>
+  reconnectBunker: () => Promise<boolean>
+}
+
+let unsubscribeBunkerStatus: (() => void) | null = null
+
+function bindBunkerStatus(
+  signer: FireWispSigner | null,
+  set: (partial: Partial<AuthState>) => void,
+): void {
+  if (unsubscribeBunkerStatus) {
+    unsubscribeBunkerStatus()
+    unsubscribeBunkerStatus = null
+  }
+  if (signer instanceof Nip46BunkerSigner) {
+    const initial = signer.getStatusSnapshot()
+    set({
+      bunkerStatus: initial.status,
+      bunkerLastPingAt: initial.lastPingAt,
+      bunkerError: initial.lastError,
+    })
+    unsubscribeBunkerStatus = signer.subscribeStatus((snap) => {
+      set({
+        bunkerStatus: snap.status,
+        bunkerLastPingAt: snap.lastPingAt,
+        bunkerError: snap.lastError,
+      })
+    })
+  } else {
+    set({
+      bunkerStatus: null,
+      bunkerLastPingAt: null,
+      bunkerError: null,
+    })
+  }
 }
 
 let switchTail: Promise<void> = Promise.resolve()
@@ -269,6 +308,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   signer: null,
   pubkey: null,
   method: null,
+  bunkerStatus: null,
+  bunkerLastPingAt: null,
+  bunkerError: null,
   sessionRestored: !needsAsyncRestore,
   hasEncryptedVault: hasVault(),
   accounts: readSavedAccounts(),
@@ -285,6 +327,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       if (meta.method === 'readonly' && meta.pubkey && isValidHex64(meta.pubkey)) {
         const signer = new ReadOnlySigner(meta.pubkey)
         useSettingsStore.getState().switchSettingsAccount(signer.pubkey)
+        bindBunkerStatus(signer, set)
         set({
           signer,
           pubkey: signer.pubkey,
@@ -303,6 +346,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             expectedPubkey: meta.pubkey && isValidHex64(meta.pubkey) ? meta.pubkey : undefined,
           })
           useSettingsStore.getState().switchSettingsAccount(signer.pubkey)
+          bindBunkerStatus(signer, set)
           set({
             signer,
             pubkey: signer.pubkey,
@@ -326,6 +370,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           try {
             const signer = await Nip46BunkerSigner.reconnectSession(saved)
             useSettingsStore.getState().switchSettingsAccount(signer.pubkey)
+            bindBunkerStatus(signer, set)
             set({
               signer,
               pubkey: signer.pubkey,
@@ -355,6 +400,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         pubkey: signer.pubkey,
         method: 'nip07',
       })
+      bindBunkerStatus(signer, set)
       set({
         signer,
         pubkey: signer.pubkey,
@@ -376,6 +422,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         pubkey: signer.pubkey,
         method: 'bunker',
       })
+      bindBunkerStatus(signer, set)
       set({
         signer,
         pubkey: signer.pubkey,
@@ -395,6 +442,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       pubkey: signer.pubkey,
       method: 'bunker',
     })
+    bindBunkerStatus(signer, set)
     set({
       signer,
       pubkey: signer.pubkey,
@@ -420,6 +468,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           switchAccountIfNeeded(signer.pubkey)
           get().signer?.destroy()
           writeMeta({ method: 'vault', pubkey: signer.pubkey, locked: false })
+          bindBunkerStatus(signer, set)
           set({
             signer,
             pubkey: signer.pubkey,
@@ -441,6 +490,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           switchAccountIfNeeded(signer.pubkey)
           get().signer?.destroy()
           writeMeta(null)
+          bindBunkerStatus(signer, set)
           set({
             signer,
             pubkey: signer.pubkey,
@@ -464,6 +514,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           switchAccountIfNeeded(signer.pubkey)
           get().signer?.destroy()
           writeMeta(null)
+          bindBunkerStatus(signer, set)
           set({
             signer,
             pubkey: signer.pubkey,
@@ -489,6 +540,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           pubkey: signer.pubkey,
           method: 'readonly',
         })
+        bindBunkerStatus(signer, set)
         set({
           signer,
           pubkey: signer.pubkey,
@@ -510,6 +562,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           pubkey: signer.pubkey,
           method: 'readonly',
         })
+        bindBunkerStatus(signer, set)
         set({
           signer,
           pubkey: signer.pubkey,
@@ -529,6 +582,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           switchAccountIfNeeded(signer.pubkey)
           get().signer?.destroy()
           writeMeta(null)
+          bindBunkerStatus(signer, set)
           set({
             signer,
             pubkey: signer.pubkey,
@@ -627,6 +681,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       switchAccountIfNeeded(signer.pubkey)
       get().signer?.destroy()
       writeMeta(null)
+      bindBunkerStatus(signer, set)
       set({
         signer,
         pubkey: signer.pubkey,
@@ -680,6 +735,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         switchAccountIfNeeded(signer.pubkey)
         get().signer?.destroy()
         writeMeta({ method: 'nip07', pubkey: signer.pubkey, locked: false })
+        bindBunkerStatus(signer, set)
         set({
           signer,
           pubkey: signer.pubkey,
@@ -695,6 +751,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         switchAccountIfNeeded(signer.pubkey)
         get().signer?.destroy()
         writeMeta({ method: 'readonly', pubkey: signer.pubkey, locked: false })
+        bindBunkerStatus(signer, set)
         set({
           signer,
           pubkey: signer.pubkey,
@@ -714,6 +771,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         switchAccountIfNeeded(signer.pubkey)
         get().signer?.destroy()
         writeMeta({ method: 'bunker', pubkey: signer.pubkey, locked: false })
+        bindBunkerStatus(signer, set)
         set({
           signer,
           pubkey: signer.pubkey,
@@ -740,6 +798,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           switchAccountIfNeeded(signer.pubkey)
           get().signer?.destroy()
           writeMeta({ method: 'vault', pubkey: signer.pubkey, locked: false })
+          bindBunkerStatus(signer, set)
           set({
             signer,
             pubkey: signer.pubkey,
@@ -769,6 +828,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   softLogout: () => {
     const prevMeta = readMeta()
     get().signer?.destroy()
+    bindBunkerStatus(null, set)
     useNostrStore.getState().resetUserSessionSoft()
     useListsStore.getState().resetLists()
     useSettingsStore.getState().switchSettingsAccount(null)
@@ -787,6 +847,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   hardLogout: () => {
     get().signer?.destroy()
+    bindBunkerStatus(null, set)
     useNostrStore.getState().resetUserState()
     useListsStore.getState().resetLists()
     useSettingsStore.getState().clearAllAccountSettings()
@@ -812,5 +873,21 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   logout: () => {
     get().softLogout()
+  },
+
+  pingBunker: async () => {
+    const s = get().signer
+    if (s instanceof Nip46BunkerSigner) {
+      return s.ping()
+    }
+    return false
+  },
+
+  reconnectBunker: async () => {
+    const s = get().signer
+    if (s instanceof Nip46BunkerSigner) {
+      return s.reconnect()
+    }
+    return false
   },
 }))

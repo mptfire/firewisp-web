@@ -550,3 +550,118 @@ export function blobItemToUploadResult(blob: BlossomBlobItem): BlossomUploadResu
     server: blob.server,
   }
 }
+
+export interface MirrorMediaOptions {
+  sha256?: string
+  mimeType?: string
+  fetchImpl?: typeof fetch
+}
+
+/**
+ * Mirrors a remote public HTTPS media file to the user's Blossom server.
+ * Tries BUD-04 `PUT /mirror` first, then falls back to client fetch + `uploadToBlossom`.
+ */
+export async function mirrorMediaToBlossom(
+  sourceUrl: string,
+  signer: FireWispSigner,
+  userServers: string[] = [],
+  options: MirrorMediaOptions = {},
+): Promise<BlossomUploadResult> {
+  const cleanUrl = sanitizePublicHttpsUrl(sourceUrl)
+  if (!cleanUrl) {
+    throw new Error('Cannot mirror unsafe or non-HTTPS media URL')
+  }
+  const fetchImpl = options.fetchImpl || fetch
+  const candidates = buildCandidateServers(userServers)
+  const validShaHint =
+    options.sha256 && isValidHex64(options.sha256.trim().toLowerCase())
+      ? options.sha256.trim().toLowerCase()
+      : undefined
+
+  let cachedAuthHeader: string | null = null
+  let lastError: Error = new Error('No Blossom servers available')
+
+  for (const server of candidates) {
+    try {
+      if (!cachedAuthHeader) {
+        cachedAuthHeader = await buildBlossomAuthHeader(
+          signer,
+          'upload',
+          validShaHint,
+          'Mirror media to Blossom',
+        )
+      }
+      const resp = await fetchImpl(`${server}/mirror`, {
+        method: 'PUT',
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+        headers: {
+          Authorization: cachedAuthHeader,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ url: cleanUrl }),
+      })
+      if (!resp.ok) {
+        const reason = resp.headers.get('X-Reason') || resp.statusText || `HTTP ${resp.status}`
+        lastError = new Error(`${server}/mirror: ${reason}`)
+        continue
+      }
+
+      const data = (await resp.json()) as {
+        url?: string
+        sha256?: string
+        size?: number
+        type?: string
+      }
+      const safeUrl = sanitizePublicHttpsUrl(data.url)
+      if (!safeUrl) {
+        lastError = new Error(`${server}/mirror returned an unsafe or non-HTTPS URL`)
+        continue
+      }
+      const returnedHash = (data.sha256 || '').trim().toLowerCase()
+      if (returnedHash && !isValidHex64(returnedHash)) {
+        lastError = new Error(`${server}/mirror returned an invalid SHA-256 descriptor`)
+        continue
+      }
+
+      return {
+        url: safeUrl,
+        sha256: returnedHash || validShaHint || '',
+        size: typeof data.size === 'number' && data.size > 0 ? data.size : 0,
+        type: data.type || options.mimeType || 'application/octet-stream',
+        server,
+      }
+    } catch (err) {
+      lastError = err instanceof Error ? err : new Error(String(err))
+    }
+  }
+
+  // Fallback: fetch public URL client-side and upload directly (strips EXIF on images)
+  const srcResp = await fetchImpl(cleanUrl, {
+    credentials: 'omit',
+    referrerPolicy: 'no-referrer',
+  })
+  if (!srcResp.ok) {
+    throw new Error(
+      `Mirror failed (${lastError.message}); source fetch returned HTTP ${srcResp.status}`,
+    )
+  }
+  const declaredLen = Number(srcResp.headers.get('content-length') || '0')
+  if (Number.isFinite(declaredLen) && declaredLen > MAX_BLOSSOM_UPLOAD_BYTES) {
+    throw new Error('Remote media exceeds the 10 MB Blossom limit')
+  }
+  const blob = await srcResp.blob()
+  if (blob.size === 0) {
+    throw new Error('Remote media returned an empty payload')
+  }
+  if (blob.size > MAX_BLOSSOM_UPLOAD_BYTES) {
+    throw new Error('Remote media exceeds the 10 MB Blossom limit')
+  }
+  const effectiveMime =
+    blob.type ||
+    srcResp.headers.get('content-type')?.split(';')[0]?.trim() ||
+    options.mimeType ||
+    'application/octet-stream'
+
+  return uploadToBlossom(blob, effectiveMime, signer, userServers, fetchImpl)
+}

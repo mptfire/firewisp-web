@@ -26,6 +26,7 @@ import {
 import {
   applyDeletionEvent,
   createEmptyDeletionState,
+  getEventAddressCoordinate,
   isEventDeleted as checkEventDeleted,
   makeScopedDeletionKey,
 } from '../nostr/deletions'
@@ -68,11 +69,20 @@ import { buildBlockHeightTag, getBlockTipForTag } from '../blockClock'
 import { extractEventHashtags, extractReplyRefs } from '../nostr/content'
 import { extractMentionPubkeysFromContent } from '../nostr/mentions'
 import {
-  appendBuiltinNip30EmojiTags,
+  appendNip30EmojiTags,
   extractNip30EmojiUrl,
   extractShortcode,
   getBuiltinEmoteByKey,
 } from '../nostr/customEmotes'
+import {
+  buildUserNip30EmojiLookup,
+  KIND_EMOJI_SET,
+  KIND_USER_EMOJI_LIST,
+  MAX_USER_EMOJI_PACKS,
+  parseEmojiSetEvent,
+  parseUserEmojiListEvent,
+  type UserNip30Pack,
+} from '../emotes/userEmojiPacks'
 import { clearRecentEmotes } from '../../hooks/useEmoteInput'
 import { clearArchiveCache } from '../nostr/archiveSearch'
 import { extractQuoteTagsFromContent } from '../nostr/quote'
@@ -261,6 +271,9 @@ export interface NostrState {
   muteListSyncStatus: 'idle' | 'syncing' | 'synced' | 'locked' | 'empty'
   muteListHasRemoteEncrypted: boolean
   muteListPublishing: boolean
+  userEmojiPacks: UserNip30Pack[]
+  userEmojiLookup: Record<string, string>
+  userEmojiPacksLoading: boolean
   dms: DecryptedDm[]
 
   loadingFeed: boolean
@@ -318,6 +331,8 @@ export interface NostrState {
   }) => Promise<Event>
   toggleLike: (target: Event, emoji?: string, customEmojiUrl?: string) => Promise<void>
   toggleRepost: (target: Event) => Promise<void>
+  deleteOwnNote: (target: Event, reason?: string) => Promise<boolean>
+  loadUserEmojiPacks: (pubkey?: string) => Promise<void>
   toggleFollow: (targetPubkey: string) => Promise<void>
   followMany: (targetPubkeys: readonly string[]) => Promise<number>
   toggleBookmark: (eventId: string) => Promise<void>
@@ -968,6 +983,9 @@ export const useNostrStore = create<NostrState>((set, get) => ({
   muteListSyncStatus: 'idle',
   muteListHasRemoteEncrypted: false,
   muteListPublishing: false,
+  userEmojiPacks: [],
+  userEmojiLookup: {},
+  userEmojiPacksLoading: false,
   dms: [],
 
   loadingFeed: false,
@@ -1155,6 +1173,9 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       muteListSyncStatus: 'idle',
       muteListHasRemoteEncrypted: false,
       muteListPublishing: false,
+      userEmojiPacks: [],
+      userEmojiLookup: {},
+      userEmojiPacksLoading: false,
       dms: [],
     }))
   },
@@ -1289,6 +1310,9 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       muteListSyncStatus: 'idle',
       muteListHasRemoteEncrypted: false,
       muteListPublishing: false,
+      userEmojiPacks: [],
+      userEmojiLookup: {},
+      userEmojiPacksLoading: false,
       dms: [],
     }))
   },
@@ -2172,6 +2196,8 @@ export const useNostrStore = create<NostrState>((set, get) => ({
           : {}),
         followsLoaded: true,
       }))
+
+      void get().loadUserEmojiPacks(pubkey)
 
       if (nextFollows && nextFollows.length > 0) {
         void get().fetchProfiles([pubkey, ...nextFollows.slice(0, 100)])
@@ -4518,8 +4544,8 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       }
     }
 
-    // Attach NIP-30 `emoji` tags for any built-in Fire Wisp `:fw_*:` shortcodes in the note
-    appendBuiltinNip30EmojiTags(cleanedContent, tags)
+    // Attach NIP-30 `emoji` tags for built-in `:fw_*:` and user NIP-30 emoji packs in the note
+    appendNip30EmojiTags(cleanedContent, tags, get().userEmojiLookup)
 
     if (settings.clientTagEnabled) {
       tags.push(['client', CLIENT_TAG_VALUE])
@@ -4729,6 +4755,187 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       await nostrPool.publish(writeRelays, repost)
     }
     set({ toastMessage: 'Reposted' })
+  },
+
+  deleteOwnNote: async (target, reason = 'Deleted by author') => {
+    const signer = useAuthStore.getState().signer
+    if (!signer?.canSign) {
+      useAuthStore.getState().openAuthModal()
+      return false
+    }
+    if (target.kind === 5) {
+      set({ toastMessage: 'Deletion events cannot be deleted per NIP-09' })
+      return false
+    }
+    if (target.pubkey.toLowerCase() !== signer.pubkey.toLowerCase()) {
+      set({ toastMessage: 'Only the note author can request deletion' })
+      return false
+    }
+
+    const tags: string[][] = [
+      ['e', target.id],
+      ['k', String(target.kind)],
+    ]
+    const coord = getEventAddressCoordinate(target)
+    if (coord) {
+      tags.push(['a', coord])
+    }
+
+    const signed = await signer.signEvent({
+      kind: 5,
+      created_at: Math.floor(Date.now() / 1000),
+      tags,
+      content: reason.trim(),
+    })
+
+    get().ingestEvent(signed)
+    // Ensure target ID is purged from all feed slices & notifications even if it wasn't cached in `events`
+    set((s) => {
+      const nextConfirmed = s.confirmedDeletedIds[target.id]
+        ? s.confirmedDeletedIds
+        : { ...s.confirmedDeletedIds, [target.id]: true as const }
+      const nextNotifications = s.notificationIds.includes(target.id)
+        ? s.notificationIds.filter((id) => id !== target.id)
+        : s.notificationIds
+      return {
+        confirmedDeletedIds: nextConfirmed,
+        deletedEventIds: nextConfirmed,
+        notificationIds: nextNotifications,
+        ...filterAllFeedSlices(s, (id) => id !== target.id),
+      }
+    })
+
+    const settings = useSettingsStore.getState()
+    const writeRelays = normalizeRelayUrls(
+      [...settings.getWriteRelays(), ...get().userWriteRelays, FIREWISP_RELAY],
+      12,
+    )
+    const results = await nostrPool.publish(writeRelays, signed)
+    const okCount = results.filter((r) => r.ok).length
+    set({
+      toastMessage:
+        okCount > 0
+          ? `Deletion request sent to ${okCount}/${writeRelays.length} relays (relays may retain copies)`
+          : 'Warning: relays did not confirm deletion request',
+    })
+    return okCount > 0
+  },
+
+  loadUserEmojiPacks: async (explicitPubkey) => {
+    const targetPubkey = (explicitPubkey ?? useAuthStore.getState().pubkey ?? '').trim().toLowerCase()
+    if (!isValidHex64(targetPubkey)) return
+    const isSameAccount = () =>
+      (useAuthStore.getState().pubkey?.trim().toLowerCase() ?? '') === targetPubkey
+
+    set({ userEmojiPacksLoading: true })
+    try {
+      const settings = useSettingsStore.getState()
+      const relays = normalizeRelayUrls(
+        [FIREWISP_RELAY, ...settings.getReadRelays(), ...get().userReadRelays],
+        10,
+      )
+      if (relays.length === 0) return
+
+      const initialEvents = await nostrPool.queryFast(
+        relays,
+        [
+          { kinds: [KIND_USER_EMOJI_LIST], authors: [targetPubkey], limit: 3 },
+          { kinds: [KIND_EMOJI_SET], authors: [targetPubkey], limit: MAX_USER_EMOJI_PACKS },
+        ],
+        { maxWaitMs: 3000, eoseGraceMs: 400, minEoseRelays: 1 },
+      )
+      if (!isSameAccount()) return
+
+      const listEvents: Event[] = []
+      const ownedSetEvents: Event[] = []
+      for (const ev of initialEvents) {
+        if (ev.kind === KIND_USER_EMOJI_LIST) listEvents.push(ev as Event)
+        else if (ev.kind === KIND_EMOJI_SET) ownedSetEvents.push(ev as Event)
+      }
+
+      const latestList = pickLatestReplaceable(listEvents)
+      const parsedList = latestList
+        ? parseUserEmojiListEvent(latestList)
+        : { inlineEmojis: [], setRefs: [] }
+
+      const packsById = new Map<string, UserNip30Pack>()
+      if (parsedList.inlineEmojis.length > 0) {
+        const listPackId = `list:${targetPubkey}`
+        packsById.set(listPackId, {
+          id: listPackId,
+          title: 'Personal Emojis',
+          authorPubkey: targetPubkey,
+          emojis: parsedList.inlineEmojis,
+        })
+      }
+
+      for (const setEv of pickLatestParameterizedReplaceable(ownedSetEvents).values()) {
+        const pack = parseEmojiSetEvent(setEv)
+        if (pack) packsById.set(pack.id, pack)
+      }
+
+      const missingRefs = parsedList.setRefs.filter(
+        (ref) => !packsById.has(`30030:${ref.pubkey}:${ref.dTag}`),
+      )
+      if (missingRefs.length > 0) {
+        const extraRelays = normalizeRelayUrls(
+          [
+            ...relays,
+            ...missingRefs.map((r) => r.relay).filter((r): r is string => Boolean(r)),
+          ],
+          12,
+        )
+        const setFilters: Filter[] = missingRefs.slice(0, MAX_USER_EMOJI_PACKS).map((ref) => ({
+          kinds: [KIND_EMOJI_SET],
+          authors: [ref.pubkey],
+          '#d': [ref.dTag],
+          limit: 2,
+        }))
+        const referencedEvents = await nostrPool.queryFast(extraRelays, setFilters, {
+          maxWaitMs: 3000,
+          eoseGraceMs: 400,
+          minEoseRelays: 1,
+        })
+        if (!isSameAccount()) return
+        for (const setEv of pickLatestParameterizedReplaceable(referencedEvents as Event[]).values()) {
+          const pack = parseEmojiSetEvent(setEv)
+          if (pack) packsById.set(pack.id, pack)
+        }
+      }
+
+      const orderedPacks: UserNip30Pack[] = []
+      const seenIds = new Set<string>()
+      const listPack = packsById.get(`list:${targetPubkey}`)
+      if (listPack) {
+        orderedPacks.push(listPack)
+        seenIds.add(listPack.id)
+      }
+      for (const ref of parsedList.setRefs) {
+        const coord = `30030:${ref.pubkey}:${ref.dTag}`
+        const pack = packsById.get(coord)
+        if (pack && !seenIds.has(coord)) {
+          orderedPacks.push(pack)
+          seenIds.add(coord)
+        }
+      }
+      for (const pack of packsById.values()) {
+        if (orderedPacks.length >= MAX_USER_EMOJI_PACKS) break
+        if (!seenIds.has(pack.id)) {
+          orderedPacks.push(pack)
+          seenIds.add(pack.id)
+        }
+      }
+
+      const userEmojiLookup = buildUserNip30EmojiLookup(orderedPacks)
+      if (!isSameAccount()) return
+      set({ userEmojiPacks: orderedPacks, userEmojiLookup })
+    } catch {
+      // keep existing packs on transient relay failure
+    } finally {
+      if (isSameAccount()) {
+        set({ userEmojiPacksLoading: false })
+      }
+    }
   },
 
   toggleFollow: async (targetPubkey) => {

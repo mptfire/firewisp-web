@@ -30,7 +30,7 @@ import { AppearanceSection } from '../components/settings/AppearanceSection'
 import { TranslationSection } from '../components/settings/TranslationSection'
 import { BlossomSection } from '../components/settings/BlossomSection'
 import { PowSection } from '../components/settings/PowSection'
-import { SettingsSection } from '../components/settings/SettingsSection'
+import { SettingsSection, type SettingsGroupAccent } from '../components/settings/SettingsSection'
 import { WalletSection } from '../components/settings/WalletSection'
 import { WotStatsCard } from '../components/settings/WotStatsCard'
 import { formatRelativeTime } from '../lib/format'
@@ -59,6 +59,58 @@ import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { useWotStore } from '../lib/store/useWotStore'
 import { sanitizePublicRelayUrl, sanitizeRelayUrl } from '../lib/sanitize'
 
+type SettingsGroupId = 'all' | SettingsGroupAccent
+
+const SETTINGS_GROUP_PILLS: ReadonlyArray<{
+  id: SettingsGroupId
+  label: string
+  dotClass?: string
+}> = [
+  { id: 'all', label: 'All' },
+  { id: 'interface', label: 'Interface', dotClass: 'bg-fw-primary' },
+  { id: 'network', label: 'Network & Zaps', dotClass: 'bg-sky-400' },
+  { id: 'safety', label: 'Safety & Data', dotClass: 'bg-emerald-400' },
+  { id: 'apps', label: 'Apps', dotClass: 'bg-violet-400' },
+]
+
+const GROUP_HEADER_BARS: Record<
+  SettingsGroupAccent,
+  { title: string; barClass: string; textClass: string }
+> = {
+  interface: {
+    title: 'Interface & Personalization',
+    barClass: 'bg-fw-primary',
+    textClass: 'text-fw-accent-text',
+  },
+  network: {
+    title: 'Network, Media & Zaps',
+    barClass: 'bg-sky-400',
+    textClass: 'text-sky-400',
+  },
+  safety: {
+    title: 'Trust, Safety & Data',
+    barClass: 'bg-emerald-400',
+    textClass: 'text-fw-success-text',
+  },
+  apps: {
+    title: 'Apps & Info',
+    barClass: 'bg-violet-400',
+    textClass: 'text-violet-400',
+  },
+}
+
+function SettingsGroupBanner({ group }: { group: SettingsGroupAccent }) {
+  const cfg = GROUP_HEADER_BARS[group]
+  return (
+    <div className="px-4 py-2 bg-fw-surface-1/60 flex items-center gap-2">
+      <span aria-hidden="true" className={`w-2 h-2 rounded-full ${cfg.barClass}`} />
+      <h2 className={`text-[11px] font-bold uppercase tracking-wider ${cfg.textClass}`}>
+        {cfg.title}
+      </h2>
+    </div>
+  )
+}
+
 function relayHealthRow(st: string | undefined): string {
   if (st === 'connected') return 'bg-emerald-500/10 border-emerald-500/35'
   if (st === 'connecting') return 'bg-amber-500/10 border-amber-500/35'
@@ -85,6 +137,9 @@ export function SettingsPage() {
   const muteListSyncStatus = useNostrStore((s) => s.muteListSyncStatus)
   const muteListHasRemoteEncrypted = useNostrStore((s) => s.muteListHasRemoteEncrypted)
   const muteListPublishing = useNostrStore((s) => s.muteListPublishing)
+  const userEmojiPacks = useNostrStore((s) => s.userEmojiPacks)
+  const userEmojiPacksLoading = useNostrStore((s) => s.userEmojiPacksLoading)
+  const loadUserEmojiPacks = useNostrStore((s) => s.loadUserEmojiPacks)
   const signer = useAuthStore((s) => s.signer)
   const pubkey = useAuthStore((s) => s.pubkey)
   const authMethod = useAuthStore((s) => s.method)
@@ -101,9 +156,12 @@ export function SettingsPage() {
   const [wordListInput, setWordListInput] = useState('')
   const [wordListBusy, setWordListBusy] = useState(false)
   const [wordListStatus, setWordListStatus] = useState<{ ok: boolean; text: string } | null>(null)
+  const [activeGroup, setActiveGroup] = useState<SettingsGroupId>('all')
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({ appearance: true })
   const toggleSection = (id: string) =>
     setOpenSections((prev) => ({ ...prev, [id]: !prev[id] }))
+  const showGroup = (group: SettingsGroupAccent) =>
+    activeGroup === 'all' || activeGroup === group
   const [mutedUsersOpen, setMutedUsersOpen] = useState(false)
   const [privateMutedUsersOpen, setPrivateMutedUsersOpen] = useState(false)
   const [mutedTagsOpen, setMutedTagsOpen] = useState(false)
@@ -553,29 +611,67 @@ export function SettingsPage() {
         )}
       </div>
 
-      {/* Appearance (5 themes + Ember Light + 6 paired accents) */}
-      <AppearanceSection
-        isOpen={Boolean(openSections['appearance'])}
-        onToggle={toggleSection}
-      />
-
-      {/* Offline note translation (P5): mode, target language, auto-translate,
-          active downloads with cancel, installed models with delete, storage used */}
-      <TranslationSection />
-
-      {/* Optional Feed Tabs */}
-      <SettingsSection
-        id="feed-tabs"
-        title="Feed Tabs"
-        icon={LayoutGrid}
-        badge={
-          <span className="text-[11px] text-fw-muted">
-            {enabledFeedOptionsCount} active
-          </span>
-        }
-        isOpen={Boolean(openSections['feed-tabs'])}
-        onToggle={toggleSection}
+      {/* Group filter pills */}
+      <div
+        role="tablist"
+        aria-label="Settings categories"
+        className="px-4 py-2.5 flex flex-wrap items-center gap-1.5 bg-fw-surface-1/40"
       >
+        {SETTINGS_GROUP_PILLS.map((pill) => {
+          const active = activeGroup === pill.id
+          return (
+            <button
+              key={pill.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setActiveGroup(pill.id)}
+              className={`px-2.5 py-1 rounded-full border text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer ${
+                active
+                  ? 'bg-fw-primary-container border-fw-primary text-fw-text'
+                  : 'bg-fw-surface-1 border-fw-outline-variant text-fw-text-secondary hover:bg-fw-surface-2 hover:text-fw-text'
+              }`}
+            >
+              {pill.dotClass && (
+                <span aria-hidden="true" className={`w-2 h-2 rounded-full ${pill.dotClass}`} />
+              )}
+              <span>{pill.label}</span>
+            </button>
+          )
+        })}
+      </div>
+
+      {/* Group 1: Interface & Personalization */}
+      {showGroup('interface') && (
+        <>
+          <SettingsGroupBanner group="interface" />
+
+          {/* Appearance (5 themes + Ember Light + 6 paired accents) */}
+          <AppearanceSection
+            isOpen={Boolean(openSections['appearance'])}
+            onToggle={toggleSection}
+          />
+
+          {/* Unified Language & Note Translation */}
+          <TranslationSection
+            isOpen={Boolean(openSections['language-translation'])}
+            onToggle={toggleSection}
+          />
+
+          {/* Optional Feed Tabs */}
+          <SettingsSection
+            id="feed-tabs"
+            title="Feed Tabs"
+            icon={LayoutGrid}
+            accent="interface"
+            badge={
+              <span className="text-[11px] text-fw-muted">
+                {enabledFeedOptionsCount} active
+              </span>
+            }
+            isOpen={Boolean(openSections['feed-tabs'])}
+            onToggle={toggleSection}
+          >
         <p className="text-xs text-fw-muted">
           For You, Follows, and your selected sidebar feed (Trending / Extended / Explore / Wisp Relay) are always shown. Enable extra tabs below to pin multiple at once.
         </p>
@@ -732,6 +828,78 @@ export function SettingsPage() {
             className="accent-fw-primary"
           />
         </label>
+
+        <div className="p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant space-y-2.5 text-xs">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div>
+              <div className="font-medium text-fw-text">Emote Packs</div>
+              <div className="text-fw-muted">
+                Choose your default reaction &amp; composer picker tab and which packs appear.
+              </div>
+            </div>
+            <select
+              id="fw-setting-default-emote-pack"
+              value={settings.defaultEmotePack}
+              onChange={(e) =>
+                settings.setDefaultEmotePack(
+                  e.target.value as 'standard' | 'firewisp' | 'custom',
+                )
+              }
+              aria-label="Default emote pack"
+              className="px-2.5 py-1.5 rounded-lg bg-fw-surface-0 border border-fw-outline-variant text-xs text-fw-text focus:outline-none focus:border-fw-primary cursor-pointer"
+            >
+              <option value="standard">Standard Emoji (Default)</option>
+              <option value="firewisp">Fire Wisp Emotes</option>
+              <option value="custom">My Nostr Packs (NIP-30)</option>
+            </select>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <label className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-fw-surface-0 border border-fw-outline-variant cursor-pointer">
+              <span className="text-fw-text font-medium">Standard Emoji</span>
+              <input
+                id="fw-setting-emote-standard"
+                type="checkbox"
+                checked={settings.emotePackStandardEnabled}
+                onChange={(e) => settings.setEmotePackStandardEnabled(e.target.checked)}
+                className="accent-fw-primary"
+              />
+            </label>
+            <label className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-fw-surface-0 border border-fw-outline-variant cursor-pointer">
+              <span className="text-fw-text font-medium">Fire Wisp (34)</span>
+              <input
+                id="fw-setting-emote-firewisp"
+                type="checkbox"
+                checked={settings.emotePackFireWispEnabled}
+                onChange={(e) => settings.setEmotePackFireWispEnabled(e.target.checked)}
+                className="accent-fw-primary"
+              />
+            </label>
+            <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-fw-surface-0 border border-fw-outline-variant">
+              <label className="flex items-center gap-2 cursor-pointer min-w-0">
+                <input
+                  id="fw-setting-emote-custom"
+                  type="checkbox"
+                  checked={settings.emotePackUserNip30Enabled}
+                  onChange={(e) => settings.setEmotePackUserNip30Enabled(e.target.checked)}
+                  className="accent-fw-primary"
+                />
+                <span className="text-fw-text font-medium truncate">
+                  My Packs ({userEmojiPacks.length})
+                </span>
+              </label>
+              {pubkey && (
+                <button
+                  type="button"
+                  disabled={userEmojiPacksLoading}
+                  onClick={() => void loadUserEmojiPacks(pubkey)}
+                  className="px-2 py-0.5 rounded bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant text-[11px] font-medium text-fw-accent-text disabled:opacity-50 cursor-pointer shrink-0"
+                >
+                  {userEmojiPacksLoading ? '…' : 'Sync'}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
 
         <label className="flex items-center justify-between gap-3 text-xs p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
           <div className="space-y-0.5">
@@ -936,22 +1104,366 @@ export function SettingsPage() {
           />
         </label>
       </SettingsSection>
+        </>
+      )}
 
-      {/* Web of Trust (WoT) */}
-      <SettingsSection
-        id="wot"
-        title="Web of Trust (WoT)"
-        icon={ShieldCheck}
-        badge={
-          <span className="text-[11px] text-fw-success-text">
-            {pubkey
-              ? `${follows.length} follows · ${wotTrustedCount.toLocaleString()} 2-hop`
-              : 'Sign in'}
-          </span>
-        }
-        isOpen={Boolean(openSections['wot'])}
-        onToggle={toggleSection}
-      >
+      {/* Group 2: Network, Media & Zaps */}
+      {showGroup('network') && (
+        <>
+          <SettingsGroupBanner group="network" />
+
+          {/* Relays */}
+          <SettingsSection
+            id="relays"
+            title="Nostr Relays"
+            icon={Radio}
+            accent="network"
+            badge={
+              <span className="text-[11px] text-fw-muted">
+                {settings.relays.length} relays
+              </span>
+            }
+            isOpen={Boolean(openSections['relays'])}
+            onToggle={toggleSection}
+          >
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={settings.resetRelays}
+            className="text-xs text-fw-muted hover:text-fw-text flex items-center gap-1 cursor-pointer"
+          >
+            <RotateCcw className="w-3 h-3" /> Reset defaults
+          </button>
+        </div>
+
+        <label className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl bg-fw-surface-1 border border-fw-outline-variant text-xs cursor-pointer">
+          <div>
+            <div className="font-medium text-fw-text">NIP-65 Outbox Routing</div>
+            <div className="text-fw-muted">
+              Route feeds and replies using authors&apos; declared NIP-65 write/read relays. Turn OFF for Strict Read Relays Only.
+            </div>
+          </div>
+          <input
+            id="fw-setting-outbox-routing"
+            name="setting-outbox-routing"
+            type="checkbox"
+            checked={settings.outboxRoutingEnabled}
+            onChange={(e) => settings.setOutboxRoutingEnabled(e.target.checked)}
+            className="accent-fw-primary"
+          />
+        </label>
+
+        <div className="space-y-1.5">
+          {settings.relays.map((r) => {
+            const st = relayStatuses[r.url]
+            const dot =
+              st === 'connected'
+                ? 'bg-emerald-400'
+                : st === 'connecting'
+                  ? 'bg-amber-400'
+                  : 'bg-fw-surface-3'
+            return (
+              <div
+                key={r.url}
+                className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs ${relayHealthRow(st)}`}
+                title={st === 'connected' ? 'Connected' : st === 'connecting' ? 'Connecting…' : 'Offline / unreachable'}
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className={`w-2 h-2 rounded-full shrink-0 ${dot}`} />
+                  <span className="font-mono truncate">{r.url}</span>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    onClick={() => settings.toggleRelayMode(r.url, 'read')}
+                    className={`px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer ${
+                      r.read ? 'bg-fw-primary/20 text-fw-accent-text' : 'bg-fw-surface-2 text-fw-muted'
+                    }`}
+                  >
+                    R
+                  </button>
+                  <button
+                    onClick={() => settings.toggleRelayMode(r.url, 'write')}
+                    className={`px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer ${
+                      r.write ? 'bg-emerald-500/20 text-fw-success-text' : 'bg-fw-surface-2 text-fw-muted'
+                    }`}
+                  >
+                    W
+                  </button>
+                  <button
+                    onClick={() => settings.removeRelay(r.url)}
+                    className="p-1 text-fw-muted hover:text-fw-error-text cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (settings.addRelay(newRelay)) {
+              setNewRelay('')
+              setConfirmRelayDrop(false)
+            }
+          }}
+          className="flex gap-2"
+        >
+          <input
+            id="fw-setting-add-relay"
+            name="setting-add-relay"
+            type="text"
+            value={newRelay}
+            onChange={(e) => setNewRelay(e.target.value)}
+            placeholder="wss://relay.example.com"
+            className="flex-1 px-3 py-2 rounded-xl bg-fw-surface-1 border border-fw-outline-variant text-xs font-mono focus:outline-none focus:border-fw-primary"
+          />
+          <button
+            type="submit"
+            className="px-3.5 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-xs font-semibold flex items-center gap-1 cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" /> Add
+          </button>
+        </form>
+
+        {authMethod === 'nip07' && typeof window !== 'undefined' && typeof window.nostr?.getRelays === 'function' && (
+          <div className="flex items-center justify-between gap-2 pt-1">
+            <span className="text-[11px] text-fw-muted">
+              Optional: pull relays configured inside your NIP-07 extension (Sidecar / Alby).
+            </span>
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  const extRelays = await Nip07Signer.getExtensionRelays()
+                  if (extRelays.length === 0) {
+                    setRelayPublishStatus({
+                      ok: false,
+                      text: 'No valid relays returned by NIP-07 extension.',
+                    })
+                    return
+                  }
+                  const added = settings.importRelays(extRelays)
+                  setRelayPublishStatus({
+                    ok: true,
+                    text:
+                      added > 0
+                        ? `Imported ${added} new ${added === 1 ? 'relay' : 'relays'} from NIP-07 extension.`
+                        : `Extension relays already present (${extRelays.length} checked).`,
+                  })
+                } catch (err) {
+                  setRelayPublishStatus({
+                    ok: false,
+                    text: err instanceof Error ? err.message : 'Failed to read extension relays',
+                  })
+                }
+              }}
+              className="px-3 py-1.5 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 text-xs font-medium text-fw-text-secondary shrink-0 cursor-pointer transition"
+            >
+              Import from Extension
+            </button>
+          </div>
+        )}
+
+        {/* Publish NIP-65 Relay List (kind 10002) */}
+        <div className="pt-1 space-y-2">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <span className="text-[11px] text-fw-muted">
+              Broadcast your relay list to Nostr so all clients sync your Read/Write relays (NIP-65).
+            </span>
+            <button
+              type="button"
+              disabled={publishingRelays}
+              onClick={async () => {
+                if (!signer?.canSign) {
+                  openAuthModal()
+                  return
+                }
+                if (missingNip65Relays.length > 0 && !confirmRelayDrop) {
+                  setConfirmRelayDrop(true)
+                  return
+                }
+                setConfirmRelayDrop(false)
+                setRelayPublishStatus(null)
+                setPublishingRelays(true)
+                try {
+                  const res = await publishRelayList(settings.relays)
+                  setRelayPublishStatus({
+                    ok: true,
+                    text: res.skipped
+                      ? 'Relay list already matches Nostr (no changes to publish).'
+                      : `Published ${res.publishedCount} relays (kind 10002) to ${res.okCount}/${res.totalRelays} relays.`,
+                  })
+                } catch (err) {
+                  setRelayPublishStatus({
+                    ok: false,
+                    text: err instanceof Error ? err.message : 'Failed to publish relay list',
+                  })
+                } finally {
+                  setPublishingRelays(false)
+                }
+              }}
+              className="px-3.5 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-50 text-fw-on-primary text-xs font-semibold flex items-center gap-1.5 shrink-0 transition cursor-pointer"
+            >
+              {publishingRelays ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Send className="w-3.5 h-3.5" />
+              )}
+              {publishingRelays
+                ? 'Publishing…'
+                : confirmRelayDrop
+                  ? 'Confirm Replace NIP-65'
+                  : 'Publish to Nostr (kind 10002)'}
+            </button>
+          </div>
+
+          {confirmRelayDrop && missingNip65Relays.length > 0 && (
+            <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/35 text-xs text-fw-warning-text flex items-center justify-between gap-2 flex-wrap">
+              <span>
+                Your current Nostr NIP-65 list has {missingNip65Relays.length} extra{' '}
+                {missingNip65Relays.length === 1 ? 'relay' : 'relays'} not in the editor above. Load them first or click Confirm to replace.
+              </span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    settings.importRelays(
+                      syncedNip65Relays.map((url) => ({
+                        url,
+                        read: userReadRelays.includes(url),
+                        write: userWriteRelays.includes(url),
+                      })),
+                    )
+                    setConfirmRelayDrop(false)
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-fw-warning-text font-semibold cursor-pointer"
+                >
+                  Load NIP-65 first
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmRelayDrop(false)}
+                  className="px-2 py-1 rounded-lg bg-fw-surface-2 text-fw-text-secondary hover:text-fw-text cursor-pointer"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+
+          {relayPublishStatus && (
+            <p
+              className={`text-xs ${
+                relayPublishStatus.ok ? 'text-fw-success-text' : 'text-fw-error-text'
+              }`}
+            >
+              {relayPublishStatus.text}
+            </p>
+          )}
+        </div>
+
+        {syncedNip65Relays.length > 0 && (
+          <div className="pt-2 space-y-1.5">
+            <div className="text-[11px] font-medium text-fw-muted flex items-center justify-between gap-2 flex-wrap">
+              <span>Synced from your Nostr NIP-65 list (kind 10002)</span>
+              <div className="flex items-center gap-2">
+                {missingNip65Relays.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      settings.importRelays(
+                        syncedNip65Relays.map((url) => ({
+                          url,
+                          read: userReadRelays.includes(url),
+                          write: userWriteRelays.includes(url),
+                        })),
+                      )
+                      setConfirmRelayDrop(false)
+                    }}
+                    className="px-2 py-0.5 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant text-[10px] font-semibold text-fw-accent-text flex items-center gap-1 cursor-pointer"
+                    title="Copy your published NIP-65 relays into the editable list above"
+                  >
+                    <Download className="w-3 h-3" />
+                    Load into editor ({missingNip65Relays.length})
+                  </button>
+                )}
+                <span className="text-[10px] text-fw-muted">
+                  {syncedNip65Relays.length} relays
+                </span>
+              </div>
+            </div>
+            {syncedNip65Relays.map((url) => {
+              const st = relayStatuses[url]
+              const dot =
+                st === 'connected'
+                  ? 'bg-emerald-400'
+                  : st === 'connecting'
+                    ? 'bg-amber-400'
+                    : 'bg-fw-surface-3'
+              const isR = userReadRelays.includes(url)
+              const isW = userWriteRelays.includes(url)
+              return (
+                <div
+                  key={url}
+                  className={`flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border text-xs ${relayHealthRow(st)}`}
+                  title={st === 'connected' ? 'Connected' : st === 'connecting' ? 'Connecting…' : 'Offline / unreachable'}
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className={`w-2 h-2 rounded-full shrink-0 ${dot}`} />
+                    <span className="font-mono truncate text-fw-text-secondary">{url}</span>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {isR && (
+                      <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-fw-primary/15 text-fw-accent-text">
+                        R
+                      </span>
+                    )}
+                    {isW && (
+                      <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/15 text-fw-success-text">
+                        W
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+          </SettingsSection>
+
+          {/* Blossom media servers */}
+          <BlossomSection isOpen={Boolean(openSections['blossom'])} onToggle={toggleSection} />
+
+          <WalletSection isOpen={Boolean(openSections['wallet'])} onToggle={toggleSection} />
+
+          <PowSection isOpen={Boolean(openSections['pow'])} onToggle={toggleSection} />
+        </>
+      )}
+
+      {/* Group 3: Trust, Safety & Data */}
+      {showGroup('safety') && (
+        <>
+          <SettingsGroupBanner group="safety" />
+
+          {/* Web of Trust (WoT) */}
+          <SettingsSection
+            id="wot"
+            title="Web of Trust (WoT)"
+            icon={ShieldCheck}
+            accent="safety"
+            badge={
+              <span className="text-[11px] text-fw-success-text">
+                {pubkey
+                  ? `${follows.length} follows · ${wotTrustedCount.toLocaleString()} 2-hop`
+                  : 'Sign in'}
+              </span>
+            }
+            isOpen={Boolean(openSections['wot'])}
+            onToggle={toggleSection}
+          >
         <p className="text-xs text-fw-muted">
           Local 2-hop trust graph built from your follows&apos; follow lists, persisted privately in your browser&apos;s IndexedDB for instant loading without re-crawling every session.
         </p>
@@ -1329,6 +1841,7 @@ export function SettingsPage() {
         id="backup"
         title="Backup, Export (.jsonl) & Relay Sync"
         icon={Database}
+        accent="safety"
         badge={
           <span className="text-[11px] text-fw-muted">
             {backupEvents.length > 0 ? `${backupEvents.length} cached` : '.jsonl & relay sync'}
@@ -1670,339 +2183,12 @@ export function SettingsPage() {
         )}
       </SettingsSection>
 
-      {/* Relays */}
-      <SettingsSection
-        id="relays"
-        title="Nostr Relays"
-        icon={Radio}
-        badge={
-          <span className="text-[11px] text-fw-muted">
-            {settings.relays.length} relays
-          </span>
-        }
-        isOpen={Boolean(openSections['relays'])}
-        onToggle={toggleSection}
-      >
-        <div className="flex justify-end">
-          <button
-            type="button"
-            onClick={settings.resetRelays}
-            className="text-xs text-fw-muted hover:text-fw-text flex items-center gap-1 cursor-pointer"
-          >
-            <RotateCcw className="w-3 h-3" /> Reset defaults
-          </button>
-        </div>
-
-        <label className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl bg-fw-surface-1 border border-fw-outline-variant text-xs cursor-pointer">
-          <div>
-            <div className="font-medium text-fw-text">NIP-65 Outbox Routing</div>
-            <div className="text-fw-muted">
-              Route feeds and replies using authors&apos; declared NIP-65 write/read relays. Turn OFF for Strict Read Relays Only.
-            </div>
-          </div>
-          <input
-            id="fw-setting-outbox-routing"
-            name="setting-outbox-routing"
-            type="checkbox"
-            checked={settings.outboxRoutingEnabled}
-            onChange={(e) => settings.setOutboxRoutingEnabled(e.target.checked)}
-            className="accent-fw-primary"
-          />
-        </label>
-
-        <div className="space-y-1.5">
-          {settings.relays.map((r) => {
-            const st = relayStatuses[r.url]
-            const dot =
-              st === 'connected'
-                ? 'bg-emerald-400'
-                : st === 'connecting'
-                  ? 'bg-amber-400'
-                  : 'bg-fw-surface-3'
-            return (
-              <div
-                key={r.url}
-                className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs ${relayHealthRow(st)}`}
-                title={st === 'connected' ? 'Connected' : st === 'connecting' ? 'Connecting…' : 'Offline / unreachable'}
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className={`w-2 h-2 rounded-full shrink-0 ${dot}`} />
-                  <span className="font-mono truncate">{r.url}</span>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <button
-                    onClick={() => settings.toggleRelayMode(r.url, 'read')}
-                    className={`px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer ${
-                      r.read ? 'bg-fw-primary/20 text-fw-accent-text' : 'bg-fw-surface-2 text-fw-muted'
-                    }`}
-                  >
-                    R
-                  </button>
-                  <button
-                    onClick={() => settings.toggleRelayMode(r.url, 'write')}
-                    className={`px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer ${
-                      r.write ? 'bg-emerald-500/20 text-fw-success-text' : 'bg-fw-surface-2 text-fw-muted'
-                    }`}
-                  >
-                    W
-                  </button>
-                  <button
-                    onClick={() => settings.removeRelay(r.url)}
-                    className="p-1 text-fw-muted hover:text-fw-error-text cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            )
-          })}
-        </div>
-
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (settings.addRelay(newRelay)) {
-              setNewRelay('')
-              setConfirmRelayDrop(false)
-            }
-          }}
-          className="flex gap-2"
-        >
-          <input
-            id="fw-setting-add-relay"
-            name="setting-add-relay"
-            type="text"
-            value={newRelay}
-            onChange={(e) => setNewRelay(e.target.value)}
-            placeholder="wss://relay.example.com"
-            className="flex-1 px-3 py-2 rounded-xl bg-fw-surface-1 border border-fw-outline-variant text-xs font-mono focus:outline-none focus:border-fw-primary"
-          />
-          <button
-            type="submit"
-            className="px-3.5 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-xs font-semibold flex items-center gap-1 cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" /> Add
-          </button>
-        </form>
-
-        {authMethod === 'nip07' && typeof window !== 'undefined' && typeof window.nostr?.getRelays === 'function' && (
-          <div className="flex items-center justify-between gap-2 pt-1">
-            <span className="text-[11px] text-fw-muted">
-              Optional: pull relays configured inside your NIP-07 extension (Sidecar / Alby).
-            </span>
-            <button
-              type="button"
-              onClick={async () => {
-                try {
-                  const extRelays = await Nip07Signer.getExtensionRelays()
-                  if (extRelays.length === 0) {
-                    setRelayPublishStatus({
-                      ok: false,
-                      text: 'No valid relays returned by NIP-07 extension.',
-                    })
-                    return
-                  }
-                  const added = settings.importRelays(extRelays)
-                  setRelayPublishStatus({
-                    ok: true,
-                    text:
-                      added > 0
-                        ? `Imported ${added} new ${added === 1 ? 'relay' : 'relays'} from NIP-07 extension.`
-                        : `Extension relays already present (${extRelays.length} checked).`,
-                  })
-                } catch (err) {
-                  setRelayPublishStatus({
-                    ok: false,
-                    text: err instanceof Error ? err.message : 'Failed to read extension relays',
-                  })
-                }
-              }}
-              className="px-3 py-1.5 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 text-xs font-medium text-fw-text-secondary shrink-0 cursor-pointer transition"
-            >
-              Import from Extension
-            </button>
-          </div>
-        )}
-
-        {/* Publish NIP-65 Relay List (kind 10002) */}
-        <div className="pt-1 space-y-2">
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <span className="text-[11px] text-fw-muted">
-              Broadcast your relay list to Nostr so all clients sync your Read/Write relays (NIP-65).
-            </span>
-            <button
-              type="button"
-              disabled={publishingRelays}
-              onClick={async () => {
-                if (!signer?.canSign) {
-                  openAuthModal()
-                  return
-                }
-                if (missingNip65Relays.length > 0 && !confirmRelayDrop) {
-                  setConfirmRelayDrop(true)
-                  return
-                }
-                setConfirmRelayDrop(false)
-                setRelayPublishStatus(null)
-                setPublishingRelays(true)
-                try {
-                  const res = await publishRelayList(settings.relays)
-                  setRelayPublishStatus({
-                    ok: true,
-                    text: res.skipped
-                      ? 'Relay list already matches Nostr (no changes to publish).'
-                      : `Published ${res.publishedCount} relays (kind 10002) to ${res.okCount}/${res.totalRelays} relays.`,
-                  })
-                } catch (err) {
-                  setRelayPublishStatus({
-                    ok: false,
-                    text: err instanceof Error ? err.message : 'Failed to publish relay list',
-                  })
-                } finally {
-                  setPublishingRelays(false)
-                }
-              }}
-              className="px-3.5 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-50 text-fw-on-primary text-xs font-semibold flex items-center gap-1.5 shrink-0 transition cursor-pointer"
-            >
-              {publishingRelays ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Send className="w-3.5 h-3.5" />
-              )}
-              {publishingRelays
-                ? 'Publishing…'
-                : confirmRelayDrop
-                  ? 'Confirm Replace NIP-65'
-                  : 'Publish to Nostr (kind 10002)'}
-            </button>
-          </div>
-
-          {confirmRelayDrop && missingNip65Relays.length > 0 && (
-            <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/35 text-xs text-fw-warning-text flex items-center justify-between gap-2 flex-wrap">
-              <span>
-                Your current Nostr NIP-65 list has {missingNip65Relays.length} extra{' '}
-                {missingNip65Relays.length === 1 ? 'relay' : 'relays'} not in the editor above. Load them first or click Confirm to replace.
-              </span>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    settings.importRelays(
-                      syncedNip65Relays.map((url) => ({
-                        url,
-                        read: userReadRelays.includes(url),
-                        write: userWriteRelays.includes(url),
-                      })),
-                    )
-                    setConfirmRelayDrop(false)
-                  }}
-                  className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-fw-warning-text font-semibold cursor-pointer"
-                >
-                  Load NIP-65 first
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmRelayDrop(false)}
-                  className="px-2 py-1 rounded-lg bg-fw-surface-2 text-fw-text-secondary hover:text-fw-text cursor-pointer"
-                >
-                  Cancel
-                </button>
-              </div>
-            </div>
-          )}
-
-          {relayPublishStatus && (
-            <p
-              className={`text-xs ${
-                relayPublishStatus.ok ? 'text-fw-success-text' : 'text-fw-error-text'
-              }`}
-            >
-              {relayPublishStatus.text}
-            </p>
-          )}
-        </div>
-
-        {syncedNip65Relays.length > 0 && (
-          <div className="pt-2 space-y-1.5">
-            <div className="text-[11px] font-medium text-fw-muted flex items-center justify-between gap-2 flex-wrap">
-              <span>Synced from your Nostr NIP-65 list (kind 10002)</span>
-              <div className="flex items-center gap-2">
-                {missingNip65Relays.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      settings.importRelays(
-                        syncedNip65Relays.map((url) => ({
-                          url,
-                          read: userReadRelays.includes(url),
-                          write: userWriteRelays.includes(url),
-                        })),
-                      )
-                      setConfirmRelayDrop(false)
-                    }}
-                    className="px-2 py-0.5 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant text-[10px] font-semibold text-fw-accent-text flex items-center gap-1 cursor-pointer"
-                    title="Copy your published NIP-65 relays into the editable list above"
-                  >
-                    <Download className="w-3 h-3" />
-                    Load into editor ({missingNip65Relays.length})
-                  </button>
-                )}
-                <span className="text-[10px] text-fw-muted">
-                  {syncedNip65Relays.length} relays
-                </span>
-              </div>
-            </div>
-            {syncedNip65Relays.map((url) => {
-              const st = relayStatuses[url]
-              const dot =
-                st === 'connected'
-                  ? 'bg-emerald-400'
-                  : st === 'connecting'
-                    ? 'bg-amber-400'
-                    : 'bg-fw-surface-3'
-              const isR = userReadRelays.includes(url)
-              const isW = userWriteRelays.includes(url)
-              return (
-                <div
-                  key={url}
-                  className={`flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border text-xs ${relayHealthRow(st)}`}
-                  title={st === 'connected' ? 'Connected' : st === 'connecting' ? 'Connecting…' : 'Offline / unreachable'}
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className={`w-2 h-2 rounded-full shrink-0 ${dot}`} />
-                    <span className="font-mono truncate text-fw-text-secondary">{url}</span>
-                  </div>
-                  <div className="flex items-center gap-1 shrink-0">
-                    {isR && (
-                      <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-fw-primary/15 text-fw-accent-text">
-                        R
-                      </span>
-                    )}
-                    {isW && (
-                      <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/15 text-fw-success-text">
-                        W
-                      </span>
-                    )}
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        )}
-      </SettingsSection>
-
-      {/* Blossom media servers */}
-      <BlossomSection isOpen={Boolean(openSections['blossom'])} onToggle={toggleSection} />
-
-      <PowSection isOpen={Boolean(openSections['pow'])} onToggle={toggleSection} />
-
-      <WalletSection isOpen={Boolean(openSections['wallet'])} onToggle={toggleSection} />
-
       {/* Muted Words, Hashtags & Users */}
       <SettingsSection
         id="mutes"
         title="Muted Words, Hashtags & Users"
         icon={VolumeX}
+        accent="safety"
         badge={
           <span className="text-[11px] text-fw-muted">
             {totalMutedAll > 0
@@ -2466,6 +2652,7 @@ export function SettingsPage() {
         id="privacy"
         title="Privacy & Key Backup"
         icon={Shield}
+        accent="safety"
         badge={
           <span className="text-[11px] text-fw-muted">
             Spam filter {settings.spamFilterEnabled ? 'on' : 'off'}
@@ -2721,11 +2908,18 @@ export function SettingsPage() {
           </div>
         )}
       </SettingsSection>
+        </>
+      )}
 
-      {/* Fire Wisp for Android */}
-      <AndroidSection isOpen={Boolean(openSections['android'])} onToggle={toggleSection} />
-
-      <AboutSection isOpen={Boolean(openSections['about'])} onToggle={toggleSection} />
+      {/* Group 4: Apps & Info */}
+      {showGroup('apps') && (
+        <>
+          <SettingsGroupBanner group="apps" />
+          {/* Fire Wisp for Android */}
+          <AndroidSection isOpen={Boolean(openSections['android'])} onToggle={toggleSection} />
+          <AboutSection isOpen={Boolean(openSections['about'])} onToggle={toggleSection} />
+        </>
+      )}
     </div>
   )
 }

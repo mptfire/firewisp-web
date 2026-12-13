@@ -113,22 +113,22 @@ const TrendingPostCard = memo(function TrendingPostCard({ eventId }: { eventId: 
         <div className="flex items-center gap-2 min-w-0">
           <Avatar src={profile?.picture} pubkey={ev.pubkey} name={authorName} size="sm" />
           <div className="min-w-0">
-            <div className="text-xs font-semibold text-fw-text truncate group-hover:text-fw-accent-text transition leading-tight">
+            <div className="text-[13px] font-semibold text-fw-text truncate group-hover:text-fw-accent-text transition leading-tight">
               {authorName}
             </div>
             {handle && (
-              <div className="text-[10px] text-fw-muted truncate leading-tight">{handle}</div>
+              <div className="text-xs text-fw-muted truncate leading-tight">{handle}</div>
             )}
           </div>
         </div>
-        <span className="text-[10px] text-fw-muted shrink-0 self-start pt-0.5">
+        <span className="text-[11px] text-fw-muted shrink-0 self-start pt-0.5">
           {formatRelativeTime(ev.created_at, { includeWeeks: false })}
         </span>
       </div>
 
       {/* Text snippet */}
       {snippet && (
-        <p className="text-xs text-fw-text line-clamp-3 leading-relaxed break-words">
+        <p className="text-[13px] text-fw-text line-clamp-3 leading-relaxed break-words">
           {snippet}
         </p>
       )}
@@ -169,7 +169,7 @@ const TrendingPostCard = memo(function TrendingPostCard({ eventId }: { eventId: 
               <Play className="w-4 h-4 fill-white ml-0.5" />
             </span>
           </div>
-          <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/80 text-[9px] font-bold tracking-wider uppercase text-fw-zap-text">
+          <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/80 text-[11px] font-bold tracking-wider uppercase text-fw-zap-text">
             Video
           </span>
         </div>
@@ -193,12 +193,12 @@ const TrendingPostCard = memo(function TrendingPostCard({ eventId }: { eventId: 
             </span>
           </div>
           {!youtubeThumbUrl && (
-            <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/80 text-[9px] font-semibold text-emerald-300 border border-emerald-500/35 inline-flex items-center gap-1">
+            <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/80 text-[11px] font-semibold text-emerald-300 border border-emerald-500/35 inline-flex items-center gap-1">
               <ShieldCheck className="w-2.5 h-2.5" />
               Private
             </span>
           )}
-          <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/80 text-[9px] font-bold tracking-wider uppercase text-red-400">
+          <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/80 text-[11px] font-bold tracking-wider uppercase text-red-400">
             YouTube
           </span>
         </div>
@@ -455,7 +455,7 @@ export function TrendingSidebar() {
             value={sidebarFeedMode}
             onChange={(e) => setSidebarFeedMode(e.target.value as SidebarFeedMode)}
             title="Switch right sidebar feed"
-            className="w-full min-w-0 px-2 py-1 rounded-lg bg-fw-surface-0 border border-fw-outline-variant hover:border-fw-outline text-xs font-semibold text-fw-text focus:outline-none focus:border-fw-primary truncate cursor-pointer"
+            className="w-full min-w-0 px-2 py-1 rounded-lg bg-fw-surface-0 border border-fw-outline-variant hover:border-fw-outline text-[13px] font-semibold text-fw-text focus:outline-none focus:border-fw-primary truncate cursor-pointer"
           >
             <optgroup label="Built-in" className="bg-fw-surface-1 text-fw-muted">
               {SIDEBAR_FEED_OPTIONS.map((opt) => (

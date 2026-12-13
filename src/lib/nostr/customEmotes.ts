@@ -209,12 +209,13 @@ export function searchCustomEmotes(query: string, limit = 32): CustomReactionEmo
 }
 
 /**
- * Appends NIP-30 `["emoji", shortcode, publicUrl]` tags for any built-in Fire Wisp
- * `:fw_*:` shortcodes present in `text`, avoiding duplicates and capping total tags.
+ * Appends NIP-30 `["emoji", shortcode, publicUrl]` tags for built-in `:fw_*:` emotes and
+ * optional user NIP-30 custom emoji packs present in `text`, avoiding duplicates and capping tags.
  */
-export function appendBuiltinNip30EmojiTags(
+export function appendNip30EmojiTags(
   text: string,
   tags: string[][],
+  userEmojiLookup?: Readonly<Record<string, string>>,
   maxTags = 50,
 ): void {
   if (!text) return
@@ -224,35 +225,96 @@ export function appendBuiltinNip30EmojiTags(
       existing.add(tag[1].trim().toLowerCase())
     }
   }
+  let normalizedUserLookup: Map<string, string> | null = null
+  if (userEmojiLookup) {
+    normalizedUserLookup = new Map<string, string>()
+    for (const [rawCode, rawUrl] of Object.entries(userEmojiLookup)) {
+      const lower = rawCode.trim().toLowerCase()
+      if (!lower || normalizedUserLookup.has(lower)) continue
+      const safe = sanitizePublicHttpsUrl(rawUrl)
+      if (safe) normalizedUserLookup.set(lower, safe)
+    }
+  }
+
   TEXT_SHORTCODE_SCAN_RE.lastIndex = 0
   let match: RegExpExecArray | null
   while ((match = TEXT_SHORTCODE_SCAN_RE.exec(text)) !== null) {
     if (existing.size >= maxTags) break
-    const code = match[1].toLowerCase()
+    const rawCode = match[1]
+    const code = rawCode.toLowerCase()
     if (existing.has(code)) continue
+
     const builtin = BUILTIN_BY_SHORTCODE.get(code)
-    if (!builtin || !builtin.shortcode.startsWith('fw_')) continue
-    existing.add(code)
-    tags.push(['emoji', builtin.shortcode, builtin.publicUrl])
+    if (builtin && builtin.shortcode.startsWith('fw_')) {
+      existing.add(code)
+      tags.push(['emoji', builtin.shortcode, builtin.publicUrl])
+      continue
+    }
+
+    const userUrl = normalizedUserLookup?.get(code)
+    if (userUrl) {
+      existing.add(code)
+      tags.push(['emoji', rawCode, userUrl])
+    }
   }
+}
+
+/**
+ * Appends NIP-30 `["emoji", shortcode, publicUrl]` tags for any built-in Fire Wisp
+ * `:fw_*:` shortcodes present in `text`, avoiding duplicates and capping total tags.
+ */
+export function appendBuiltinNip30EmojiTags(
+  text: string,
+  tags: string[][],
+  maxTags = 50,
+): void {
+  appendNip30EmojiTags(text, tags, undefined, maxTags)
+}
+
+/**
+ * Builds a shortcode -> image src map for built-in `:fw_*:` and optional user NIP-30 shortcodes
+ * in draft text (e.g. Composer preview).
+ */
+export function buildEmojiMapFromText(
+  text: string,
+  userEmojiLookup?: Readonly<Record<string, string>>,
+): Map<string, string> {
+  const map = new Map<string, string>()
+  if (!text) return map
+  let normalizedUserLookup: Map<string, string> | null = null
+  if (userEmojiLookup) {
+    normalizedUserLookup = new Map<string, string>()
+    for (const [rawCode, rawUrl] of Object.entries(userEmojiLookup)) {
+      const lower = rawCode.trim().toLowerCase()
+      if (!lower || normalizedUserLookup.has(lower)) continue
+      const safe = sanitizePublicHttpsUrl(rawUrl)
+      if (safe) normalizedUserLookup.set(lower, safe)
+    }
+  }
+  TEXT_SHORTCODE_SCAN_RE.lastIndex = 0
+  let match: RegExpExecArray | null
+  while ((match = TEXT_SHORTCODE_SCAN_RE.exec(text)) !== null) {
+    const rawCode = match[1]
+    if (map.has(rawCode)) continue
+    const lower = rawCode.toLowerCase()
+    const builtin = BUILTIN_BY_SHORTCODE.get(lower)
+    if (builtin && builtin.shortcode.startsWith('fw_')) {
+      map.set(rawCode, builtin.localSrc)
+      continue
+    }
+    const userUrl = normalizedUserLookup?.get(lower)
+    if (userUrl) {
+      map.set(rawCode, userUrl)
+    }
+  }
+  return map
 }
 
 /**
  * Builds a local-src emoji map for built-in `:fw_*:` shortcodes in draft text (e.g. Composer preview).
  */
 export function buildBuiltinEmojiMapFromText(text: string): Map<string, string> {
-  const map = new Map<string, string>()
-  if (!text) return map
-  TEXT_SHORTCODE_SCAN_RE.lastIndex = 0
-  let match: RegExpExecArray | null
-  while ((match = TEXT_SHORTCODE_SCAN_RE.exec(text)) !== null) {
-    const rawCode = match[1]
-    const builtin = BUILTIN_BY_SHORTCODE.get(rawCode.toLowerCase())
-    if (builtin && builtin.shortcode.startsWith('fw_') && !map.has(rawCode)) {
-      map.set(rawCode, builtin.localSrc)
-    }
-  }
-  return map
+  return buildEmojiMapFromText(text)
 }
 
 /**

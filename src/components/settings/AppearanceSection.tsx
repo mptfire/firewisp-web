@@ -1,10 +1,5 @@
-import { Check, Globe, Monitor, Moon, Palette, RotateCcw, Sun } from 'lucide-react'
-import {
-  SUPPORTED_UI_LANGUAGES,
-  useLocaleStore,
-  useT,
-  type LanguagePreference,
-} from '../../lib/i18n'
+import { Check, Monitor, Moon, Palette, RotateCcw, Sun } from 'lucide-react'
+import { useT } from '../../lib/i18n'
 import { useSettingsStore } from '../../lib/store/useSettingsStore'
 import {
   ACCENT_DEFINITIONS,
@@ -30,8 +25,6 @@ const FONT_SCALE_OPTIONS: ReadonlyArray<{ id: FontScale; labelKey: string }> = [
 /** Local-only 5-theme + Ember Light/System + OLED Pitch Black + Font Scale selector in Settings -> Appearance. */
 export function AppearanceSection({ isOpen, onToggle }: AppearanceSectionProps) {
   const t = useT()
-  const language = useLocaleStore((s) => s.language)
-  const setLanguage = useLocaleStore((s) => s.setLanguage)
   const themeId = useSettingsStore((s) => s.themeId)
   const themeMode = useSettingsStore((s) => s.themeMode)
   const themeAccent = useSettingsStore((s) => s.themeAccent)
@@ -70,6 +63,7 @@ export function AppearanceSection({ isOpen, onToggle }: AppearanceSectionProps) 
       id="appearance"
       title={t('settings.appearance')}
       icon={Palette}
+      accent="interface"
       badge={
         <span className="text-[11px] text-fw-accent-text font-medium">{badgeText}</span>
       }
@@ -77,34 +71,6 @@ export function AppearanceSection({ isOpen, onToggle }: AppearanceSectionProps) 
       onToggle={onToggle}
     >
       <div className="space-y-4">
-        {/* UI Language selector (11 languages + System Default) */}
-        <div className="p-3 rounded-xl bg-fw-surface-2 border border-fw-outline-variant flex flex-wrap items-center justify-between gap-2">
-          <div className="min-w-0">
-            <label
-              htmlFor="fw-ui-language-select"
-              className="text-xs font-semibold text-fw-text inline-flex items-center gap-1.5"
-            >
-              <Globe className="w-3.5 h-3.5 text-fw-accent-text shrink-0" />
-              <span>{t('settings.language')}</span>
-            </label>
-            <div className="text-[11px] text-fw-muted">
-              {t('settings.language_description')}
-            </div>
-          </div>
-          <select
-            id="fw-ui-language-select"
-            value={language}
-            onChange={(e) => void setLanguage(e.target.value as LanguagePreference)}
-            className="min-w-[148px] px-2.5 py-1.5 rounded-lg bg-fw-surface-3 border border-fw-outline-variant text-xs font-medium text-fw-text cursor-pointer focus:outline-none focus:ring-1 focus:ring-fw-primary"
-          >
-            {SUPPORTED_UI_LANGUAGES.map((opt) => (
-              <option key={opt.code} value={opt.code}>
-                {opt.code === 'system' ? t('settings.language_system') : opt.nativeName}
-              </option>
-            ))}
-          </select>
-        </div>
-
         {/* Theme palette selector (5 themes) */}
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">

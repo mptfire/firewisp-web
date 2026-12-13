@@ -2,9 +2,11 @@ import {
   CUSTOM_REACTION_EMOTES,
   type FireWispEmoteGroup,
 } from '../nostr/customEmotes'
+import type { UserNip30Pack } from './userEmojiPacks'
 
 export type EmoteCategory =
   | 'firewisp'
+  | 'user_pack'
   | 'bitcoin'
   | 'smileys'
   | 'gestures'
@@ -25,7 +27,9 @@ export interface CustomEmoteDef {
   localSrc: string
   smallSrc: string
   publicUrl: string
-  category: 'firewisp'
+  category: 'firewisp' | 'user_pack'
+  packId?: string
+  packTitle?: string
   keywords: readonly string[]
 }
 
@@ -34,7 +38,7 @@ export interface UnicodeEmoteDef {
   shortcode: string
   unicode: string
   label: string
-  category: Exclude<EmoteCategory, 'firewisp'>
+  category: Exclude<EmoteCategory, 'firewisp' | 'user_pack'>
   keywords: readonly string[]
 }
 
@@ -44,7 +48,7 @@ type CompactTuple = readonly [
   shortcode: string,
   unicode: string,
   label: string,
-  category: Exclude<EmoteCategory, 'firewisp'>,
+  category: Exclude<EmoteCategory, 'firewisp' | 'user_pack'>,
   keywords?: string,
 ]
 
@@ -349,13 +353,47 @@ export const UNICODE_EMOTES: readonly UnicodeEmoteDef[] = RAW_UNICODE_TUPLES.map
 
 export const ALL_EMOTES: readonly EmoteDef[] = [...FIREWISP_EMOTES, ...UNICODE_EMOTES]
 
-export function searchEmotes(query: string, limit = 12): EmoteDef[] {
+export function userPacksToEmoteDefs(packs: readonly UserNip30Pack[]): CustomEmoteDef[] {
+  const out: CustomEmoteDef[] = []
+  const seen = new Set<string>()
+  for (const pack of packs) {
+    for (const em of pack.emojis) {
+      const lower = em.shortcode.toLowerCase()
+      if (seen.has(lower)) continue
+      seen.add(lower)
+      out.push({
+        kind: 'custom',
+        id: `${pack.id}:${lower}`,
+        shortcode: em.shortcode,
+        label: em.shortcode,
+        fallback: `:${em.shortcode}:`,
+        group: 'Originals',
+        width: 128,
+        height: 128,
+        localSrc: em.url,
+        smallSrc: em.url,
+        publicUrl: em.url,
+        category: 'user_pack',
+        packId: pack.id,
+        packTitle: pack.title,
+        keywords: [lower, pack.title.toLowerCase()],
+      })
+    }
+  }
+  return out
+}
+
+export function searchAllEmotes(
+  query: string,
+  pool: readonly EmoteDef[],
+  limit = 12,
+): EmoteDef[] {
   const q = query.trim().toLowerCase()
-  if (!q) return ALL_EMOTES.slice(0, limit)
+  if (!q) return pool.slice(0, limit)
 
   const scored: Array<{ emote: EmoteDef; score: number }> = []
 
-  for (const emote of ALL_EMOTES) {
+  for (const emote of pool) {
     const sc = emote.shortcode.toLowerCase()
     const id = emote.kind === 'custom' ? emote.id.toLowerCase() : ''
     let score = 0
@@ -373,4 +411,8 @@ export function searchEmotes(query: string, limit = 12): EmoteDef[] {
 
   scored.sort((a, b) => b.score - a.score || a.emote.shortcode.localeCompare(b.emote.shortcode))
   return scored.slice(0, limit).map((s) => s.emote)
+}
+
+export function searchEmotes(query: string, limit = 12): EmoteDef[] {
+  return searchAllEmotes(query, ALL_EMOTES, limit)
 }

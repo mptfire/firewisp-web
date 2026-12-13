@@ -7,16 +7,23 @@ import {
   ChevronRight,
   ChevronUp,
   Columns2,
+  ExternalLink,
+  Mic,
   PictureInPicture2,
   Play,
   Radio,
+  X,
 } from 'lucide-react'
 import {
   encodeLiveNaddr,
+  filterActiveAudioSpaces,
   filterActiveLiveStreams,
   getStreamPrimaryPubkey,
+  isAudioOnlyLiveActivity,
   isStreamFollowed,
+  liveActivityToAudioSpace,
   sortLiveStreams,
+  type AudioSpace,
 } from '../lib/nostr/nip53'
 import { formatAudioSourceLabel, isConnectionSaveData } from '../lib/mediaAudio'
 import { useLiveStore, type LiveStreamEntry } from '../lib/store/useLiveStore'
@@ -354,10 +361,12 @@ export function LiveNowRow({
   const privateMutedPubkeys = useSettingsStore((s) => s.privateMutedPubkeys)
   const follows = useNostrStore((s) => s.follows)
   const liveStreams = useLiveStore((s) => s.liveStreams)
+  const audioSpacesMap = useLiveStore((s) => s.audioSpaces)
   const followerCounts = useLiveStore((s) => s.streamerFollowerCounts)
   const scrollRef = useRef<HTMLDivElement | null>(null)
   const [canScrollLeft, setCanScrollLeft] = useState(false)
   const [canScrollRight, setCanScrollRight] = useState(false)
+  const [spacesOpen, setSpacesOpen] = useState(false)
   const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000))
 
   // Periodically prune stale/expired streams while the tab stays open
@@ -386,6 +395,20 @@ export function LiveNowRow({
     () => sortLiveStreams(totalLiveStreams, followSet, followerCounts).slice(0, 15),
     [totalLiveStreams, followSet, followerCounts],
   )
+
+  const activeSpaces = useMemo<AudioSpace[]>(() => {
+    const merged: Record<string, AudioSpace> = { ...audioSpacesMap }
+    for (const entry of totalLiveStreams) {
+      if (isAudioOnlyLiveActivity(entry.activity)) {
+        const mapped = liveActivityToAudioSpace(entry.activity)
+        if (!merged[mapped.aTag]) merged[mapped.aTag] = mapped
+      }
+    }
+    return filterActiveAudioSpaces(merged, [...mutedPubkeys, ...privateMutedPubkeys], nowSec).slice(
+      0,
+      12,
+    )
+  }, [audioSpacesMap, totalLiveStreams, mutedPubkeys, privateMutedPubkeys, nowSec])
 
   const updateScrollArrows = () => {
     const el = scrollRef.current
@@ -418,15 +441,117 @@ export function LiveNowRow({
     return () => el.removeEventListener('wheel', onWheel)
   }, [activeStreams.length, showLiveNowBar, isExpanded])
 
-  if (!showLiveNowBar || activeStreams.length === 0) return null
+  if (!showLiveNowBar || (activeStreams.length === 0 && activeSpaces.length === 0)) return null
+
+  const renderSpacesShelf = () => {
+    if (!spacesOpen || activeSpaces.length === 0) return null
+    return (
+      <div className="flex items-stretch gap-2 overflow-x-auto pb-1.5 pt-1">
+        {activeSpaces.map((space) => {
+          const primaryPk = space.streamerPubkey || space.hostPubkey
+          const roomTitle = space.title || 'Live Audio Space'
+          const listeners = space.currentParticipants ?? space.participants.length
+          if (space.kind === 30311) {
+            const naddr = encodeLiveNaddr(space.hostPubkey, space.dTag, space.relayHints)
+            return (
+              <Link
+                key={space.aTag}
+                to={`/live/${naddr}`}
+                className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-violet-500/10 hover:bg-violet-500/20 border border-violet-500/35 text-xs shrink-0 max-w-[260px] transition"
+              >
+                <span className="w-7 h-7 rounded-lg bg-violet-500/20 text-violet-300 flex items-center justify-center shrink-0">
+                  <Mic className="w-3.5 h-3.5" />
+                </span>
+                <div className="min-w-0">
+                  <div className="font-semibold text-fw-text truncate">{roomTitle}</div>
+                  <div className="text-[11px] text-fw-muted truncate">
+                    {listeners > 0 ? `${listeners.toLocaleString()} listening` : `${primaryPk.slice(0, 8)}…`}
+                  </div>
+                </div>
+              </Link>
+            )
+          }
+          return (
+            <a
+              key={space.aTag}
+              href={space.serviceUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-violet-500/10 hover:bg-violet-500/20 border border-violet-500/35 text-xs shrink-0 max-w-[260px] transition"
+            >
+              <span className="w-7 h-7 rounded-lg bg-violet-500/20 text-violet-300 flex items-center justify-center shrink-0">
+                <Mic className="w-3.5 h-3.5" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="font-semibold text-fw-text truncate">{roomTitle}</div>
+                <div className="text-[11px] text-fw-muted truncate">
+                  {listeners > 0 ? `${listeners.toLocaleString()} listening` : 'Audio room'}
+                </div>
+              </div>
+              <ExternalLink className="w-3 h-3 text-violet-300 shrink-0" />
+            </a>
+          )
+        })}
+      </div>
+    )
+  }
+
+  const spacesPillButton =
+    activeSpaces.length > 0 ? (
+      <button
+        type="button"
+        onClick={() => setSpacesOpen((o) => !o)}
+        aria-expanded={spacesOpen}
+        className={`px-2 py-1 rounded-full text-[11px] font-semibold border flex items-center gap-1 shrink-0 transition cursor-pointer ${
+          spacesOpen
+            ? 'bg-violet-500/25 border-violet-400 text-violet-200'
+            : 'bg-violet-500/12 hover:bg-violet-500/22 border-violet-500/35 text-violet-300'
+        }`}
+        title="Toggle live Audio Spaces"
+      >
+        <Mic className="w-3 h-3" />
+        <span>Spaces ({activeSpaces.length})</span>
+      </button>
+    ) : null
 
   const scrollByAmount = (delta: number) => {
     scrollRef.current?.scrollBy({ left: delta, behavior: 'smooth' })
   }
 
+  if (activeStreams.length === 0 && activeSpaces.length > 0) {
+    return (
+      <div className="border-b border-fw-outline-variant bg-fw-surface-0/90 px-3 py-2 space-y-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            {spacesPillButton}
+            <span className="text-[11px] text-fw-muted">
+              Live Nostr audio rooms
+            </span>
+          </div>
+          {!forceShow && (
+            <button
+              type="button"
+              onClick={() => {
+                useSettingsStore.getState().setShowLiveNowBar(false)
+                useNostrStore.getState().setToast('Live Now bar hidden — re-enable in Widgets')
+              }}
+              aria-label="Hide Live Now bar"
+              title="Hide Live Now bar"
+              className="p-1 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-2 transition cursor-pointer shrink-0"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+        {renderSpacesShelf()}
+      </div>
+    )
+  }
+
   if (!isExpanded) {
     return (
-      <div className="border-b border-fw-outline-variant bg-fw-surface-0/90 px-3 py-2 flex items-center gap-2">
+      <div className="border-b border-fw-outline-variant bg-fw-surface-0/90 px-3 py-2 space-y-1.5">
+        <div className="flex items-center gap-2">
         <Link
           to="/live"
           title="Browse all live streams"
@@ -435,6 +560,7 @@ export function LiveNowRow({
           <Radio className="w-3 h-3 animate-pulse" />
           LIVE
         </Link>
+        {spacesPillButton}
         {!forceShow && (
           <button
             type="button"
@@ -482,6 +608,22 @@ export function LiveNowRow({
             </button>
           </div>
         )}
+        {!forceShow && (
+          <button
+            type="button"
+            onClick={() => {
+              useSettingsStore.getState().setShowLiveNowBar(false)
+              useNostrStore.getState().setToast('Live Now bar hidden — re-enable in Widgets')
+            }}
+            aria-label="Hide Live Now bar"
+            title="Hide Live Now bar"
+            className="p-1 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-2 transition cursor-pointer shrink-0"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        )}
+        </div>
+        {renderSpacesShelf()}
       </div>
     )
   }
@@ -494,13 +636,14 @@ export function LiveNowRow({
           : 'mx-2.5 my-2.5 rounded-2xl bg-fw-surface-0 border border-fw-outline-variant shadow-sm dark:shadow-[inset_0_2px_10px_rgba(0,0,0,0.55)] px-3 pt-2.5 pb-2 space-y-2'
       }
     >
-      {/* Header Row: LIVE NOW count + compact toggle + scroll arrows */}
+      {/* Header Row: LIVE NOW count + Spaces pill + compact toggle + scroll arrows */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span className="px-2 py-0.5 rounded-md bg-red-600 text-white text-[10px] font-bold tracking-wider uppercase flex items-center gap-1">
             <Radio className="w-3 h-3 animate-pulse" />
             LIVE NOW
           </span>
+          {spacesPillButton}
           <span className="text-[11px] text-fw-muted">
             {totalLiveStreams.length > activeStreams.length
               ? `${activeStreams.length} of ${totalLiveStreams.length} live`
@@ -528,28 +671,44 @@ export function LiveNowRow({
           )}
         </div>
 
-        {(canScrollLeft || canScrollRight) && (
-          <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1">
+          {(canScrollLeft || canScrollRight) && (
+            <>
+              <button
+                type="button"
+                disabled={!canScrollLeft}
+                onClick={() => scrollByAmount(-240)}
+                aria-label="Scroll live streams left"
+                className="p-1 rounded-lg bg-fw-surface-2 hover:bg-fw-primary disabled:opacity-30 border border-fw-outline-variant text-fw-text-secondary hover:text-fw-on-primary transition cursor-pointer disabled:cursor-default"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                disabled={!canScrollRight}
+                onClick={() => scrollByAmount(240)}
+                aria-label="Scroll live streams right"
+                className="p-1 rounded-lg bg-fw-surface-2 hover:bg-fw-primary disabled:opacity-30 border border-fw-outline-variant text-fw-text-secondary hover:text-fw-on-primary transition cursor-pointer disabled:cursor-default"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </>
+          )}
+          {!forceShow && (
             <button
               type="button"
-              disabled={!canScrollLeft}
-              onClick={() => scrollByAmount(-240)}
-              aria-label="Scroll live streams left"
-              className="p-1 rounded-lg bg-fw-surface-2 hover:bg-fw-primary disabled:opacity-30 border border-fw-outline-variant text-fw-text-secondary hover:text-fw-on-primary transition cursor-pointer disabled:cursor-default"
+              onClick={() => {
+                useSettingsStore.getState().setShowLiveNowBar(false)
+                useNostrStore.getState().setToast('Live Now bar hidden — re-enable in Widgets')
+              }}
+              aria-label="Hide Live Now bar"
+              title="Hide Live Now bar"
+              className="p-1 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-2 transition cursor-pointer shrink-0"
             >
-              <ChevronLeft className="w-4 h-4" />
+              <X className="w-4 h-4" />
             </button>
-            <button
-              type="button"
-              disabled={!canScrollRight}
-              onClick={() => scrollByAmount(240)}
-              aria-label="Scroll live streams right"
-              className="p-1 rounded-lg bg-fw-surface-2 hover:bg-fw-primary disabled:opacity-30 border border-fw-outline-variant text-fw-text-secondary hover:text-fw-on-primary transition cursor-pointer disabled:cursor-default"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
       {/* Horizontal Scrollable Preview Cards */}
@@ -573,6 +732,7 @@ export function LiveNowRow({
           )
         })}
       </div>
+      {renderSpacesShelf()}
     </div>
   )
 }

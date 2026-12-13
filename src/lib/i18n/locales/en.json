@@ -172,6 +172,7 @@
   "settings.color_mode_fixed_desc": "{0} uses a fixed {1} polarity.",
   "settings.hide_live_streams": "Hide live streams",
   "settings.language": "Language",
+  "settings.language_and_translation": "Language & Translation",
   "settings.language_description": "Interface language for menus, buttons, and dates. Instant switch, saved locally.",
   "settings.language_system": "System Default",
   "settings.media": "Media",

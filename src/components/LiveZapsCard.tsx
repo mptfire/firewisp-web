@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Radio, Zap } from 'lucide-react'
+import { ArrowRight, Radio, X, Zap } from 'lucide-react'
 import { formatCompactCount, formatRelativeTime } from '../lib/format'
 import { isBlossomHexUrl, parseNoteContent } from '../lib/nostr/content'
 import { LIVE_DISCOVERY_RELAYS } from '../lib/nostr/nip53'
@@ -61,7 +61,7 @@ function ZapCommentBody({ comment }: { comment: string }) {
   const firstImg = parsed.media.find((m) => m.kind === 'image')?.url
 
   return (
-    <div className="text-[10px] text-fw-text-secondary leading-snug break-words pl-1 space-y-1">
+    <div className="text-xs text-fw-text-secondary leading-snug break-words pl-1 space-y-1">
       <div className="line-clamp-2">
         {parsed.segments.map((seg, idx) => {
           if (seg.type === 'text') return <span key={idx}>{seg.text}</span>
@@ -94,7 +94,7 @@ function ZapCommentBody({ comment }: { comment: string }) {
           href={yt.url}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-500/15 border border-red-500/35 text-[9px] font-medium text-fw-error-text hover:bg-red-500/25"
+          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-500/15 border border-red-500/35 text-[11px] font-medium text-fw-error-text hover:bg-red-500/25"
         >
           YouTube · {yt.videoId}
         </a>
@@ -244,7 +244,7 @@ export function LiveZapsCard({ compact = false }: { compact?: boolean }) {
       <div className="fw-zap-circuit-inner p-3 space-y-2">
         {/* Header */}
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-fw-text flex items-center gap-1.5">
+          <span className="text-xs font-semibold uppercase tracking-wider text-fw-text flex items-center gap-1.5">
             <Zap
               className={`w-3.5 h-3.5 shrink-0 transition ${
                 circuitActive
@@ -256,7 +256,7 @@ export function LiveZapsCard({ compact = false }: { compact?: boolean }) {
           </span>
           <div className="flex items-center gap-1 shrink-0">
             <span
-              className={`px-1.5 py-0.5 rounded border text-[9px] font-bold tracking-wider uppercase flex items-center gap-0.5 transition-all duration-200 ${
+              className={`px-1.5 py-0.5 rounded border text-[11px] font-bold tracking-wider uppercase flex items-center gap-0.5 transition-all duration-200 ${
                 circuitActive
                   ? 'bg-fw-zap/25 border-fw-zap/80 text-fw-zap-text shadow-[0_0_10px_rgba(255,212,59,0.55)]'
                   : 'bg-fw-surface-2 border-fw-outline-variant text-fw-muted'
@@ -269,6 +269,18 @@ export function LiveZapsCard({ compact = false }: { compact?: boolean }) {
               />
               ZAP
             </span>
+            <button
+              type="button"
+              onClick={() => {
+                useSettingsStore.getState().setShowLiveZaps(false)
+                useNostrStore.getState().setToast('Live Zaps hidden — re-enable in Widgets')
+              }}
+              aria-label="Hide Live Zaps"
+              title="Hide Live Zaps"
+              className="p-0.5 rounded-md text-fw-muted hover:text-fw-text hover:bg-fw-surface-2 cursor-pointer transition"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
           </div>
         </div>
 
@@ -284,7 +296,7 @@ export function LiveZapsCard({ compact = false }: { compact?: boolean }) {
             type="button"
             aria-pressed={periodHours === h}
             onClick={() => setPeriodHours(h)}
-            className={`flex-1 py-0.5 rounded-md border text-[10px] font-semibold tabular-nums transition cursor-pointer ${
+            className={`flex-1 py-0.5 rounded-md border text-[11px] font-semibold tabular-nums transition cursor-pointer ${
               periodHours === h
                 ? 'bg-emerald-500/20 border-emerald-500/50 text-fw-success-text'
                 : 'bg-transparent border-fw-outline-variant text-fw-muted hover:text-fw-text-secondary hover:border-fw-outline'
@@ -299,26 +311,26 @@ export function LiveZapsCard({ compact = false }: { compact?: boolean }) {
       {stats.zapCount > 0 && (
         <div className="grid grid-cols-3 gap-1 rounded-xl bg-fw-surface-0 border border-fw-outline-variant p-1.5 text-center">
           <div className="min-w-0">
-            <div className="text-[11px] font-bold text-fw-zap-text truncate">
+            <div className="text-xs font-bold text-fw-zap-text truncate">
               {formatCompactCount(stats.totalSats, {
                 kThreshold: 10_000,
                 lowercaseK: true,
                 formatPlain: true,
               })}
             </div>
-            <div className="text-[9px] text-fw-muted leading-tight">sats</div>
+            <div className="text-[11px] text-fw-muted leading-tight">sats</div>
           </div>
           <div className="min-w-0 border-x border-fw-outline-variant">
-            <div className="text-[11px] font-bold text-fw-text truncate">
+            <div className="text-xs font-bold text-fw-text truncate">
               {stats.zapCount}
             </div>
-            <div className="text-[9px] text-fw-muted leading-tight">zaps</div>
+            <div className="text-[11px] text-fw-muted leading-tight">zaps</div>
           </div>
           <div className="min-w-0">
-            <div className="text-[11px] font-bold text-fw-accent-text truncate">
+            <div className="text-xs font-bold text-fw-accent-text truncate">
               {stats.zapsPerMinute}
             </div>
-            <div className="text-[9px] text-fw-muted leading-tight">/min</div>
+            <div className="text-[11px] text-fw-muted leading-tight">/min</div>
           </div>
         </div>
       )}
@@ -376,13 +388,13 @@ export function LiveZapsCard({ compact = false }: { compact?: boolean }) {
                       name={senderName}
                       size="sm"
                     />
-                    <span className="text-[11px] font-semibold text-fw-text group-hover:text-fw-accent-text truncate transition">
+                    <span className="text-xs font-semibold text-fw-text group-hover:text-fw-accent-text truncate transition">
                       {senderName}
                     </span>
                   </Link>
                   <div className="flex items-center gap-1 shrink-0">
                     <span
-                      className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold flex items-center gap-0.5 ${
+                      className={`px-1.5 py-0.5 rounded-md text-[11px] font-bold flex items-center gap-0.5 ${
                         isBigZap
                           ? 'bg-fw-zap/25 text-fw-zap-text'
                           : 'bg-fw-zap/15 text-fw-zap-text'
@@ -403,13 +415,13 @@ export function LiveZapsCard({ compact = false }: { compact?: boolean }) {
                     />
                     {z.blockHeight != null && (
                       <span
-                        className="text-[9px] font-mono tabular-nums text-fw-muted hover:text-fw-zap-text transition-colors shrink-0"
+                        className="text-[11px] font-mono tabular-nums text-fw-muted hover:text-fw-zap-text transition-colors shrink-0"
                         title={`Bitcoin block ${z.blockHeight.toLocaleString()}`}
                       >
                         {z.blockHeight.toLocaleString()}
                       </span>
                     )}
-                    <span className="text-[9px] text-fw-muted">
+                    <span className="text-[11px] text-fw-muted">
                       {formatRelativeTime(z.createdAt, {
                         nowSec,
                         underMinuteLabel: 'now',
@@ -423,7 +435,7 @@ export function LiveZapsCard({ compact = false }: { compact?: boolean }) {
                 <div className="flex items-center justify-between gap-1.5 pl-1">
                   <Link
                     to={`/p/${z.recipientPubkey}`}
-                    className="flex items-center gap-1 min-w-0 text-[10px] text-fw-muted hover:text-fw-text transition"
+                    className="flex items-center gap-1 min-w-0 text-[11px] text-fw-muted hover:text-fw-text transition"
                     title={`Zapped ${recipientName}`}
                   >
                     <ArrowRight className="w-2.5 h-2.5 text-fw-zap-text/70 shrink-0" />
@@ -433,7 +445,7 @@ export function LiveZapsCard({ compact = false }: { compact?: boolean }) {
                   {z.targetLiveNaddr ? (
                     <Link
                       to={`/live/${z.targetLiveNaddr}`}
-                      className="px-1.5 py-0.5 rounded bg-red-600/20 hover:bg-red-600/35 border border-red-500/35 text-[9px] font-semibold text-red-300 flex items-center gap-0.5 shrink-0"
+                      className="px-1.5 py-0.5 rounded bg-red-600/20 hover:bg-red-600/35 border border-red-500/35 text-[11px] font-semibold text-red-300 flex items-center gap-0.5 shrink-0"
                     >
                       <Radio className="w-2.5 h-2.5" />
                       stream
@@ -441,7 +453,7 @@ export function LiveZapsCard({ compact = false }: { compact?: boolean }) {
                   ) : z.targetEventId ? (
                     <Link
                       to={`/e/${z.targetEventId}`}
-                      className="px-1.5 py-0.5 rounded bg-fw-surface-2 hover:bg-fw-surface-3 text-[9px] font-medium text-fw-text-secondary hover:text-fw-text shrink-0"
+                      className="px-1.5 py-0.5 rounded bg-fw-surface-2 hover:bg-fw-surface-3 text-[11px] font-medium text-fw-text-secondary hover:text-fw-text shrink-0"
                     >
                       note
                     </Link>
@@ -456,7 +468,7 @@ export function LiveZapsCard({ compact = false }: { compact?: boolean }) {
         </div>
       )}
 
-        <div className="text-[9px] text-fw-muted flex items-center justify-between px-0.5">
+        <div className="text-[11px] text-fw-muted flex items-center justify-between px-0.5">
           <span>Past {periodHours === 1 ? 'hour' : `${periodHours} hours`} · NIP-57 receipts</span>
           <span>Relay direct</span>
         </div>

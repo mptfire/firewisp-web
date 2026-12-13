@@ -3,6 +3,11 @@ import QRCode from 'qrcode'
 import { Check, Copy, ExternalLink, Loader2, QrCode, Wallet, X, Zap } from 'lucide-react'
 import { FIREWISP_RELAY } from '../lib/constants'
 import {
+  buildExternalWalletUri,
+  getExternalWalletDef,
+  openExternalWalletUri,
+} from '../lib/nostr/externalWallets'
+import {
   payInvoiceWithNwc,
   payInvoiceWithWebln,
   requestZapInvoice,
@@ -33,6 +38,8 @@ export function StreamZapBar({
 }: StreamZapBarProps) {
   const signer = useAuthStore((s) => s.signer)
   const nwcUri = useSettingsStore((s) => s.nwcUri)
+  const externalZapWallet = useSettingsStore((s) => s.externalZapWallet)
+  const preferredZapMethod = useSettingsStore((s) => s.preferredZapMethod)
   const relays = useSettingsStore((s) => s.relays)
   const activeChatRelays = useLiveStore((s) => s.activeChatRelays)
 
@@ -50,7 +57,7 @@ export function StreamZapBar({
 
   const [amountInput, setAmountInput] = useState('21')
   const [comment, setComment] = useState('')
-  const [busyMode, setBusyMode] = useState<'nwc' | 'webln' | 'qr' | null>(null)
+  const [busyMode, setBusyMode] = useState<'nwc' | 'webln' | 'external' | 'qr' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [invoice, setInvoice] = useState<string | null>(null)
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null)
@@ -100,7 +107,7 @@ export function StreamZapBar({
     }
   }, [invoice])
 
-  const handleZap = async (mode: 'nwc' | 'webln' | 'qr') => {
+  const handleZap = async (mode: 'nwc' | 'webln' | 'external' | 'qr') => {
     if (busyMode || validAmount < 1) return
     setError(null)
     setBusyMode(mode)
@@ -121,6 +128,16 @@ export function StreamZapBar({
 
       if (mode === 'qr') {
         setInvoice(pr)
+        return
+      }
+
+      if (mode === 'external') {
+        setInvoice(pr)
+        const uri = buildExternalWalletUri(externalZapWallet, pr)
+        if (!uri) {
+          throw new Error('Could not build deep link for the generated invoice.')
+        }
+        openExternalWalletUri(uri)
         return
       }
 
@@ -204,7 +221,19 @@ export function StreamZapBar({
     }
   }
 
-  const preferredMode: 'nwc' | 'webln' | 'qr' = nwcUri ? 'nwc' : hasWebln ? 'webln' : 'qr'
+  const selectedWalletDef = getExternalWalletDef(externalZapWallet)
+  const preferredMode: 'nwc' | 'webln' | 'external' | 'qr' =
+    preferredZapMethod === 'nwc' && nwcUri
+      ? 'nwc'
+      : preferredZapMethod === 'webln' && hasWebln
+        ? 'webln'
+        : preferredZapMethod === 'external' || preferredZapMethod === 'qr'
+          ? preferredZapMethod
+          : nwcUri
+            ? 'nwc'
+            : hasWebln
+              ? 'webln'
+              : 'qr'
 
   return (
     <>
@@ -317,6 +346,23 @@ export function StreamZapBar({
             </button>
           )}
 
+          {(preferredZapMethod === 'external' || (!nwcUri && !hasWebln)) && (
+            <button
+              type="button"
+              disabled={Boolean(busyMode) || validAmount < 1}
+              onClick={() => void handleZap('external')}
+              title={`Open ${validAmount.toLocaleString()} sats invoice in ${selectedWalletDef.name}`}
+              className="px-2.5 py-2 rounded-xl bg-fw-zap hover:bg-fw-zap disabled:opacity-45 text-black text-xs font-semibold flex items-center gap-1 transition cursor-pointer whitespace-nowrap"
+            >
+              {busyMode === 'external' ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <ExternalLink className="w-3.5 h-3.5" />
+              )}
+              <span>{selectedWalletDef.id === 'default' ? 'Wallet' : selectedWalletDef.name}</span>
+            </button>
+          )}
+
           <button
             type="button"
             disabled={Boolean(busyMode) || validAmount < 1}
@@ -402,11 +448,11 @@ export function StreamZapBar({
                 )}
               </button>
               <a
-                href={`lightning:${invoice}`}
+                href={buildExternalWalletUri(externalZapWallet, invoice) || `lightning:${invoice}`}
                 className="px-3 py-1.5 rounded-lg bg-fw-zap/15 hover:bg-fw-zap/25 border border-fw-zap/40 text-xs font-semibold text-fw-zap-text flex items-center gap-1.5"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
-                Open Wallet
+                Open {selectedWalletDef.id === 'default' ? 'Wallet' : selectedWalletDef.name}
               </a>
             </div>
           </div>

@@ -1,6 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import QRCode from 'qrcode'
-import { Zap, X, Copy, Check, Wallet } from 'lucide-react'
+import { Zap, X, Copy, Check, Wallet, ExternalLink } from 'lucide-react'
+import {
+  buildExternalWalletUri,
+  EXTERNAL_ZAP_WALLETS,
+  getExternalWalletDef,
+  openExternalWalletUri,
+  type ExternalZapWalletId,
+} from '../lib/nostr/externalWallets'
 import {
   fetchLnurlPayMetadata,
   payInvoiceWithNwc,
@@ -67,6 +74,9 @@ export function ZapModal({
 }: ZapModalProps) {
   const signer = useAuthStore((s) => s.signer)
   const nwcUri = useSettingsStore((s) => s.nwcUri)
+  const externalZapWallet = useSettingsStore((s) => s.externalZapWallet)
+  const setExternalZapWallet = useSettingsStore((s) => s.setExternalZapWallet)
+  const preferredZapMethod = useSettingsStore((s) => s.preferredZapMethod)
   const relays = useSettingsStore((s) => s.relays)
   const readRelays = useMemo(
     () => relays.filter((r) => r.read).map((r) => r.url),
@@ -165,7 +175,7 @@ export function ZapModal({
     }
   }, [invoice])
 
-  const handleGenerateOrPay = async (mode: 'qr' | 'webln' | 'nwc') => {
+  const handleGenerateOrPay = async (mode: 'qr' | 'webln' | 'nwc' | 'external') => {
     if (amount < 1) return
     if (!canCastPollVote) {
       setError('Sign in with a signing method to cast a verifiable Zap Poll vote.')
@@ -207,6 +217,12 @@ export function ZapModal({
         await payInvoiceWithNwc(nwcUri, pr)
         setPaid(true)
         onPaid?.()
+      } else if (mode === 'external') {
+        const uri = buildExternalWalletUri(externalZapWallet, pr)
+        if (!uri) {
+          throw new Error('Could not build deep link for the generated invoice.')
+        }
+        openExternalWalletUri(uri)
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -409,35 +425,107 @@ export function ZapModal({
               </div>
             )}
 
-            <div className="flex flex-col gap-2">
-              {nwcUri && (
-                <button
-                  disabled={busy || amount < 1 || outOfSendableRange || !canCastPollVote}
-                  onClick={() => handleGenerateOrPay('nwc')}
-                  className="w-full py-2.5 rounded-xl bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-50 text-fw-on-primary font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <Wallet className="w-4 h-4" />
-                  {busy ? 'Paying via NWC…' : `Pay ${amount.toLocaleString()} sats with NWC`}
-                </button>
-              )}
-              {hasWebln && (
-                <button
-                  disabled={busy || amount < 1 || outOfSendableRange || !canCastPollVote}
-                  onClick={() => handleGenerateOrPay('webln')}
-                  className="w-full py-2.5 rounded-xl bg-fw-zap hover:bg-fw-zap text-black disabled:opacity-50 font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <Zap className="w-4 h-4" />
-                  {busy ? 'Opening WebLN…' : `Pay ${amount.toLocaleString()} sats with WebLN`}
-                </button>
-              )}
-              <button
-                disabled={busy || amount < 1 || outOfSendableRange || !canCastPollVote}
-                onClick={() => handleGenerateOrPay('qr')}
-                className="w-full py-2.5 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant disabled:opacity-50 font-medium text-sm cursor-pointer"
+            <div className="mb-3 flex items-center justify-between gap-2 text-xs">
+              <span className="text-fw-muted shrink-0">External wallet</span>
+              <select
+                value={externalZapWallet}
+                onChange={(e) => setExternalZapWallet(e.target.value as ExternalZapWalletId)}
+                aria-label="External Lightning wallet"
+                className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-fw-surface-0 border border-fw-outline-variant text-xs text-fw-text focus:outline-none focus:border-fw-primary cursor-pointer"
               >
-                {busy ? 'Generating invoice…' : invoice ? 'Refresh Invoice QR' : 'Show Lightning Invoice QR'}
-              </button>
+                {EXTERNAL_ZAP_WALLETS.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name}
+                  </option>
+                ))}
+              </select>
             </div>
+
+            {(() => {
+              const selectedWalletDef = getExternalWalletDef(externalZapWallet)
+              const buttonNodes: Array<{ key: 'nwc' | 'webln' | 'external' | 'qr'; node: React.ReactNode }> = []
+
+              if (nwcUri) {
+                buttonNodes.push({
+                  key: 'nwc',
+                  node: (
+                    <button
+                      key="nwc"
+                      disabled={busy || amount < 1 || outOfSendableRange || !canCastPollVote}
+                      onClick={() => handleGenerateOrPay('nwc')}
+                      className="w-full py-2.5 rounded-xl bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-50 text-fw-on-primary font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      <Wallet className="w-4 h-4" />
+                      {busy ? 'Paying via NWC…' : `Pay ${amount.toLocaleString()} sats with NWC`}
+                    </button>
+                  ),
+                })
+              }
+
+              if (hasWebln) {
+                buttonNodes.push({
+                  key: 'webln',
+                  node: (
+                    <button
+                      key="webln"
+                      disabled={busy || amount < 1 || outOfSendableRange || !canCastPollVote}
+                      onClick={() => handleGenerateOrPay('webln')}
+                      className="w-full py-2.5 rounded-xl bg-fw-zap hover:bg-fw-zap text-black disabled:opacity-50 font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      <Zap className="w-4 h-4" />
+                      {busy ? 'Opening WebLN…' : `Pay ${amount.toLocaleString()} sats with WebLN`}
+                    </button>
+                  ),
+                })
+              }
+
+              const externalPrimary =
+                preferredZapMethod === 'external' || (!nwcUri && !hasWebln && preferredZapMethod !== 'qr')
+              buttonNodes.push({
+                key: 'external',
+                node: (
+                  <button
+                    key="external"
+                    disabled={busy || amount < 1 || outOfSendableRange || !canCastPollVote}
+                    onClick={() => handleGenerateOrPay('external')}
+                    className={`w-full py-2.5 rounded-xl disabled:opacity-50 font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer ${
+                      externalPrimary
+                        ? 'bg-fw-zap hover:bg-fw-zap text-black'
+                        : 'bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant text-fw-text'
+                    }`}
+                  >
+                    <ExternalLink className="w-4 h-4" />
+                    {busy ? 'Opening wallet…' : `Open in ${selectedWalletDef.name}`}
+                  </button>
+                ),
+              })
+
+              buttonNodes.push({
+                key: 'qr',
+                node: (
+                  <button
+                    key="qr"
+                    disabled={busy || amount < 1 || outOfSendableRange || !canCastPollVote}
+                    onClick={() => handleGenerateOrPay('qr')}
+                    className={`w-full py-2.5 rounded-xl disabled:opacity-50 font-medium text-sm cursor-pointer ${
+                      preferredZapMethod === 'qr'
+                        ? 'bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary font-semibold'
+                        : 'bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant'
+                    }`}
+                  >
+                    {busy ? 'Generating invoice…' : invoice ? 'Refresh Invoice QR' : 'Show Lightning Invoice QR'}
+                  </button>
+                ),
+              })
+
+              if (preferredZapMethod !== 'auto') {
+                buttonNodes.sort((a, b) =>
+                  a.key === preferredZapMethod ? -1 : b.key === preferredZapMethod ? 1 : 0,
+                )
+              }
+
+              return <div className="flex flex-col gap-2">{buttonNodes.map((b) => b.node)}</div>
+            })()}
           </>
         )}
       </div>

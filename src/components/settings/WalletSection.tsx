@@ -1,6 +1,11 @@
 import { useEffect, useState } from 'react'
-import { CloudDownload, CloudUpload, Loader2, Shield, Wallet } from 'lucide-react'
+import { CloudDownload, CloudUpload, ExternalLink, Loader2, Shield, Wallet } from 'lucide-react'
 import { formatRelativeTime } from '../../lib/format'
+import {
+  EXTERNAL_ZAP_WALLETS,
+  type ExternalZapWalletId,
+  type PreferredZapMethod,
+} from '../../lib/nostr/externalWallets'
 import { parseNwcUri } from '../../lib/nostr/nip57'
 import {
   fetchNwcBackup,
@@ -23,6 +28,10 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
   const setNwcUri = useSettingsStore((s) => s.setNwcUri)
   const nwcRememberDevice = useSettingsStore((s) => s.nwcRememberDevice)
   const setNwcRememberDevice = useSettingsStore((s) => s.setNwcRememberDevice)
+  const externalZapWallet = useSettingsStore((s) => s.externalZapWallet)
+  const setExternalZapWallet = useSettingsStore((s) => s.setExternalZapWallet)
+  const preferredZapMethod = useSettingsStore((s) => s.preferredZapMethod)
+  const setPreferredZapMethod = useSettingsStore((s) => s.setPreferredZapMethod)
   const relays = useSettingsStore((s) => s.relays)
   const userReadRelays = useNostrStore((s) => s.userReadRelays)
   const userWriteRelays = useNostrStore((s) => s.userWriteRelays)
@@ -51,6 +60,7 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
       id="wallet"
       title="Lightning Wallet (NWC — NIP-47)"
       icon={Wallet}
+      accent="network"
       badge={
         nwcUri ? (
           <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-semibold text-fw-success-text">
@@ -246,6 +256,57 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
         </div>
       )}
       {nwcStatus && <p className="text-xs text-fw-accent-text">{nwcStatus}</p>}
+
+      <div className="p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant space-y-3 text-xs">
+        <div className="flex items-start gap-2">
+          <ExternalLink className="w-4 h-4 text-fw-zap-text shrink-0 mt-0.5" />
+          <div>
+            <div className="font-medium text-fw-text">Zap Payment &amp; External Wallet</div>
+            <p className="text-fw-muted mt-0.5">
+              Choose your default zap method and external Lightning wallet deep-link when paying
+              without NWC or WebLN.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <label className="space-y-1">
+            <span className="block text-[11px] font-medium text-fw-text-secondary">
+              Preferred Zap Method
+            </span>
+            <select
+              id="fw-setting-preferred-zap-method"
+              value={preferredZapMethod}
+              onChange={(e) => setPreferredZapMethod(e.target.value as PreferredZapMethod)}
+              className="w-full px-2.5 py-2 rounded-lg bg-fw-surface-0 border border-fw-outline-variant text-xs text-fw-text focus:outline-none focus:border-fw-primary cursor-pointer"
+            >
+              <option value="auto">Auto (NWC → WebLN → External / QR)</option>
+              <option value="nwc">NWC Wallet (NIP-47)</option>
+              <option value="webln">Browser WebLN Extension</option>
+              <option value="external">External Lightning Wallet App</option>
+              <option value="qr">Show Invoice QR</option>
+            </select>
+          </label>
+
+          <label className="space-y-1">
+            <span className="block text-[11px] font-medium text-fw-text-secondary">
+              External Lightning Wallet
+            </span>
+            <select
+              id="fw-setting-external-zap-wallet"
+              value={externalZapWallet}
+              onChange={(e) => setExternalZapWallet(e.target.value as ExternalZapWalletId)}
+              className="w-full px-2.5 py-2 rounded-lg bg-fw-surface-0 border border-fw-outline-variant text-xs text-fw-text focus:outline-none focus:border-fw-primary cursor-pointer"
+            >
+              {EXTERNAL_ZAP_WALLETS.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      </div>
     </SettingsSection>
   )
 }

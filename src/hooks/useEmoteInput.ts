@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ALL_EMOTES, searchEmotes, type EmoteDef } from '../lib/emotes/catalog'
+import {
+  ALL_EMOTES,
+  FIREWISP_EMOTES,
+  searchAllEmotes,
+  UNICODE_EMOTES,
+  userPacksToEmoteDefs,
+  type EmoteDef,
+} from '../lib/emotes/catalog'
+import { useNostrStore } from '../lib/store/useNostrStore'
+import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { convertAsciiBeforeCursor } from '../lib/emotes/asciiConvert'
 import {
   applyEmoteInsertion,
@@ -122,6 +131,11 @@ export function useEmoteInput<
   const [trigger, setTrigger] = useState<ShortcodeTrigger | null>(null)
   const [activeIndex, setActiveIndex] = useState(0)
 
+  const emotePackStandardEnabled = useSettingsStore((s) => s.emotePackStandardEnabled)
+  const emotePackFireWispEnabled = useSettingsStore((s) => s.emotePackFireWispEnabled)
+  const emotePackUserNip30Enabled = useSettingsStore((s) => s.emotePackUserNip30Enabled)
+  const userEmojiPacks = useNostrStore((s) => s.userEmojiPacks)
+
   const dismissedTriggerStartRef = useRef<number | null>(null)
   const lastSelectionRef = useRef<{ start: number; end: number }>({
     start: value.length,
@@ -129,9 +143,23 @@ export function useEmoteInput<
   })
   const lastAsciiUndoRef = useRef<AsciiUndoSnapshot | null>(null)
 
+  const autocompletePool = useMemo<readonly EmoteDef[]>(() => {
+    const userDefs = emotePackUserNip30Enabled ? userPacksToEmoteDefs(userEmojiPacks) : []
+    return [
+      ...(emotePackFireWispEnabled ? FIREWISP_EMOTES : []),
+      ...userDefs,
+      ...(emotePackStandardEnabled ? UNICODE_EMOTES : []),
+    ]
+  }, [
+    emotePackFireWispEnabled,
+    emotePackStandardEnabled,
+    emotePackUserNip30Enabled,
+    userEmojiPacks,
+  ])
+
   const autocompleteResults = useMemo(
-    () => (trigger ? searchEmotes(trigger.query, maxSuggestions) : []),
-    [trigger, maxSuggestions],
+    () => (trigger ? searchAllEmotes(trigger.query, autocompletePool, maxSuggestions) : []),
+    [trigger, autocompletePool, maxSuggestions],
   )
 
   const autocompleteOpen = Boolean(trigger && autocompleteResults.length > 0)

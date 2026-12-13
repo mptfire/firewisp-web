@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Volume1, Volume2, VolumeX } from 'lucide-react'
+import { Volume1, Volume2, VolumeX, X } from 'lucide-react'
 import {
   getActiveSoundSourceLabel,
   hasActiveSoundPlaying,
@@ -7,6 +7,7 @@ import {
   subscribeAudioActivity,
   unlockSharedAudioContext,
 } from '../lib/mediaAudio'
+import { useNostrStore } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 
 const EQ_BAND_COUNT = 16
@@ -184,7 +185,7 @@ export function SidebarAudioDeck() {
             <span className="fw-audio-marquee min-w-0 flex-1 overflow-hidden" title={activeTitle}>
               <span
                 key={activeTitle}
-                className="fw-audio-marquee-track text-[10px] font-semibold tracking-wide text-fw-text"
+                className="fw-audio-marquee-track text-[11px] font-semibold tracking-wide text-fw-text"
                 style={{
                   animationDuration: `${Math.max(12, Math.min(26, Math.round(activeTitle.length * 0.35 + 8)))}s`,
                 }}
@@ -196,22 +197,36 @@ export function SidebarAudioDeck() {
               </span>
             </span>
           ) : (
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-fw-muted truncate">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-fw-muted truncate">
               Global Audio
             </span>
           )}
         </span>
-        <span
-          className={`shrink-0 text-[10px] font-mono font-semibold tabular-nums ${
-            mediaMuted || pct === 0
-              ? 'text-fw-error-text'
-              : isBoosted
-                ? 'text-fw-zap-text'
-                : 'text-fw-text-secondary'
-          }`}
-        >
-          {mediaMuted || pct === 0 ? 'MUTED' : `${pct}%${isBoosted ? ' BOOST' : ''}`}
-        </span>
+        <div className="flex items-center gap-1 shrink-0">
+          <span
+            className={`text-[11px] font-mono font-semibold tabular-nums ${
+              mediaMuted || pct === 0
+                ? 'text-fw-error-text'
+                : isBoosted
+                  ? 'text-fw-zap-text'
+                  : 'text-fw-text-secondary'
+            }`}
+          >
+            {mediaMuted || pct === 0 ? 'MUTED' : `${pct}%${isBoosted ? ' BOOST' : ''}`}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              useSettingsStore.getState().setShowGlobalAudio(false)
+              useNostrStore.getState().setToast('Global Audio hidden — re-enable in Widgets')
+            }}
+            aria-label="Hide Global Audio"
+            title="Hide Global Audio"
+            className="p-0.5 rounded-md text-fw-muted hover:text-fw-text hover:bg-fw-surface-2 cursor-pointer transition"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
       </div>
 
       {/* Live 16-Band Segmented LED Graphic Equalizer (only shown when sound is actively playing) */}

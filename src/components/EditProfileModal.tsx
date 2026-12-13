@@ -226,7 +226,13 @@ export function EditProfileModal({ pubkey, onClose }: EditProfileModalProps) {
     setSaving(true)
     setError(null)
     try {
-      const unsigned = buildProfileUpdateEvent(latestRawEvent, draft, pubkey)
+      const unsigned = buildProfileUpdateEvent(
+        latestRawEvent,
+        draft,
+        pubkey,
+        undefined,
+        useNostrStore.getState().userEmojiLookup,
+      )
       const prevBaseline = latestRawEvent ? countProfileFieldsFromEvent(latestRawEvent) : 0
       const nextCount = countEventReplaceableItems(unsigned)
       const overwriteWarning = checkReplaceableOverwrite(pubkey, 0, nextCount, {

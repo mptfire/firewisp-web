@@ -1,5 +1,5 @@
 import { verifyEvent, type Event, type UnsignedEvent } from 'nostr-tools/pure'
-import { appendBuiltinNip30EmojiTags } from './customEmotes'
+import { appendNip30EmojiTags } from './customEmotes'
 import { nostrPool } from './pool'
 import { isValidHex64, sanitizePublicHttpsUrl, sanitizePublicRelayUrl } from '../sanitize'
 
@@ -147,6 +147,7 @@ export function buildProfileUpdateEvent(
   draft: ProfileEditDraft,
   pubkey: string,
   nowSeconds?: number,
+  userEmojiLookup?: Readonly<Record<string, string>>,
 ): UnsignedEvent {
   if (!isValidHex64(pubkey)) {
     throw new Error('Invalid public key for profile update')
@@ -165,7 +166,7 @@ export function buildProfileUpdateEvent(
   const merged = mergeProfileMetadataJson(existingLatestEvent?.content, draft)
 
   const tags = existingLatestEvent ? existingLatestEvent.tags.map((t) => [...t]) : []
-  appendBuiltinNip30EmojiTags(`${draft.display_name} ${draft.about}`, tags)
+  appendNip30EmojiTags(`${draft.display_name} ${draft.about}`, tags, userEmojiLookup)
 
   return {
     kind: 0,
