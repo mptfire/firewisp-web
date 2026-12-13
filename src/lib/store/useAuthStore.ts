@@ -81,6 +81,7 @@ export interface AuthState {
   logout: () => void
   pingBunker: () => Promise<boolean>
   reconnectBunker: () => Promise<boolean>
+  ensureBunkerConnected: () => Promise<boolean>
 }
 
 let unsubscribeBunkerStatus: (() => void) | null = null
@@ -889,5 +890,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       return s.reconnect()
     }
     return false
+  },
+
+  ensureBunkerConnected: async () => {
+    const s = get().signer
+    if (!(s instanceof Nip46BunkerSigner)) return false
+    const ok = await s.ping()
+    if (ok) return true
+    return s.reconnect()
   },
 }))

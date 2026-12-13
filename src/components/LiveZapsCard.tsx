@@ -273,7 +273,7 @@ export function LiveZapsCard({ compact = false }: { compact?: boolean }) {
               type="button"
               onClick={() => {
                 useSettingsStore.getState().setShowLiveZaps(false)
-                useNostrStore.getState().setToast('Live Zaps hidden — re-enable in Widgets')
+                useNostrStore.getState().setToast('Live Zaps hidden — re-enable in Settings')
               }}
               aria-label="Hide Live Zaps"
               title="Hide Live Zaps"

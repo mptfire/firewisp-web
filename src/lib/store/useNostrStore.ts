@@ -4613,7 +4613,10 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       okCount = fanout.confirmed ? 1 : 0
       targetCount = fanout.targetRelays.length || writeRelays.length
     } else {
-      const results = await nostrPool.publish(writeRelays, signed)
+      const results = await nostrPool.publish(writeRelays, signed, {
+        fast: true,
+        timeoutMs: 4500,
+      })
       okCount = results.filter((r) => r.ok).length
     }
 
@@ -4622,7 +4625,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         okCount > 0
           ? settings.outboxRoutingEnabled && hasRecipientP
             ? `Published (outbox fan-out to ${targetCount} relays)`
-            : `Published to ${okCount}/${writeRelays.length} relays`
+            : `Published (${writeRelays.length} relays)`
           : 'Warning: relays did not confirm publish',
     })
     return signed
@@ -4810,12 +4813,15 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       [...settings.getWriteRelays(), ...get().userWriteRelays, FIREWISP_RELAY],
       12,
     )
-    const results = await nostrPool.publish(writeRelays, signed)
+    const results = await nostrPool.publish(writeRelays, signed, {
+      fast: true,
+      timeoutMs: 4500,
+    })
     const okCount = results.filter((r) => r.ok).length
     set({
       toastMessage:
         okCount > 0
-          ? `Deletion request sent to ${okCount}/${writeRelays.length} relays (relays may retain copies)`
+          ? 'Deletion request sent to relays (relays may retain copies)'
           : 'Warning: relays did not confirm deletion request',
     })
     return okCount > 0

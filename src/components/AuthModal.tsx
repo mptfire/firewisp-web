@@ -121,6 +121,9 @@ export function AuthModal() {
 
     try {
       const signer = await session.waitForConnection(ctrl.signal)
+      if (qrAbortRef.current === ctrl) {
+        qrAbortRef.current = null
+      }
       attachBunkerSigner(signer)
     } catch (err) {
       if ((err as Error)?.name !== 'AbortError') {

@@ -97,6 +97,98 @@ describe('Wave 1 Batch 1 — NIP-46 Bunker relays, status & auto-reconnect', () 
     useAuthStore.getState().softLogout()
     expect(useAuthStore.getState().bunkerStatus).toBeNull()
   })
+
+  it('does not zero clientSk when QR session abort/cancel runs after handoff, and auto-heals NIP-44 + ensureBunkerConnected', async () => {
+    const recoveredEvent = {
+      id: 'e'.repeat(64),
+      pubkey: PK_A,
+      created_at: 1_700_000_000,
+      kind: 1,
+      tags: [],
+      content: 'ok',
+      sig: 'b'.repeat(128),
+    }
+    const qrBunker = {
+      bp: { pubkey: PK_A, relays: [FIREWISP_RELAY], secret: null },
+      getPublicKey: vi.fn().mockResolvedValue(PK_A),
+      ping: vi.fn().mockRejectedValueOnce(new Error('sleep timeout')),
+      signEvent: vi.fn().mockResolvedValue(recoveredEvent),
+      nip44Encrypt: vi
+        .fn()
+        .mockRejectedValueOnce(new Error('socket dropped'))
+        .mockResolvedValue('cipher-ok'),
+      nip44Decrypt: vi
+        .fn()
+        .mockRejectedValueOnce(new Error('socket dropped'))
+        .mockResolvedValue('plain-ok'),
+      close: vi.fn(async () => {}),
+    }
+    const reconnectedBunker = {
+      bp: { pubkey: PK_A, relays: [FIREWISP_RELAY], secret: null },
+      getPublicKey: vi.fn().mockResolvedValue(PK_A),
+      ping: vi.fn().mockResolvedValue(undefined),
+      signEvent: vi.fn().mockResolvedValue(recoveredEvent),
+      nip44Encrypt: vi.fn().mockResolvedValue('cipher-ok'),
+      nip44Decrypt: vi.fn().mockResolvedValue('plain-ok'),
+      close: vi.fn(async () => {}),
+    }
+
+    vi.spyOn(BunkerSigner, 'fromURI').mockResolvedValueOnce(
+      qrBunker as unknown as BunkerSigner,
+    )
+    vi.spyOn(BunkerSigner, 'fromBunker').mockReturnValue(
+      reconnectedBunker as unknown as BunkerSigner,
+    )
+
+    const ctrl = new AbortController()
+    const session = Nip46BunkerSigner.createQrSession()
+    const signer = await session.waitForConnection(ctrl.signal)
+
+    // Simulate AuthModal closing and aborting qrAbortRef right after connection succeeds
+    ctrl.abort()
+    session.cancel()
+
+    const exported = signer.exportSession()
+    expect(exported.clientSkHex).not.toBe('0'.repeat(64))
+
+    useAuthStore.getState().attachBunkerSigner(signer)
+    const healed = await useAuthStore.getState().ensureBunkerConnected()
+    expect(healed).toBe(true)
+    expect(useAuthStore.getState().bunkerStatus).toBe('connected')
+
+    await expect(signer.nip44Encrypt(PK_B, 'hello')).resolves.toBe('cipher-ok')
+    await expect(signer.nip44Decrypt(PK_B, 'cipher-ok')).resolves.toBe('plain-ok')
+    await expect(
+      signer.signEvent({ kind: 1311, created_at: 1_700_000_000, tags: [], content: 'chat' }),
+    ).resolves.toEqual(recoveredEvent)
+  })
+
+  it('transitions from checking to disconnected instead of hanging if fromBunker throws synchronously', async () => {
+    const initialBunker = {
+      bp: { pubkey: PK_A, relays: [FIREWISP_RELAY], secret: null },
+      getPublicKey: vi.fn().mockResolvedValue(PK_A),
+      ping: vi.fn().mockRejectedValue(new Error('offline')),
+      close: vi.fn(async () => {}),
+    }
+    vi.spyOn(BunkerSigner, 'fromBunker')
+      .mockReturnValueOnce(initialBunker as unknown as BunkerSigner)
+      .mockImplementationOnce(() => {
+        throw new Error('scalar out of range')
+      })
+
+    const signer = await Nip46BunkerSigner.reconnectSession({
+      pubkey: PK_A,
+      remotePubkey: PK_A,
+      relays: [FIREWISP_RELAY],
+      clientSkHex: CLIENT_SK,
+    })
+    useAuthStore.getState().attachBunkerSigner(signer)
+
+    const ok = await signer.reconnect()
+    expect(ok).toBe(false)
+    expect(useAuthStore.getState().bunkerStatus).toBe('disconnected')
+    expect(useAuthStore.getState().bunkerError).toContain('scalar out of range')
+  })
 })
 
 describe('Wave 1 Batch 1 — Ranked Quick Search & Entity Resolution', () => {

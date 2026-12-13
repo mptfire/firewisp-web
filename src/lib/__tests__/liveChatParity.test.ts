@@ -729,4 +729,26 @@ describe('Live chat & note #fragment media parsing', () => {
     store.closeMiniPlayer('youtube:dQw4w9WgXcQ')
     expect(useLiveStore.getState().miniPlayers).toHaveLength(0)
   })
+
+  it('nostrPool.publish with fast:true resolves immediately on first relay ok while slower relays hang', async () => {
+    const sk = generateSecretKey()
+    const ev = finalizeEvent(
+      { kind: 1311, created_at: 1_700_000_000, tags: [], content: 'fast chat' },
+      sk,
+    )
+    const poolInternal = (nostrPool as unknown as { pool: { publish: (urls: string[], e: Event) => Promise<void>[] } }).pool
+    const spy = vi.spyOn(poolInternal, 'publish').mockImplementation((urls) =>
+      urls.map((u) => (u.includes('firewisp') ? Promise.resolve() : new Promise<void>(() => {}))),
+    )
+
+    const startedAt = Date.now()
+    const results = await nostrPool.publish(
+      ['wss://relay.firewisp.de', 'wss://hanging.example.com'],
+      ev,
+      { fast: true, timeoutMs: 5000 },
+    )
+    expect(Date.now() - startedAt).toBeLessThan(1000)
+    expect(results.some((r) => r.ok && r.relay === 'wss://relay.firewisp.de')).toBe(true)
+    spy.mockRestore()
+  })
 })

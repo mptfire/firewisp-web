@@ -1542,7 +1542,7 @@ export const useLiveStore = create<LiveState>((set, get) => ({
       return next
     })
 
-    const results = await nostrPool.publish(relays, signed)
+    const results = await nostrPool.publish(relays, signed, { fast: true, timeoutMs: 4500 })
     if (!results.some((r) => r.ok)) {
       // Roll back optimistic message if every relay rejected or timed out
       set((s) => ({

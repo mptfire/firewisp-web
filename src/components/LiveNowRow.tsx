@@ -533,7 +533,7 @@ export function LiveNowRow({
               type="button"
               onClick={() => {
                 useSettingsStore.getState().setShowLiveNowBar(false)
-                useNostrStore.getState().setToast('Live Now bar hidden — re-enable in Widgets')
+                useNostrStore.getState().setToast('Live Now bar hidden — re-enable in Settings')
               }}
               aria-label="Hide Live Now bar"
               title="Hide Live Now bar"
@@ -613,7 +613,7 @@ export function LiveNowRow({
             type="button"
             onClick={() => {
               useSettingsStore.getState().setShowLiveNowBar(false)
-              useNostrStore.getState().setToast('Live Now bar hidden — re-enable in Widgets')
+              useNostrStore.getState().setToast('Live Now bar hidden — re-enable in Settings')
             }}
             aria-label="Hide Live Now bar"
             title="Hide Live Now bar"
@@ -699,7 +699,7 @@ export function LiveNowRow({
               type="button"
               onClick={() => {
                 useSettingsStore.getState().setShowLiveNowBar(false)
-                useNostrStore.getState().setToast('Live Now bar hidden — re-enable in Widgets')
+                useNostrStore.getState().setToast('Live Now bar hidden — re-enable in Settings')
               }}
               aria-label="Hide Live Now bar"
               title="Hide Live Now bar"

@@ -8,7 +8,6 @@ import {
   Radio,
   ChevronDown,
   ChevronUp,
-  LayoutGrid,
   Menu,
   MessageSquare,
   Play,
@@ -81,6 +80,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const bunkerError = useAuthStore((s) => s.bunkerError)
   const pingBunker = useAuthStore((s) => s.pingBunker)
   const reconnectBunker = useAuthStore((s) => s.reconnectBunker)
+  const ensureBunkerConnected = useAuthStore((s) => s.ensureBunkerConnected)
   const accounts = useAuthStore((s) => s.accounts)
   const authModalOpen = useAuthStore((s) => s.authModalOpen)
   const openAuthModal = useAuthStore((s) => s.openAuthModal)
@@ -90,13 +90,9 @@ export function Layout({ children }: { children: ReactNode }) {
   const userReadRelays = useNostrStore((s) => s.userReadRelays)
   const inlineMediaPlayback = useSettingsStore((s) => s.inlineMediaPlayback)
   const setInlineMediaPlayback = useSettingsStore((s) => s.setInlineMediaPlayback)
-  const showLiveNowBar = useSettingsStore((s) => s.showLiveNowBar)
-  const setShowLiveNowBar = useSettingsStore((s) => s.setShowLiveNowBar)
   const showLiveZaps = useSettingsStore((s) => s.showLiveZaps)
-  const setShowLiveZaps = useSettingsStore((s) => s.setShowLiveZaps)
   const showBlockClock = useSettingsStore((s) => s.showBlockClock)
   const showGlobalAudio = useSettingsStore((s) => s.showGlobalAudio)
-  const setShowGlobalAudio = useSettingsStore((s) => s.setShowGlobalAudio)
   const showBookmarksNav = useSettingsStore((s) => s.showBookmarksNav)
   const hideRepliesInExplore = useSettingsStore((s) => s.hideRepliesInExplore)
   const spamFilterEnabled = useSettingsStore((s) => s.spamFilterEnabled)
@@ -288,26 +284,29 @@ export function Layout({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('nostr:accountChanged', onAccountChanged)
   }, [])
   const [relaysExpanded, setRelaysExpanded] = useState(false)
-  const [widgetsOpen, setWidgetsOpen] = useState(false)
   const [iosInstallOpen, setIosInstallOpen] = useState(false)
 
   useEffect(() => {
     if (method !== 'bunker' || typeof window === 'undefined' || typeof document === 'undefined') {
       return
     }
-    const maybePing = () => {
+    const maybeHeal = () => {
       if (document.hidden) return
-      if (!bunkerLastPingAt || Date.now() - bunkerLastPingAt > 15_000) {
-        void pingBunker()
+      if (
+        bunkerStatus === 'disconnected' ||
+        !bunkerLastPingAt ||
+        Date.now() - bunkerLastPingAt > 15_000
+      ) {
+        void ensureBunkerConnected()
       }
     }
-    document.addEventListener('visibilitychange', maybePing)
-    window.addEventListener('online', maybePing)
+    document.addEventListener('visibilitychange', maybeHeal)
+    window.addEventListener('online', maybeHeal)
     return () => {
-      document.removeEventListener('visibilitychange', maybePing)
-      window.removeEventListener('online', maybePing)
+      document.removeEventListener('visibilitychange', maybeHeal)
+      window.removeEventListener('online', maybeHeal)
     }
-  }, [method, bunkerLastPingAt, pingBunker])
+  }, [method, bunkerStatus, bunkerLastPingAt, ensureBunkerConnected])
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false)
   const mobileMoreBtnRef = useRef<HTMLButtonElement | null>(null)
   const closeMobileMore = (restoreFocus = false) => {
@@ -704,58 +703,6 @@ export function Layout({ children }: { children: ReactNode }) {
                         Off
                       </button>
                     </div>
-                  </div>
-                  <div className="pt-1 border-t border-fw-outline-variant/60">
-                    <button
-                      type="button"
-                      aria-expanded={widgetsOpen}
-                      onClick={() => setWidgetsOpen((v) => !v)}
-                      className="w-full flex items-center justify-between gap-1.5 text-[11px] text-fw-text-secondary hover:text-fw-text cursor-pointer"
-                    >
-                      <span className="flex items-center gap-1 min-w-0">
-                        <LayoutGrid className="w-3 h-3 text-fw-accent-text shrink-0" />
-                        <span className="truncate">Widgets</span>
-                      </span>
-                      <span className="text-[11px] text-fw-muted flex items-center gap-0.5">
-                        {[showLiveNowBar, showGlobalAudio, showLiveZaps].filter(Boolean).length}/3 on
-                        {widgetsOpen ? (
-                          <ChevronUp className="w-3 h-3" />
-                        ) : (
-                          <ChevronDown className="w-3 h-3" />
-                        )}
-                      </span>
-                    </button>
-                    {widgetsOpen && (
-                      <div className="mt-1.5 p-2 rounded-xl bg-fw-surface-0 border border-fw-outline-variant space-y-1.5 text-[11px]">
-                        <label className="flex items-center justify-between gap-2 cursor-pointer text-fw-text-secondary hover:text-fw-text">
-                          <span>Live Now bar</span>
-                          <input
-                            type="checkbox"
-                            checked={showLiveNowBar}
-                            onChange={(e) => setShowLiveNowBar(e.target.checked)}
-                            className="accent-fw-primary"
-                          />
-                        </label>
-                        <label className="flex items-center justify-between gap-2 cursor-pointer text-fw-text-secondary hover:text-fw-text">
-                          <span>Global Audio</span>
-                          <input
-                            type="checkbox"
-                            checked={showGlobalAudio}
-                            onChange={(e) => setShowGlobalAudio(e.target.checked)}
-                            className="accent-fw-primary"
-                          />
-                        </label>
-                        <label className="flex items-center justify-between gap-2 cursor-pointer text-fw-text-secondary hover:text-fw-text">
-                          <span>Live Zaps</span>
-                          <input
-                            type="checkbox"
-                            checked={showLiveZaps}
-                            onChange={(e) => setShowLiveZaps(e.target.checked)}
-                            className="accent-fw-primary"
-                          />
-                        </label>
-                      </div>
-                    )}
                   </div>
                 </div>
               </div>

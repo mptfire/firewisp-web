@@ -473,8 +473,10 @@ export function Composer({
 
   const uploadSingleAttachment = async (
     att: StagedAttachment,
-  ): Promise<BlossomUploadResult | null> => {
-    if (!signer?.canSign || !att.file) return null
+  ): Promise<{ ok: true; result: BlossomUploadResult } | { ok: false; error: string }> => {
+    if (!signer?.canSign || !att.file) {
+      return { ok: false, error: 'Sign in required to upload media' }
+    }
     setAttachments((prev) =>
       prev.map((a) =>
         a.id === att.id ? { ...a, status: 'uploading', error: undefined } : a,
@@ -497,7 +499,7 @@ export function Composer({
         ),
       )
       useNostrStore.getState().setToast(`Uploaded to ${formatBlossomHost(res.server)}`)
-      return res
+      return { ok: true, result: res }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)
       setAttachments((prev) =>
@@ -505,7 +507,7 @@ export function Composer({
           a.id === att.id ? { ...a, status: 'failed', error: msg } : a,
         ),
       )
-      return null
+      return { ok: false, error: msg }
     }
   }
 
@@ -555,7 +557,9 @@ export function Composer({
     setUploading(true)
     try {
       const res = await uploadSingleAttachment(att)
-      if (!res) setError(`Failed to upload ${att.file?.name || 'file'}`)
+      if (!res.ok) {
+        setError(`Failed to upload ${att.file?.name || 'file'}: ${res.error}`)
+      }
     } finally {
       setUploading(false)
       setUploadingHost(null)
@@ -607,12 +611,17 @@ export function Composer({
       const pendingAttachments = attachments.filter(
         (a) => a.status !== 'uploaded' || !a.upload,
       )
+      let firstUploadError: string | null = null
       if (pendingAttachments.length > 0) {
         setUploading(true)
         try {
           for (const att of pendingAttachments) {
             const res = await uploadSingleAttachment(att)
-            if (res) resolvedUploads.set(att.id, res)
+            if (res.ok) {
+              resolvedUploads.set(att.id, res.result)
+            } else if (!firstUploadError) {
+              firstUploadError = res.error
+            }
           }
         } finally {
           setUploading(false)
@@ -621,7 +630,11 @@ export function Composer({
       }
 
       if (resolvedUploads.size < attachments.length) {
-        setError('Some media files failed to upload — retry or remove them before posting')
+        setError(
+          firstUploadError
+            ? `Media upload failed (${firstUploadError}) — retry or remove before posting`
+            : 'Some media files failed to upload — retry or remove them before posting',
+        )
         return
       }
 

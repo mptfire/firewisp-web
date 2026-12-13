@@ -692,20 +692,67 @@ export class FireWispPool {
     return results.map((ev) => ev as Event)
   }
 
-  async publish(relays: string[], event: Event): Promise<PublishResult[]> {
+  async publish(
+    relays: string[],
+    event: Event,
+    opts?: { fast?: boolean; timeoutMs?: number },
+  ): Promise<PublishResult[]> {
     const urls = this.normalizeRelays(relays)
+    if (urls.length === 0) return []
     this.touchRelays(urls)
+
+    const timeoutMs = opts?.timeoutMs ?? 5000
     const promises = this.pool.publish(urls, event)
-    const settled = await Promise.allSettled(promises)
-    return settled.map((res, idx) => {
+    const results: Array<PublishResult | undefined> = new Array(urls.length).fill(undefined)
+
+    const wrapped = promises.map((p, idx) => {
       const relay = urls[idx]
-      if (res.status === 'fulfilled') {
-        this.setStatus(relay, 'connected')
-        return { relay, ok: true }
-      }
-      const msg = res.reason instanceof Error ? res.reason.message : String(res.reason)
-      return { relay, ok: false, reason: msg }
+      let timer: ReturnType<typeof setTimeout> | null = null
+      const guarded = Promise.race([
+        Promise.resolve(p).then(
+          () => {
+            this.setStatus(relay, 'connected')
+            return { relay, ok: true } as PublishResult
+          },
+          (err) => {
+            const reason = err instanceof Error ? err.message : String(err)
+            return { relay, ok: false, reason } as PublishResult
+          },
+        ),
+        new Promise<PublishResult>((resolve) => {
+          timer = setTimeout(() => {
+            resolve({ relay, ok: false, reason: 'Publish timed out' })
+          }, timeoutMs)
+        }),
+      ]).finally(() => {
+        if (timer !== null) clearTimeout(timer)
+      })
+      return guarded.then((res) => {
+        results[idx] = res
+        return res
+      })
     })
+
+    if (opts?.fast) {
+      return new Promise<PublishResult[]>((resolve) => {
+        let settledCount = 0
+        let resolved = false
+        for (const wp of wrapped) {
+          void wp.then((res) => {
+            settledCount++
+            if (resolved) return
+            if (res.ok || settledCount >= wrapped.length) {
+              resolved = true
+              resolve(
+                results.map((r, i) => r ?? { relay: urls[i], ok: false, reason: 'pending' }),
+              )
+            }
+          })
+        }
+      })
+    }
+
+    return Promise.all(wrapped)
   }
 }
 

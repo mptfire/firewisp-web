@@ -218,7 +218,7 @@ export function SidebarAudioDeck() {
             type="button"
             onClick={() => {
               useSettingsStore.getState().setShowGlobalAudio(false)
-              useNostrStore.getState().setToast('Global Audio hidden — re-enable in Widgets')
+              useNostrStore.getState().setToast('Global Audio hidden — re-enable in Settings')
             }}
             aria-label="Hide Global Audio"
             title="Hide Global Audio"
