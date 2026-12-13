@@ -11,7 +11,6 @@ import {
   Menu,
   MessageSquare,
   Music,
-  PanelRightOpen,
   Play,
   Share,
   ShieldCheck,
@@ -808,79 +807,65 @@ export function Layout({ children }: { children: ReactNode }) {
                       </button>
                     </div>
                   </div>
-                  <div
-                    className="w-full flex items-center justify-between gap-1.5 text-[11px] text-fw-text-secondary"
-                    title="Show (On) or hide (Off) replies in your feed"
-                  >
-                    <span className="flex items-center gap-1 min-w-0">
+                  <div className="w-full flex items-center justify-between gap-1 text-fw-text-secondary">
+                    <span
+                      className="flex items-center gap-1 min-w-0 text-[10.5px]"
+                      title="Show (On) or hide (Off) replies in your feed"
+                    >
                       <MessageSquare className="w-3 h-3 text-fw-accent-text shrink-0" />
                       <span className="truncate">Feed Replies</span>
                     </span>
-                    <div
-                      role="group"
-                      aria-label="Feed replies display mode"
-                      className="inline-flex items-center rounded-lg bg-fw-surface-0 border border-fw-outline-variant p-0.5 gap-0.5 shrink-0"
-                    >
-                      <button
-                        type="button"
-                        aria-pressed={showRepliesInFollows}
-                        onClick={() => setShowRepliesInFollows(true)}
-                        title="Show replies in your feed"
-                        className={`px-1.5 py-0.5 rounded-md text-[11px] font-semibold border transition cursor-pointer ${
-                          showRepliesInFollows
-                            ? 'bg-emerald-600/20 border-emerald-500/45 text-fw-success-text'
-                            : 'border-transparent text-fw-muted hover:text-fw-text-secondary'
-                        }`}
-                      >
-                        On
-                      </button>
-                      <button
-                        type="button"
-                        aria-pressed={!showRepliesInFollows}
-                        onClick={() => setShowRepliesInFollows(false)}
-                        title="Hide replies in your feed"
-                        className={`px-1.5 py-0.5 rounded-md text-[11px] font-semibold border transition cursor-pointer ${
-                          !showRepliesInFollows
-                            ? 'bg-fw-surface-3 border-fw-outline text-fw-text'
-                            : 'border-transparent text-fw-muted hover:text-fw-text-secondary'
-                        }`}
-                      >
-                        Off
-                      </button>
-                    </div>
-                  </div>
-                  <div
-                    className="w-full flex items-center justify-between gap-1.5 text-[11px] text-fw-text-secondary"
-                    title="Open compact /mini companion window for side panels or split screen"
-                  >
-                    <span className="flex items-center gap-1 min-w-0">
-                      <PanelRightOpen className="w-3 h-3 text-fw-accent-text shrink-0" />
-                      <span className="truncate">Mini panel</span>
-                    </span>
                     <div className="inline-flex items-center gap-1 shrink-0">
+                      <div
+                        role="group"
+                        aria-label="Feed replies display mode"
+                        className="inline-flex items-center rounded-lg bg-fw-surface-0 border border-fw-outline-variant p-0.5 gap-0.5 shrink-0"
+                      >
+                        <button
+                          type="button"
+                          aria-pressed={showRepliesInFollows}
+                          onClick={() => setShowRepliesInFollows(true)}
+                          title="Show replies in your feed"
+                          className={`px-1 py-0.5 rounded-md text-[10px] font-semibold border transition cursor-pointer ${
+                            showRepliesInFollows
+                              ? 'bg-emerald-600/20 border-emerald-500/45 text-fw-success-text'
+                              : 'border-transparent text-fw-muted hover:text-fw-text-secondary'
+                          }`}
+                        >
+                          On
+                        </button>
+                        <button
+                          type="button"
+                          aria-pressed={!showRepliesInFollows}
+                          onClick={() => setShowRepliesInFollows(false)}
+                          title="Hide replies in your feed"
+                          className={`px-1 py-0.5 rounded-md text-[10px] font-semibold border transition cursor-pointer ${
+                            !showRepliesInFollows
+                              ? 'bg-fw-surface-3 border-fw-outline text-fw-text'
+                              : 'border-transparent text-fw-muted hover:text-fw-text-secondary'
+                          }`}
+                        >
+                          Off
+                        </button>
+                      </div>
                       <button
                         type="button"
                         onClick={() => {
                           if (typeof window !== 'undefined') {
-                            window.open(
+                            const popup = window.open(
                               '/mini',
                               'firewisp-mini',
                               'width=420,height=780,resizable=yes,scrollbars=yes',
                             )
+                            popup?.focus()
                           }
                         }}
-                        title="Pop out compact /mini companion window"
-                        className="px-1.5 py-0.5 rounded-md bg-fw-surface-0 hover:bg-fw-surface-2 border border-fw-outline-variant text-[10px] font-semibold text-fw-accent-text cursor-pointer transition"
+                        title="Pop out Fire Wisp Mini companion window"
+                        aria-label="Pop out Fire Wisp Mini"
+                        className="px-1.5 py-0.5 rounded-md bg-fw-surface-0 hover:bg-fw-surface-2 border border-fw-outline-variant hover:border-fw-primary/50 text-[10px] font-bold tracking-wide text-fw-accent-text cursor-pointer transition"
                       >
-                        Pop out
+                        MINI
                       </button>
-                      <Link
-                        to="/mini"
-                        title="Open /mini companion in this tab"
-                        className="px-1.5 py-0.5 rounded-md bg-fw-surface-0 hover:bg-fw-surface-2 border border-fw-outline-variant text-[10px] font-medium text-fw-text-secondary hover:text-fw-text transition"
-                      >
-                        Open
-                      </Link>
                     </div>
                   </div>
                 </div>
