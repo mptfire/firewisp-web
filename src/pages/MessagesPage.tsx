@@ -2,7 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import * as nip19 from 'nostr-tools/nip19'
 import {
+  AlertTriangle,
   ArrowLeft,
+  Ban,
+  Check,
   Cloud,
   Eye,
   Loader2,
@@ -12,24 +15,48 @@ import {
   Search,
   Send,
   ShieldCheck,
+  Smile,
+  Users,
+  VolumeX,
   X,
 } from 'lucide-react'
-import { buildEmojiMapFromRecord } from '../lib/emotes/nip30'
+import type { EmoteDef } from '../lib/emotes/catalog'
+import { buildEmojiMapFromRecord, extractNip30EmojiMap } from '../lib/emotes/nip30'
+import { buildEmojiMapFromText } from '../lib/nostr/customEmotes'
 import { formatChatTime, formatRelativeTime } from '../lib/format'
 import { parseNoteContent, withVideoPreviewFragment, type MediaAttachment } from '../lib/nostr/content'
-import { groupDmConversations, parseDmPeerInput } from '../lib/nostr/dmView'
+import {
+  classifyDmConversation,
+  countUnreadMessages,
+  formatChatDayLabel,
+  groupDmConversations,
+  loadChatMeta,
+  parseDmPeerInput,
+  saveChatMeta,
+  type ChatMetaState,
+  type DmConversation,
+  type DmTrustBucket,
+} from '../lib/nostr/dmView'
+import { FAVORITES_LIST_DTAG } from '../lib/nostr/followSets'
 import type { DecryptedDm } from '../lib/nostr/nip17'
+import { makeGroupKey, parseGroupInput, type Nip29GroupMessage } from '../lib/nostr/nip29'
 import { containsNsecSecret, NSEC_BLOCK_MESSAGE } from '../lib/nostr/nsecGuard'
 import { matchProfilesLocally } from '../lib/nostr/profileSearch'
 import { sanitizePublicHttpsUrl } from '../lib/sanitize'
 import { useAuthStore } from '../lib/store/useAuthStore'
+import { useGroupsStore } from '../lib/store/useGroupsStore'
+import { useListsStore } from '../lib/store/useListsStore'
 import { useNostrStore, type NostrProfile } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
+import { useWotStore } from '../lib/store/useWotStore'
 import { Avatar } from '../components/Avatar'
 import { BlossomGalleryModal } from '../components/BlossomGalleryModal'
 import { ChatQuotedNoteCard } from '../components/ChatQuotedNoteCard'
-import { MediaLightbox } from '../components/MediaLightbox'
+import { EmotePicker } from '../components/emotes/EmotePicker'
 import { EmoteText } from '../components/emotes/EmoteText'
+import { MediaLightbox } from '../components/MediaLightbox'
+
+type ChatTab = DmTrustBucket | 'groups'
 
 function formatPeerLabel(pubkey: string, profile?: NostrProfile): string {
   if (profile?.display_name?.trim()) return profile.display_name.trim()
@@ -49,6 +76,23 @@ function getHostname(url: string): string {
   }
 }
 
+function getLocalDayKey(tsSec: number): string {
+  const d = new Date(tsSec * 1000)
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
+}
+
+function DayDivider({ timestampSec }: { timestampSec: number }) {
+  return (
+    <div className="flex items-center gap-2 py-1">
+      <div className="h-px flex-1 bg-fw-outline-variant" />
+      <span className="px-2 py-0.5 rounded-full bg-fw-surface-1 border border-fw-outline-variant text-[10px] font-medium text-fw-muted">
+        {formatChatDayLabel(timestampSec)}
+      </span>
+      <div className="h-px flex-1 bg-fw-outline-variant" />
+    </div>
+  )
+}
+
 function DmBubble({
   dm,
   isMine,
@@ -65,6 +109,7 @@ function DmBubble({
   onOpenLightbox: (m: MediaAttachment) => void
 }) {
   const profiles = useNostrStore((s) => s.profiles)
+  const dmEmojiMap = useMemo(() => buildEmojiMapFromText(dm.content), [dm.content])
   const parsed = useMemo(
     () => parseNoteContent({ content: dm.content, tags: [] }),
     [dm.content],
@@ -107,7 +152,9 @@ function DmBubble({
         {hasVisibleTextSegments && (
           <div className="whitespace-pre-wrap break-words leading-relaxed">
             {parsed.segments.map((seg, idx) => {
-              if (seg.type === 'text') return <span key={idx}>{seg.text}</span>
+              if (seg.type === 'text') {
+                return <EmoteText key={idx} text={seg.text} emojiMap={dmEmojiMap} />
+              }
               if (seg.type === 'link') {
                 const pub = sanitizePublicHttpsUrl(seg.url)
                 if (pub && mediaUrlSet.has(pub)) return null
@@ -272,6 +319,48 @@ function DmBubble({
   )
 }
 
+function GroupBubble({
+  msg,
+  isMine,
+  profile,
+}: {
+  msg: Nip29GroupMessage
+  isMine: boolean
+  profile?: NostrProfile
+}) {
+  const emojiMap = useMemo(() => extractNip30EmojiMap(msg.tags), [msg.tags])
+  const senderLabel = formatPeerLabel(msg.pubkey, profile)
+  return (
+    <div className={`flex items-start gap-2 ${isMine ? 'flex-row-reverse' : ''}`}>
+      <Link to={`/p/${msg.pubkey}`} className="shrink-0 mt-0.5">
+        <Avatar src={profile?.picture} pubkey={msg.pubkey} name={senderLabel} size="sm" />
+      </Link>
+      <div
+        className={`max-w-[82%] sm:max-w-[74%] rounded-2xl px-3.5 py-2 text-sm space-y-1 border ${
+          isMine
+            ? 'bg-fw-primary/20 border-fw-primary/40 text-fw-text rounded-br-sm'
+            : 'bg-fw-surface-1 border-fw-outline-variant text-fw-text rounded-bl-sm'
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2 text-[11px]">
+          <Link
+            to={`/p/${msg.pubkey}`}
+            className="font-semibold text-fw-accent-text hover:underline truncate"
+          >
+            {senderLabel}
+          </Link>
+          <span className="text-[10px] text-fw-muted shrink-0">
+            {formatChatTime(msg.createdAt)}
+          </span>
+        </div>
+        <div className="whitespace-pre-wrap break-words leading-relaxed">
+          <EmoteText text={msg.content} emojiMap={emojiMap} />
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export function MessagesPage() {
   const { peerPubkey: rawPeer } = useParams<{ peerPubkey?: string }>()
   const navigate = useNavigate()
@@ -282,30 +371,74 @@ export function MessagesPage() {
   const dms = useNostrStore((s) => s.dms)
   const profiles = useNostrStore((s) => s.profiles)
   const follows = useNostrStore((s) => s.follows)
+  const userDmRelays = useNostrStore((s) => s.userDmRelays)
   const subscribeDms = useNostrStore((s) => s.subscribeDms)
   const sendDm = useNostrStore((s) => s.sendDm)
+  const publishDmRelayList = useNostrStore((s) => s.publishDmRelayList)
+  const blockPubkey = useNostrStore((s) => s.blockPubkey)
   const fetchProfiles = useNostrStore((s) => s.fetchProfiles)
+
+  const lists = useListsStore((s) => s.lists)
+  const wotEntries = useWotStore((s) => s.entries)
+  const wotMuteCounts = useWotStore((s) => s.muteCounts)
+
+  const groups = useGroupsStore((s) => s.groups)
+  const groupMetadataByKey = useGroupsStore((s) => s.metadataByKey)
+  const groupMessagesByKey = useGroupsStore((s) => s.messagesByKey)
+  const groupsLoading = useGroupsStore((s) => s.loading)
+  const groupSending = useGroupsStore((s) => s.sending)
+  const fetchSubscribedGroups = useGroupsStore((s) => s.fetchSubscribedGroups)
+  const subscribeGroupChat = useGroupsStore((s) => s.subscribeGroupChat)
+  const sendGroupMessage = useGroupsStore((s) => s.sendGroupMessage)
+  const addGroup = useGroupsStore((s) => s.addGroup)
+  const removeGroup = useGroupsStore((s) => s.removeGroup)
 
   const dmAutoLoadMedia = useSettingsStore((s) => s.dmAutoLoadMedia)
   const mutedPubkeys = useSettingsStore((s) => s.mutedPubkeys)
   const privateMutedPubkeys = useSettingsStore((s) => s.privateMutedPubkeys)
+  const mutePubkey = useSettingsStore((s) => s.mutePubkey)
+  const wotMinVouches = useSettingsStore((s) => s.wotMinVouches)
+  const wotCollectiveMuteDownrank = useSettingsStore((s) => s.wotCollectiveMuteDownrank)
+  const wotCollectiveMuteThreshold = useSettingsStore((s) => s.wotCollectiveMuteThreshold)
 
   const activePeer = useMemo(
     () => (rawPeer ? parseDmPeerInput(rawPeer) : null),
     [rawPeer],
   )
 
+  const [activeTab, setActiveTab] = useState<ChatTab>('inbox')
+  const [activeGroupKey, setActiveGroupKey] = useState<string | null>(null)
+  const [listFilterQuery, setListFilterQuery] = useState('')
   const [newChatOpen, setNewChatOpen] = useState(false)
   const [peerQuery, setPeerQuery] = useState('')
+  const [joinGroupOpen, setJoinGroupOpen] = useState(false)
+  const [groupInput, setGroupInput] = useState('')
+  const [groupError, setGroupError] = useState<string | null>(null)
+  const [groupDraft, setGroupDraft] = useState('')
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
+  const [publishingDmRelays, setPublishingDmRelays] = useState(false)
   const [sendError, setSendError] = useState<string | null>(null)
   const [blossomGalleryOpen, setBlossomGalleryOpen] = useState(false)
+  const [emotePickerOpen, setEmotePickerOpen] = useState(false)
   const [revealedMediaUrls, setRevealedMediaUrls] = useState<Set<string>>(() => new Set())
   const [lightboxMedia, setLightboxMedia] = useState<MediaAttachment | null>(null)
+  const [chatMeta, setChatMeta] = useState<ChatMetaState>(() =>
+    pubkey ? loadChatMeta(pubkey) : { lastReadByPeer: {}, acceptedPeers: [] },
+  )
 
   const threadBottomRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const emoteBtnRef = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    if (pubkey) {
+      setChatMeta(loadChatMeta(pubkey))
+      void fetchSubscribedGroups(pubkey)
+    } else {
+      setChatMeta({ lastReadByPeer: {}, acceptedPeers: [] })
+    }
+  }, [pubkey, fetchSubscribedGroups])
 
   useEffect(() => {
     if (!signer?.canEncrypt) return
@@ -317,15 +450,89 @@ export function MessagesPage() {
     void fetchProfiles([activePeer])
   }, [activePeer, profiles, fetchProfiles])
 
+  useEffect(() => {
+    if (activePeer) {
+      setActiveGroupKey(null)
+    }
+  }, [activePeer])
+
+  const activeGroup = useMemo(
+    () =>
+      activeGroupKey
+        ? groups.find((g) => makeGroupKey(g.relay, g.id) === activeGroupKey) ?? null
+        : null,
+    [groups, activeGroupKey],
+  )
+
+  useEffect(() => {
+    if (!activeGroup) return
+    return subscribeGroupChat(activeGroup)
+  }, [activeGroup, subscribeGroupChat])
+
   const mutedSet = useMemo(
     () => new Set([...mutedPubkeys, ...privateMutedPubkeys].map((p) => p.toLowerCase())),
     [mutedPubkeys, privateMutedPubkeys],
   )
+  const followSet = useMemo(() => new Set(follows.map((f) => f.toLowerCase())), [follows])
+  const favoritesSet = useMemo(
+    () => new Set((lists[FAVORITES_LIST_DTAG]?.members ?? []).map((f) => f.toLowerCase())),
+    [lists],
+  )
+  const acceptedSet = useMemo(() => new Set(chatMeta.acceptedPeers), [chatMeta.acceptedPeers])
 
   const conversations = useMemo(
     () => groupDmConversations(dms, mutedSet),
     [dms, mutedSet],
   )
+
+  const bucketed = useMemo(() => {
+    const out: Record<DmTrustBucket, Array<{ conv: DmConversation; unread: number }>> = {
+      inbox: [],
+      wot: [],
+      requests: [],
+    }
+    const unreadByBucket: Record<DmTrustBucket, number> = {
+      inbox: 0,
+      wot: 0,
+      requests: 0,
+    }
+    if (!pubkey) return { byBucket: out, unreadByBucket }
+
+    for (const conv of conversations) {
+      const bucket = classifyDmConversation({
+        conv,
+        myPubkey: pubkey,
+        favoritesSet,
+        followsSet: followSet,
+        acceptedPeers: acceptedSet,
+        wotEntries,
+        wotMinVouches,
+        muteCounts: wotMuteCounts,
+        collectiveMuteDownrank: wotCollectiveMuteDownrank,
+        collectiveMuteThreshold: wotCollectiveMuteThreshold,
+      })
+      const unread = countUnreadMessages(
+        conv,
+        pubkey,
+        chatMeta.lastReadByPeer[conv.peerPubkey] ?? 0,
+      )
+      out[bucket].push({ conv, unread })
+      unreadByBucket[bucket] += unread
+    }
+    return { byBucket: out, unreadByBucket }
+  }, [
+    pubkey,
+    conversations,
+    favoritesSet,
+    followSet,
+    acceptedSet,
+    wotEntries,
+    wotMinVouches,
+    wotMuteCounts,
+    wotCollectiveMuteDownrank,
+    wotCollectiveMuteThreshold,
+    chatMeta.lastReadByPeer,
+  ])
 
   const activeConversation = useMemo(
     () =>
@@ -336,21 +543,73 @@ export function MessagesPage() {
   )
 
   const activeMessages = activeConversation?.messages ?? []
+  const activeGroupMessages = activeGroupKey ? groupMessagesByKey[activeGroupKey] ?? [] : []
+
+  const activePeerBucket = useMemo<DmTrustBucket | null>(() => {
+    if (!activePeer || !pubkey) return null
+    if (activeConversation) {
+      return classifyDmConversation({
+        conv: activeConversation,
+        myPubkey: pubkey,
+        favoritesSet,
+        followsSet: followSet,
+        acceptedPeers: acceptedSet,
+        wotEntries,
+        wotMinVouches,
+        muteCounts: wotMuteCounts,
+        collectiveMuteDownrank: wotCollectiveMuteDownrank,
+        collectiveMuteThreshold: wotCollectiveMuteThreshold,
+      })
+    }
+    if (favoritesSet.has(activePeer) || followSet.has(activePeer) || acceptedSet.has(activePeer)) {
+      return 'inbox'
+    }
+    return null
+  }, [
+    activePeer,
+    pubkey,
+    activeConversation,
+    favoritesSet,
+    followSet,
+    acceptedSet,
+    wotEntries,
+    wotMinVouches,
+    wotMuteCounts,
+    wotCollectiveMuteDownrank,
+    wotCollectiveMuteThreshold,
+  ])
+
+  // Mark active DM thread read when viewing or receiving new messages
+  useEffect(() => {
+    if (!pubkey || !activePeer || !activeConversation) return
+    const latestAt = Math.max(activeConversation.latestAt, Math.floor(Date.now() / 1000))
+    const prevRead = chatMeta.lastReadByPeer[activePeer] ?? 0
+    if (prevRead >= activeConversation.latestAt) return
+    const nextMeta: ChatMetaState = {
+      ...chatMeta,
+      lastReadByPeer: {
+        ...chatMeta.lastReadByPeer,
+        [activePeer]: latestAt,
+      },
+    }
+    setChatMeta(nextMeta)
+    saveChatMeta(pubkey, nextMeta)
+  }, [pubkey, activePeer, activeConversation, chatMeta])
 
   useEffect(() => {
     threadBottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [activePeer, activeMessages.length])
+  }, [activePeer, activeGroupKey, activeMessages.length, activeGroupMessages.length])
 
   useEffect(() => {
     setSendError(null)
-    if (activePeer) {
+    setEmotePickerOpen(false)
+    if (activePeer || activeGroupKey) {
       setNewChatOpen(false)
       requestAnimationFrame(() => inputRef.current?.focus())
     }
-  }, [activePeer])
+  }, [activePeer, activeGroupKey])
 
   const directParsedPeer = useMemo(() => parseDmPeerInput(peerQuery), [peerQuery])
-  const followSet = useMemo(() => new Set(follows.map((f) => f.toLowerCase())), [follows])
 
   const pickerCandidates = useMemo(() => {
     if (!newChatOpen) return []
@@ -391,13 +650,39 @@ export function MessagesPage() {
     return localHits.slice(0, 12)
   }, [newChatOpen, peerQuery, follows, profiles, mutedSet, followSet, directParsedPeer])
 
+  const filteredConvs = useMemo(() => {
+    if (activeTab === 'groups') return []
+    const list = bucketed.byBucket[activeTab]
+    const needle = listFilterQuery.trim().toLowerCase()
+    if (!needle) return list
+    return list.filter(({ conv }) => {
+      const label = formatPeerLabel(conv.peerPubkey, profiles[conv.peerPubkey]).toLowerCase()
+      return (
+        label.includes(needle) ||
+        conv.peerPubkey.includes(needle) ||
+        conv.lastMessage.content.toLowerCase().includes(needle)
+      )
+    })
+  }, [activeTab, bucketed.byBucket, listFilterQuery, profiles])
+
+  const filteredGroups = useMemo(() => {
+    const needle = listFilterQuery.trim().toLowerCase()
+    if (!needle) return groups
+    return groups.filter((g) => {
+      const key = makeGroupKey(g.relay, g.id)
+      const meta = groupMetadataByKey[key]
+      const title = (meta?.name || g.name || g.id).toLowerCase()
+      return title.includes(needle) || g.relay.toLowerCase().includes(needle) || g.id.toLowerCase().includes(needle)
+    })
+  }, [groups, groupMetadataByKey, listFilterQuery])
+
   if (!pubkey) {
     return (
       <div className="p-10 text-center space-y-3">
         <Lock className="w-8 h-8 mx-auto text-fw-accent-text" />
-        <h1 className="text-lg font-bold">Encrypted Direct Messages (NIP-17)</h1>
+        <h1 className="text-lg font-bold">Encrypted Chat (NIP-17 &amp; NIP-29)</h1>
         <p className="text-sm text-fw-muted max-w-sm mx-auto">
-          End-to-end encrypted NIP-44 messages wrapped with NIP-59 metadata protection.
+          End-to-end encrypted NIP-44 messages wrapped with NIP-59 metadata protection, plus NIP-29 relay groups.
         </p>
         <button
           type="button"
@@ -410,7 +695,7 @@ export function MessagesPage() {
     )
   }
 
-  if (!signer?.canEncrypt) {
+  if (!signer?.canEncrypt && activeTab !== 'groups') {
     return (
       <div className="p-10 text-center space-y-3">
         <Lock className="w-8 h-8 mx-auto text-fw-warning-text" />
@@ -419,12 +704,20 @@ export function MessagesPage() {
           Your current session cannot encrypt or decrypt NIP-17 DMs. Sign in with a NIP-07
           extension that supports NIP-44, a NIP-46 bunker, or a local key.
         </p>
+        <button
+          type="button"
+          onClick={() => setActiveTab('groups')}
+          className="px-4 py-2 rounded-xl bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-xs font-semibold text-fw-text cursor-pointer"
+        >
+          Open NIP-29 Groups
+        </button>
       </div>
     )
   }
 
   const activeProfile = activePeer ? profiles[activePeer] : undefined
   const activePeerName = activePeer ? formatPeerLabel(activePeer, activeProfile) : ''
+  const isThreadSelected = Boolean(activePeer || activeGroup)
 
   const handleSend = async () => {
     if (!activePeer || sending) return
@@ -447,17 +740,59 @@ export function MessagesPage() {
     }
   }
 
+  const handleSendGroup = async () => {
+    if (!activeGroup || groupSending) return
+    const clean = groupDraft.trim()
+    if (!clean) return
+    if (containsNsecSecret(clean)) {
+      setSendError(NSEC_BLOCK_MESSAGE)
+      return
+    }
+    setSendError(null)
+    try {
+      await sendGroupMessage(activeGroup, clean)
+      setGroupDraft('')
+      requestAnimationFrame(() => inputRef.current?.focus())
+    } catch (err) {
+      setSendError(err instanceof Error ? err.message : 'Failed to send group message')
+    }
+  }
+
+  const handleAcceptPeer = (peer: string) => {
+    if (!pubkey) return
+    const cleanPeer = peer.toLowerCase()
+    if (acceptedSet.has(cleanPeer)) return
+    const nextMeta: ChatMetaState = {
+      ...chatMeta,
+      acceptedPeers: [...chatMeta.acceptedPeers, cleanPeer],
+    }
+    setChatMeta(nextMeta)
+    saveChatMeta(pubkey, nextMeta)
+    useNostrStore.getState().setToast(`Accepted ${activePeerName} into Inbox`)
+  }
+
+  const handleInsertEmote = (em: EmoteDef) => {
+    const token = em.kind === 'unicode' ? em.unicode : `:${em.shortcode}:`
+    if (activeGroup) {
+      setGroupDraft((prev) => (prev ? `${prev}${prev.endsWith(' ') ? '' : ' '}${token} ` : `${token} `))
+    } else {
+      setDraft((prev) => (prev ? `${prev}${prev.endsWith(' ') ? '' : ' '}${token} ` : `${token} `))
+    }
+    setEmotePickerOpen(false)
+    requestAnimationFrame(() => inputRef.current?.focus())
+  }
+
   return (
     <div className="h-[calc(100dvh-52px-5rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] md:h-[calc(100dvh-1.5rem)] flex overflow-hidden">
-      {/* Left pane: conversation list */}
+      {/* Left pane: Trust Inbox / WoT / Requests / Groups */}
       <section
         className={`${
-          activePeer ? 'hidden md:flex' : 'flex'
+          isThreadSelected ? 'hidden md:flex' : 'flex'
         } flex-col w-full md:w-72 lg:w-80 shrink-0 border-r border-fw-outline-variant bg-fw-surface-0 min-h-0`}
       >
         <div className="px-4 py-3 border-b border-fw-outline-variant flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
-            <h1 className="font-bold text-base truncate">Messages</h1>
+            <h1 className="font-bold text-base truncate">Chat</h1>
             <span
               className="px-1.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-semibold text-fw-success-text inline-flex items-center gap-1 shrink-0"
               title="NIP-17 NIP-44 gift-wrapped direct messages with strict seal verification"
@@ -466,24 +801,161 @@ export function MessagesPage() {
               NIP-17
             </span>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              setNewChatOpen((o) => !o)
-              setPeerQuery('')
-            }}
-            className={`px-2.5 py-1 rounded-lg border text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer ${
-              newChatOpen
-                ? 'bg-fw-primary/20 border-fw-primary text-fw-accent-text'
-                : 'bg-fw-surface-1 hover:bg-fw-surface-2 border-fw-outline-variant text-fw-text'
-            }`}
-          >
-            {newChatOpen ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
-            <span>{newChatOpen ? 'Close' : 'New'}</span>
-          </button>
+          {activeTab === 'groups' ? (
+            <button
+              type="button"
+              onClick={() => {
+                setJoinGroupOpen((o) => !o)
+                setGroupError(null)
+              }}
+              className={`px-2.5 py-1 rounded-lg border text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer ${
+                joinGroupOpen
+                  ? 'bg-fw-primary/20 border-fw-primary text-fw-accent-text'
+                  : 'bg-fw-surface-1 hover:bg-fw-surface-2 border-fw-outline-variant text-fw-text'
+              }`}
+            >
+              {joinGroupOpen ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+              <span>{joinGroupOpen ? 'Close' : 'Join'}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setNewChatOpen((o) => !o)
+                setPeerQuery('')
+              }}
+              className={`px-2.5 py-1 rounded-lg border text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer ${
+                newChatOpen
+                  ? 'bg-fw-primary/20 border-fw-primary text-fw-accent-text'
+                  : 'bg-fw-surface-1 hover:bg-fw-surface-2 border-fw-outline-variant text-fw-text'
+              }`}
+            >
+              {newChatOpen ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+              <span>{newChatOpen ? 'Close' : 'New'}</span>
+            </button>
+          )}
         </div>
 
-        {newChatOpen && (
+        {/* 4 Tabs: Inbox | WoT | Requests | Groups */}
+        <div
+          role="tablist"
+          aria-label="Chat categories"
+          className="px-2 py-1.5 border-b border-fw-outline-variant bg-fw-surface-1 grid grid-cols-4 gap-1 shrink-0 text-[11px]"
+        >
+          {(
+            [
+              {
+                id: 'inbox',
+                label: 'Inbox',
+                count: bucketed.unreadByBucket.inbox,
+              },
+              {
+                id: 'wot',
+                label: 'WoT',
+                count: bucketed.unreadByBucket.wot || bucketed.byBucket.wot.length,
+              },
+              {
+                id: 'requests',
+                label: 'Requests',
+                count: bucketed.byBucket.requests.length,
+              },
+              {
+                id: 'groups',
+                label: 'Groups',
+                count: groups.length,
+              },
+            ] as const
+          ).map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === t.id}
+              onClick={() => {
+                setActiveTab(t.id)
+                if (t.id !== 'groups') {
+                  setJoinGroupOpen(false)
+                }
+              }}
+              className={`px-1.5 py-1.5 rounded-lg font-semibold inline-flex items-center justify-center gap-1 transition cursor-pointer ${
+                activeTab === t.id
+                  ? 'bg-fw-primary text-fw-on-primary'
+                  : 'text-fw-muted hover:text-fw-text hover:bg-fw-surface-2'
+              }`}
+            >
+              <span className="truncate">{t.label}</span>
+              {t.count > 0 && (
+                <span
+                  className={`px-1 rounded-full text-[9px] tabular-nums ${
+                    activeTab === t.id
+                      ? 'bg-black/20 text-fw-on-primary'
+                      : 'bg-fw-surface-3 text-fw-text-secondary'
+                  }`}
+                >
+                  {t.count > 99 ? '99+' : t.count}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+
+        {/* Search conversations / groups */}
+        <div className="px-2.5 py-2 border-b border-fw-outline-variant shrink-0">
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-fw-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={listFilterQuery}
+              onChange={(e) => setListFilterQuery(e.target.value)}
+              placeholder={activeTab === 'groups' ? 'Search groups…' : 'Search conversations…'}
+              className="w-full pl-8 pr-7 py-1.5 rounded-lg bg-fw-surface-1 border border-fw-outline-variant focus:border-fw-primary text-xs text-fw-text focus:outline-none"
+            />
+            {listFilterQuery && (
+              <button
+                type="button"
+                onClick={() => setListFilterQuery('')}
+                aria-label="Clear search"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-fw-muted hover:text-fw-text cursor-pointer"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* NIP-17 kind:10050 warning banner */}
+        {activeTab !== 'groups' && userDmRelays.length === 0 && (
+          <div className="px-3 py-2 border-b border-fw-outline-variant bg-amber-500/10 text-[11px] text-fw-warning-text flex items-center justify-between gap-2 shrink-0">
+            <span className="inline-flex items-center gap-1.5 min-w-0">
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">No DM relays (kind: 10050) set</span>
+            </span>
+            <button
+              type="button"
+              disabled={publishingDmRelays}
+              onClick={async () => {
+                setPublishingDmRelays(true)
+                try {
+                  const res = await publishDmRelayList()
+                  useNostrStore
+                    .getState()
+                    .setToast(`Published DM relays (${res.okCount}/${res.totalRelays} relays)`)
+                } catch (err) {
+                  useNostrStore
+                    .getState()
+                    .setToast(err instanceof Error ? err.message : 'Failed to publish DM relays')
+                } finally {
+                  setPublishingDmRelays(false)
+                }
+              }}
+              className="px-2 py-1 rounded-md bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 font-semibold whitespace-nowrap cursor-pointer disabled:opacity-50 shrink-0"
+            >
+              {publishingDmRelays ? 'Publishing…' : 'Publish DM Relays'}
+            </button>
+          </div>
+        )}
+
+        {newChatOpen && activeTab !== 'groups' && (
           <div className="border-b border-fw-outline-variant bg-fw-surface-1 p-2.5 space-y-2 shrink-0">
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-fw-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -514,7 +986,8 @@ export function MessagesPage() {
                       onClick={() => {
                         setNewChatOpen(false)
                         setPeerQuery('')
-                        navigate(`/messages/${hit.pubkey}`)
+                        setActiveGroupKey(null)
+                        navigate(`/chat/${hit.pubkey}`)
                       }}
                       className="w-full px-2.5 py-2 flex items-center gap-2 hover:bg-fw-surface-2/60 text-left transition cursor-pointer"
                     >
@@ -541,21 +1014,137 @@ export function MessagesPage() {
           </div>
         )}
 
-        <div className="flex-1 overflow-y-auto divide-y divide-fw-outline-variant min-h-0">
-          {conversations.length === 0 ? (
-            <div className="p-8 text-center space-y-2">
-              <MessageSquare className="w-7 h-7 mx-auto text-fw-muted" />
-              <p className="text-xs text-fw-muted">No encrypted DMs loaded yet.</p>
+        {joinGroupOpen && activeTab === 'groups' && (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault()
+              setGroupError(null)
+              const parsed = parseGroupInput(groupInput)
+              if (!parsed) {
+                setGroupError("Use relay'groupId (e.g. wss://groups.0xchat.com'mygroup)")
+                return
+              }
+              try {
+                await addGroup(parsed)
+                const key = makeGroupKey(parsed.relay, parsed.id)
+                setGroupInput('')
+                setJoinGroupOpen(false)
+                navigate('/chat')
+                setActiveGroupKey(key)
+              } catch (err) {
+                setGroupError(err instanceof Error ? err.message : 'Failed to join group')
+              }
+            }}
+            className="border-b border-fw-outline-variant bg-fw-surface-1 p-2.5 space-y-2 shrink-0 text-xs"
+          >
+            <input
+              type="text"
+              value={groupInput}
+              onChange={(e) => setGroupInput(e.target.value)}
+              placeholder="wss://groups.0xchat.com'group-id"
+              aria-label="NIP-29 group address"
+              className="w-full px-2.5 py-1.5 rounded-lg bg-fw-surface-0 border border-fw-outline-variant focus:border-fw-primary text-xs text-fw-text font-mono focus:outline-none"
+              autoFocus
+            />
+            {groupError && <div className="text-[11px] text-fw-error-text">{groupError}</div>}
+            <div className="flex justify-end">
               <button
-                type="button"
-                onClick={() => setNewChatOpen(true)}
-                className="px-3 py-1.5 rounded-lg bg-fw-primary/15 hover:bg-fw-primary/25 border border-fw-primary/40 text-xs font-semibold text-fw-accent-text cursor-pointer"
+                type="submit"
+                className="px-3 py-1 rounded-lg bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-xs font-semibold cursor-pointer"
               >
-                Start a conversation
+                Add Group
               </button>
             </div>
+          </form>
+        )}
+
+        <div className="flex-1 overflow-y-auto divide-y divide-fw-outline-variant min-h-0">
+          {activeTab === 'groups' ? (
+            groupsLoading && groups.length === 0 ? (
+              <div className="p-8 text-center text-xs text-fw-muted flex items-center justify-center gap-2">
+                <Loader2 className="w-4 h-4 animate-spin text-fw-accent-text" />
+                Loading NIP-29 groups…
+              </div>
+            ) : filteredGroups.length === 0 ? (
+              <div className="p-8 text-center space-y-2">
+                <Users className="w-7 h-7 mx-auto text-fw-muted" />
+                <p className="text-xs text-fw-muted">No NIP-29 groups added yet.</p>
+                <button
+                  type="button"
+                  onClick={() => setJoinGroupOpen(true)}
+                  className="px-3 py-1.5 rounded-lg bg-fw-primary/15 hover:bg-fw-primary/25 border border-fw-primary/40 text-xs font-semibold text-fw-accent-text cursor-pointer"
+                >
+                  Join a NIP-29 group
+                </button>
+              </div>
+            ) : (
+              filteredGroups.map((g) => {
+                const key = makeGroupKey(g.relay, g.id)
+                const meta = groupMetadataByKey[key]
+                const title = meta?.name || g.name || g.id
+                const isSelected = activeGroupKey === key && !activePeer
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => {
+                      navigate('/chat')
+                      setActiveGroupKey(key)
+                    }}
+                    className={`w-full px-3.5 py-3 flex items-center gap-2.5 text-left transition cursor-pointer ${
+                      isSelected
+                        ? 'bg-fw-primary/12 border-l-2 border-l-fw-primary'
+                        : 'hover:bg-fw-surface-2/60'
+                    }`}
+                  >
+                    {meta?.picture ? (
+                      <img
+                        src={meta.picture}
+                        alt={title}
+                        className="w-10 h-10 rounded-full object-cover border border-fw-outline-variant shrink-0"
+                      />
+                    ) : (
+                      <div className="w-10 h-10 rounded-full bg-fw-surface-2 border border-fw-outline-variant flex items-center justify-center shrink-0">
+                        <Users className="w-4 h-4 text-fw-accent-text" />
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-semibold text-fw-text truncate">{title}</span>
+                        {meta?.isPrivate && (
+                          <Lock className="w-3 h-3 text-fw-warning-text shrink-0" />
+                        )}
+                      </div>
+                      <p className="text-[11px] text-fw-muted truncate mt-0.5">
+                        {getHostname(g.relay)} · #{g.id}
+                      </p>
+                    </div>
+                  </button>
+                )
+              })
+            )
+          ) : filteredConvs.length === 0 ? (
+            <div className="p-8 text-center space-y-2">
+              <MessageSquare className="w-7 h-7 mx-auto text-fw-muted" />
+              <p className="text-xs text-fw-muted">
+                {activeTab === 'inbox'
+                  ? 'No conversations in Inbox yet.'
+                  : activeTab === 'wot'
+                    ? 'No WoT chats.'
+                    : 'No pending chat requests.'}
+              </p>
+              {activeTab === 'inbox' && (
+                <button
+                  type="button"
+                  onClick={() => setNewChatOpen(true)}
+                  className="px-3 py-1.5 rounded-lg bg-fw-primary/15 hover:bg-fw-primary/25 border border-fw-primary/40 text-xs font-semibold text-fw-accent-text cursor-pointer"
+                >
+                  Start a conversation
+                </button>
+              )}
+            </div>
           ) : (
-            conversations.map((conv) => {
+            filteredConvs.map(({ conv, unread }) => {
               const peerProfile = profiles[conv.peerPubkey]
               const peerName = formatPeerLabel(conv.peerPubkey, peerProfile)
               const isSelected = activePeer === conv.peerPubkey
@@ -565,7 +1154,10 @@ export function MessagesPage() {
                 <button
                   key={conv.peerPubkey}
                   type="button"
-                  onClick={() => navigate(`/messages/${conv.peerPubkey}`)}
+                  onClick={() => {
+                    setActiveGroupKey(null)
+                    navigate(`/chat/${conv.peerPubkey}`)
+                  }}
                   className={`w-full px-3.5 py-3 flex items-center gap-2.5 text-left transition cursor-pointer ${
                     isSelected
                       ? 'bg-fw-primary/12 border-l-2 border-l-fw-primary'
@@ -587,9 +1179,16 @@ export function MessagesPage() {
                           emojiMap={buildEmojiMapFromRecord(peerProfile?.emojis)}
                         />
                       </span>
-                      <span className="text-[10px] text-fw-muted shrink-0">
-                        {formatRelativeTime(conv.latestAt, { underMinuteLabel: 'now' })}
-                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {unread > 0 && (
+                          <span className="px-1.5 py-0.5 rounded-full bg-fw-primary text-fw-on-primary text-[10px] font-bold tabular-nums">
+                            {unread}
+                          </span>
+                        )}
+                        <span className="text-[10px] text-fw-muted">
+                          {formatRelativeTime(conv.latestAt, { underMinuteLabel: 'now' })}
+                        </span>
+                      </div>
                     </div>
                     <p className="text-xs text-fw-muted truncate mt-0.5">
                       {prefix}
@@ -603,17 +1202,171 @@ export function MessagesPage() {
         </div>
       </section>
 
-      {/* Right pane: active thread */}
+      {/* Right pane: active DM thread or NIP-29 group chat */}
       <section
         className={`${
-          activePeer ? 'flex' : 'hidden md:flex'
+          isThreadSelected ? 'flex' : 'hidden md:flex'
         } flex-col flex-1 min-w-0 bg-fw-surface-0 min-h-0`}
       >
-        {!activePeer ? (
+        {activeGroup ? (
+          <>
+            {(() => {
+              const gKey = makeGroupKey(activeGroup.relay, activeGroup.id)
+              const meta = groupMetadataByKey[gKey]
+              const title = meta?.name || activeGroup.name || activeGroup.id
+              return (
+                <header className="px-3.5 py-2.5 border-b border-fw-outline-variant flex items-center justify-between gap-2 bg-fw-surface-0 shrink-0">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => setActiveGroupKey(null)}
+                      aria-label="Back to groups"
+                      className="md:hidden p-1.5 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-3 cursor-pointer"
+                    >
+                      <ArrowLeft className="w-4 h-4" />
+                    </button>
+                    {meta?.picture ? (
+                      <img
+                        src={meta.picture}
+                        alt={title}
+                        className="w-8 h-8 rounded-full object-cover border border-fw-outline-variant shrink-0"
+                      />
+                    ) : (
+                      <div className="w-8 h-8 rounded-full bg-fw-surface-2 border border-fw-outline-variant flex items-center justify-center shrink-0">
+                        <Users className="w-4 h-4 text-fw-accent-text" />
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <div className="text-sm font-semibold text-fw-text truncate">{title}</div>
+                      <div className="text-[10px] text-fw-muted truncate">
+                        {getHostname(activeGroup.relay)} · #{activeGroup.id}
+                        {meta?.about ? ` · ${meta.about}` : ''}
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const ok = await removeGroup(gKey)
+                      if (ok) {
+                        setActiveGroupKey(null)
+                        useNostrStore.getState().setToast(`Removed ${title} from your groups`)
+                      }
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-fw-surface-1 hover:bg-red-500/20 border border-fw-outline-variant hover:border-red-500/40 text-xs text-fw-error-text cursor-pointer shrink-0"
+                  >
+                    Leave
+                  </button>
+                </header>
+              )
+            })()}
+
+            <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5 min-h-0">
+              {activeGroupMessages.length === 0 ? (
+                <div className="h-full flex items-center justify-center text-xs text-fw-muted text-center px-6">
+                  Connected to {getHostname(activeGroup.relay)}. No messages loaded yet for #{activeGroup.id}.
+                </div>
+              ) : (
+                activeGroupMessages.map((msg, idx) => {
+                  const prev = activeGroupMessages[idx - 1]
+                  const showDay =
+                    !prev || getLocalDayKey(prev.createdAt) !== getLocalDayKey(msg.createdAt)
+                  return (
+                    <div key={msg.id} className="space-y-2">
+                      {showDay && <DayDivider timestampSec={msg.createdAt} />}
+                      <GroupBubble
+                        msg={msg}
+                        isMine={msg.pubkey.toLowerCase() === pubkey.toLowerCase()}
+                        profile={profiles[msg.pubkey]}
+                      />
+                    </div>
+                  )
+                })
+              )}
+              <div ref={threadBottomRef} />
+            </div>
+
+            {sendError && (
+              <div className="px-3.5 py-2 bg-red-500/10 border-t border-red-500/30 text-xs text-fw-error-text flex items-center justify-between gap-2 shrink-0">
+                <span className="truncate">{sendError}</span>
+                <button
+                  type="button"
+                  onClick={() => setSendError(null)}
+                  className="text-fw-error-text hover:text-fw-text cursor-pointer"
+                  aria-label="Dismiss send error"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault()
+                void handleSendGroup()
+              }}
+              className="relative p-2.5 border-t border-fw-outline-variant bg-fw-surface-0 flex items-center gap-2 shrink-0"
+            >
+              <button
+                type="button"
+                disabled={groupSending}
+                onClick={() => setBlossomGalleryOpen(true)}
+                title="Browse Blossom Cloud uploads"
+                aria-label="Browse Blossom Cloud"
+                className="p-2 rounded-xl text-fw-muted hover:text-fw-accent-text hover:bg-fw-surface-3 disabled:opacity-40 cursor-pointer shrink-0"
+              >
+                <Cloud className="w-4 h-4" />
+              </button>
+              <button
+                ref={emoteBtnRef}
+                type="button"
+                disabled={groupSending}
+                onClick={() => setEmotePickerOpen((o) => !o)}
+                title="Insert emote"
+                aria-label="Insert emote"
+                className="p-2 rounded-xl text-fw-muted hover:text-fw-accent-text hover:bg-fw-surface-3 disabled:opacity-40 cursor-pointer shrink-0"
+              >
+                <Smile className="w-4 h-4" />
+              </button>
+              <input
+                ref={inputRef}
+                type="text"
+                value={groupDraft}
+                onChange={(e) => {
+                  setGroupDraft(e.target.value)
+                  if (sendError) setSendError(null)
+                }}
+                onPaste={(e) => {
+                  const pastedText = e.clipboardData?.getData('text/plain')
+                  if (pastedText && containsNsecSecret(pastedText)) {
+                    e.preventDefault()
+                    setSendError(NSEC_BLOCK_MESSAGE)
+                  }
+                }}
+                autoComplete="off"
+                placeholder={`Message #${activeGroup.id}…`}
+                className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-fw-surface-0 border border-fw-outline-variant focus:border-fw-primary text-sm text-fw-text focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={groupSending || !groupDraft.trim()}
+                aria-label="Send group message"
+                className="px-3.5 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-45 text-fw-on-primary text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer shrink-0"
+              >
+                {groupSending ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Send className="w-4 h-4" />
+                )}
+                <span className="hidden sm:inline">{groupSending ? 'Sending…' : 'Send'}</span>
+              </button>
+            </form>
+          </>
+        ) : !activePeer ? (
           <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-3">
             <Lock className="w-8 h-8 text-fw-muted" />
             <div className="space-y-1">
-              <p className="text-sm font-semibold text-fw-text">Select a conversation</p>
+              <p className="text-sm font-semibold text-fw-text">Select a conversation or group</p>
               <p className="text-xs text-fw-muted">
                 Or click <strong>New</strong> to start a NIP-17 encrypted conversation.
               </p>
@@ -625,7 +1378,7 @@ export function MessagesPage() {
               <div className="flex items-center gap-2.5 min-w-0">
                 <button
                   type="button"
-                  onClick={() => navigate('/messages')}
+                  onClick={() => navigate('/chat')}
                   aria-label="Back to conversations"
                   className="md:hidden p-1.5 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-3 cursor-pointer"
                 >
@@ -665,6 +1418,49 @@ export function MessagesPage() {
               </span>
             </header>
 
+            {activePeerBucket && activePeerBucket !== 'inbox' && (
+              <div className="px-3.5 py-2 border-b border-fw-outline-variant bg-fw-surface-1 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
+                <span className="text-fw-muted">
+                  {activePeerBucket === 'wot'
+                    ? 'From your 2-hop Web of Trust — accept into Inbox?'
+                    : 'Message request from outside your follows & WoT.'}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => handleAcceptPeer(activePeer)}
+                    className="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-fw-success-text font-semibold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    Accept
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      mutePubkey(activePeer)
+                      navigate('/chat')
+                      useNostrStore.getState().setToast(`Muted ${activePeerName}`)
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant text-fw-text-secondary inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <VolumeX className="w-3.5 h-3.5" />
+                    Mute
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void blockPubkey(activePeer, activePeerName)
+                      navigate('/chat')
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-fw-error-text inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Ban className="w-3.5 h-3.5" />
+                    Block
+                  </button>
+                </div>
+              </div>
+            )}
+
             <div className="flex-1 overflow-y-auto p-3.5 space-y-2.5 min-h-0">
               {activeMessages.length === 0 ? (
                 <div className="h-full flex items-center justify-center text-xs text-fw-muted text-center px-6">
@@ -672,24 +1468,31 @@ export function MessagesPage() {
                   and gift-wrapped per NIP-17.
                 </div>
               ) : (
-                activeMessages.map((dm) => (
-                  <DmBubble
-                    key={dm.id}
-                    dm={dm}
-                    isMine={dm.senderPubkey.toLowerCase() === pubkey.toLowerCase()}
-                    dmAutoLoadMedia={dmAutoLoadMedia}
-                    revealedMediaUrls={revealedMediaUrls}
-                    onRevealMedia={(url) =>
-                      setRevealedMediaUrls((prev) => {
-                        if (prev.has(url)) return prev
-                        const next = new Set(prev)
-                        next.add(url)
-                        return next
-                      })
-                    }
-                    onOpenLightbox={setLightboxMedia}
-                  />
-                ))
+                activeMessages.map((dm, idx) => {
+                  const prev = activeMessages[idx - 1]
+                  const showDay =
+                    !prev || getLocalDayKey(prev.createdAt) !== getLocalDayKey(dm.createdAt)
+                  return (
+                    <div key={dm.id} className="space-y-2.5">
+                      {showDay && <DayDivider timestampSec={dm.createdAt} />}
+                      <DmBubble
+                        dm={dm}
+                        isMine={dm.senderPubkey.toLowerCase() === pubkey.toLowerCase()}
+                        dmAutoLoadMedia={dmAutoLoadMedia}
+                        revealedMediaUrls={revealedMediaUrls}
+                        onRevealMedia={(url) =>
+                          setRevealedMediaUrls((prevSet) => {
+                            if (prevSet.has(url)) return prevSet
+                            const next = new Set(prevSet)
+                            next.add(url)
+                            return next
+                          })
+                        }
+                        onOpenLightbox={setLightboxMedia}
+                      />
+                    </div>
+                  )
+                })
               )}
               <div ref={threadBottomRef} />
             </div>
@@ -713,7 +1516,7 @@ export function MessagesPage() {
                 e.preventDefault()
                 void handleSend()
               }}
-              className="p-2.5 border-t border-fw-outline-variant bg-fw-surface-0 flex items-center gap-2 shrink-0"
+              className="relative p-2.5 border-t border-fw-outline-variant bg-fw-surface-0 flex items-center gap-2 shrink-0"
             >
               <button
                 type="button"
@@ -724,6 +1527,17 @@ export function MessagesPage() {
                 className="p-2 rounded-xl text-fw-muted hover:text-fw-accent-text hover:bg-fw-surface-3 disabled:opacity-40 cursor-pointer shrink-0"
               >
                 <Cloud className="w-4 h-4" />
+              </button>
+              <button
+                ref={emoteBtnRef}
+                type="button"
+                disabled={sending}
+                onClick={() => setEmotePickerOpen((o) => !o)}
+                title="Insert emote"
+                aria-label="Insert emote"
+                className="p-2 rounded-xl text-fw-muted hover:text-fw-accent-text hover:bg-fw-surface-3 disabled:opacity-40 cursor-pointer shrink-0"
+              >
+                <Smile className="w-4 h-4" />
               </button>
               <input
                 ref={inputRef}
@@ -762,12 +1576,24 @@ export function MessagesPage() {
         )}
       </section>
 
+      <EmotePicker
+        isOpen={emotePickerOpen}
+        onClose={() => setEmotePickerOpen(false)}
+        onSelect={handleInsertEmote}
+        anchorRef={emoteBtnRef}
+        position="top"
+        align="left"
+      />
       <MediaLightbox media={lightboxMedia} onClose={() => setLightboxMedia(null)} />
       <BlossomGalleryModal
         isOpen={blossomGalleryOpen}
         onClose={() => setBlossomGalleryOpen(false)}
         onInsertBlob={(blob) => {
-          setDraft((prev) => (prev.trim() ? `${prev.trim()} ${blob.url}` : blob.url))
+          if (activeGroup) {
+            setGroupDraft((prev) => (prev.trim() ? `${prev.trim()} ${blob.url}` : blob.url))
+          } else {
+            setDraft((prev) => (prev.trim() ? `${prev.trim()} ${blob.url}` : blob.url))
+          }
           if (sendError) setSendError(null)
           requestAnimationFrame(() => inputRef.current?.focus())
         }}

@@ -71,7 +71,7 @@ export function AboutSection({ isOpen, onToggle }: AboutSectionProps) {
             View Profile
           </Link>
           <Link
-            to={`/messages/${DEVELOPER_PUBKEY}`}
+            to={`/chat/${DEVELOPER_PUBKEY}`}
             className="flex-1 min-w-[130px] px-3.5 py-2 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 text-xs font-medium text-center text-fw-text-secondary flex items-center justify-center gap-1.5 transition"
           >
             <MessageSquare className="w-3.5 h-3.5 text-fw-accent-text" />

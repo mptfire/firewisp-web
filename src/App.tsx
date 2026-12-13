@@ -51,6 +51,9 @@ const LiveDirectoryPage = lazy(() =>
 const LiveStreamPage = lazy(() =>
   import('./pages/LiveStreamPage').then((m) => ({ default: m.LiveStreamPage })),
 )
+const WotPage = lazy(() =>
+  import('./pages/WotPage').then((m) => ({ default: m.WotPage })),
+)
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
   state = { hasError: false }
@@ -103,10 +106,12 @@ export function App() {
   const restoreSession = useAuthStore((s) => s.restoreSession)
   const sessionRestored = useAuthStore((s) => s.sessionRestored)
   const pubkey = useAuthStore((s) => s.pubkey)
+  const signer = useAuthStore((s) => s.signer)
   const initPoolListener = useNostrStore((s) => s.initPoolListener)
   const subscribeLiveDiscovery = useLiveStore((s) => s.subscribeLiveDiscovery)
   const loadUserGraph = useNostrStore((s) => s.loadUserGraph)
   const subscribeNotifications = useNostrStore((s) => s.subscribeNotifications)
+  const subscribeDms = useNostrStore((s) => s.subscribeDms)
   const subscribeFeed = useNostrStore((s) => s.subscribeFeed)
   const activeFeedTab = useNostrStore((s) => s.activeFeedTab)
   const activeListDTag = getListFeedDTag(activeFeedTab)
@@ -239,6 +244,12 @@ export function App() {
     return subscribeNotifications(pubkey)
   }, [pubkey, userReadRelays, subscribeNotifications])
 
+  // Keep NIP-17 DMs subscribed globally while signed in with NIP-44 capability so unread Chat badges stay live
+  useEffect(() => {
+    if (!pubkey || !signer?.canEncrypt) return
+    return subscribeDms()
+  }, [pubkey, signer, userReadRelays, subscribeDms])
+
   useEffect(() => {
     if (!toastMessage) return
     const t = setTimeout(() => setToast(null), 3500)
@@ -262,6 +273,8 @@ export function App() {
               <Route path="/e/:eventId" element={<ThreadPage />} />
               <Route path="/p/:pubkey" element={<ProfilePage />} />
               <Route path="/notifications" element={<NotificationsPage />} />
+              <Route path="/chat" element={<MessagesPage />} />
+              <Route path="/chat/:peerPubkey" element={<MessagesPage />} />
               <Route path="/messages" element={<MessagesPage />} />
               <Route path="/messages/:peerPubkey" element={<MessagesPage />} />
               <Route path="/search" element={<SearchPage />} />
@@ -272,6 +285,7 @@ export function App() {
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="/live" element={<LiveDirectoryPage />} />
               <Route path="/live/:naddr" element={<LiveStreamPage />} />
+              <Route path="/wot" element={<WotPage />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </Suspense>

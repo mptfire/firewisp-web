@@ -26,6 +26,7 @@ import {
   Radio,
   RefreshCw,
   Repeat2,
+  ShieldCheck,
   UserMinus,
   UserPlus,
   X,
@@ -1667,6 +1668,17 @@ export function ProfilePage() {
           </div>
 
           <div className="flex items-center gap-1.5 pt-12">
+            {myPubkey && (
+              <Link
+                to="/wot"
+                className="px-2.5 py-1.5 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant hover:border-emerald-500/50 text-xs font-semibold text-fw-success-text inline-flex items-center gap-1 transition"
+                title="Open Web of Trust Social Graph"
+                aria-label="Open Web of Trust"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>WoT</span>
+              </Link>
+            )}
             <button
               type="button"
               onClick={() => setQrOpen(true)}
@@ -1688,10 +1700,10 @@ export function ProfilePage() {
             )}
             {!isMe && signer?.canEncrypt && (
               <Link
-                to={`/messages/${hexPubkey}`}
+                to={`/chat/${hexPubkey}`}
                 className="p-1.5 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-2 border border-fw-outline-variant hover:border-fw-primary text-fw-text-secondary hover:text-fw-text transition"
-                title={`Message ${displayName}`}
-                aria-label={`Message ${displayName}`}
+                title={`Chat with ${displayName}`}
+                aria-label={`Chat with ${displayName}`}
               >
                 <MessageSquare className="w-3.5 h-3.5" />
               </Link>

@@ -312,6 +312,7 @@ export interface SettingsState {
   wotCollectiveMuteDownrank: boolean
   wotCollectiveMuteThreshold: number
   showListeningNowStrip: boolean
+  listeningNowExpanded: boolean
   nip85Enabled: boolean
   nip85ProviderPubkey: string
   nip85RelayUrl: string
@@ -424,6 +425,7 @@ export interface SettingsState {
   setWotCollectiveMuteDownrank: (enabled: boolean) => void
   setWotCollectiveMuteThreshold: (threshold: number) => void
   setShowListeningNowStrip: (enabled: boolean) => void
+  setListeningNowExpanded: (expanded: boolean) => void
   setNip85Enabled: (enabled: boolean) => void
   setNip85ProviderPubkey: (raw: string) => boolean
   setNip85RelayUrl: (raw: string) => boolean
@@ -501,6 +503,7 @@ interface PersistedSettings {
   wotCollectiveMuteDownrank: boolean
   wotCollectiveMuteThreshold: number
   showListeningNowStrip: boolean
+  listeningNowExpanded: boolean
   nip85Enabled: boolean
   nip85ProviderPubkey: string
   nip85RelayUrl: string
@@ -608,6 +611,7 @@ function loadInitial(): PersistedSettings & {
     wotCollectiveMuteDownrank: true,
     wotCollectiveMuteThreshold: 3,
     showListeningNowStrip: true,
+    listeningNowExpanded: true,
     nip85Enabled: false,
     nip85ProviderPubkey: '',
     nip85RelayUrl: '',
@@ -832,6 +836,11 @@ function loadInitial(): PersistedSettings & {
           }))
       : []
 
+    const listeningNowExpanded =
+      typeof parsed.listeningNowExpanded === 'boolean'
+        ? parsed.listeningNowExpanded
+        : defaults.listeningNowExpanded
+
     const merged = {
       ...defaults,
       ...parsed,
@@ -865,6 +874,7 @@ function loadInitial(): PersistedSettings & {
       wotCollectiveMuteDownrank,
       wotCollectiveMuteThreshold,
       showListeningNowStrip,
+      listeningNowExpanded,
       nip85ProviderPubkey,
       nip85RelayUrl,
       nip85MinRank,
@@ -959,6 +969,7 @@ function persist(state: SettingsState) {
     wotCollectiveMuteDownrank: state.wotCollectiveMuteDownrank,
     wotCollectiveMuteThreshold: state.wotCollectiveMuteThreshold,
     showListeningNowStrip: state.showListeningNowStrip,
+    listeningNowExpanded: state.listeningNowExpanded,
     nip85Enabled: state.nip85Enabled,
     nip85ProviderPubkey: state.nip85ProviderPubkey,
     nip85RelayUrl: state.nip85RelayUrl,
@@ -1652,6 +1663,10 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   },
   setShowListeningNowStrip: (showListeningNowStrip) => {
     set({ showListeningNowStrip })
+    persist(get())
+  },
+  setListeningNowExpanded: (listeningNowExpanded) => {
+    set({ listeningNowExpanded })
     persist(get())
   },
   setNip85Enabled: (nip85Enabled) => {

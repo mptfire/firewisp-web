@@ -19,7 +19,9 @@ import {
   isNcryptsec,
 } from '../crypto/nip49'
 import { isValidHex64 } from '../sanitize'
+import { clearChatMeta } from '../nostr/dmView'
 import { useListsStore } from './useListsStore'
+import { useGroupsStore } from './useGroupsStore'
 import { useStatusStore } from './useStatusStore'
 import { useNostrStore } from './useNostrStore'
 import { useSettingsStore } from './useSettingsStore'
@@ -294,6 +296,7 @@ function switchAccountIfNeeded(nextPubkey: string) {
   if (prevPk && prevPk.toLowerCase() !== cleanNext) {
     useNostrStore.getState().resetUserSessionSoft()
     useListsStore.getState().resetLists()
+    useGroupsStore.getState().resetGroups()
     useStatusStore.getState().resetStatuses()
   }
 }
@@ -834,6 +837,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     bindBunkerStatus(null, set)
     useNostrStore.getState().resetUserSessionSoft()
     useListsStore.getState().resetLists()
+    useGroupsStore.getState().resetGroups()
     useStatusStore.getState().resetStatuses()
     useSettingsStore.getState().switchSettingsAccount(null)
     if (prevMeta) {
@@ -850,12 +854,15 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   hardLogout: () => {
+    const prevPk = get().pubkey
     get().signer?.destroy()
     bindBunkerStatus(null, set)
     useNostrStore.getState().resetUserState()
     useListsStore.getState().resetLists()
+    useGroupsStore.getState().resetGroups()
     useStatusStore.getState().resetStatuses()
     useSettingsStore.getState().clearAllAccountSettings()
+    if (prevPk) clearChatMeta(prevPk)
     writeMeta(null)
     writeSavedAccounts([])
     removeBunkerSession()

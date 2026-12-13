@@ -8,7 +8,7 @@ import {
   type LivenessDomain,
   type MultiDomainLivenessController,
 } from '../nostr/feedLiveness'
-import { relayHealth, type CachedRelayList } from '../nostr/relayHealth'
+import { parseNip65RelayListEvent, relayHealth, type CachedRelayList } from '../nostr/relayHealth'
 import {
   computeDeltaOutboxPlan,
   planOutboxFeedRouting,
@@ -386,6 +386,10 @@ export interface NostrState {
     publishedCount: number
   }>
   sendDm: (recipientPubkey: string, plaintext: string) => Promise<DecryptedDm>
+  publishDmRelayList: (relayUrls?: readonly string[]) => Promise<{
+    okCount: number
+    totalRelays: number
+  }>
 
   isEventMuted: (event: Event) => boolean
   isEventDeleted: (
@@ -492,6 +496,11 @@ let activeUserGraphAbort: AbortController | null = null
 let activeProfilesAbort: AbortController | null = null
 let activeFeedCleanup: (() => void) | null = null
 let activeNotifCleanup: (() => void) | null = null
+let activeDmSub: {
+  ownerPubkey: string
+  refCount: number
+  cleanup: () => void
+} | null = null
 let activeFeedRelays: string[] = []
 let activeNotifRelays: string[] = []
 let livenessWatcher: MultiDomainLivenessController | null = null
@@ -1119,6 +1128,15 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       }
       activeNotifCleanup = null
     }
+    if (activeDmSub) {
+      try {
+        activeDmSub.cleanup()
+      } catch {
+        // ignore DM cleanup error
+      }
+      activeDmSub = null
+    }
+    seenDmWraps.clear()
     activeFeedRelays = []
     activeNotifRelays = []
     activeOutboxDeltaSession = null
@@ -1204,6 +1222,14 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         // ignore notification cleanup error
       }
       activeNotifCleanup = null
+    }
+    if (activeDmSub) {
+      try {
+        activeDmSub.cleanup()
+      } catch {
+        // ignore DM cleanup error
+      }
+      activeDmSub = null
     }
     activeFeedRelays = []
     activeNotifRelays = []
@@ -4433,6 +4459,32 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     const signer = useAuthStore.getState().signer
     if (!signer || !signer.canEncrypt) return () => {}
     const myPubkey = signer.pubkey.toLowerCase()
+
+    if (activeDmSub && activeDmSub.ownerPubkey === myPubkey) {
+      activeDmSub.refCount += 1
+      const subRef = activeDmSub
+      let released = false
+      return () => {
+        if (released) return
+        released = true
+        if (activeDmSub !== subRef) return
+        subRef.refCount -= 1
+        if (subRef.refCount <= 0) {
+          activeDmSub = null
+          subRef.cleanup()
+        }
+      }
+    }
+
+    if (activeDmSub) {
+      try {
+        activeDmSub.cleanup()
+      } catch {
+        // ignore stale DM cleanup
+      }
+      activeDmSub = null
+    }
+
     const baseRelays = [
       ...new Set([
         ...useSettingsStore.getState().getReadRelays(),
@@ -4482,10 +4534,27 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         // Own kind-10050 query is best-effort
       })
 
+    const subEntry = {
+      ownerPubkey: myPubkey,
+      refCount: 1,
+      cleanup: () => {
+        active = false
+        baseSub.close()
+        extraSub?.close()
+      },
+    }
+    activeDmSub = subEntry
+
+    let released = false
     return () => {
-      active = false
-      baseSub.close()
-      extraSub?.close()
+      if (released) return
+      released = true
+      if (activeDmSub !== subEntry) return
+      subEntry.refCount -= 1
+      if (subEntry.refCount <= 0) {
+        activeDmSub = null
+        subEntry.cleanup()
+      }
     }
   },
 
@@ -5513,8 +5582,8 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     const writeRelays = [...new Set([...useSettingsStore.getState().getWriteRelays(), ...get().userWriteRelays])]
     const readRelays = [...new Set([...useSettingsStore.getState().getReadRelays(), ...get().userReadRelays])].slice(0, 6)
 
-    // Resolve recipient's and sender's NIP-17 kind-10050 DM inbox relays so wraps route privately & sync reliably
-    let recipientRelays = writeRelays
+    // Resolve recipient's and sender's NIP-17 kind-10050 DM inbox relays, with recipient NIP-65 fallback
+    let recipientRelays: string[] = []
     let ownDmRelays = get().userDmRelays
     try {
       const [recipientEvents, selfEvents] = await Promise.all([
@@ -5528,7 +5597,34 @@ export const useNostrStore = create<NostrState>((set, get) => ({
               .catch(() => [] as Event[]),
       ])
       const resolvedRecipient = extractDmRelayUrls(recipientEvents)
-      if (resolvedRecipient.length > 0) recipientRelays = resolvedRecipient
+      if (resolvedRecipient.length > 0) {
+        recipientRelays = resolvedRecipient
+      } else {
+        // Fall back to recipient NIP-65 kind:10002 read relays, then write relays
+        let nip65: CachedRelayList | null = get().relayLists[cleanRecipient] ?? null
+        if (!nip65) {
+          const nip65Events = await nostrPool
+            .query(readRelays, { kinds: [10002], authors: [cleanRecipient], limit: 2 }, 2500)
+            .catch(() => [] as Event[])
+          const latestNip65 = pickLatestReplaceable(
+            nip65Events.filter(
+              (ev) => ev.kind === 10002 && ev.pubkey.toLowerCase() === cleanRecipient,
+            ),
+          )
+          if (latestNip65) {
+            nip65 = parseNip65RelayListEvent(latestNip65)
+          }
+        }
+        if (nip65) {
+          const candidates = [...nip65.read, ...nip65.write]
+            .map((u) => sanitizePublicRelayUrl(u))
+            .filter((u): u is string => Boolean(u))
+          const deduped = [...new Set(candidates)].slice(0, 6)
+          if (deduped.length > 0) {
+            recipientRelays = deduped
+          }
+        }
+      }
       if (ownDmRelays.length === 0 && selfEvents.length > 0) {
         const resolvedOwn = extractDmRelayUrls(selfEvents)
         if (resolvedOwn.length > 0) {
@@ -5538,6 +5634,9 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       }
     } catch {
       // Fallback cleanly to writeRelays
+    }
+    if (recipientRelays.length === 0) {
+      recipientRelays = writeRelays
     }
 
     const selfTargets = [...new Set([...writeRelays, ...ownDmRelays])].slice(0, 10)
@@ -5556,5 +5655,39 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       }
     })
     return dm
+  },
+
+  publishDmRelayList: async (relayUrls) => {
+    const signer = useAuthStore.getState().signer
+    if (!signer?.canSign) {
+      throw new Error('Sign in with a signing method (NIP-07, Bunker, or key) to publish DM relays')
+    }
+    const settings = useSettingsStore.getState()
+    const defaults = [...settings.getReadRelays(), ...get().userReadRelays, FIREWISP_RELAY]
+    const candidates = (relayUrls && relayUrls.length > 0 ? relayUrls : defaults)
+      .map((u) => sanitizePublicRelayUrl(u))
+      .filter((u): u is string => Boolean(u))
+    const cleanRelays = [...new Set(candidates)].slice(0, 4)
+    if (cleanRelays.length === 0) {
+      throw new Error('No valid public wss:// DM relays provided')
+    }
+
+    const signed = await signer.signEvent({
+      kind: KIND_DM_RELAYS,
+      created_at: Math.floor(Date.now() / 1000),
+      tags: cleanRelays.map((url) => ['relay', url]),
+      content: '',
+    })
+
+    const writeRelays = [
+      ...new Set([...settings.getWriteRelays(), ...get().userWriteRelays, ...cleanRelays]),
+    ].slice(0, 10)
+    const results = await nostrPool.publish(writeRelays, signed, { fast: true, timeoutMs: 4500 })
+    const okCount = results.filter((r) => r.ok).length
+    if (okCount === 0) {
+      throw new Error('Relays did not accept your kind:10050 DM relay list')
+    }
+    set({ userDmRelays: cleanRelays })
+    return { okCount, totalRelays: writeRelays.length }
   },
 }))

@@ -913,7 +913,9 @@ export function FeedPage() {
       </div>
 
       <LiveNowRow />
-      <ListeningNowStrip />
+      <div className="lg:hidden">
+        <ListeningNowStrip variant="bar" />
+      </div>
 
       {/* Mobile collapsible Live Zaps feed (desktop shows Live Zaps in the left sidebar column) */}
       {showLiveZaps && (

@@ -36,6 +36,7 @@ import {
 } from '../lib/constants'
 import { isIosDevice } from '../lib/mediaAudio'
 import { useT } from '../lib/i18n'
+import { countUnreadMessages, groupDmConversations, loadChatMeta } from '../lib/nostr/dmView'
 import { FAVORITES_LIST_DTAG } from '../lib/nostr/followSets'
 import { filterActiveLiveStreams } from '../lib/nostr/nip53'
 import { isUserStatusActive } from '../lib/nostr/nip38'
@@ -50,6 +51,7 @@ import { useStatusStore } from '../lib/store/useStatusStore'
 import { Avatar } from './Avatar'
 import { AccountSwitcher } from './AccountSwitcher'
 import { BlockClock } from './BlockClock'
+import { ListeningNowStrip } from './ListeningNowStrip'
 import { LiveZapsCard } from './LiveZapsCard'
 import { QuickSearchBar } from './QuickSearchBar'
 import { ThemeBrandLogo } from './ThemeBrandLogo'
@@ -104,6 +106,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const hideRepliesInExplore = useSettingsStore((s) => s.hideRepliesInExplore)
   const spamFilterEnabled = useSettingsStore((s) => s.spamFilterEnabled)
   const follows = useNostrStore((s) => s.follows)
+  const dms = useNostrStore((s) => s.dms)
   const lists = useListsStore((s) => s.lists)
   const myStatusRecord = useStatusStore((s) =>
     pubkey ? s.statuses[pubkey.toLowerCase()] : undefined,
@@ -433,6 +436,27 @@ export function Layout({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  const [chatMetaTick, setChatMetaTick] = useState(0)
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const onChatMeta = () => setChatMetaTick((n) => n + 1)
+    window.addEventListener('fw-chat-meta-updated', onChatMeta)
+    return () => window.removeEventListener('fw-chat-meta-updated', onChatMeta)
+  }, [])
+
+  const unreadDmCount = useMemo(() => {
+    if (!pubkey) return 0
+    void chatMetaTick
+    const muted = new Set([...mutedPubkeys, ...privateMutedPubkeys].map((p) => p.toLowerCase()))
+    const meta = loadChatMeta(pubkey)
+    const convs = groupDmConversations(dms, muted)
+    let total = 0
+    for (const c of convs) {
+      total += countUnreadMessages(c, pubkey, meta.lastReadByPeer[c.peerPubkey] ?? 0)
+    }
+    return total
+  }, [pubkey, dms, mutedPubkeys, privateMutedPubkeys, chatMetaTick])
+
   const connectedCount = Object.values(relayStatuses).filter((s) => s === 'connected').length
   const totalCount = Math.max(Object.keys(relayStatuses).length, 1)
   const firewispRelayUp = relayStatuses[FIREWISP_RELAY] === 'connected'
@@ -475,7 +499,17 @@ export function Layout({ children }: { children: ReactNode }) {
           : undefined,
       badgeTone: 'green',
     },
-    ...(pubkey ? [{ to: '/messages', label: t('nav.messages'), icon: NavMessagesIcon }] : []),
+    ...(pubkey
+      ? [
+          {
+            to: '/chat',
+            label: 'Chat',
+            icon: NavMessagesIcon,
+            badge: unreadDmCount > 0 ? (unreadDmCount > 99 ? '99+' : unreadDmCount) : undefined,
+            badgeTone: 'orange' as const,
+          },
+        ]
+      : []),
     { to: '/search', label: t('nav.search'), icon: NavSearchIcon },
     {
       to: '/live',
@@ -498,7 +532,7 @@ export function Layout({ children }: { children: ReactNode }) {
         {/* Left Sidebar (desktop) */}
         <aside className="hidden md:flex flex-col w-60 shrink-0 border-r border-fw-outline-variant px-3 py-4 sticky top-0 h-dvh overflow-y-auto fw-no-scrollbar gap-3.5">
           <div>
-            <div className="fw-flame-box mb-4 group">
+            <div className="fw-flame-box mb-3 group">
               <div className="fw-flame-box-inner flex items-center gap-2.5 px-3 py-2.5">
                 <Link
                   to="/"
@@ -521,6 +555,179 @@ export function Layout({ children }: { children: ReactNode }) {
                 </div>
               </div>
             </div>
+
+            {pubkey && (
+              <div className="mb-3 space-y-1.5">
+                {activeMyMusic || activeMyGeneral ? (
+                  <div className="px-2.5 py-1.5 rounded-xl bg-fw-surface-1/85 border border-fw-outline-variant space-y-1 text-[11px]">
+                    <div className="flex items-start justify-between gap-1.5">
+                      <div className="min-w-0 flex-1 space-y-1">
+                        {activeMyMusic && (
+                          <div className="flex items-center gap-1.5 min-w-0 overflow-hidden text-fw-accent-text">
+                            <Music className="w-3 h-3 shrink-0" />
+                            <div className="min-w-0 flex-1 overflow-hidden">
+                              {activeMyMusic.url ? (
+                                <a
+                                  href={activeMyMusic.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className={`hover:underline ${
+                                    activeMyMusic.content.length > 24
+                                      ? 'fw-status-marquee'
+                                      : 'truncate block'
+                                  }`}
+                                >
+                                  {activeMyMusic.content}
+                                </a>
+                              ) : (
+                                <span
+                                  className={
+                                    activeMyMusic.content.length > 24
+                                      ? 'fw-status-marquee'
+                                      : 'truncate block'
+                                  }
+                                >
+                                  {activeMyMusic.content}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                        {activeMyGeneral && (
+                          <div className="flex items-center gap-1.5 min-w-0 overflow-hidden text-fw-text-secondary">
+                            <MessageCircle className="w-3 h-3 shrink-0 text-fw-success-text" />
+                            <div className="min-w-0 flex-1 overflow-hidden">
+                              <span
+                                className={
+                                  activeMyGeneral.content.length > 24
+                                    ? 'fw-status-marquee'
+                                    : 'truncate block'
+                                }
+                              >
+                                {activeMyGeneral.content}
+                              </span>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStatusDraft(activeMyGeneral?.content ?? '')
+                          setStatusEditorOpen((o) => !o)
+                        }}
+                        title="Edit NIP-38 user status"
+                        aria-label="Edit user status"
+                        aria-expanded={statusEditorOpen}
+                        className={`p-1 rounded-md cursor-pointer shrink-0 transition ${
+                          statusEditorOpen
+                            ? 'text-fw-accent-text bg-fw-surface-3'
+                            : 'text-fw-muted hover:text-fw-accent-text hover:bg-fw-surface-3'
+                        }`}
+                      >
+                        <Pencil className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStatusDraft('')
+                      setStatusEditorOpen((o) => !o)
+                    }}
+                    aria-expanded={statusEditorOpen}
+                    className="w-full px-2.5 py-1.5 rounded-xl bg-fw-surface-1/75 hover:bg-fw-surface-2 border border-fw-outline-variant flex items-center justify-between gap-1.5 text-[11px] text-fw-muted hover:text-fw-text transition cursor-pointer"
+                  >
+                    <span className="inline-flex items-center gap-1.5 truncate">
+                      <MessageCircle className="w-3 h-3 text-fw-accent-text shrink-0" />
+                      <span>Set status…</span>
+                    </span>
+                    <Pencil className="w-3 h-3 shrink-0" />
+                  </button>
+                )}
+
+                {statusEditorOpen && (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault()
+                      try {
+                        const ttl = statusTtlMinutes === 'none' ? null : Number(statusTtlMinutes)
+                        await publishStatus({
+                          type: 'general',
+                          content: statusDraft,
+                          ttlMinutes: ttl,
+                        })
+                        useNostrStore
+                          .getState()
+                          .setToast(statusDraft.trim() ? 'Status updated' : 'Status cleared')
+                        setStatusEditorOpen(false)
+                      } catch (err) {
+                        useNostrStore
+                          .getState()
+                          .setToast(err instanceof Error ? err.message : 'Failed to update status')
+                      }
+                    }}
+                    className="p-2 rounded-xl bg-fw-surface-1 border border-fw-outline-variant space-y-1.5 text-[11px]"
+                  >
+                    <input
+                      type="text"
+                      value={statusDraft}
+                      onChange={(e) => setStatusDraft(e.target.value)}
+                      maxLength={180}
+                      placeholder="Set NIP-38 status…"
+                      aria-label="NIP-38 general status"
+                      className="w-full px-2 py-1 rounded-lg bg-fw-surface-0 border border-fw-outline-variant text-fw-text focus:outline-none focus:border-fw-primary"
+                    />
+                    <div className="flex items-center justify-between gap-1.5">
+                      <select
+                        aria-label="Status expiration"
+                        value={statusTtlMinutes}
+                        onChange={(e) => setStatusTtlMinutes(e.target.value)}
+                        className="px-1.5 py-1 rounded-lg bg-fw-surface-0 border border-fw-outline-variant text-fw-text-secondary cursor-pointer"
+                      >
+                        <option value="none">No expiry</option>
+                        <option value="60">1h</option>
+                        <option value="240">4h</option>
+                        <option value="1440">24h</option>
+                      </select>
+                      <div className="flex items-center gap-1">
+                        {activeMyGeneral && (
+                          <button
+                            type="button"
+                            disabled={statusPublishing}
+                            onClick={async () => {
+                              try {
+                                await clearStatus('general')
+                                setStatusDraft('')
+                                setStatusEditorOpen(false)
+                                useNostrStore.getState().setToast('Status cleared')
+                              } catch (err) {
+                                useNostrStore
+                                  .getState()
+                                  .setToast(
+                                    err instanceof Error ? err.message : 'Failed to clear status',
+                                  )
+                              }
+                            }}
+                            className="px-2 py-1 rounded-lg bg-fw-surface-2 hover:bg-red-500/20 text-fw-error-text cursor-pointer disabled:opacity-50"
+                          >
+                            Clear
+                          </button>
+                        )}
+                        <button
+                          type="submit"
+                          disabled={statusPublishing}
+                          className="px-2.5 py-1 rounded-lg bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary font-semibold cursor-pointer disabled:opacity-50"
+                        >
+                          {statusPublishing ? 'Saving…' : 'Save'}
+                        </button>
+                      </div>
+                    </div>
+                  </form>
+                )}
+              </div>
+            )}
 
             <nav data-fw-nav="" className="space-y-1">
               {navItems.map(({ to, label, icon: Icon, end, badge, badgeTone }) => (
@@ -759,179 +966,34 @@ export function Layout({ children }: { children: ReactNode }) {
 
             <div className="mt-3 pt-3 border-t border-fw-outline-variant">
               {pubkey ? (
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-xl bg-fw-surface-1 border border-fw-outline-variant">
-                    <Link to={`/p/${pubkey}`} className="flex items-center gap-2 min-w-0 flex-1">
-                      <Avatar
-                        src={profile?.picture}
-                        pubkey={pubkey}
-                        name={profile?.display_name || profile?.name}
-                        size="sm"
-                        disableHoverPreview
-                      />
-                      <div className="min-w-0">
-                        <div className="text-xs font-semibold truncate">
-                          {profile?.display_name || profile?.name || `${pubkey.slice(0, 10)}…`}
-                        </div>
-                        <div className="text-[10px] text-fw-muted uppercase">{method}</div>
+                <div className="flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-xl bg-fw-surface-1 border border-fw-outline-variant">
+                  <Link to={`/p/${pubkey}`} className="flex items-center gap-2 min-w-0 flex-1">
+                    <Avatar
+                      src={profile?.picture}
+                      pubkey={pubkey}
+                      name={profile?.display_name || profile?.name}
+                      size="sm"
+                      disableHoverPreview
+                    />
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold truncate">
+                        {profile?.display_name || profile?.name || `${pubkey.slice(0, 10)}…`}
                       </div>
-                    </Link>
-                    <div className="flex items-center gap-0.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setStatusDraft(activeMyGeneral?.content ?? '')
-                          setStatusEditorOpen((o) => !o)
-                        }}
-                        title="Set NIP-38 user status"
-                        aria-label="Set user status"
-                        aria-expanded={statusEditorOpen}
-                        className={`p-1.5 rounded-lg cursor-pointer transition ${
-                          statusEditorOpen
-                            ? 'text-fw-accent-text bg-fw-surface-3'
-                            : 'text-fw-muted hover:text-fw-accent-text hover:bg-fw-surface-3'
-                        }`}
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
-                      <AccountSwitcher />
-                      <button
-                        type="button"
-                        onClick={softLogout}
-                        title="Lock / Sign out (keeps saved accounts & local cache)"
-                        aria-label="Sign out"
-                        className="p-1.5 rounded-lg text-fw-muted hover:text-fw-error-text hover:bg-fw-surface-3 cursor-pointer"
-                      >
-                        <LogOut className="w-4 h-4" />
-                      </button>
+                      <div className="text-[10px] text-fw-muted uppercase">{method}</div>
                     </div>
-                  </div>
-
-                  {(activeMyMusic || activeMyGeneral) && (
-                    <div className="px-2.5 py-1.5 rounded-xl bg-fw-surface-1/80 border border-fw-outline-variant space-y-1 text-[11px]">
-                      {activeMyMusic && (
-                        <div className="flex items-center gap-1.5 min-w-0 overflow-hidden text-fw-accent-text">
-                          <Music className="w-3 h-3 shrink-0" />
-                          <div className="min-w-0 flex-1 overflow-hidden">
-                            {activeMyMusic.url ? (
-                              <a
-                                href={activeMyMusic.url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className={`hover:underline ${
-                                  activeMyMusic.content.length > 24 ? 'fw-status-marquee' : 'truncate block'
-                                }`}
-                              >
-                                {activeMyMusic.content}
-                              </a>
-                            ) : (
-                              <span
-                                className={
-                                  activeMyMusic.content.length > 24 ? 'fw-status-marquee' : 'truncate block'
-                                }
-                              >
-                                {activeMyMusic.content}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      )}
-                      {activeMyGeneral && (
-                        <div className="flex items-center gap-1.5 min-w-0 overflow-hidden text-fw-text-secondary">
-                          <MessageCircle className="w-3 h-3 shrink-0 text-fw-success-text" />
-                          <div className="min-w-0 flex-1 overflow-hidden">
-                            <span
-                              className={
-                                activeMyGeneral.content.length > 24 ? 'fw-status-marquee' : 'truncate block'
-                              }
-                            >
-                              {activeMyGeneral.content}
-                            </span>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {statusEditorOpen && (
-                    <form
-                      onSubmit={async (e) => {
-                        e.preventDefault()
-                        try {
-                          const ttl = statusTtlMinutes === 'none' ? null : Number(statusTtlMinutes)
-                          await publishStatus({
-                            type: 'general',
-                            content: statusDraft,
-                            ttlMinutes: ttl,
-                          })
-                          useNostrStore
-                            .getState()
-                            .setToast(statusDraft.trim() ? 'Status updated' : 'Status cleared')
-                          setStatusEditorOpen(false)
-                        } catch (err) {
-                          useNostrStore
-                            .getState()
-                            .setToast(err instanceof Error ? err.message : 'Failed to update status')
-                        }
-                      }}
-                      className="p-2 rounded-xl bg-fw-surface-1 border border-fw-outline-variant space-y-1.5 text-[11px]"
+                  </Link>
+                  <div className="flex items-center gap-0.5 shrink-0">
+                    <AccountSwitcher />
+                    <button
+                      type="button"
+                      onClick={softLogout}
+                      title="Lock / Sign out (keeps saved accounts & local cache)"
+                      aria-label="Sign out"
+                      className="p-1.5 rounded-lg text-fw-muted hover:text-fw-error-text hover:bg-fw-surface-3 cursor-pointer"
                     >
-                      <input
-                        type="text"
-                        value={statusDraft}
-                        onChange={(e) => setStatusDraft(e.target.value)}
-                        maxLength={180}
-                        placeholder="Set NIP-38 status…"
-                        aria-label="NIP-38 general status"
-                        className="w-full px-2 py-1 rounded-lg bg-fw-surface-0 border border-fw-outline-variant text-fw-text focus:outline-none focus:border-fw-primary"
-                      />
-                      <div className="flex items-center justify-between gap-1.5">
-                        <select
-                          aria-label="Status expiration"
-                          value={statusTtlMinutes}
-                          onChange={(e) => setStatusTtlMinutes(e.target.value)}
-                          className="px-1.5 py-1 rounded-lg bg-fw-surface-0 border border-fw-outline-variant text-fw-text-secondary cursor-pointer"
-                        >
-                          <option value="none">No expiry</option>
-                          <option value="60">1h</option>
-                          <option value="240">4h</option>
-                          <option value="1440">24h</option>
-                        </select>
-                        <div className="flex items-center gap-1">
-                          {activeMyGeneral && (
-                            <button
-                              type="button"
-                              disabled={statusPublishing}
-                              onClick={async () => {
-                                try {
-                                  await clearStatus('general')
-                                  setStatusDraft('')
-                                  setStatusEditorOpen(false)
-                                  useNostrStore.getState().setToast('Status cleared')
-                                } catch (err) {
-                                  useNostrStore
-                                    .getState()
-                                    .setToast(
-                                      err instanceof Error ? err.message : 'Failed to clear status',
-                                    )
-                                }
-                              }}
-                              className="px-2 py-1 rounded-lg bg-fw-surface-2 hover:bg-red-500/20 text-fw-error-text cursor-pointer disabled:opacity-50"
-                            >
-                              Clear
-                            </button>
-                          )}
-                          <button
-                            type="submit"
-                            disabled={statusPublishing}
-                            className="px-2.5 py-1 rounded-lg bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary font-semibold cursor-pointer disabled:opacity-50"
-                          >
-                            {statusPublishing ? 'Saving…' : 'Save'}
-                          </button>
-                        </div>
-                      </div>
-                    </form>
-                  )}
+                      <LogOut className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <div className="flex items-center gap-1.5">
@@ -1036,6 +1098,7 @@ export function Layout({ children }: { children: ReactNode }) {
         {!isTheaterMode && isDesktopLg && (
           <aside className="hidden lg:flex flex-col w-[340px] shrink-0 px-4 py-4 gap-3.5 sticky top-0 h-dvh overflow-y-auto fw-no-scrollbar">
             <QuickSearchBar />
+            <ListeningNowStrip variant="sidebar" />
             {sidebarProfilePubkey ? (
               <Suspense
                 fallback={
@@ -1251,18 +1314,25 @@ export function Layout({ children }: { children: ReactNode }) {
             <div className="grid grid-cols-2 gap-2">
               {pubkey && (
                 <NavLink
-                  to="/messages"
+                  to="/chat"
                   onClick={() => closeMobileMore(false)}
                   className={({ isActive }) =>
-                    `flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-xs font-medium ${
+                    `flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl border text-xs font-medium ${
                       isActive
                         ? 'bg-fw-primary-container border-fw-primary/50 text-fw-accent-text'
                         : 'bg-fw-surface-2 hover:bg-fw-surface-3 border-fw-outline-variant text-fw-text'
                     }`
                   }
                 >
-                  <NavMessagesIcon className="w-4 h-4 shrink-0" />
-                  <span>Messages</span>
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <NavMessagesIcon className="w-4 h-4 shrink-0" />
+                    <span>Chat</span>
+                  </span>
+                  {unreadDmCount > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-fw-primary text-fw-on-primary text-[10px] font-semibold">
+                      {unreadDmCount > 99 ? '99+' : unreadDmCount}
+                    </span>
+                  )}
                 </NavLink>
               )}
               {pubkey && (

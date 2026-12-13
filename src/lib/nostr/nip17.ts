@@ -27,10 +27,11 @@ export interface DecryptedDm {
 
 function randomPastTimestamp(): number {
   const now = Math.floor(Date.now() / 1000)
-  // Cryptographically random jitter up to 2 days in the past per NIP-59 metadata protection
+  // Cryptographically random jitter up to 1 day in the past per NIP-59 metadata protection
+  // while keeping interop with clients (e.g. Amethyst) whose kind-1059 since filters stay tight.
   const buf = new Uint32Array(1)
   crypto.getRandomValues(buf)
-  const jitter = buf[0] % 172800
+  const jitter = buf[0] % 86400
   return now - jitter
 }
 
@@ -57,23 +58,34 @@ export async function unwrapGiftWrap(
   }
 
   if (seal.kind !== KIND_SEAL) return null
+  if (!Array.isArray(seal.tags) || seal.tags.length > 0) return null
   if (!verifyEvent(seal)) return null
 
   const rumorJson = await signer.nip44Decrypt(seal.pubkey, seal.content)
-  let rumor: UnsignedEvent & { id?: string }
+  let rumor: UnsignedEvent & { id?: unknown; sig?: unknown }
   try {
-    rumor = JSON.parse(rumorJson) as UnsignedEvent & { id?: string }
+    rumor = JSON.parse(rumorJson) as UnsignedEvent & { id?: unknown; sig?: unknown }
   } catch {
     return null
   }
 
   if (rumor.kind !== KIND_DM_RUMOR) return null
 
+  // Reject rumors carrying a non-empty signature
+  if (rumor.sig !== undefined && (typeof rumor.sig !== 'string' || rumor.sig.length > 0)) {
+    return null
+  }
+
   // CRITICAL: Bind rumor author strictly to the authenticated seal signer.
   if (
     !rumor.pubkey ||
     rumor.pubkey.toLowerCase() !== seal.pubkey.toLowerCase()
   ) {
+    return null
+  }
+
+  const computedId = getEventHash(rumor)
+  if (rumor.id !== undefined && (typeof rumor.id !== 'string' || rumor.id !== computedId)) {
     return null
   }
 
@@ -85,7 +97,7 @@ export async function unwrapGiftWrap(
   const peerPubkey = sender === myPubkey ? pTag : sender
 
   return {
-    id: rumor.id || getEventHash(rumor),
+    id: computedId,
     wrapId: wrap.id,
     senderPubkey: sender,
     recipientPubkey: pTag,
