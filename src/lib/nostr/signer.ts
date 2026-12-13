@@ -571,15 +571,14 @@ export class Nip46BunkerSigner implements FireWispSigner {
   } {
     const clientSk = generateSecretKey()
     const clientPubkey = getPublicKey(clientSk)
-    const secret = bytesToHex(crypto.getRandomValues(new Uint8Array(16)))
-    const relays = [...DEFAULT_BUNKER_RELAYS]
+    const secret = bytesToHex(crypto.getRandomValues(new Uint8Array(8)))
+    const relays = DEFAULT_BUNKER_RELAYS.slice(0, 2)
     const uri = createNostrConnectURI({
       clientPubkey,
       relays,
       secret,
-      name: 'Fire Wisp Web',
+      name: 'Fire Wisp',
       url: 'https://firewisp.de',
-      image: 'https://firewisp.de/firewisp-logo.png',
     })
     const pool = createBunkerPool()
     let cancelled = false

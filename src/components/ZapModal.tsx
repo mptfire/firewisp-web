@@ -159,10 +159,11 @@ export function ZapModal({
       return
     }
     let active = true
-    void QRCode.toDataURL(`lightning:${invoice}`, {
-      width: 220,
-      margin: 1,
-      color: { dark: '#0e0e11', light: '#ffffff' },
+    void QRCode.toDataURL(`LIGHTNING:${invoice.toUpperCase()}`, {
+      width: 280,
+      margin: 4,
+      errorCorrectionLevel: 'L',
+      color: { dark: '#000000', light: '#ffffff' },
     })
       .then((url) => {
         if (active) setQrDataUrl(url)
@@ -258,7 +259,7 @@ export function ZapModal({
         role="dialog"
         aria-modal="true"
         aria-label={pollOption ? `Vote on poll: ${pollOption.label}` : `Zap ${recipientName}`}
-        className="w-full max-w-md rounded-2xl bg-fw-surface-1 border border-fw-outline-variant p-5 shadow-2xl"
+        className="w-full max-w-md max-h-[90dvh] overflow-y-auto overflow-x-hidden rounded-2xl bg-fw-surface-1 border border-fw-outline-variant p-5 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-4">
@@ -410,13 +411,19 @@ export function ZapModal({
             )}
 
             {qrDataUrl && invoice && (
-              <div className="mb-4 p-3 rounded-xl bg-fw-surface-0 border border-fw-outline-variant flex flex-col items-center gap-2.5">
-                <img src={qrDataUrl} alt="Lightning invoice QR" className="rounded-lg bg-white p-1" />
-                <div className="flex items-center gap-2 w-full">
-                  <code className="flex-1 text-[11px] text-fw-muted truncate">{invoice}</code>
+              <div className="mb-4 w-full min-w-0 overflow-hidden p-3 rounded-xl bg-fw-surface-0 border border-fw-outline-variant flex flex-col items-center gap-2.5">
+                <img
+                  src={qrDataUrl}
+                  alt="Lightning invoice QR"
+                  className="w-56 h-56 max-w-full rounded-xl bg-white p-1.5 [image-rendering:pixelated]"
+                />
+                <div className="flex items-center gap-2 w-full min-w-0 overflow-hidden">
+                  <code className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-[11px] font-mono text-fw-muted">
+                    {invoice}
+                  </code>
                   <button
                     onClick={copyInvoice}
-                    className="px-2.5 py-1 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 text-xs flex items-center gap-1 cursor-pointer"
+                    className="px-2.5 py-1 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 text-xs flex items-center gap-1 cursor-pointer shrink-0"
                   >
                     {copied ? <Check className="w-3.5 h-3.5 text-fw-success-text" /> : <Copy className="w-3.5 h-3.5" />}
                     {copied ? 'Copied' : 'Copy'}

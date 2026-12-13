@@ -95,10 +95,11 @@ export function StreamZapBar({
       return
     }
     let cancelled = false
-    void QRCode.toDataURL(`lightning:${invoice}`, {
-      width: 200,
-      margin: 1,
-      color: { dark: '#0e0e11', light: '#ffffff' },
+    void QRCode.toDataURL(`LIGHTNING:${invoice.toUpperCase()}`, {
+      width: 260,
+      margin: 4,
+      errorCorrectionLevel: 'L',
+      color: { dark: '#000000', light: '#ffffff' },
     }).then((url) => {
       if (!cancelled) setQrDataUrl(url)
     })
@@ -403,15 +404,15 @@ export function StreamZapBar({
 
       {/* Inline Lightning Invoice QR panel (only shown when QR is clicked) */}
       {qrDataUrl && invoice && (
-        <div className="order-last basis-full p-3 rounded-xl bg-fw-surface-0 border border-fw-outline-variant flex flex-col sm:flex-row items-center gap-3">
+        <div className="order-last basis-full w-full max-w-full min-w-0 overflow-hidden p-3 rounded-xl bg-fw-surface-0 border border-fw-outline-variant flex flex-col sm:flex-row items-center gap-3">
           <img
             src={qrDataUrl}
             alt="Lightning invoice QR"
-            className="w-36 h-36 rounded-lg bg-white p-1 shrink-0"
+            className="w-44 h-44 max-w-full rounded-xl bg-white p-1.5 shrink-0 [image-rendering:pixelated]"
           />
-          <div className="flex-1 min-w-0 w-full space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-fw-text">
+          <div className="flex-1 min-w-0 w-full space-y-2 overflow-hidden">
+            <div className="flex items-center justify-between gap-2 min-w-0">
+              <span className="text-xs font-semibold text-fw-text truncate">
                 Lightning Invoice · {validAmount.toLocaleString()} sats · {lud16}
               </span>
               <button
@@ -420,13 +421,13 @@ export function StreamZapBar({
                   setInvoice(null)
                   setQrDataUrl(null)
                 }}
-                className="p-1 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-3 cursor-pointer"
+                className="p-1 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-3 cursor-pointer shrink-0"
                 aria-label="Close invoice QR"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
-            <code className="block text-[11px] font-mono text-fw-muted truncate bg-fw-surface-1 px-2.5 py-1.5 rounded-lg border border-fw-outline-variant">
+            <code className="block w-full min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-[11px] font-mono text-fw-muted bg-fw-surface-1 px-2.5 py-1.5 rounded-lg border border-fw-outline-variant">
               {invoice}
             </code>
             <div className="flex items-center gap-2 flex-wrap">

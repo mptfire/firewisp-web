@@ -113,9 +113,10 @@ export function AuthModal() {
     const session = Nip46BunkerSigner.createQrSession()
     setQrUri(session.uri)
     const img = await QRCode.toDataURL(session.uri, {
-      width: 220,
-      margin: 1,
-      color: { dark: '#0e0e11', light: '#ffffff' },
+      width: 320,
+      margin: 4,
+      errorCorrectionLevel: 'L',
+      color: { dark: '#000000', light: '#ffffff' },
     })
     setQrImg(img)
 
@@ -437,7 +438,11 @@ export function AuthModal() {
                 </button>
               ) : (
                 <div className="flex flex-col items-center gap-2 p-3 rounded-xl bg-fw-surface-0 border border-fw-outline-variant">
-                  <img src={qrImg} alt="NIP-46 Nostr Connect QR" className="rounded-lg bg-white p-1" />
+                  <img
+                    src={qrImg}
+                    alt="NIP-46 Nostr Connect QR"
+                    className="w-64 h-64 sm:w-72 sm:h-72 max-w-full rounded-xl bg-white p-2 [image-rendering:pixelated]"
+                  />
                   <p className="text-[11px] text-fw-muted flex items-center gap-1.5">
                     <Loader2 className="w-3 h-3 animate-spin text-fw-accent-text" />
                     Waiting for approval in Amber…
