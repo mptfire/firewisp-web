@@ -8,6 +8,8 @@ import {
   ExternalLink,
   Mic,
   Music,
+  PanelRight,
+  PanelTop,
   PictureInPicture2,
   Play,
   Radio,
@@ -43,11 +45,13 @@ function LiveStreamPreviewCard({
   isFollowed,
   followerCount,
   onWatchWith,
+  compactCard = false,
 }: {
   stream: LiveStreamEntry
   isFollowed: boolean
   followerCount?: number
   onWatchWith?: (stream: LiveStreamEntry) => void
+  compactCard?: boolean
 }) {
   const displayPubkey = getStreamPrimaryPubkey(stream.activity)
   const profile = useNostrStore((s) => s.profiles[displayPubkey])
@@ -122,7 +126,9 @@ function LiveStreamPreviewCard({
     <div
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
-      className={`relative w-48 sm:w-52 rounded-xl bg-fw-surface-1 hover:bg-fw-surface-2 border overflow-hidden transition shrink-0 group flex flex-col shadow-md shadow-black/50 ${
+      className={`relative ${
+        compactCard ? 'w-[152px]' : 'w-48 sm:w-52'
+      } rounded-xl bg-fw-surface-1 hover:bg-fw-surface-2 border overflow-hidden transition shrink-0 group flex flex-col shadow-md shadow-black/50 ${
         isFollowed
           ? 'border-emerald-500/45 hover:border-emerald-400'
           : 'border-fw-outline-variant hover:border-fw-primary/60'
@@ -389,6 +395,8 @@ export function LiveNowRow({
   forceShow = false,
   excludeATag,
   onWatchWith,
+  variant = 'feed',
+  hideOnDesktop = false,
 }: {
   /** Render regardless of the global "Show Live Now bar" setting (used by the stream page reveal panel). */
   forceShow?: boolean
@@ -396,10 +404,15 @@ export function LiveNowRow({
   excludeATag?: string
   /** Optional Watch With callback when rendered on a stream page. */
   onWatchWith?: (stream: LiveStreamEntry) => void
+  /** Layout variant: full-width feed bar or compact right-sidebar card. */
+  variant?: 'feed' | 'sidebar'
+  /** Hide feed-top bar at lg+ while docked in the right sidebar. */
+  hideOnDesktop?: boolean
 } = {}) {
   const showLiveNowBarSetting = useSettingsStore((s) => s.showLiveNowBar)
   const liveBarModeSetting = useSettingsStore((s) => s.liveBarMode)
   const cycleLiveBarMode = useSettingsStore((s) => s.cycleLiveBarMode)
+  const toggleLiveBarPlacement = useSettingsStore((s) => s.toggleLiveBarPlacement)
   const showLiveNowBar = forceShow || showLiveNowBarSetting
   const effectiveMode: LiveBarMode = forceShow ? 'expanded' : liveBarModeSetting
   const mutedPubkeys = useSettingsStore((s) => s.mutedPubkeys)
@@ -635,41 +648,34 @@ export function LiveNowRow({
     scrollRef.current?.scrollBy({ left: delta, behavior: 'smooth' })
   }
 
-  if (activeStreams.length === 0 && (activeSpaces.length > 0 || activeListeners.length > 0)) {
-    return (
-      <div className="border-b border-fw-outline-variant bg-fw-surface-0/90 px-3 py-2 space-y-1.5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 flex-wrap">
-            {spacesPillButton}
-            {listeningPillButton}
-            <span className="text-[11px] text-fw-muted">
-              {activeSpaces.length > 0 && activeListeners.length > 0
-                ? 'Live audio & listening'
-                : activeSpaces.length > 0
-                  ? 'Live Nostr audio rooms'
-                  : 'Listening now via NIP-38'}
-            </span>
-          </div>
-          {!forceShow && (
-            <button
-              type="button"
-              onClick={() => {
-                useSettingsStore.getState().setShowLiveNowBar(false)
-                useNostrStore.getState().setToast('Live Now bar hidden — re-enable in Settings')
-              }}
-              aria-label="Hide Live Now bar"
-              title="Hide Live Now bar"
-              className="p-1 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-2 transition cursor-pointer shrink-0"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
-        {renderSpacesShelf()}
-        {renderListeningShelf()}
-      </div>
-    )
-  }
+  const desktopVisibilityClass = hideOnDesktop ? 'lg:hidden' : ''
+
+  const dockPlacementButton = !forceShow ? (
+    <button
+      type="button"
+      onClick={toggleLiveBarPlacement}
+      aria-label={variant === 'sidebar' ? 'Move Live bar back to top of feed' : 'Move Live bar to sidebar'}
+      title={variant === 'sidebar' ? 'Move Live bar back to top of feed' : 'Move Live bar to sidebar (under Quick Search)'}
+      className="hidden lg:inline-flex p-1 rounded-lg text-fw-muted hover:text-fw-accent-text hover:bg-fw-surface-2 transition cursor-pointer shrink-0"
+    >
+      {variant === 'sidebar' ? <PanelTop className="w-3.5 h-3.5" /> : <PanelRight className="w-3.5 h-3.5" />}
+    </button>
+  ) : null
+
+  const hideBarButton = !forceShow ? (
+    <button
+      type="button"
+      onClick={() => {
+        useSettingsStore.getState().setShowLiveNowBar(false)
+        useNostrStore.getState().setToast('Live Now bar hidden — re-enable in Settings')
+      }}
+      aria-label="Hide Live Now bar"
+      title="Hide Live Now bar"
+      className="p-1 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-2 transition cursor-pointer shrink-0"
+    >
+      <X className="w-3.5 h-3.5" />
+    </button>
+  ) : null
 
   const liveCycleTitle =
     effectiveMode === 'expanded'
@@ -698,9 +704,132 @@ export function LiveNowRow({
     </button>
   )
 
+  if (variant === 'sidebar') {
+    return (
+      <section
+        aria-label="Live Streams Sidebar Preview"
+        className="rounded-2xl bg-fw-surface-1 border border-fw-outline-variant p-3 space-y-2.5"
+      >
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+            {activeStreams.length > 0 && liveCycleButton}
+            {spacesPillButton}
+            {listeningPillButton}
+          </div>
+          <div className="flex items-center gap-0.5 shrink-0">
+            {dockPlacementButton}
+            {hideBarButton}
+          </div>
+        </div>
+
+        {activeStreams.length > 0 && effectiveMode === 'compact' && (
+          <div className="space-y-1.5 max-h-56 overflow-y-auto fw-no-scrollbar">
+            {activeStreams.slice(0, 8).map((stream) => (
+              <LiveNowCompactPill
+                key={stream.aTagValue}
+                stream={stream}
+                isFollowed={isStreamFollowed(stream.activity, followSet)}
+              />
+            ))}
+          </div>
+        )}
+
+        {activeStreams.length > 0 && effectiveMode === 'expanded' && (
+          <div className="space-y-1.5">
+            <div
+              ref={scrollRef}
+              onScroll={updateScrollArrows}
+              className="live-scroll flex items-stretch gap-2 overflow-x-auto pb-1.5"
+            >
+              {activeStreams.map((stream) => {
+                const pk = getStreamPrimaryPubkey(stream.activity)
+                return (
+                  <LiveStreamPreviewCard
+                    key={stream.aTagValue}
+                    stream={stream}
+                    isFollowed={isStreamFollowed(stream.activity, followSet)}
+                    followerCount={
+                      followerCounts[pk] ?? followerCounts[stream.activity.hostPubkey.toLowerCase()]
+                    }
+                    onWatchWith={onWatchWith}
+                    compactCard
+                  />
+                )
+              })}
+            </div>
+            {(canScrollLeft || canScrollRight) && (
+              <div className="flex items-center justify-end gap-1">
+                <button
+                  type="button"
+                  disabled={!canScrollLeft}
+                  onClick={() => scrollByAmount(-160)}
+                  aria-label="Scroll live streams left"
+                  className="p-1 rounded-lg bg-fw-surface-2 hover:bg-fw-primary disabled:opacity-30 border border-fw-outline-variant text-fw-text-secondary hover:text-fw-on-primary transition cursor-pointer disabled:cursor-default"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  disabled={!canScrollRight}
+                  onClick={() => scrollByAmount(160)}
+                  aria-label="Scroll live streams right"
+                  className="p-1 rounded-lg bg-fw-surface-2 hover:bg-fw-primary disabled:opacity-30 border border-fw-outline-variant text-fw-text-secondary hover:text-fw-on-primary transition cursor-pointer disabled:cursor-default"
+                >
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {renderSpacesShelf()}
+        {renderListeningShelf()}
+
+        <div className="flex items-center justify-between text-[11px] text-fw-muted pt-0.5">
+          <span>
+            {totalLiveStreams.length > 0
+              ? `${totalLiveStreams.length} ${totalLiveStreams.length === 1 ? 'stream' : 'streams'} live`
+              : activeSpaces.length > 0
+                ? 'Live audio rooms'
+                : 'Listening now'}
+          </span>
+          <Link to="/live" className="font-medium text-fw-accent-text hover:underline">
+            Browse all →
+          </Link>
+        </div>
+      </section>
+    )
+  }
+
+  if (activeStreams.length === 0 && (activeSpaces.length > 0 || activeListeners.length > 0)) {
+    return (
+      <div className={`border-b border-fw-outline-variant bg-fw-surface-0/90 px-3 py-2 space-y-1.5 ${desktopVisibilityClass}`}>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            {spacesPillButton}
+            {listeningPillButton}
+            <span className="text-[11px] text-fw-muted">
+              {activeSpaces.length > 0 && activeListeners.length > 0
+                ? 'Live audio & listening'
+                : activeSpaces.length > 0
+                  ? 'Live Nostr audio rooms'
+                  : 'Listening now via NIP-38'}
+            </span>
+          </div>
+          <div className="flex items-center gap-1 shrink-0">
+            {dockPlacementButton}
+            {hideBarButton}
+          </div>
+        </div>
+        {renderSpacesShelf()}
+        {renderListeningShelf()}
+      </div>
+    )
+  }
+
   if (effectiveMode === 'minimal') {
     return (
-      <div className="border-b border-fw-outline-variant bg-fw-surface-0/90 px-3 py-2 space-y-1.5">
+      <div className={`border-b border-fw-outline-variant bg-fw-surface-0/90 px-3 py-2 space-y-1.5 ${desktopVisibilityClass}`}>
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 flex-wrap">
             {liveCycleButton}
@@ -713,20 +842,10 @@ export function LiveNowRow({
               Browse all →
             </Link>
           </div>
-          {!forceShow && (
-            <button
-              type="button"
-              onClick={() => {
-                useSettingsStore.getState().setShowLiveNowBar(false)
-                useNostrStore.getState().setToast('Live Now bar hidden — re-enable in Settings')
-              }}
-              aria-label="Hide Live Now bar"
-              title="Hide Live Now bar"
-              className="p-1 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-2 transition cursor-pointer shrink-0"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
+          <div className="flex items-center gap-1 shrink-0">
+            {dockPlacementButton}
+            {hideBarButton}
+          </div>
         </div>
         {renderSpacesShelf()}
         {renderListeningShelf()}
@@ -736,7 +855,7 @@ export function LiveNowRow({
 
   if (effectiveMode === 'compact') {
     return (
-      <div className="border-b border-fw-outline-variant bg-fw-surface-0/90 px-3 py-2 space-y-1.5">
+      <div className={`border-b border-fw-outline-variant bg-fw-surface-0/90 px-3 py-2 space-y-1.5 ${desktopVisibilityClass}`}>
         <div className="flex items-center gap-2">
         {liveCycleButton}
         {spacesPillButton}
@@ -776,20 +895,8 @@ export function LiveNowRow({
             </button>
           </div>
         )}
-        {!forceShow && (
-          <button
-            type="button"
-            onClick={() => {
-              useSettingsStore.getState().setShowLiveNowBar(false)
-              useNostrStore.getState().setToast('Live Now bar hidden — re-enable in Settings')
-            }}
-            aria-label="Hide Live Now bar"
-            title="Hide Live Now bar"
-            className="p-1 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-2 transition cursor-pointer shrink-0"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        )}
+        {dockPlacementButton}
+        {hideBarButton}
         </div>
         {renderSpacesShelf()}
         {renderListeningShelf()}
@@ -799,11 +906,11 @@ export function LiveNowRow({
 
   return (
     <div
-      className={
+      className={`${desktopVisibilityClass} ${
         forceShow
           ? 'bg-fw-surface-0 px-3 pt-2.5 pb-2 space-y-2'
           : 'mx-2.5 my-2.5 rounded-2xl bg-fw-surface-0 border border-fw-outline-variant shadow-sm dark:shadow-[inset_0_2px_10px_rgba(0,0,0,0.55)] px-3 pt-2.5 pb-2 space-y-2'
-      }
+      }`}
     >
       {/* Header Row: LIVE NOW cycle button + Spaces & Listening pills + scroll arrows */}
       <div className="flex items-center justify-between gap-2">
@@ -856,20 +963,8 @@ export function LiveNowRow({
               </button>
             </>
           )}
-          {!forceShow && (
-            <button
-              type="button"
-              onClick={() => {
-                useSettingsStore.getState().setShowLiveNowBar(false)
-                useNostrStore.getState().setToast('Live Now bar hidden — re-enable in Settings')
-              }}
-              aria-label="Hide Live Now bar"
-              title="Hide Live Now bar"
-              className="p-1 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-2 transition cursor-pointer shrink-0"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          )}
+          {dockPlacementButton}
+          {hideBarButton}
         </div>
       </div>
 

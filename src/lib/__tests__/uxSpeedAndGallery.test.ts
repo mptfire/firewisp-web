@@ -78,6 +78,17 @@ describe('UX & Speed Pass (3-state Live bar, image failover/probe timeouts, Feed
     expect(useSettingsStore.getState().feedViewMode).toBe('list')
   })
 
+  it('defaults liveBarPlacement to feed and toggles cleanly between feed and sidebar', () => {
+    const store = useSettingsStore.getState()
+    expect(store.liveBarPlacement).toBe('feed')
+
+    store.toggleLiveBarPlacement()
+    expect(useSettingsStore.getState().liveBarPlacement).toBe('sidebar')
+
+    store.toggleLiveBarPlacement()
+    expect(useSettingsStore.getState().liveBarPlacement).toBe('feed')
+  })
+
   it('races parallel Blossom mirrors and bypasses a stalled mirror cleanly', async () => {
     const payload = new TextEncoder().encode('fast-image-bytes')
     const expectedHash = await sha256Hex(payload)

@@ -10,6 +10,8 @@ import {
   FileText,
   Film,
   Loader2,
+  Maximize2,
+  Minimize2,
   Eye,
   Pencil,
   Radio,
@@ -441,6 +443,12 @@ export function Composer({
     } else {
       setPersistedComposerSize(next)
     }
+  }
+
+  const handleCycleComposerSize = () => {
+    const next: ComposerSize =
+      composerSize === 'default' ? 'md' : composerSize === 'md' ? 'lg' : 'default'
+    handleSetComposerSize(next)
   }
 
   const composerRows =
@@ -1304,34 +1312,41 @@ export function Composer({
 
             <div className="flex items-center gap-2 shrink-0">
               {!previewMode && (
-                <div
-                  role="group"
-                  aria-label="Post box size"
-                  className="inline-flex items-center rounded-lg bg-fw-surface-0 border border-fw-outline-variant p-0.5 text-[10px] font-semibold shrink-0"
+                <button
+                  type="button"
+                  onClick={handleCycleComposerSize}
+                  aria-pressed={composerSize !== 'default'}
+                  aria-label={
+                    composerSize === 'default'
+                      ? 'Expand post box to medium size'
+                      : composerSize === 'md'
+                        ? 'Expand post box to large size'
+                        : 'Reset post box to default size'
+                  }
+                  title={
+                    composerSize === 'default'
+                      ? 'Post box size: Default (click for Medium)'
+                      : composerSize === 'md'
+                        ? 'Post box size: Medium (click for Large)'
+                        : 'Post box size: Large (click for Default)'
+                  }
+                  className={`p-1.5 rounded-xl inline-flex items-center gap-1 transition cursor-pointer shrink-0 ${
+                    composerSize !== 'default'
+                      ? 'bg-fw-primary/15 text-fw-accent-text hover:bg-fw-primary/25'
+                      : 'text-fw-muted hover:text-fw-accent-text hover:bg-fw-surface-3'
+                  }`}
                 >
-                  {(
-                    [
-                      { id: 'default', label: 'S', title: 'Default size' },
-                      { id: 'md', label: 'M', title: 'Medium size' },
-                      { id: 'lg', label: 'L', title: 'Large size' },
-                    ] as const
-                  ).map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => handleSetComposerSize(opt.id)}
-                      aria-pressed={composerSize === opt.id}
-                      title={opt.title}
-                      className={`px-1.5 py-0.5 rounded transition cursor-pointer ${
-                        composerSize === opt.id
-                          ? 'bg-fw-primary/25 text-fw-accent-text'
-                          : 'text-fw-muted hover:text-fw-text'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
+                  {composerSize === 'lg' ? (
+                    <Minimize2 className="w-4 h-4" />
+                  ) : (
+                    <Maximize2 className="w-4 h-4" />
+                  )}
+                  {composerSize !== 'default' && (
+                    <span className="text-[10px] font-bold uppercase leading-none">
+                      {composerSize === 'md' ? 'M' : 'L'}
+                    </span>
+                  )}
+                </button>
               )}
 
               <button

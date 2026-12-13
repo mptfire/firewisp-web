@@ -123,6 +123,7 @@ export function FeedPage() {
   const replyBotFilterEnabled = useSettingsStore((s) => s.replyBotFilterEnabled)
   const feedViewMode = useSettingsStore((s) => s.feedViewMode)
   const setFeedViewMode = useSettingsStore((s) => s.setFeedViewMode)
+  const liveBarPlacement = useSettingsStore((s) => s.liveBarPlacement)
   const replyBotMaxSeconds = useSettingsStore((s) => s.replyBotMaxSeconds)
   const hideRepliesInExplore = useSettingsStore((s) => s.hideRepliesInExplore)
   const requirePowInExplore = useSettingsStore((s) => s.requirePowInExplore)
@@ -976,7 +977,7 @@ export function FeedPage() {
         </div>
       </div>
 
-      <LiveNowRow />
+      <LiveNowRow hideOnDesktop={liveBarPlacement === 'sidebar' && feedViewMode === 'list'} />
 
       {/* Mobile collapsible Live Zaps feed (desktop shows Live Zaps in the left sidebar column) */}
       {showLiveZaps && (

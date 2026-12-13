@@ -99,6 +99,7 @@ function normalizeComposerSize(raw: unknown): ComposerSize {
 }
 
 export type LiveBarMode = 'expanded' | 'compact' | 'minimal'
+export type LiveBarPlacement = 'feed' | 'sidebar'
 export type FeedViewMode = 'list' | 'grid' | 'masonry'
 
 export function nextLiveBarMode(mode: LiveBarMode): LiveBarMode {
@@ -406,6 +407,7 @@ export interface SettingsState {
   forYouIncludeTrending: boolean
   showLiveNowBar: boolean
   liveBarMode: LiveBarMode
+  liveBarPlacement: LiveBarPlacement
   liveBarExpanded: boolean
   feedViewMode: FeedViewMode
   showLiveZaps: boolean
@@ -523,6 +525,8 @@ export interface SettingsState {
   setShowLiveNowBar: (enabled: boolean) => void
   setLiveBarMode: (mode: LiveBarMode) => void
   cycleLiveBarMode: () => void
+  setLiveBarPlacement: (placement: LiveBarPlacement) => void
+  toggleLiveBarPlacement: () => void
   setLiveBarExpanded: (expanded: boolean) => void
   setFeedViewMode: (mode: FeedViewMode) => void
   setShowLiveZaps: (enabled: boolean) => void
@@ -607,6 +611,7 @@ interface PersistedSettings {
   forYouIncludeTrending: boolean
   showLiveNowBar: boolean
   liveBarMode: LiveBarMode
+  liveBarPlacement: LiveBarPlacement
   liveBarExpanded: boolean
   feedViewMode: FeedViewMode
   showLiveZaps: boolean
@@ -719,6 +724,7 @@ function loadInitial(): PersistedSettings & {
     forYouIncludeTrending: true,
     showLiveNowBar: true,
     liveBarMode: 'expanded',
+    liveBarPlacement: 'feed',
     liveBarExpanded: true,
     feedViewMode: 'list',
     showLiveZaps: false,
@@ -991,6 +997,8 @@ function loadInitial(): PersistedSettings & {
           ? 'compact'
           : defaults.liveBarMode
     const liveBarExpanded = liveBarMode === 'expanded'
+    const liveBarPlacement: LiveBarPlacement =
+      parsed.liveBarPlacement === 'sidebar' ? 'sidebar' : 'feed'
     const feedViewMode: FeedViewMode =
       parsed.feedViewMode === 'grid' || parsed.feedViewMode === 'masonry'
         ? parsed.feedViewMode
@@ -1031,6 +1039,7 @@ function loadInitial(): PersistedSettings & {
       wotCollectiveMuteThreshold,
       showListeningNowStrip,
       liveBarMode,
+      liveBarPlacement,
       liveBarExpanded,
       feedViewMode,
       allowPublicNip50Search,
@@ -1112,6 +1121,7 @@ function persist(state: SettingsState) {
     forYouIncludeTrending: state.forYouIncludeTrending,
     showLiveNowBar: state.showLiveNowBar,
     liveBarMode: state.liveBarMode,
+    liveBarPlacement: state.liveBarPlacement,
     liveBarExpanded: state.liveBarExpanded,
     feedViewMode: state.feedViewMode,
     showLiveZaps: state.showLiveZaps,
@@ -1905,6 +1915,16 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   cycleLiveBarMode: () => {
     const next = nextLiveBarMode(get().liveBarMode)
     set({ liveBarMode: next, liveBarExpanded: next === 'expanded' })
+    persist(get())
+  },
+  setLiveBarPlacement: (liveBarPlacement) => {
+    if (liveBarPlacement !== 'feed' && liveBarPlacement !== 'sidebar') return
+    set({ liveBarPlacement })
+    persist(get())
+  },
+  toggleLiveBarPlacement: () => {
+    const next: LiveBarPlacement = get().liveBarPlacement === 'sidebar' ? 'feed' : 'sidebar'
+    set({ liveBarPlacement: next })
     persist(get())
   },
   setLiveBarExpanded: (liveBarExpanded) => {

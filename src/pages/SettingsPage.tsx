@@ -685,7 +685,7 @@ export function SettingsPage() {
           <div>
             <div className="font-medium text-fw-text">Show Live Now streaming bar</div>
             <div className="text-fw-muted">
-              Displays active NIP-53 Nostr live streams at the top of your feed. Use the arrow on the bar to switch between compact and full cards.
+              Displays active NIP-53 Nostr live streams at the top of your feed. Click the LIVE pill to cycle card size.
             </div>
           </div>
           <input
@@ -694,6 +694,23 @@ export function SettingsPage() {
             type="checkbox"
             checked={settings.showLiveNowBar}
             onChange={(e) => settings.setShowLiveNowBar(e.target.checked)}
+            className="accent-fw-primary"
+          />
+        </label>
+
+        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
+          <div>
+            <div className="font-medium text-fw-text">Dock Live Now preview in right sidebar</div>
+            <div className="text-fw-muted">
+              Moves the Home Live Streams preview into a compact card under Quick Search on desktop.
+            </div>
+          </div>
+          <input
+            id="fw-setting-live-bar-sidebar"
+            name="setting-live-bar-sidebar"
+            type="checkbox"
+            checked={settings.liveBarPlacement === 'sidebar'}
+            onChange={(e) => settings.setLiveBarPlacement(e.target.checked ? 'sidebar' : 'feed')}
             className="accent-fw-primary"
           />
         </label>

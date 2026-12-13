@@ -49,6 +49,7 @@ import { useStatusStore } from '../lib/store/useStatusStore'
 import { Avatar } from './Avatar'
 import { AccountSwitcher } from './AccountSwitcher'
 import { BlockClock } from './BlockClock'
+import { LiveNowRow } from './LiveNowRow'
 import { LiveZapsCard } from './LiveZapsCard'
 import { QuickSearchBar } from './QuickSearchBar'
 import { ThemeBrandLogo } from './ThemeBrandLogo'
@@ -97,6 +98,8 @@ export function Layout({ children }: { children: ReactNode }) {
   const inlineMediaPlayback = useSettingsStore((s) => s.inlineMediaPlayback)
   const setInlineMediaPlayback = useSettingsStore((s) => s.setInlineMediaPlayback)
   const showLiveZaps = useSettingsStore((s) => s.showLiveZaps)
+  const showLiveNowBar = useSettingsStore((s) => s.showLiveNowBar)
+  const liveBarPlacement = useSettingsStore((s) => s.liveBarPlacement)
   const feedViewMode = useSettingsStore((s) => s.feedViewMode)
   const isGalleryWideMode =
     location.pathname === '/' && (feedViewMode === 'grid' || feedViewMode === 'masonry')
@@ -960,6 +963,9 @@ export function Layout({ children }: { children: ReactNode }) {
         {!hideRightSidebar && isDesktopLg && (
           <aside className="hidden lg:flex flex-col w-[340px] shrink-0 px-4 py-4 gap-3.5 sticky top-0 h-dvh overflow-y-auto fw-no-scrollbar">
             <QuickSearchBar />
+            {location.pathname === '/' && showLiveNowBar && liveBarPlacement === 'sidebar' && (
+              <LiveNowRow variant="sidebar" />
+            )}
             {sidebarProfilePubkey ? (
               <Suspense
                 fallback={
