@@ -46,8 +46,14 @@ import {
 } from '../lib/nostr/content'
 import { formatChatTime } from '../lib/format'
 import { formatAudioSourceLabel } from '../lib/mediaAudio'
-import { buildLiveATag, decodeLiveNaddr, encodeLiveNaddr, isPlayableStreamUrl, isWhepStreamUrl } from '../lib/nostr/nip53'
+import { FIREWISP_RELAY } from '../lib/constants'
+import { buildLiveATag, decodeLiveNaddr, encodeLiveNaddr, isPlayableStreamUrl, isWhepStreamUrl, LIVE_DISCOVERY_RELAYS } from '../lib/nostr/nip53'
 import { containsNsecSecret, NSEC_BLOCK_MESSAGE } from '../lib/nostr/nsecGuard'
+import {
+  extractScrupleAddressFromText,
+  extractScrupleFromPaymentTargetsEvent,
+  fetchPaymentTargetsEvent,
+} from '../lib/nostr/scruple'
 import { sanitizePublicHttpsUrl } from '../lib/sanitize'
 import { useAuthStore } from '../lib/store/useAuthStore'
 import { filterUnmutedStreamZappers, useLiveStore, type LiveChatMessage } from '../lib/store/useLiveStore'
@@ -637,6 +643,34 @@ export function LiveStreamPage() {
   focusedChatRelaysRef.current = focusedChatRelays
   focusedChatTitleRef.current = focusedChatTitleRaw
 
+  const activeHostPubkey =
+    activeChatSlot === 'companion' ? companionHostPubkey : primaryHostPubkey
+  const focusedRelaysKey = focusedChatRelays.join(',')
+  const [hostScrupleFromNipA3, setHostScrupleFromNipA3] = useState<string | null>(null)
+
+  useEffect(() => {
+    setHostScrupleFromNipA3(null)
+    if (!activeHostPubkey) return
+    let active = true
+    const extraRelays = focusedRelaysKey ? focusedRelaysKey.split(',').filter(Boolean) : []
+    const lookupRelays = [
+      ...new Set([
+        FIREWISP_RELAY,
+        ...extraRelays,
+        ...LIVE_DISCOVERY_RELAYS,
+        ...useSettingsStore.getState().getReadRelays(),
+        ...useNostrStore.getState().userReadRelays,
+      ]),
+    ].slice(0, 10)
+    void fetchPaymentTargetsEvent(activeHostPubkey, lookupRelays).then((ev) => {
+      if (!active) return
+      setHostScrupleFromNipA3(extractScrupleFromPaymentTargetsEvent(ev))
+    })
+    return () => {
+      active = false
+    }
+  }, [activeHostPubkey, focusedRelaysKey])
+
   useEffect(() => {
     if (!decoded) return
     return subscribeActiveStream(decoded.hostPubkey, decoded.dTag, decoded.relays)
@@ -870,6 +904,9 @@ export function LiveStreamPage() {
       (mutedPubkeys.includes(hostPubkey.toLowerCase()) ||
         privateMutedPubkeys.includes(hostPubkey.toLowerCase())),
   )
+
+  const hostScrupleAddress =
+    hostScrupleFromNipA3 || extractScrupleAddressFromText(hostProfile?.about) || undefined
 
   const handlePopOutMiniPlayer = () => {
     const useCompanion = activeAudioSlot === 'companion' && Boolean(companionPlayableUrl && companion)
@@ -1767,11 +1804,12 @@ export function LiveStreamPage() {
               </div>
             </Link>
 
-            {hostProfile?.lud16 && (
+            {(hostProfile?.lud16 || hostScrupleAddress) && (
               <StreamZapBar
                 recipientPubkey={hostPubkey}
                 recipientName={hostName}
-                lud16={hostProfile.lud16}
+                lud16={hostProfile?.lud16}
+                scrupleAddress={hostScrupleAddress}
                 eventId={focusedActivity?.eventId}
                 eventATag={focusedATag}
               />

@@ -22,7 +22,8 @@ import { useSettingsStore } from '../lib/store/useSettingsStore'
 interface StreamZapBarProps {
   recipientPubkey: string
   recipientName: string
-  lud16: string
+  lud16?: string
+  scrupleAddress?: string
   eventId?: string
   eventATag?: string
 }
@@ -33,6 +34,7 @@ export function StreamZapBar({
   recipientPubkey,
   recipientName,
   lud16,
+  scrupleAddress,
   eventId,
   eventATag,
 }: StreamZapBarProps) {
@@ -63,9 +65,13 @@ export function StreamZapBar({
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null)
   const [lastPaidSats, setLastPaidSats] = useState<number | null>(null)
   const [copied, setCopied] = useState(false)
+  const [scrupleQrOpen, setScrupleQrOpen] = useState(false)
+  const [scrupleQrDataUrl, setScrupleQrDataUrl] = useState<string | null>(null)
+  const [scrupleCopied, setScrupleCopied] = useState(false)
 
   const paidTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const scrupleCopyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const backfillTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const hasWebln = typeof window !== 'undefined' && Boolean(window.webln)
 
@@ -79,12 +85,16 @@ export function StreamZapBar({
     setError(null)
     setLastPaidSats(null)
     setBusyMode(null)
-  }, [recipientPubkey, eventATag, lud16])
+    setScrupleQrOpen(false)
+    setScrupleQrDataUrl(null)
+    setScrupleCopied(false)
+  }, [recipientPubkey, eventATag, lud16, scrupleAddress])
 
   useEffect(() => {
     return () => {
       if (paidTimerRef.current) clearTimeout(paidTimerRef.current)
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
+      if (scrupleCopyTimerRef.current) clearTimeout(scrupleCopyTimerRef.current)
       if (backfillTimerRef.current) clearTimeout(backfillTimerRef.current)
     }
   }, [])
@@ -108,8 +118,32 @@ export function StreamZapBar({
     }
   }, [invoice])
 
+  useEffect(() => {
+    if (!scrupleQrOpen || !scrupleAddress) {
+      setScrupleQrDataUrl(null)
+      return
+    }
+    let cancelled = false
+    void QRCode.toDataURL(scrupleAddress, {
+      width: 260,
+      margin: 4,
+      errorCorrectionLevel: 'M',
+      color: { dark: '#000000', light: '#ffffff' },
+    })
+      .then((url) => {
+        if (!cancelled) setScrupleQrDataUrl(url)
+      })
+      .catch(() => {
+        if (!cancelled) setScrupleQrDataUrl(null)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [scrupleQrOpen, scrupleAddress])
+
   const handleZap = async (mode: 'nwc' | 'webln' | 'external' | 'qr') => {
-    if (busyMode || validAmount < 1) return
+    if (!lud16 || busyMode || validAmount < 1) return
+    setScrupleQrOpen(false)
     setError(null)
     setBusyMode(mode)
     try {
@@ -222,6 +256,30 @@ export function StreamZapBar({
     }
   }
 
+  const copyScrupleAddress = async () => {
+    if (!scrupleAddress) return
+    try {
+      await navigator.clipboard.writeText(scrupleAddress)
+      setScrupleCopied(true)
+      if (scrupleCopyTimerRef.current) clearTimeout(scrupleCopyTimerRef.current)
+      scrupleCopyTimerRef.current = setTimeout(() => {
+        scrupleCopyTimerRef.current = null
+        setScrupleCopied(false)
+      }, 1800)
+    } catch {
+      useNostrStore.getState().setToast('Clipboard permission unavailable')
+    }
+  }
+
+  const toggleScrupleQr = () => {
+    setError(null)
+    setInvoice(null)
+    setQrDataUrl(null)
+    setScrupleQrOpen((prev) => !prev)
+  }
+
+  if (!lud16 && !scrupleAddress) return null
+
   const selectedWalletDef = getExternalWalletDef(externalZapWallet)
   const preferredMode: 'nwc' | 'webln' | 'external' | 'qr' =
     preferredZapMethod === 'nwc' && nwcUri
@@ -238,155 +296,207 @@ export function StreamZapBar({
 
   return (
     <>
-      {/* Compact right-grouped zap controls on the main bar under the video */}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault()
-          void handleZap(preferredMode)
-        }}
-        className="flex items-center justify-end gap-1 flex-wrap"
-      >
-        {/* 4 default preset buttons */}
-        <div className="flex items-center gap-1 shrink-0">
-          {STREAM_ZAP_PRESETS.map((sats) => (
-            <button
-              key={sats}
-              type="button"
-              disabled={Boolean(busyMode)}
-              onClick={() => {
-                setAmountInput(String(sats))
+      {lud16 ? (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            void handleZap(preferredMode)
+          }}
+          className="flex items-center justify-end gap-1 flex-wrap"
+        >
+          {/* 4 default preset buttons */}
+          <div className="flex items-center gap-1 shrink-0">
+            {STREAM_ZAP_PRESETS.map((sats) => (
+              <button
+                key={sats}
+                type="button"
+                disabled={Boolean(busyMode)}
+                onClick={() => {
+                  setAmountInput(String(sats))
+                  setInvoice(null)
+                  setError(null)
+                }}
+                className={`px-2 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer disabled:opacity-50 ${
+                  validAmount === sats
+                    ? 'bg-fw-zap/20 border-fw-zap text-fw-zap-text shadow-sm shadow-fw-zap/15'
+                    : 'bg-fw-surface-2 border-fw-outline-variant text-fw-text-secondary hover:border-fw-zap/50 hover:text-fw-text'
+                }`}
+              >
+                ⚡{sats}
+              </button>
+            ))}
+          </div>
+
+          {/* Compact typed sats input — text/numeric mode so browsers never render up/down spinner arrows */}
+          <div className="relative flex items-center shrink-0">
+            <input
+              type="text"
+              inputMode="numeric"
+              pattern="[0-9]*"
+              value={amountInput}
+              onChange={(e) => {
+                const digits = e.target.value.replace(/\D/g, '').slice(0, 9)
+                setAmountInput(digits)
                 setInvoice(null)
                 setError(null)
               }}
-              className={`px-2 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer disabled:opacity-50 ${
-                validAmount === sats
-                  ? 'bg-fw-zap/20 border-fw-zap text-fw-zap-text shadow-sm shadow-fw-zap/15'
-                  : 'bg-fw-surface-2 border-fw-outline-variant text-fw-text-secondary hover:border-fw-zap/50 hover:text-fw-text'
-              }`}
-            >
-              ⚡{sats}
-            </button>
-          ))}
-        </div>
+              placeholder="Sats"
+              aria-label="Custom zap amount in sats"
+              title={`Zap ${recipientName} (${lud16})`}
+              className="w-24 pl-2.5 pr-8 py-1.5 rounded-xl bg-fw-surface-0 border border-fw-outline-variant focus:border-fw-zap text-sm font-bold text-fw-text placeholder-fw-muted focus:outline-none"
+            />
+            <span className="absolute right-2 text-[11px] font-medium text-fw-muted pointer-events-none">
+              sats
+            </span>
+          </div>
 
-        {/* Larger typed sats input — text/numeric mode so browsers never render up/down spinner arrows */}
-        <div className="relative flex items-center shrink-0">
+          {/* Short optional zap note */}
           <input
             type="text"
-            inputMode="numeric"
-            pattern="[0-9]*"
-            value={amountInput}
+            value={comment}
             onChange={(e) => {
-              const digits = e.target.value.replace(/\D/g, '').slice(0, 9)
-              setAmountInput(digits)
+              setComment(e.target.value)
               setInvoice(null)
-              setError(null)
             }}
-            placeholder="Sats"
-            aria-label="Custom zap amount in sats"
-            title={`Zap ${recipientName} (${lud16})`}
-            className="w-28 pl-2.5 pr-9 py-1.5 rounded-xl bg-fw-surface-0 border border-fw-outline-variant focus:border-fw-zap text-base font-bold text-fw-text placeholder-fw-muted focus:outline-none"
+            maxLength={280}
+            placeholder="Note…"
+            className="w-24 sm:w-28 px-2.5 py-2 rounded-xl bg-fw-surface-0 border border-fw-outline-variant focus:border-fw-zap text-xs text-fw-text placeholder-fw-muted focus:outline-none"
           />
-          <span className="absolute right-2.5 text-[11px] font-medium text-fw-muted pointer-events-none">
-            sats
-          </span>
-        </div>
 
-        {/* Short optional zap note */}
-        <input
-          type="text"
-          value={comment}
-          onChange={(e) => {
-            setComment(e.target.value)
-            setInvoice(null)
-          }}
-          maxLength={280}
-          placeholder="Note…"
-          className="w-28 sm:w-32 px-2.5 py-2 rounded-xl bg-fw-surface-0 border border-fw-outline-variant focus:border-fw-zap text-xs text-fw-text placeholder-fw-muted focus:outline-none"
-        />
-
-        {/* Direct Pay + QR buttons */}
-        <div className="flex items-center gap-1 shrink-0">
-          {nwcUri && (
-            <button
-              type="button"
-              disabled={Boolean(busyMode) || validAmount < 1}
-              onClick={() => void handleZap('nwc')}
-              title={`Pay ${validAmount.toLocaleString()} sats via NWC to ${lud16}`}
-              className="px-3 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-45 text-fw-on-primary text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap"
-            >
-              {busyMode === 'nwc' ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Wallet className="w-3.5 h-3.5" />
-              )}
-              {busyMode === 'nwc'
-                ? 'Paying…'
-                : `Zap ${validAmount > 0 ? validAmount.toLocaleString() : ''}`}
-            </button>
-          )}
-
-          {hasWebln && (
-            <button
-              type="button"
-              disabled={Boolean(busyMode) || validAmount < 1}
-              onClick={() => void handleZap('webln')}
-              title={`Pay ${validAmount.toLocaleString()} sats via WebLN`}
-              className="px-2.5 py-2 rounded-xl bg-fw-zap hover:bg-fw-zap disabled:opacity-45 text-black text-xs font-semibold flex items-center gap-1 transition cursor-pointer whitespace-nowrap"
-            >
-              {busyMode === 'webln' ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Zap className="w-3.5 h-3.5 fill-black/25" />
-              )}
-              {busyMode === 'webln'
-                ? 'Opening…'
-                : nwcUri
-                  ? 'WebLN'
+          {/* Direct Pay + LNQR/SQR buttons */}
+          <div className="flex items-center gap-1 shrink-0">
+            {nwcUri && (
+              <button
+                type="button"
+                disabled={Boolean(busyMode) || validAmount < 1}
+                onClick={() => void handleZap('nwc')}
+                title={`Pay ${validAmount.toLocaleString()} sats via NWC to ${lud16}`}
+                className="px-3 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-45 text-fw-on-primary text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap"
+              >
+                {busyMode === 'nwc' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Wallet className="w-3.5 h-3.5" />
+                )}
+                {busyMode === 'nwc'
+                  ? 'Paying…'
                   : `Zap ${validAmount > 0 ? validAmount.toLocaleString() : ''}`}
-            </button>
-          )}
+              </button>
+            )}
 
-          {(preferredZapMethod === 'external' || (!nwcUri && !hasWebln)) && (
-            <button
-              type="button"
-              disabled={Boolean(busyMode) || validAmount < 1}
-              onClick={() => void handleZap('external')}
-              title={`Open ${validAmount.toLocaleString()} sats invoice in ${selectedWalletDef.name}`}
-              className="px-2.5 py-2 rounded-xl bg-fw-zap hover:bg-fw-zap disabled:opacity-45 text-black text-xs font-semibold flex items-center gap-1 transition cursor-pointer whitespace-nowrap"
+            {hasWebln && (
+              <button
+                type="button"
+                disabled={Boolean(busyMode) || validAmount < 1}
+                onClick={() => void handleZap('webln')}
+                title={`Pay ${validAmount.toLocaleString()} sats via WebLN`}
+                className="px-2.5 py-2 rounded-xl bg-fw-zap hover:bg-fw-zap disabled:opacity-45 text-black text-xs font-semibold flex items-center gap-1 transition cursor-pointer whitespace-nowrap"
+              >
+                {busyMode === 'webln' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Zap className="w-3.5 h-3.5 fill-black/25" />
+                )}
+                {busyMode === 'webln'
+                  ? 'Opening…'
+                  : nwcUri
+                    ? 'WebLN'
+                    : `Zap ${validAmount > 0 ? validAmount.toLocaleString() : ''}`}
+              </button>
+            )}
+
+            {(preferredZapMethod === 'external' || (!nwcUri && !hasWebln)) && (
+              <button
+                type="button"
+                disabled={Boolean(busyMode) || validAmount < 1}
+                onClick={() => void handleZap('external')}
+                title={`Open ${validAmount.toLocaleString()} sats invoice in ${selectedWalletDef.name}`}
+                className="px-2.5 py-2 rounded-xl bg-fw-zap hover:bg-fw-zap disabled:opacity-45 text-black text-xs font-semibold flex items-center gap-1 transition cursor-pointer whitespace-nowrap"
+              >
+                {busyMode === 'external' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <ExternalLink className="w-3.5 h-3.5" />
+                )}
+                <span>{selectedWalletDef.id === 'default' ? 'Wallet' : selectedWalletDef.name}</span>
+              </button>
+            )}
+
+            <div
+              role="group"
+              aria-label="QR zap options"
+              className="inline-flex items-center rounded-xl bg-fw-surface-2 border border-fw-outline-variant p-0.5 gap-0.5 shrink-0"
             >
-              {busyMode === 'external' ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <ExternalLink className="w-3.5 h-3.5" />
+              <button
+                type="button"
+                disabled={Boolean(busyMode) || validAmount < 1}
+                onClick={() => {
+                  setScrupleQrOpen(false)
+                  void handleZap('qr')
+                }}
+                className={`px-1.5 py-1 rounded-lg disabled:opacity-45 text-[11px] font-semibold flex items-center gap-1 transition cursor-pointer whitespace-nowrap ${
+                  qrDataUrl && invoice
+                    ? 'bg-fw-zap/20 text-fw-zap-text'
+                    : 'text-fw-text hover:bg-fw-surface-3'
+                }`}
+                title={
+                  invoice
+                    ? 'Refresh Lightning invoice QR (LNQR)'
+                    : `Show Lightning invoice QR (${lud16})`
+                }
+                aria-pressed={Boolean(qrDataUrl && invoice)}
+              >
+                {busyMode === 'qr' ? (
+                  <Loader2 className="w-3 h-3 animate-spin text-fw-zap-text" />
+                ) : (
+                  <QrCode className="w-3 h-3 text-fw-zap-text" />
+                )}
+                <span>LNQR</span>
+              </button>
+              {scrupleAddress && (
+                <button
+                  type="button"
+                  onClick={toggleScrupleQr}
+                  className={`px-1.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 transition cursor-pointer whitespace-nowrap ${
+                    scrupleQrOpen
+                      ? 'bg-fw-primary/20 text-fw-accent-text'
+                      : 'text-fw-text hover:bg-fw-surface-3'
+                  }`}
+                  title={`Show Scruple address QR (${scrupleAddress})`}
+                  aria-pressed={scrupleQrOpen}
+                >
+                  <QrCode className="w-3 h-3 text-fw-accent-text" />
+                  <span>SQR</span>
+                </button>
               )}
-              <span>{selectedWalletDef.id === 'default' ? 'Wallet' : selectedWalletDef.name}</span>
-            </button>
-          )}
+            </div>
 
+            {lastPaidSats !== null && (
+              <span className="px-2 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-fw-success-text text-[11px] font-semibold flex items-center gap-1 whitespace-nowrap">
+                <Check className="w-3 h-3" />
+                {lastPaidSats.toLocaleString()}
+              </span>
+            )}
+          </div>
+        </form>
+      ) : (
+        <div className="flex items-center justify-end gap-1 shrink-0">
           <button
             type="button"
-            disabled={Boolean(busyMode) || validAmount < 1}
-            onClick={() => void handleZap('qr')}
-            className="px-2.5 py-2 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant disabled:opacity-45 text-xs font-medium text-fw-text flex items-center gap-1 transition cursor-pointer whitespace-nowrap"
-            title={invoice ? 'Refresh Lightning invoice QR' : `Show Lightning invoice QR (${lud16})`}
+            onClick={toggleScrupleQr}
+            className={`px-2.5 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
+              scrupleQrOpen
+                ? 'bg-fw-primary/20 border-fw-primary text-fw-accent-text'
+                : 'bg-fw-surface-2 hover:bg-fw-surface-3 border-fw-outline-variant text-fw-text'
+            }`}
+            title={`Show Scruple address QR (${scrupleAddress})`}
+            aria-pressed={scrupleQrOpen}
           >
-            {busyMode === 'qr' ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-fw-zap-text" />
-            ) : (
-              <QrCode className="w-3.5 h-3.5 text-fw-zap-text" />
-            )}
-            <span>QR</span>
+            <QrCode className="w-3.5 h-3.5 text-fw-accent-text" />
+            <span>SQR</span>
           </button>
-
-          {lastPaidSats !== null && (
-            <span className="px-2 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-fw-success-text text-[11px] font-semibold flex items-center gap-1 whitespace-nowrap">
-              <Check className="w-3 h-3" />
-              {lastPaidSats.toLocaleString()}
-            </span>
-          )}
         </div>
-      </form>
+      )}
 
       {error && (
         <div className="order-last basis-full p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-fw-error-text flex items-center justify-between gap-2">
@@ -448,13 +558,66 @@ export function StreamZapBar({
                   </>
                 )}
               </button>
-              <a
-                href={buildExternalWalletUri(externalZapWallet, invoice) || `lightning:${invoice}`}
-                className="px-3 py-1.5 rounded-lg bg-fw-zap/15 hover:bg-fw-zap/25 border border-fw-zap/40 text-xs font-semibold text-fw-zap-text flex items-center gap-1.5"
+              {lud16 && (
+                <a
+                  href={buildExternalWalletUri(externalZapWallet, invoice) || `lightning:${invoice}`}
+                  className="px-3 py-1.5 rounded-lg bg-fw-zap/15 hover:bg-fw-zap/25 border border-fw-zap/40 text-xs font-semibold text-fw-zap-text flex items-center gap-1.5"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  Open {selectedWalletDef.id === 'default' ? 'Wallet' : selectedWalletDef.name}
+                </a>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Inline Scruple Address QR panel (only shown when SQR is clicked) */}
+      {scrupleQrOpen && scrupleQrDataUrl && scrupleAddress && (
+        <div className="order-last basis-full w-full max-w-full min-w-0 overflow-hidden p-3 rounded-xl bg-fw-surface-0 border border-fw-outline-variant flex flex-col sm:flex-row items-center gap-3">
+          <img
+            src={scrupleQrDataUrl}
+            alt="Scruple address QR"
+            className="w-44 h-44 max-w-full rounded-xl bg-white p-1.5 shrink-0 [image-rendering:pixelated]"
+          />
+          <div className="flex-1 min-w-0 w-full space-y-2 overflow-hidden">
+            <div className="flex items-center justify-between gap-2 min-w-0">
+              <span className="text-xs font-semibold text-fw-text truncate">
+                Scruple Address · {recipientName}
+              </span>
+              <button
+                type="button"
+                onClick={() => setScrupleQrOpen(false)}
+                className="p-1 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-3 cursor-pointer shrink-0"
+                aria-label="Close Scruple QR"
               >
-                <ExternalLink className="w-3.5 h-3.5" />
-                Open {selectedWalletDef.id === 'default' ? 'Wallet' : selectedWalletDef.name}
-              </a>
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <code className="block w-full min-w-0 overflow-hidden text-ellipsis whitespace-nowrap text-[11px] font-mono text-fw-muted bg-fw-surface-1 px-2.5 py-1.5 rounded-lg border border-fw-outline-variant">
+              {scrupleAddress}
+            </code>
+            <p className="text-[11px] text-fw-muted">
+              Scan with your Scruple wallet or copy the address to sign &amp; pay.
+            </p>
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={() => void copyScrupleAddress()}
+                className="px-3 py-1.5 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant text-xs font-medium text-fw-text flex items-center gap-1.5 cursor-pointer"
+              >
+                {scrupleCopied ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-fw-success-text" />
+                    <span className="text-fw-success-text">Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Copy Address</span>
+                  </>
+                )}
+              </button>
             </div>
           </div>
         </div>

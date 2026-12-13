@@ -21,6 +21,12 @@ import {
   validateProfileEditDraft,
   type ProfileEditDraft,
 } from '../lib/nostr/profileEdit'
+import {
+  extractScrupleFromPaymentTargetsEvent,
+  fetchPaymentTargetsEvent,
+  publishScruplePaymentTarget,
+  sanitizeScrupleAddress,
+} from '../lib/nostr/scruple'
 import { sanitizePublicHttpsUrl, sanitizePublicRelayUrl } from '../lib/sanitize'
 import { useAuthStore } from '../lib/store/useAuthStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
@@ -67,11 +73,15 @@ export function EditProfileModal({ pubkey, onClose }: EditProfileModalProps) {
   }))
   const [latestRawEvent, setLatestRawEvent] = useState<Event | null>(null)
   const [loadingRaw, setLoadingRaw] = useState(true)
+  const [scrupleAddress, setScrupleAddress] = useState('')
+  const [initialScrupleAddress, setInitialScrupleAddress] = useState('')
+  const [latestPaymentEvent, setLatestPaymentEvent] = useState<Event | null>(null)
   const [uploadingField, setUploadingField] = useState<'picture' | 'banner' | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const dirtyRef = useRef(false)
+  const scrupleDirtyRef = useRef(false)
   const avatarInputRef = useRef<HTMLInputElement | null>(null)
   const bannerInputRef = useRef<HTMLInputElement | null>(null)
   const displayNameInputRef = useRef<HTMLInputElement | null>(null)
@@ -141,32 +151,40 @@ export function EditProfileModal({ pubkey, onClose }: EditProfileModalProps) {
   useEffect(() => {
     let active = true
     setLoadingRaw(true)
-    void fetchLatestOwnProfileEvent(pubkey, readRelays)
-      .then((ev) => {
-        if (!active || !ev) return
-        setLatestRawEvent(ev)
-        if (!dirtyRef.current) {
-          try {
-            const raw = JSON.parse(ev.content) as Record<string, unknown>
-            const str = (k: string) => (typeof raw[k] === 'string' ? (raw[k] as string) : '')
-            setDraft({
-              display_name: str('display_name') || str('displayName'),
-              name: str('name'),
-              about: str('about'),
-              picture: str('picture'),
-              banner: str('banner'),
-              nip05: str('nip05'),
-              lud16: str('lud16'),
-              website: str('website'),
-            })
-          } catch {
-            // keep cached profile draft
-          }
+    const profilePromise = fetchLatestOwnProfileEvent(pubkey, readRelays).then((ev) => {
+      if (!active || !ev) return
+      setLatestRawEvent(ev)
+      if (!dirtyRef.current) {
+        try {
+          const raw = JSON.parse(ev.content) as Record<string, unknown>
+          const str = (k: string) => (typeof raw[k] === 'string' ? (raw[k] as string) : '')
+          setDraft({
+            display_name: str('display_name') || str('displayName'),
+            name: str('name'),
+            about: str('about'),
+            picture: str('picture'),
+            banner: str('banner'),
+            nip05: str('nip05'),
+            lud16: str('lud16'),
+            website: str('website'),
+          })
+        } catch {
+          // keep cached profile draft
         }
-      })
-      .finally(() => {
-        if (active) setLoadingRaw(false)
-      })
+      }
+    })
+    const scruplePromise = fetchPaymentTargetsEvent(pubkey, readRelays, { force: true }).then((ev) => {
+      if (!active || !ev) return
+      setLatestPaymentEvent(ev)
+      const addr = extractScrupleFromPaymentTargetsEvent(ev) || ''
+      setInitialScrupleAddress(addr)
+      if (!scrupleDirtyRef.current) {
+        setScrupleAddress(addr)
+      }
+    })
+    void Promise.allSettled([profilePromise, scruplePromise]).finally(() => {
+      if (active) setLoadingRaw(false)
+    })
     return () => {
       active = false
     }
@@ -218,6 +236,14 @@ export function EditProfileModal({ pubkey, onClose }: EditProfileModalProps) {
       return
     }
 
+    const trimmedScruple = scrupleAddress.trim()
+    const cleanScruple = trimmedScruple ? sanitizeScrupleAddress(trimmedScruple) : ''
+    if (trimmedScruple && !cleanScruple) {
+      setError('Scruple address must be a valid xsl1… / txsl1… / dxsl1… address.')
+      return
+    }
+    const scrupleChanged = (cleanScruple || '') !== (initialScrupleAddress || '')
+
     if (writeRelays.length === 0) {
       setError('No write relays configured.')
       return
@@ -226,37 +252,63 @@ export function EditProfileModal({ pubkey, onClose }: EditProfileModalProps) {
     setSaving(true)
     setError(null)
     try {
-      const unsigned = buildProfileUpdateEvent(
-        latestRawEvent,
-        draft,
-        pubkey,
-        undefined,
-        useNostrStore.getState().userEmojiLookup,
-      )
-      const prevBaseline = latestRawEvent ? countProfileFieldsFromEvent(latestRawEvent) : 0
-      const nextCount = countEventReplaceableItems(unsigned)
-      const overwriteWarning = checkReplaceableOverwrite(pubkey, 0, nextCount, {
-        baselineCount: prevBaseline,
-      })
-      if (!confirmReplaceableOverwrite(overwriteWarning)) {
-        setSaving(false)
-        return
-      }
-      const signed = await signer.signEvent(unsigned)
-      if (!verifyEvent(signed)) {
-        throw new Error('Signed profile event failed verification')
-      }
-
-      const results = await nostrPool.publish(writeRelays, signed)
-      const okCount = results.filter((r) => r.ok).length
-      if (okCount === 0) {
-        throw new Error('Relays did not accept the profile update.')
-      }
-
-      recordReplaceableBaseline(pubkey, 0, nextCount)
       const store = useNostrStore.getState()
-      store.ingestEvent(signed)
-      store.setToast(`Profile updated (${okCount}/${writeRelays.length} relays)`)
+      let okCount = 0
+      const shouldPublishProfile = dirtyRef.current || !scrupleChanged
+
+      if (shouldPublishProfile) {
+        const unsigned = buildProfileUpdateEvent(
+          latestRawEvent,
+          draft,
+          pubkey,
+          undefined,
+          store.userEmojiLookup,
+        )
+        const prevBaseline = latestRawEvent ? countProfileFieldsFromEvent(latestRawEvent) : 0
+        const nextCount = countEventReplaceableItems(unsigned)
+        const overwriteWarning = checkReplaceableOverwrite(pubkey, 0, nextCount, {
+          baselineCount: prevBaseline,
+        })
+        if (!confirmReplaceableOverwrite(overwriteWarning)) {
+          setSaving(false)
+          return
+        }
+        const signed = await signer.signEvent(unsigned)
+        if (!verifyEvent(signed)) {
+          throw new Error('Signed profile event failed verification')
+        }
+
+        const results = await nostrPool.publish(writeRelays, signed)
+        okCount = results.filter((r) => r.ok).length
+        if (okCount === 0) {
+          throw new Error('Relays did not accept the profile update.')
+        }
+
+        recordReplaceableBaseline(pubkey, 0, nextCount)
+        store.ingestEvent(signed)
+      }
+
+      if (scrupleChanged) {
+        const scrupleRes = await publishScruplePaymentTarget({
+          pubkey,
+          scrupleAddress: cleanScruple || '',
+          signer,
+          readRelays,
+          writeRelays,
+          existingEvent: latestPaymentEvent,
+        })
+        setLatestPaymentEvent(scrupleRes.event)
+        setInitialScrupleAddress(scrupleRes.address || '')
+        okCount = Math.max(okCount, scrupleRes.okCount)
+      }
+
+      store.setToast(
+        shouldPublishProfile && scrupleChanged
+          ? `Profile & Scruple address updated (${okCount}/${writeRelays.length} relays)`
+          : scrupleChanged
+            ? `Scruple address updated (${okCount}/${writeRelays.length} relays)`
+            : `Profile updated (${okCount}/${writeRelays.length} relays)`,
+      )
       onClose()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save profile')
@@ -526,6 +578,25 @@ export function EditProfileModal({ pubkey, onClose }: EditProfileModalProps) {
           </div>
 
           <label className="block space-y-1">
+            <span className="text-[11px] text-fw-muted">Scruple Address (NIP-A3)</span>
+            <input
+              type="text"
+              value={scrupleAddress}
+              onChange={(e) => {
+                scrupleDirtyRef.current = true
+                setError(null)
+                setScrupleAddress(e.target.value)
+              }}
+              placeholder="xsl1p… or xsl1z…"
+              spellCheck={false}
+              className="w-full px-3 py-2 rounded-xl bg-fw-surface-0 border border-fw-outline-variant text-fw-text font-mono text-[11px] focus:outline-none focus:border-fw-primary"
+            />
+            <span className="block text-[10px] text-fw-muted">
+              Published as a NIP-A3 payment target (kind 10133); preserves any other payment targets.
+            </span>
+          </label>
+
+          <label className="block space-y-1">
             <span className="text-[11px] text-fw-muted">Website</span>
             <input
               type="url"
@@ -580,7 +651,9 @@ export function EditProfileModal({ pubkey, onClose }: EditProfileModalProps) {
               disabled={saving}
               onClick={() => {
                 dirtyRef.current = false
+                scrupleDirtyRef.current = false
                 setDraft(emptyDraft())
+                setScrupleAddress('')
                 onClose()
               }}
               className="px-3.5 py-2 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 text-fw-text-secondary font-medium cursor-pointer"

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
-import { CloudDownload, CloudUpload, ExternalLink, Loader2, Shield, Wallet } from 'lucide-react'
+import { CloudDownload, CloudUpload, ExternalLink, Loader2, QrCode, Shield, Wallet } from 'lucide-react'
+import { FIREWISP_RELAY } from '../../lib/constants'
 import { formatRelativeTime } from '../../lib/format'
+import type { Event } from 'nostr-tools/pure'
 import {
   EXTERNAL_ZAP_WALLETS,
   type ExternalZapWalletId,
@@ -12,6 +14,12 @@ import {
   publishNwcBackup,
   type RestoredNwcBackup,
 } from '../../lib/nostr/nwcBackup'
+import {
+  extractScrupleFromPaymentTargetsEvent,
+  fetchPaymentTargetsEvent,
+  publishScruplePaymentTarget,
+  sanitizeScrupleAddress,
+} from '../../lib/nostr/scruple'
 import { useAuthStore } from '../../lib/store/useAuthStore'
 import { useNostrStore } from '../../lib/store/useNostrStore'
 import { useSettingsStore } from '../../lib/store/useSettingsStore'
@@ -35,16 +43,52 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
   const relays = useSettingsStore((s) => s.relays)
   const userReadRelays = useNostrStore((s) => s.userReadRelays)
   const userWriteRelays = useNostrStore((s) => s.userWriteRelays)
+  const pubkey = useAuthStore((s) => s.pubkey)
   const signer = useAuthStore((s) => s.signer)
 
   const [nwcInput, setNwcInput] = useState(nwcUri)
   const [nwcStatus, setNwcStatus] = useState<string | null>(null)
   const [backupBusy, setBackupBusy] = useState<'publish' | 'restore' | null>(null)
   const [foundBackup, setFoundBackup] = useState<RestoredNwcBackup | null>(null)
+  const [scrupleInput, setScrupleInput] = useState('')
+  const [savedScruple, setSavedScruple] = useState('')
+  const [latestPaymentEvent, setLatestPaymentEvent] = useState<Event | null>(null)
+  const [scrupleLoading, setScrupleLoading] = useState(false)
+  const [scrupleSaving, setScrupleSaving] = useState(false)
+  const [scrupleStatus, setScrupleStatus] = useState<string | null>(null)
 
   useEffect(() => {
     setNwcInput(nwcUri)
   }, [nwcUri])
+
+  useEffect(() => {
+    if (!isOpen || !pubkey) return
+    let active = true
+    setScrupleLoading(true)
+    const lookupRelays = [...new Set([FIREWISP_RELAY, ...relays.filter((r) => r.read).map((r) => r.url), ...userReadRelays])].slice(0, 8)
+    void fetchPaymentTargetsEvent(pubkey, lookupRelays, { force: true })
+      .then((ev) => {
+        if (!active) return
+        setLatestPaymentEvent(ev)
+        const addr = extractScrupleFromPaymentTargetsEvent(ev) || ''
+        setSavedScruple(addr)
+        setScrupleInput(addr)
+      })
+      .finally(() => {
+        if (active) setScrupleLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [isOpen, pubkey, relays, userReadRelays])
+
+  useEffect(() => {
+    if (pubkey) return
+    setScrupleInput('')
+    setSavedScruple('')
+    setLatestPaymentEvent(null)
+    setScrupleStatus(null)
+  }, [pubkey])
 
   const writeRelays = [
     ...new Set([...relays.filter((r) => r.write).map((r) => r.url), ...userWriteRelays]),
@@ -306,6 +350,131 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
             </select>
           </label>
         </div>
+      </div>
+
+      <div className="p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant space-y-2.5 text-xs">
+        <div className="flex items-start gap-2">
+          <QrCode className="w-4 h-4 text-fw-accent-text shrink-0 mt-0.5" />
+          <div>
+            <div className="font-medium text-fw-text">Scruple Receive Address (NIP-A3)</div>
+            <p className="text-fw-muted mt-0.5">
+              Publish your Scruple on-chain address (kind 10133 <span className="font-mono">payto</span> target)
+              so viewers can send Scruple on-chain to your live streams via <span className="font-semibold text-fw-text">SQR</span> (unverified QR/copy; sign in your external Scruple wallet).
+              Preserves any other NIP-A3 payment targets.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-col sm:flex-row gap-2">
+          <input
+            id="fw-setting-scruple-address"
+            type="text"
+            value={scrupleInput}
+            onChange={(e) => {
+              setScrupleInput(e.target.value)
+              setScrupleStatus(null)
+            }}
+            disabled={!signer?.canSign || !pubkey || scrupleSaving}
+            placeholder={scrupleLoading ? 'Loading saved NIP-A3 address…' : 'xsl1p… or xsl1z…'}
+            spellCheck={false}
+            aria-label="Scruple Receive Address"
+            className="flex-1 min-w-0 px-3 py-2 rounded-lg bg-fw-surface-0 border border-fw-outline-variant text-fw-text font-mono text-[11px] focus:outline-none focus:border-fw-primary disabled:opacity-60"
+          />
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              disabled={!signer?.canSign || !pubkey || scrupleSaving}
+              onClick={async () => {
+                if (!signer?.canSign || !pubkey) return
+                const trimmed = scrupleInput.trim()
+                if (trimmed && !sanitizeScrupleAddress(trimmed)) {
+                  setScrupleStatus('Error: Address must be a valid xsl1… / txsl1… / dxsl1… address.')
+                  return
+                }
+                setScrupleSaving(true)
+                setScrupleStatus(null)
+                try {
+                  const res = await publishScruplePaymentTarget({
+                    pubkey,
+                    scrupleAddress: trimmed,
+                    signer,
+                    readRelays: [...new Set([FIREWISP_RELAY, ...readRelays])],
+                    writeRelays: [...new Set([FIREWISP_RELAY, ...writeRelays])],
+                    existingEvent: latestPaymentEvent,
+                  })
+                  setLatestPaymentEvent(res.event)
+                  const nextAddr = res.address || ''
+                  setSavedScruple(nextAddr)
+                  setScrupleInput(nextAddr)
+                  setScrupleStatus(
+                    nextAddr
+                      ? `Saved Scruple address to ${res.okCount}/${res.totalRelays} relays.`
+                      : `Cleared Scruple address on ${res.okCount}/${res.totalRelays} relays.`,
+                  )
+                } catch (err) {
+                  setScrupleStatus(
+                    `Error: ${err instanceof Error ? err.message : 'Failed to publish Scruple address.'}`,
+                  )
+                } finally {
+                  setScrupleSaving(false)
+                }
+              }}
+              className="px-3 py-2 rounded-lg bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-50 text-fw-on-primary text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              {scrupleSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              {scrupleSaving ? 'Saving…' : 'Save'}
+            </button>
+            {savedScruple && (
+              <button
+                type="button"
+                disabled={!signer?.canSign || !pubkey || scrupleSaving}
+                onClick={async () => {
+                  if (!signer?.canSign || !pubkey) return
+                  setScrupleSaving(true)
+                  setScrupleStatus(null)
+                  try {
+                    const res = await publishScruplePaymentTarget({
+                      pubkey,
+                      scrupleAddress: '',
+                      signer,
+                      readRelays: [...new Set([FIREWISP_RELAY, ...readRelays])],
+                      writeRelays: [...new Set([FIREWISP_RELAY, ...writeRelays])],
+                      existingEvent: latestPaymentEvent,
+                    })
+                    setLatestPaymentEvent(res.event)
+                    setSavedScruple('')
+                    setScrupleInput('')
+                    setScrupleStatus(`Cleared Scruple address on ${res.okCount}/${res.totalRelays} relays.`)
+                  } catch (err) {
+                    setScrupleStatus(
+                      `Error: ${err instanceof Error ? err.message : 'Failed to clear Scruple address.'}`,
+                    )
+                  } finally {
+                    setScrupleSaving(false)
+                  }
+                }}
+                className="px-2.5 py-2 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant disabled:opacity-50 text-fw-text-secondary text-xs font-medium cursor-pointer"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+        </div>
+
+        {!signer?.canSign && (
+          <p className="text-[11px] text-fw-muted">
+            Sign in with a signing method (NIP-07, Bunker, or key) to publish a Scruple address.
+          </p>
+        )}
+        {scrupleStatus && (
+          <p
+            className={`text-[11px] ${
+              scrupleStatus.startsWith('Error:') ? 'text-fw-error-text' : 'text-fw-success-text'
+            }`}
+          >
+            {scrupleStatus}
+          </p>
+        )}
       </div>
     </SettingsSection>
   )
