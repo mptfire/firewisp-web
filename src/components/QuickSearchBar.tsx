@@ -5,13 +5,12 @@ import {
   rankQuickSearchProfiles,
   resolveQuickSearchEntity,
 } from '../lib/nostr/quickSearch'
+import { FAVORITES_LIST_DTAG } from '../lib/nostr/followSets'
 import { useListsStore } from '../lib/store/useListsStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { useWotStore } from '../lib/store/useWotStore'
 import { Avatar } from './Avatar'
-
-const FAVORITES_DTAG = 'firewisp-favorites'
 
 interface QuickNavOption {
   key: string
@@ -33,7 +32,7 @@ export function QuickSearchBar() {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const inputRef = useRef<HTMLInputElement | null>(null)
 
-  const favorites = lists[FAVORITES_DTAG]?.members ?? []
+  const favorites = lists[FAVORITES_LIST_DTAG]?.members ?? []
   const mutedSet = useMemo(
     () => new Set([...mutedPubkeys, ...privateMutedPubkeys].map((p) => p.toLowerCase())),
     [mutedPubkeys, privateMutedPubkeys],

@@ -7,6 +7,8 @@ import {
 } from './lists'
 
 export const KIND_FOLLOW_SET = 30000
+export const FAVORITES_LIST_DTAG = 'firewisp-favorites'
+export const FAVORITES_LIST_TITLE = 'FireWisp Favorites'
 
 export interface FollowSet {
   pubkey: string

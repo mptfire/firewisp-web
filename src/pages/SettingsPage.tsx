@@ -32,6 +32,7 @@ import { BlossomSection } from '../components/settings/BlossomSection'
 import { PowSection } from '../components/settings/PowSection'
 import { SettingsSection, type SettingsGroupAccent } from '../components/settings/SettingsSection'
 import { WalletSection } from '../components/settings/WalletSection'
+import { WotSocialGraphPanel } from '../components/settings/WotSocialGraphPanel'
 import { WotStatsCard } from '../components/settings/WotStatsCard'
 import { formatRelativeTime } from '../lib/format'
 import {
@@ -170,6 +171,9 @@ export function SettingsPage() {
   const [relayPublishStatus, setRelayPublishStatus] = useState<{ ok: boolean; text: string } | null>(null)
   const [confirmRelayDrop, setConfirmRelayDrop] = useState(false)
   const wotEntries = useWotStore((s) => s.entries)
+  const wotHop3Entries = useWotStore((s) => s.hop3Entries)
+  const wotMuteCounts = useWotStore((s) => s.muteCounts)
+  const wotCrawlMethod = useWotStore((s) => s.crawlMethod)
   const wotUpdatedAt = useWotStore((s) => s.updatedAt)
   const wotFollowsCrawled = useWotStore((s) => s.followsCrawled)
   const wotCrawling = useWotStore((s) => s.crawling)
@@ -542,6 +546,7 @@ export function SettingsPage() {
 
   const enabledFeedOptionsCount = [
     settings.showLiveNowBar,
+    settings.showListeningNowStrip,
     settings.showBookmarksNav,
     settings.showLiveZaps,
     settings.showGlobalAudio,
@@ -689,6 +694,23 @@ export function SettingsPage() {
             type="checkbox"
             checked={settings.showLiveNowBar}
             onChange={(e) => settings.setShowLiveNowBar(e.target.checked)}
+            className="accent-fw-primary"
+          />
+        </label>
+
+        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
+          <div>
+            <div className="font-medium text-fw-text">Show Listening Now strip</div>
+            <div className="text-fw-muted">
+              Displays live NIP-38 music statuses from Favorites and Follows at the top of your feed when someone is playing music.
+            </div>
+          </div>
+          <input
+            id="fw-setting-show-listening-now"
+            name="setting-show-listening-now"
+            type="checkbox"
+            checked={settings.showListeningNowStrip}
+            onChange={(e) => settings.setShowListeningNowStrip(e.target.checked)}
             className="accent-fw-primary"
           />
         </label>
@@ -1539,6 +1561,90 @@ export function SettingsPage() {
                 setWotStatusMsg({ ok: true, text: 'Cleared local WoT stats history.' })
               }}
             />
+
+            <WotSocialGraphPanel
+              ownerPubkey={pubkey}
+              follows={follows}
+              entries={wotEntries}
+              hop3Entries={wotHop3Entries}
+              muteCounts={wotMuteCounts}
+              wotMinVouches={settings.wotMinVouches}
+            />
+
+            <div className="p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant space-y-2.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-fw-muted">
+                  WoT v2 Graph Options
+                </div>
+                <span className="px-2 py-0.5 rounded-full bg-fw-surface-0 border border-fw-outline-variant text-[10px] font-semibold text-fw-text-secondary">
+                  Sync: {wotCrawlMethod === 'negentropy' ? 'Negentropy' : 'REQ'}
+                </span>
+              </div>
+
+              <label className="flex items-center justify-between gap-2 cursor-pointer">
+                <div>
+                  <div className="font-medium text-fw-text">NIP-77 Negentropy delta sync</div>
+                  <div className="text-[11px] text-fw-muted">
+                    Uses wss://relay.firewisp.de Negentropy set reconciliation before falling back to chunked REQ.
+                  </div>
+                </div>
+                <input
+                  id="fw-setting-wot-negentropy"
+                  name="setting-wot-negentropy"
+                  type="checkbox"
+                  checked={settings.wotUseNegentropy}
+                  onChange={(e) => settings.setWotUseNegentropy(e.target.checked)}
+                  className="accent-fw-primary"
+                />
+              </label>
+
+              <label className="flex items-center justify-between gap-2 cursor-pointer">
+                <div>
+                  <div className="font-medium text-fw-text">Opt-in 3rd-hop crawl (Web Worker)</div>
+                  <div className="text-[11px] text-fw-muted">
+                    Samples your top 2-hop accounts off the main thread. Uses extra relay bandwidth when refreshing.
+                  </div>
+                </div>
+                <input
+                  id="fw-setting-wot-3rd-hop"
+                  name="setting-wot-3rd-hop"
+                  type="checkbox"
+                  checked={settings.wotEnable3rdHop}
+                  onChange={(e) => settings.setWotEnable3rdHop(e.target.checked)}
+                  className="accent-fw-primary"
+                />
+              </label>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-fw-outline-variant">
+                <label className="flex items-center gap-2 cursor-pointer flex-1 min-w-[200px]">
+                  <input
+                    id="fw-setting-wot-collective-mute"
+                    name="setting-wot-collective-mute"
+                    type="checkbox"
+                    checked={settings.wotCollectiveMuteDownrank}
+                    onChange={(e) => settings.setWotCollectiveMuteDownrank(e.target.checked)}
+                    className="accent-fw-primary"
+                  />
+                  <div>
+                    <div className="font-medium text-fw-text">Collective follow mute down-ranking</div>
+                    <div className="text-[11px] text-fw-muted">
+                      Untrusts unknown accounts muted across your follows&apos; kind-10000 mute lists.
+                    </div>
+                  </div>
+                </label>
+                <select
+                  aria-label="Collective follow mute threshold"
+                  disabled={!settings.wotCollectiveMuteDownrank}
+                  value={settings.wotCollectiveMuteThreshold}
+                  onChange={(e) => settings.setWotCollectiveMuteThreshold(Number(e.target.value))}
+                  className="px-2 py-1 rounded-lg bg-fw-surface-0 border border-fw-outline-variant text-fw-text text-xs cursor-pointer disabled:opacity-50"
+                >
+                  <option value={2}>2+ mutes</option>
+                  <option value={3}>3+ mutes</option>
+                  <option value={5}>5+ mutes</option>
+                </select>
+              </div>
+            </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
               <div className="p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant flex items-center justify-between gap-2">

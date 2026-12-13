@@ -7,6 +7,8 @@ import {
   computeNextReplaceableCreatedAt,
   decryptMuteListContent,
   encryptMuteListTags,
+  FAVORITES_LIST_DTAG,
+  FAVORITES_LIST_TITLE,
   isAppStateDTag,
   KIND_FOLLOW_SET,
   makeListFeedKey,
@@ -37,6 +39,18 @@ import { useSettingsStore, type SidebarFeedMode } from './useSettingsStore'
 const PUBLIC_LISTS_CACHE_KEY = 'firewisp_public_lists_v1'
 const PUBLIC_SETS_CACHE_KEY = 'firewisp_public_nip51_sets_v1'
 const listMutationQueues = new Map<string, Promise<unknown>>()
+const FAVORITE_PUBLISH_DEBOUNCE_MS = 1500
+let favoritePublishTimer: ReturnType<typeof setTimeout> | null = null
+let favoritePublishBaseline: FollowSet | null | undefined = undefined
+let favoritePendingResolvers: Array<(ok: boolean) => void> = []
+
+function resolvePendingFavorites(ok: boolean) {
+  const pending = favoritePendingResolvers
+  favoritePendingResolvers = []
+  for (const resolve of pending) {
+    resolve(ok)
+  }
+}
 
 function enqueueListMutation<T>(key: string, fn: () => Promise<T>): Promise<T> {
   const prev = listMutationQueues.get(key) ?? Promise.resolve()
@@ -282,6 +296,7 @@ export interface ListsState {
   deleteList: (dTag: string) => Promise<boolean>
   addMember: (dTag: string, memberPubkey: string, displayName?: string) => Promise<boolean>
   removeMember: (dTag: string, memberPubkey: string, displayName?: string) => Promise<boolean>
+  toggleFavorite: (memberPubkey: string, displayName?: string) => Promise<boolean>
 
   createItemSet: (
     kind: Nip51SetKind,
@@ -833,6 +848,127 @@ export const useListsStore = create<ListsState>((set, get) => ({
     })
   },
 
+  toggleFavorite: (rawMemberPubkey, displayName) => {
+    const member = rawMemberPubkey.trim().toLowerCase()
+    if (!isValidHex64(member)) return Promise.resolve(false)
+    const signer = requireSigner()
+    if (!signer) return Promise.resolve(false)
+
+    const prev = get().lists[FAVORITES_LIST_DTAG]
+    if (prev?.isLocked) {
+      useNostrStore
+        .getState()
+        .setToast('Unlock & decrypt your encrypted Favorites list first before editing')
+      return Promise.resolve(false)
+    }
+
+    const pk = signer.pubkey.toLowerCase()
+    if (favoritePublishBaseline === undefined) {
+      favoritePublishBaseline = prev ?? null
+    }
+
+    const wasFav = Boolean(prev?.members.includes(member))
+    const currentMembers = prev?.members ?? []
+    const nextMembers = wasFav
+      ? currentMembers.filter((m) => m !== member)
+      : [...currentMembers, member]
+    const isPrivate = prev ? prev.isPrivate : true
+    const prevPrivate = prev?.privateMembers ?? []
+    const nextPublicMembers = isPrivate
+      ? (prev?.publicMembers ?? [])
+      : nextMembers.filter((m) => !prevPrivate.includes(m))
+    const nextPrivateMembers = isPrivate
+      ? nextMembers
+      : prevPrivate.filter((m) => nextMembers.includes(m))
+
+    const optimistic: FollowSet = {
+      pubkey: pk,
+      dTag: FAVORITES_LIST_DTAG,
+      name: prev?.name || FAVORITES_LIST_TITLE,
+      members: nextMembers,
+      publicMembers: nextPublicMembers,
+      privateMembers: nextPrivateMembers,
+      isPrivate,
+      isLocked: false,
+      createdAt: prev?.createdAt ?? 0,
+      eventId: prev?.eventId ?? '',
+      rawPublicTags: prev?.rawPublicTags ?? [],
+      rawPrivateTags: prev?.rawPrivateTags ?? [],
+    }
+
+    set((s) => ({
+      ownerPubkey: pk,
+      lists: { ...s.lists, [FAVORITES_LIST_DTAG]: optimistic },
+    }))
+    const label = displayName?.trim() || `${member.slice(0, 8)}…`
+    useNostrStore
+      .getState()
+      .setToast(
+        wasFav
+          ? `Removed ${label} from ${FAVORITES_LIST_TITLE}`
+          : `Added ${label} to ${FAVORITES_LIST_TITLE}`,
+      )
+
+    if (favoritePublishTimer) {
+      clearTimeout(favoritePublishTimer)
+      favoritePublishTimer = null
+    }
+
+    return new Promise<boolean>((resolve) => {
+      favoritePendingResolvers.push(resolve)
+      favoritePublishTimer = setTimeout(() => {
+        favoritePublishTimer = null
+        void enqueueListMutation(FAVORITES_LIST_DTAG, async () => {
+          const baseline = favoritePublishBaseline
+          favoritePublishBaseline = undefined
+          const current = get().lists[FAVORITES_LIST_DTAG]
+          if (!current || useAuthStore.getState().pubkey?.toLowerCase() !== pk) {
+            resolvePendingFavorites(false)
+            return false
+          }
+          try {
+            const { list } = await signAndPublishList({
+              dTag: FAVORITES_LIST_DTAG,
+              title: current.name,
+              members: current.members,
+              isPrivate: current.isPrivate,
+              existingPrivateMembers: current.privateMembers,
+              baseEvent: baseline ? { created_at: baseline.createdAt } : null,
+              basePublicTags: baseline?.rawPublicTags,
+              basePrivateTags: baseline?.rawPrivateTags,
+            })
+            if (useAuthStore.getState().pubkey?.toLowerCase() !== pk) {
+              resolvePendingFavorites(false)
+              return false
+            }
+            const nextLists = { ...get().lists, [FAVORITES_LIST_DTAG]: list }
+            savePublicListsCache(pk, nextLists)
+            set({ lists: nextLists })
+            resolvePendingFavorites(true)
+            return true
+          } catch (err) {
+            if (useAuthStore.getState().pubkey?.toLowerCase() === pk) {
+              set((s) => {
+                const nextLists = { ...s.lists }
+                if (baseline) {
+                  nextLists[FAVORITES_LIST_DTAG] = baseline
+                } else {
+                  delete nextLists[FAVORITES_LIST_DTAG]
+                }
+                return { lists: nextLists }
+              })
+            }
+            useNostrStore
+              .getState()
+              .setToast(err instanceof Error ? err.message : 'Failed to update Favorites list')
+            resolvePendingFavorites(false)
+            return false
+          }
+        })
+      }, FAVORITE_PUBLISH_DEBOUNCE_MS)
+    })
+  },
+
   createItemSet: async (kind, rawName, isPrivate = false) => {
     const cleanName = rawName.trim()
     if (!cleanName) return null
@@ -1147,6 +1283,12 @@ export const useListsStore = create<ListsState>((set, get) => ({
   },
 
   resetLists: () => {
+    if (favoritePublishTimer) {
+      clearTimeout(favoritePublishTimer)
+      favoritePublishTimer = null
+    }
+    favoritePublishBaseline = undefined
+    resolvePendingFavorites(false)
     set({
       ownerPubkey: null,
       lists: {},

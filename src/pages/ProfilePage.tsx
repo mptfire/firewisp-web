@@ -15,6 +15,7 @@ import {
   ImageOff,
   Layers,
   Loader2,
+  MessageCircle,
   MessageSquare,
   Music,
   Pencil,
@@ -34,6 +35,7 @@ import { formatRelativeTime } from '../lib/format'
 import { extractEventBlockHeight } from '../lib/blockClock'
 import { nostrPool } from '../lib/nostr/pool'
 import { type MediaAttachment } from '../lib/nostr/content'
+import { isUserStatusActive } from '../lib/nostr/nip38'
 import { encodeLiveNaddr } from '../lib/nostr/nip53'
 import { isRelayListFresh } from '../lib/nostr/outboxFetcher'
 import { parseNip65RelayListEvent, type CachedRelayList } from '../lib/nostr/relayHealth'
@@ -72,6 +74,7 @@ import { useNostrStore } from '../lib/store/useNostrStore'
 import { useProfileHoverStore } from '../lib/store/useProfileHoverStore'
 import { useProfileViewStore } from '../lib/store/useProfileViewStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
+import { useStatusStore } from '../lib/store/useStatusStore'
 import { AddToListButton } from '../components/AddToListButton'
 import { Avatar } from '../components/Avatar'
 import { MediaLightbox } from '../components/MediaLightbox'
@@ -390,6 +393,9 @@ export function ProfilePage() {
   const userWriteRelays = useNostrStore((s) => s.userWriteRelays)
   const ingestEventsBatch = useNostrStore((s) => s.ingestEventsBatch)
   const fetchProfiles = useNostrStore((s) => s.fetchProfiles)
+  const profileStatusRecord = useStatusStore((s) =>
+    hexPubkey ? s.statuses[hexPubkey.toLowerCase()] : undefined,
+  )
   const toggleFollow = useNostrStore((s) => s.toggleFollow)
   const blockPubkey = useNostrStore((s) => s.blockPubkey)
   const unblockPubkey = useNostrStore((s) => s.unblockPubkey)
@@ -637,6 +643,7 @@ export function ProfilePage() {
         setNoMoreOlderSentZaps(false)
         void fetchProfiles([hexPubkey], { force: true })
       }
+      void useStatusStore.getState().fetchStatusesForPubkeys([hexPubkey])
 
       try {
         let fetchedRelayList: CachedRelayList | null = null
@@ -1801,8 +1808,45 @@ export function ProfilePage() {
           )}
         </div>
 
-        <div className="mt-2">
+        <div className="mt-2 space-y-1.5">
           <WotBadge pubkey={hexPubkey} showFollowing />
+          {(() => {
+            const nowSec = Math.floor(Date.now() / 1000)
+            const music = isUserStatusActive(profileStatusRecord?.music, nowSec)
+              ? profileStatusRecord?.music
+              : undefined
+            const general = isUserStatusActive(profileStatusRecord?.general, nowSec)
+              ? profileStatusRecord?.general
+              : undefined
+            if (!music && !general) return null
+            return (
+              <div className="flex flex-wrap gap-1.5 text-xs">
+                {music &&
+                  (music.url ? (
+                    <a
+                      href={music.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-fw-surface-1 border border-fw-outline-variant text-fw-accent-text hover:underline max-w-full truncate"
+                    >
+                      <Music className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">{music.content}</span>
+                    </a>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-fw-surface-1 border border-fw-outline-variant text-fw-accent-text max-w-full truncate">
+                      <Music className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">{music.content}</span>
+                    </span>
+                  ))}
+                {general && (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-fw-surface-1 border border-fw-outline-variant text-fw-text-secondary max-w-full truncate">
+                    <MessageCircle className="w-3.5 h-3.5 shrink-0 text-fw-success-text" />
+                    <span className="truncate">{general.content}</span>
+                  </span>
+                )}
+              </div>
+            )
+          })()}
         </div>
 
         {bioSegments.length > 0 && (

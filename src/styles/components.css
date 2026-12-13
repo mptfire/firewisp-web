@@ -306,3 +306,36 @@
 .fw-bubble[data-author="them"][data-run="bottom"] {
   border-radius: var(--fw-bubble-them-bottom);
 }
+
+/* NIP-38 user status marquee scroller */
+@keyframes fw-status-marquee-scroll {
+  0% {
+    transform: translateX(0%);
+  }
+  15% {
+    transform: translateX(0%);
+  }
+  85% {
+    transform: translateX(-35%);
+  }
+  100% {
+    transform: translateX(0%);
+  }
+}
+
+.fw-status-marquee {
+  display: inline-block;
+  white-space: nowrap;
+  will-change: transform;
+  animation: fw-status-marquee-scroll 10s ease-in-out infinite;
+}
+
+.fw-status-marquee:hover {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fw-status-marquee {
+    animation: none;
+  }
+}

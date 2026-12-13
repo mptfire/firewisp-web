@@ -307,6 +307,11 @@ export interface SettingsState {
   wotFilterZapped: boolean
   wotFilterExplore: boolean
   wotPrioritizeReplies: boolean
+  wotUseNegentropy: boolean
+  wotEnable3rdHop: boolean
+  wotCollectiveMuteDownrank: boolean
+  wotCollectiveMuteThreshold: number
+  showListeningNowStrip: boolean
   nip85Enabled: boolean
   nip85ProviderPubkey: string
   nip85RelayUrl: string
@@ -414,6 +419,11 @@ export interface SettingsState {
   setWotFilterZapped: (enabled: boolean) => void
   setWotFilterExplore: (enabled: boolean) => void
   setWotPrioritizeReplies: (enabled: boolean) => void
+  setWotUseNegentropy: (enabled: boolean) => void
+  setWotEnable3rdHop: (enabled: boolean) => void
+  setWotCollectiveMuteDownrank: (enabled: boolean) => void
+  setWotCollectiveMuteThreshold: (threshold: number) => void
+  setShowListeningNowStrip: (enabled: boolean) => void
   setNip85Enabled: (enabled: boolean) => void
   setNip85ProviderPubkey: (raw: string) => boolean
   setNip85RelayUrl: (raw: string) => boolean
@@ -486,6 +496,11 @@ interface PersistedSettings {
   wotFilterZapped: boolean
   wotFilterExplore: boolean
   wotPrioritizeReplies: boolean
+  wotUseNegentropy: boolean
+  wotEnable3rdHop: boolean
+  wotCollectiveMuteDownrank: boolean
+  wotCollectiveMuteThreshold: number
+  showListeningNowStrip: boolean
   nip85Enabled: boolean
   nip85ProviderPubkey: string
   nip85RelayUrl: string
@@ -588,6 +603,11 @@ function loadInitial(): PersistedSettings & {
     wotFilterZapped: false,
     wotFilterExplore: false,
     wotPrioritizeReplies: true,
+    wotUseNegentropy: true,
+    wotEnable3rdHop: false,
+    wotCollectiveMuteDownrank: true,
+    wotCollectiveMuteThreshold: 3,
+    showListeningNowStrip: true,
     nip85Enabled: false,
     nip85ProviderPubkey: '',
     nip85RelayUrl: '',
@@ -728,6 +748,27 @@ function loadInitial(): PersistedSettings & {
       parsed.wotAutoRefreshHours === 72
         ? parsed.wotAutoRefreshHours
         : defaults.wotAutoRefreshHours
+    const wotUseNegentropy =
+      typeof parsed.wotUseNegentropy === 'boolean'
+        ? parsed.wotUseNegentropy
+        : defaults.wotUseNegentropy
+    const wotEnable3rdHop =
+      typeof parsed.wotEnable3rdHop === 'boolean'
+        ? parsed.wotEnable3rdHop
+        : defaults.wotEnable3rdHop
+    const wotCollectiveMuteDownrank =
+      typeof parsed.wotCollectiveMuteDownrank === 'boolean'
+        ? parsed.wotCollectiveMuteDownrank
+        : defaults.wotCollectiveMuteDownrank
+    const wotCollectiveMuteThreshold =
+      typeof parsed.wotCollectiveMuteThreshold === 'number' &&
+      Number.isFinite(parsed.wotCollectiveMuteThreshold)
+        ? Math.min(10, Math.max(2, Math.round(parsed.wotCollectiveMuteThreshold)))
+        : defaults.wotCollectiveMuteThreshold
+    const showListeningNowStrip =
+      typeof parsed.showListeningNowStrip === 'boolean'
+        ? parsed.showListeningNowStrip
+        : defaults.showListeningNowStrip
     const nip85ProviderPubkey =
       typeof parsed.nip85ProviderPubkey === 'string'
         ? normalizeProviderPubkey(parsed.nip85ProviderPubkey) ?? ''
@@ -819,6 +860,11 @@ function loadInitial(): PersistedSettings & {
       mediaMuted,
       wotMinVouches,
       wotAutoRefreshHours,
+      wotUseNegentropy,
+      wotEnable3rdHop,
+      wotCollectiveMuteDownrank,
+      wotCollectiveMuteThreshold,
+      showListeningNowStrip,
       nip85ProviderPubkey,
       nip85RelayUrl,
       nip85MinRank,
@@ -908,6 +954,11 @@ function persist(state: SettingsState) {
     wotFilterZapped: state.wotFilterZapped,
     wotFilterExplore: state.wotFilterExplore,
     wotPrioritizeReplies: state.wotPrioritizeReplies,
+    wotUseNegentropy: state.wotUseNegentropy,
+    wotEnable3rdHop: state.wotEnable3rdHop,
+    wotCollectiveMuteDownrank: state.wotCollectiveMuteDownrank,
+    wotCollectiveMuteThreshold: state.wotCollectiveMuteThreshold,
+    showListeningNowStrip: state.showListeningNowStrip,
     nip85Enabled: state.nip85Enabled,
     nip85ProviderPubkey: state.nip85ProviderPubkey,
     nip85RelayUrl: state.nip85RelayUrl,
@@ -1581,6 +1632,26 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   },
   setWotPrioritizeReplies: (wotPrioritizeReplies) => {
     set({ wotPrioritizeReplies })
+    persist(get())
+  },
+  setWotUseNegentropy: (wotUseNegentropy) => {
+    set({ wotUseNegentropy })
+    persist(get())
+  },
+  setWotEnable3rdHop: (wotEnable3rdHop) => {
+    set({ wotEnable3rdHop })
+    persist(get())
+  },
+  setWotCollectiveMuteDownrank: (wotCollectiveMuteDownrank) => {
+    set({ wotCollectiveMuteDownrank })
+    persist(get())
+  },
+  setWotCollectiveMuteThreshold: (threshold) => {
+    set({ wotCollectiveMuteThreshold: Math.min(10, Math.max(2, Math.round(threshold))) })
+    persist(get())
+  },
+  setShowListeningNowStrip: (showListeningNowStrip) => {
+    set({ showListeningNowStrip })
     persist(get())
   },
   setNip85Enabled: (nip85Enabled) => {

@@ -32,6 +32,17 @@ export interface WotStatsSummary {
   peakTotal2Hop: number
 }
 
+export interface WotEvaluation {
+  trusted: boolean
+  hop: 0 | 1 | 2 | 3 | null
+  vouches: number
+  by: string[]
+  nip85Rank?: number
+  isFavorite?: boolean
+  mutedByFollows?: number
+  downrankedByMutes?: boolean
+}
+
 export interface WotGraphSnapshot {
   version: 1
   ownerPubkey: string
@@ -39,25 +50,22 @@ export interface WotGraphSnapshot {
   followsCrawled: number
   totalFollows: number
   entries: Record<string, WotEntry>
+  hop3Entries?: Record<string, WotEntry>
+  muteCounts?: Record<string, number>
+  mutesCrawled?: number
+  crawlMethod?: 'req' | 'negentropy'
   history?: WotStatsPoint[]
 }
 
+const MAX_SNAPSHOT_ENTRIES = 3000
+const MAX_MUTE_COUNT_ENTRIES = 2000
+const MAX_SAMPLE_VOUCHERS = 3
 export interface Nip85TrustScore {
   rank: number
   updatedAt: number
   providerPubkey: string
 }
 
-export interface WotEvaluation {
-  trusted: boolean
-  hop: 0 | 1 | 2 | null
-  vouches: number
-  by: string[]
-  nip85Rank?: number
-}
-
-const MAX_SNAPSHOT_ENTRIES = 3000
-const MAX_SAMPLE_VOUCHERS = 3
 const MAX_NIP85_CACHE_ENTRIES = 5000
 const MAX_WOT_HISTORY_DAYS = 1825
 const DAY_KEY_RE = /^\d{4}-\d{2}-\d{2}$/
@@ -104,6 +112,7 @@ function openWotDb(): Promise<IDBDatabase | null> {
 export function buildWotGraphFromContactLists(params: {
   ownerPubkey: string
   follows: readonly string[]
+  favorites?: readonly string[]
   contactEvents: readonly Event[]
   maxEntries?: number
 }): WotGraphSnapshot {
@@ -116,19 +125,37 @@ export function buildWotGraphFromContactLists(params: {
     if (isValidHex64(clean) && clean !== ownerPk) followSet.add(clean)
   }
 
+  const favoriteSet = new Set<string>()
+  for (const fav of params.favorites ?? []) {
+    const clean = fav.trim().toLowerCase()
+    if (isValidHex64(clean) && clean !== ownerPk) favoriteSet.add(clean)
+  }
+
+  const hop1Set = new Set<string>([...followSet, ...favoriteSet])
+
   const latestByAuthor = new Map<string, Event>()
   for (const ev of params.contactEvents) {
     if (!ev || ev.kind !== 3) continue
     const authorPk = ev.pubkey.toLowerCase()
-    if (!followSet.has(authorPk)) continue
+    if (!hop1Set.has(authorPk)) continue
     const prev = latestByAuthor.get(authorPk)
     if (!prev || ev.created_at > prev.created_at) {
       latestByAuthor.set(authorPk, ev)
     }
   }
 
+  // Process favorite endorsers first so sample `by` arrays showcase favorite vouchers
+  const orderedEndorsers: Array<[string, Event]> = []
+  for (const pair of latestByAuthor) {
+    if (favoriteSet.has(pair[0])) orderedEndorsers.push(pair)
+  }
+  for (const pair of latestByAuthor) {
+    if (!favoriteSet.has(pair[0])) orderedEndorsers.push(pair)
+  }
+
   const counts = new Map<string, WotEntry>()
-  for (const [endorserPk, ev] of latestByAuthor) {
+  for (const [endorserPk, ev] of orderedEndorsers) {
+    const weight = favoriteSet.has(endorserPk) ? 2 : 1
     const seenInList = new Set<string>()
     for (const t of ev.tags) {
       if (t[0] !== 'p' || !t[1]) continue
@@ -136,7 +163,7 @@ export function buildWotGraphFromContactLists(params: {
       if (
         seenInList.has(targetPk) ||
         targetPk === ownerPk ||
-        followSet.has(targetPk) ||
+        hop1Set.has(targetPk) ||
         !isValidHex64(targetPk)
       ) {
         continue
@@ -144,13 +171,13 @@ export function buildWotGraphFromContactLists(params: {
       seenInList.add(targetPk)
       const cur = counts.get(targetPk)
       if (cur) {
-        cur.vouches += 1
+        cur.vouches += weight
         if (cur.by.length < MAX_SAMPLE_VOUCHERS) {
           cur.by.push(endorserPk)
         }
       } else {
         counts.set(targetPk, {
-          vouches: 1,
+          vouches: weight,
           by: [endorserPk],
         })
       }
@@ -174,6 +201,135 @@ export function buildWotGraphFromContactLists(params: {
     totalFollows: followSet.size,
     entries,
   }
+}
+
+export function buildCollectiveMuteCounts(params: {
+  ownerPubkey: string
+  follows: readonly string[]
+  favorites?: readonly string[]
+  muteEvents: readonly Event[]
+  maxEntries?: number
+}): { muteCounts: Record<string, number>; mutesCrawled: number } {
+  const ownerPk = params.ownerPubkey.trim().toLowerCase()
+  const maxEntries = Math.max(50, Math.min(5000, params.maxEntries ?? MAX_MUTE_COUNT_ENTRIES))
+
+  const followSet = new Set<string>()
+  for (const f of params.follows) {
+    const clean = f.trim().toLowerCase()
+    if (isValidHex64(clean) && clean !== ownerPk) followSet.add(clean)
+  }
+  const favoriteSet = new Set<string>()
+  for (const fav of params.favorites ?? []) {
+    const clean = fav.trim().toLowerCase()
+    if (isValidHex64(clean) && clean !== ownerPk) favoriteSet.add(clean)
+  }
+  const hop1Set = new Set<string>([...followSet, ...favoriteSet])
+
+  const latestByAuthor = new Map<string, Event>()
+  for (const ev of params.muteEvents) {
+    if (!ev || ev.kind !== 10000) continue
+    const authorPk = ev.pubkey.toLowerCase()
+    if (!hop1Set.has(authorPk)) continue
+    const prev = latestByAuthor.get(authorPk)
+    if (!prev || ev.created_at > prev.created_at) {
+      latestByAuthor.set(authorPk, ev)
+    }
+  }
+
+  const counts = new Map<string, number>()
+  for (const [authorPk, ev] of latestByAuthor) {
+    const weight = favoriteSet.has(authorPk) ? 2 : 1
+    const seenInEvent = new Set<string>()
+    for (const t of ev.tags) {
+      if (t[0] !== 'p' || !t[1]) continue
+      const targetPk = t[1].trim().toLowerCase()
+      if (seenInEvent.has(targetPk) || targetPk === ownerPk || !isValidHex64(targetPk)) {
+        continue
+      }
+      seenInEvent.add(targetPk)
+      counts.set(targetPk, (counts.get(targetPk) ?? 0) + weight)
+    }
+  }
+
+  const sorted = [...counts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, maxEntries)
+  const muteCounts: Record<string, number> = {}
+  for (const [pk, cnt] of sorted) {
+    muteCounts[pk] = cnt
+  }
+  return { muteCounts, mutesCrawled: latestByAuthor.size }
+}
+
+export function computeHop3Entries(params: {
+  ownerPubkey: string
+  follows: readonly string[]
+  favorites?: readonly string[]
+  hop2Entries: Readonly<Record<string, WotEntry>>
+  hop2ContactEvents: readonly Event[]
+  maxEntries?: number
+}): Record<string, WotEntry> {
+  const ownerPk = params.ownerPubkey.trim().toLowerCase()
+  const maxEntries = Math.max(50, Math.min(10000, params.maxEntries ?? MAX_SNAPSHOT_ENTRIES))
+
+  const excludeSet = new Set<string>()
+  if (isValidHex64(ownerPk)) excludeSet.add(ownerPk)
+  for (const f of params.follows) {
+    const clean = f.trim().toLowerCase()
+    if (isValidHex64(clean)) excludeSet.add(clean)
+  }
+  for (const fav of params.favorites ?? []) {
+    const clean = fav.trim().toLowerCase()
+    if (isValidHex64(clean)) excludeSet.add(clean)
+  }
+  const hop2Set = new Set<string>()
+  for (const pk of Object.keys(params.hop2Entries)) {
+    const clean = pk.trim().toLowerCase()
+    if (isValidHex64(clean) && !excludeSet.has(clean)) {
+      hop2Set.add(clean)
+      excludeSet.add(clean)
+    }
+  }
+
+  const latestByHop2 = new Map<string, Event>()
+  for (const ev of params.hop2ContactEvents) {
+    if (!ev || ev.kind !== 3) continue
+    const authorPk = ev.pubkey.toLowerCase()
+    if (!hop2Set.has(authorPk)) continue
+    const prev = latestByHop2.get(authorPk)
+    if (!prev || ev.created_at > prev.created_at) {
+      latestByHop2.set(authorPk, ev)
+    }
+  }
+
+  const counts = new Map<string, WotEntry>()
+  for (const [authorPk, ev] of latestByHop2) {
+    const seenInList = new Set<string>()
+    for (const t of ev.tags) {
+      if (t[0] !== 'p' || !t[1]) continue
+      const targetPk = t[1].trim().toLowerCase()
+      if (seenInList.has(targetPk) || excludeSet.has(targetPk) || !isValidHex64(targetPk)) {
+        continue
+      }
+      seenInList.add(targetPk)
+      const cur = counts.get(targetPk)
+      if (cur) {
+        cur.vouches += 1
+        if (cur.by.length < MAX_SAMPLE_VOUCHERS) cur.by.push(authorPk)
+      } else {
+        counts.set(targetPk, { vouches: 1, by: [authorPk] })
+      }
+    }
+  }
+
+  const sorted = [...counts.entries()]
+    .sort((a, b) => b[1].vouches - a[1].vouches)
+    .slice(0, maxEntries)
+  const out: Record<string, WotEntry> = {}
+  for (const [pk, entry] of sorted) {
+    out[pk] = entry
+  }
+  return out
 }
 
 export function getWotAuthorsForThreshold(
@@ -368,10 +524,15 @@ export function evaluateWotStatus(params: {
   targetPubkey: string
   myPubkey: string | null
   followsSet: ReadonlySet<string>
+  favoritesSet?: ReadonlySet<string>
   entries: Record<string, WotEntry>
+  hop3Entries?: Readonly<Record<string, WotEntry>>
+  muteCounts?: Readonly<Record<string, number>>
   minVouches: number
   nip85Scores?: Record<string, Nip85TrustScore>
   nip85MinRank?: number
+  collectiveMuteDownrank?: boolean
+  collectiveMuteThreshold?: number
 }): WotEvaluation {
   const cleanTarget = params.targetPubkey.trim().toLowerCase()
   const cleanMe = params.myPubkey?.trim().toLowerCase() || ''
@@ -383,33 +544,125 @@ export function evaluateWotStatus(params: {
   if (cleanMe && cleanTarget === cleanMe) {
     return { trusted: true, hop: 0, vouches: 0, by: [], nip85Rank }
   }
+  if (params.favoritesSet?.has(cleanTarget)) {
+    return { trusted: true, hop: 1, vouches: 0, by: [], isFavorite: true, nip85Rank }
+  }
   if (params.followsSet.has(cleanTarget)) {
     return { trusted: true, hop: 1, vouches: 0, by: [], nip85Rank }
   }
 
+  const mutedByFollows = params.muteCounts?.[cleanTarget] ?? 0
+  const muteThreshold = Math.max(2, Math.floor(params.collectiveMuteThreshold ?? 3))
+  const downrankedByMutes = Boolean(
+    params.collectiveMuteDownrank && mutedByFollows >= muteThreshold,
+  )
+  const muteMeta =
+    mutedByFollows > 0 || downrankedByMutes
+      ? {
+          ...(mutedByFollows > 0 ? { mutedByFollows } : {}),
+          ...(downrankedByMutes ? { downrankedByMutes: true } : {}),
+        }
+      : {}
+
   const entry = params.entries[cleanTarget]
   if (entry) {
-    const trusted = entry.vouches >= Math.max(1, Math.floor(params.minVouches)) || nip85Trusted
+    const trusted =
+      !downrankedByMutes &&
+      (entry.vouches >= Math.max(1, Math.floor(params.minVouches)) || nip85Trusted)
     return {
       trusted,
       hop: 2,
       vouches: entry.vouches,
       by: entry.by,
       nip85Rank,
+      ...muteMeta,
+    }
+  }
+
+  const hop3Entry = params.hop3Entries?.[cleanTarget]
+  if (hop3Entry) {
+    return {
+      trusted: !downrankedByMutes && nip85Trusted,
+      hop: 3,
+      vouches: hop3Entry.vouches,
+      by: hop3Entry.by,
+      nip85Rank,
+      ...muteMeta,
     }
   }
 
   return {
-    trusted: nip85Trusted,
+    trusted: !downrankedByMutes && nip85Trusted,
     hop: null,
     vouches: 0,
     by: [],
     nip85Rank,
+    ...muteMeta,
   }
 }
 
 export function serializeWotSnapshot(snapshot: WotGraphSnapshot): string {
   return JSON.stringify(snapshot)
+}
+
+function sanitizeWotEntriesMap(
+  raw: unknown,
+  expectedPk: string,
+  maxEntries = MAX_SNAPSHOT_ENTRIES,
+): Record<string, WotEntry> | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const validatedList: Array<[string, WotEntry]> = []
+  for (const [rawPk, rawEntry] of Object.entries(raw)) {
+    const pk = rawPk.trim().toLowerCase()
+    if (!isValidHex64(pk) || pk === expectedPk) continue
+    if (!rawEntry || typeof rawEntry !== 'object') continue
+    const candidate = rawEntry as { vouches?: unknown; by?: unknown }
+    const vouches =
+      typeof candidate.vouches === 'number' &&
+      Number.isFinite(candidate.vouches) &&
+      candidate.vouches >= 1
+        ? Math.floor(candidate.vouches)
+        : 0
+    if (vouches < 1) continue
+
+    const by: string[] = []
+    if (Array.isArray(candidate.by)) {
+      for (const rawVoucher of candidate.by) {
+        if (typeof rawVoucher !== 'string') continue
+        const vPk = rawVoucher.trim().toLowerCase()
+        if (isValidHex64(vPk) && !by.includes(vPk)) {
+          by.push(vPk)
+          if (by.length >= MAX_SAMPLE_VOUCHERS) break
+        }
+      }
+    }
+    validatedList.push([pk, { vouches, by }])
+  }
+
+  validatedList.sort((a, b) => b[1].vouches - a[1].vouches)
+  const entries: Record<string, WotEntry> = {}
+  for (const [pk, entry] of validatedList.slice(0, maxEntries)) {
+    entries[pk] = entry
+  }
+  return entries
+}
+
+function sanitizeMuteCountsMap(raw: unknown, expectedPk: string): Record<string, number> | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined
+  const pairs: Array<[string, number]> = []
+  for (const [rawPk, rawCount] of Object.entries(raw)) {
+    const pk = rawPk.trim().toLowerCase()
+    if (!isValidHex64(pk) || pk === expectedPk) continue
+    if (typeof rawCount !== 'number' || !Number.isFinite(rawCount) || rawCount < 1) continue
+    pairs.push([pk, Math.floor(rawCount)])
+  }
+  if (pairs.length === 0) return undefined
+  pairs.sort((a, b) => b[1] - a[1])
+  const out: Record<string, number> = {}
+  for (const [pk, count] of pairs.slice(0, MAX_MUTE_COUNT_ENTRIES)) {
+    out[pk] = count
+  }
+  return out
 }
 
 export function parseWotSnapshotJson(
@@ -442,43 +695,23 @@ export function parseWotSnapshotJson(
         ? Math.floor(parsed.totalFollows)
         : 0
 
-    if (!parsed.entries || typeof parsed.entries !== 'object' || Array.isArray(parsed.entries)) {
-      return null
-    }
+    const entries = sanitizeWotEntriesMap(parsed.entries, expectedPk, MAX_SNAPSHOT_ENTRIES)
+    if (!entries) return null
 
-    const validatedList: Array<[string, WotEntry]> = []
-    for (const [rawPk, rawEntry] of Object.entries(parsed.entries)) {
-      const pk = rawPk.trim().toLowerCase()
-      if (!isValidHex64(pk) || pk === expectedPk) continue
-      if (!rawEntry || typeof rawEntry !== 'object') continue
-      const candidate = rawEntry as { vouches?: unknown; by?: unknown }
-      const vouches =
-        typeof candidate.vouches === 'number' &&
-        Number.isFinite(candidate.vouches) &&
-        candidate.vouches >= 1
-          ? Math.floor(candidate.vouches)
-          : 0
-      if (vouches < 1) continue
-
-      const by: string[] = []
-      if (Array.isArray(candidate.by)) {
-        for (const rawVoucher of candidate.by) {
-          if (typeof rawVoucher !== 'string') continue
-          const vPk = rawVoucher.trim().toLowerCase()
-          if (isValidHex64(vPk) && !by.includes(vPk)) {
-            by.push(vPk)
-            if (by.length >= MAX_SAMPLE_VOUCHERS) break
-          }
-        }
-      }
-      validatedList.push([pk, { vouches, by }])
-    }
-
-    validatedList.sort((a, b) => b[1].vouches - a[1].vouches)
-    const entries: Record<string, WotEntry> = {}
-    for (const [pk, entry] of validatedList.slice(0, MAX_SNAPSHOT_ENTRIES)) {
-      entries[pk] = entry
-    }
+    const hop3Entries = parsed.hop3Entries
+      ? sanitizeWotEntriesMap(parsed.hop3Entries, expectedPk, MAX_SNAPSHOT_ENTRIES) ?? undefined
+      : undefined
+    const muteCounts = sanitizeMuteCountsMap(parsed.muteCounts, expectedPk)
+    const mutesCrawled =
+      typeof parsed.mutesCrawled === 'number' &&
+      Number.isFinite(parsed.mutesCrawled) &&
+      parsed.mutesCrawled >= 0
+        ? Math.floor(parsed.mutesCrawled)
+        : undefined
+    const crawlMethod =
+      parsed.crawlMethod === 'negentropy' || parsed.crawlMethod === 'req'
+        ? parsed.crawlMethod
+        : undefined
 
     const history = sanitizeWotStatsHistory(parsed.history)
 
@@ -490,6 +723,12 @@ export function parseWotSnapshotJson(
       totalFollows,
       entries,
     }
+    if (hop3Entries && Object.keys(hop3Entries).length > 0) {
+      result.hop3Entries = hop3Entries
+    }
+    if (muteCounts) result.muteCounts = muteCounts
+    if (mutesCrawled !== undefined) result.mutesCrawled = mutesCrawled
+    if (crawlMethod) result.crawlMethod = crawlMethod
     if (history.length > 0) {
       result.history = history
     }

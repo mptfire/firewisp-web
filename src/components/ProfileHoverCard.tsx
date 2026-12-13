@@ -2,13 +2,15 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link, useLocation } from 'react-router-dom'
 import * as nip19 from 'nostr-tools/nip19'
-import { Check, Copy, ExternalLink, UserMinus, UserPlus, Zap } from 'lucide-react'
+import { Check, Copy, ExternalLink, MessageCircle, Music, UserMinus, UserPlus, Zap } from 'lucide-react'
 import { sanitizePublicHttpsUrl } from '../lib/sanitize'
 import { buildEmojiMapFromRecord } from '../lib/emotes/nip30'
+import { isUserStatusActive } from '../lib/nostr/nip38'
 import { EmoteText } from './emotes/EmoteText'
 import { useAuthStore } from '../lib/store/useAuthStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
 import { computeHoverCardPosition, useProfileHoverStore } from '../lib/store/useProfileHoverStore'
+import { useStatusStore } from '../lib/store/useStatusStore'
 import { Avatar } from './Avatar'
 import { Nip05Badge } from './Nip05Badge'
 import { WotBadge } from './WotBadge'
@@ -29,6 +31,7 @@ export function ProfileHoverCard() {
   const fetchProfiles = useNostrStore((s) => s.fetchProfiles)
   const follows = useNostrStore((s) => s.follows)
   const toggleFollow = useNostrStore((s) => s.toggleFollow)
+  const statusRecord = useStatusStore((s) => (pubkey ? s.statuses[pubkey.toLowerCase()] : undefined))
 
   const [bannerFailed, setBannerFailed] = useState(false)
   const [followBusy, setFollowBusy] = useState(false)
@@ -59,6 +62,7 @@ export function ProfileHoverCard() {
       void fetchProfiles([pubkey])
     }
     void fetchProfileFollowStats(pubkey, myPubkey)
+    void useStatusStore.getState().fetchStatusesForPubkeys([pubkey])
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') closeImmediate()
@@ -232,9 +236,44 @@ export function ProfileHoverCard() {
           )}
         </div>
 
-        {/* Web of Trust badge */}
-        <div className="mt-2">
+        {/* Web of Trust badge + NIP-38 statuses */}
+        <div className="mt-2 space-y-1.5">
           <WotBadge pubkey={pubkey} showFollowing />
+          {(() => {
+            const nowSec = Math.floor(Date.now() / 1000)
+            const music = isUserStatusActive(statusRecord?.music, nowSec) ? statusRecord?.music : undefined
+            const general = isUserStatusActive(statusRecord?.general, nowSec)
+              ? statusRecord?.general
+              : undefined
+            if (!music && !general) return null
+            return (
+              <div className="flex flex-wrap gap-1.5 text-[11px]">
+                {music &&
+                  (music.url ? (
+                    <a
+                      href={music.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-fw-surface-2 border border-fw-outline-variant text-fw-accent-text hover:underline max-w-full truncate"
+                    >
+                      <Music className="w-3 h-3 shrink-0" />
+                      <span className="truncate">{music.content}</span>
+                    </a>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-fw-surface-2 border border-fw-outline-variant text-fw-accent-text max-w-full truncate">
+                      <Music className="w-3 h-3 shrink-0" />
+                      <span className="truncate">{music.content}</span>
+                    </span>
+                  ))}
+                {general && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-fw-surface-2 border border-fw-outline-variant text-fw-text-secondary max-w-full truncate">
+                    <MessageCircle className="w-3 h-3 shrink-0 text-fw-success-text" />
+                    <span className="truncate">{general.content}</span>
+                  </span>
+                )}
+              </div>
+            )
+          })()}
         </div>
 
         {/* Bio */}

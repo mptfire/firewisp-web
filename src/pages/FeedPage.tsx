@@ -19,12 +19,13 @@ import {
   Zap,
   ChevronDown,
   ChevronUp,
+  Heart,
 } from 'lucide-react'
 import type { Event } from 'nostr-tools/pure'
 import { extractEventBlockHeight } from '../lib/blockClock'
 import { extractEventHashtags, extractReplyRefs } from '../lib/nostr/content'
 import { evaluateWotStatus } from '../lib/nostr/wot'
-import { getListFeedDTag, makeListFeedKey } from '../lib/nostr/followSets'
+import { FAVORITES_LIST_DTAG, getListFeedDTag, makeListFeedKey } from '../lib/nostr/followSets'
 import {
   capActiveRelaySetUrls,
   getCustomFeedStorageKey,
@@ -43,6 +44,7 @@ import { useNostrStore, type FeedTab } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { useWotStore } from '../lib/store/useWotStore'
 import { Composer } from '../components/Composer'
+import { ListeningNowStrip } from '../components/ListeningNowStrip'
 import { LiveNowRow } from '../components/LiveNowRow'
 import { LiveZapsCard } from '../components/LiveZapsCard'
 import { NoteCard } from '../components/NoteCard'
@@ -138,9 +140,12 @@ export function FeedPage() {
   const wotFilterExplore = useSettingsStore((s) => s.wotFilterExplore)
   const setWotFilterExplore = useSettingsStore((s) => s.setWotFilterExplore)
   const wotMinVouches = useSettingsStore((s) => s.wotMinVouches)
+  const wotCollectiveMuteDownrank = useSettingsStore((s) => s.wotCollectiveMuteDownrank)
+  const wotCollectiveMuteThreshold = useSettingsStore((s) => s.wotCollectiveMuteThreshold)
   const nip85Enabled = useSettingsStore((s) => s.nip85Enabled)
   const nip85MinRank = useSettingsStore((s) => s.nip85MinRank)
   const wotEntries = useWotStore((s) => s.entries)
+  const muteCounts = useWotStore((s) => s.muteCounts)
   const nip85Scores = useWotStore((s) => s.nip85Scores)
   const sidebarFeedMode = useSettingsStore((s) => s.sidebarFeedMode)
   const pinnedListTabs = useSettingsStore((s) => s.pinnedListTabs)
@@ -178,9 +183,17 @@ export function FeedPage() {
                     ? [sidebarFeedMode, sbRelay?.name || 'Relays', Server]
                     : ['trending', 'Trending', TrendingUp]
 
+    const hasFavorites = (listsMap[FAVORITES_LIST_DTAG]?.members.length ?? 0) > 0
     const list: [FeedTab, string, typeof Flame][] = [
       ['foryou', 'For You', Sparkles],
       ['following', 'Follows', Users],
+      ...(hasFavorites
+        ? ([[makeListFeedKey(FAVORITES_LIST_DTAG), 'Favorites', Heart]] as [
+            FeedTab,
+            string,
+            typeof Flame,
+          ][])
+        : []),
       thirdTab,
     ]
     const seen = new Set<FeedTab>(list.map(([id]) => id))
@@ -369,9 +382,12 @@ export function FeedPage() {
           myPubkey: myPk,
           followsSet: followSet,
           entries: wotEntries,
+          muteCounts,
           minVouches: wotMinVouches,
           nip85Scores: nip85Enabled ? nip85Scores : undefined,
           nip85MinRank,
+          collectiveMuteDownrank: wotCollectiveMuteDownrank,
+          collectiveMuteThreshold: wotCollectiveMuteThreshold,
         })
         if (!wot.trusted) return null
       }
@@ -500,7 +516,10 @@ export function FeedPage() {
     wotFilterZapped,
     wotFilterExplore,
     wotEntries,
+    muteCounts,
     wotMinVouches,
+    wotCollectiveMuteDownrank,
+    wotCollectiveMuteThreshold,
     nip85Enabled,
     nip85Scores,
     nip85MinRank,
@@ -894,6 +913,7 @@ export function FeedPage() {
       </div>
 
       <LiveNowRow />
+      <ListeningNowStrip />
 
       {/* Mobile collapsible Live Zaps feed (desktop shows Live Zaps in the left sidebar column) */}
       {showLiveZaps && (

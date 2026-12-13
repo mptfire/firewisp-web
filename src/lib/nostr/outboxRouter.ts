@@ -25,8 +25,12 @@ import {
 } from './relayHealth'
 
 export const MAX_LIVE_REQS_PER_RELAY = FEED_MAX_LIVE_CHUNKS // <= 3 REQs/socket
+export const FAVORITE_FOLLOW_COVERAGE = 2
 export const DIRECT_FOLLOW_COVERAGE = 2
 export const WOT_AUTHOR_COVERAGE = 1
+export const FAVORITE_AUTHOR_WEIGHT = 6
+export const DIRECT_AUTHOR_WEIGHT = 3
+export const WOT_AUTHOR_WEIGHT = 1
 export const STICKY_RELAY_BONUS = 0.15
 const OUTBOX_EOSE_GRACE_MS = 450
 const LIVE_RELAY_HANDSHAKE_TIMEOUT_MS = 6_000
@@ -62,6 +66,7 @@ export function computeOutboxChunkLimit(
 
 export interface OutboxPlanInput {
   ownPubkey?: string | null
+  favoriteFollows?: readonly string[]
   directFollows: readonly string[]
   extendedAuthors: readonly string[]
   mutedPubkeys: ReadonlySet<string>
@@ -93,6 +98,7 @@ export interface OutboxFeedPlan {
 export function planOutboxFeedRouting(input: OutboxPlanInput): OutboxFeedPlan {
   const {
     ownPubkey,
+    favoriteFollows = [],
     directFollows,
     extendedAuthors,
     mutedPubkeys,
@@ -106,23 +112,33 @@ export function planOutboxFeedRouting(input: OutboxPlanInput): OutboxFeedPlan {
     maxSockets = MAX_OUTBOX_SOCKETS,
   } = input
 
-  // 1. Prioritize direct follows ahead of WoT and strip muted pubkeys
+  // 1. Prioritize favorites, then direct follows ahead of WoT and strip muted pubkeys
   const seen = new Set<string>()
+  const favoriteSet = new Set<string>()
   const directSet = new Set<string>()
   const orderedAuthors: string[] = []
 
-  const pushAuthor = (raw: string | null | undefined, isDirect: boolean) => {
+  const pushAuthor = (
+    raw: string | null | undefined,
+    tier: 'favorite' | 'direct' | 'wot',
+  ) => {
     if (!raw) return
     const pk = raw.trim().toLowerCase()
     if (!HEX_64_RE.test(pk) || seen.has(pk) || mutedPubkeys.has(pk)) return
     seen.add(pk)
-    if (isDirect) directSet.add(pk)
+    if (tier === 'favorite') {
+      favoriteSet.add(pk)
+      directSet.add(pk)
+    } else if (tier === 'direct') {
+      directSet.add(pk)
+    }
     orderedAuthors.push(pk)
   }
 
-  pushAuthor(ownPubkey, true)
-  for (const pk of directFollows) pushAuthor(pk, true)
-  for (const pk of extendedAuthors) pushAuthor(pk, false)
+  pushAuthor(ownPubkey, 'direct')
+  for (const pk of favoriteFollows) pushAuthor(pk, 'favorite')
+  for (const pk of directFollows) pushAuthor(pk, 'direct')
+  for (const pk of extendedAuthors) pushAuthor(pk, 'wot')
 
   const liveLimit = FEED_AUTHOR_CHUNK_SIZE * FEED_MAX_LIVE_CHUNKS // 1,200
   const liveAuthors = orderedAuthors.slice(0, liveLimit)
@@ -135,9 +151,16 @@ export function planOutboxFeedRouting(input: OutboxPlanInput): OutboxFeedPlan {
   let authorsWithoutHealthyWriteRelay = 0
 
   for (const pk of liveAuthors) {
+    const isFav = favoriteSet.has(pk)
     const isDirect = directSet.has(pk)
-    remainingNeed.set(pk, isDirect ? DIRECT_FOLLOW_COVERAGE : WOT_AUTHOR_COVERAGE)
-    authorWeight.set(pk, isDirect ? 3 : 1)
+    remainingNeed.set(
+      pk,
+      isFav ? FAVORITE_FOLLOW_COVERAGE : isDirect ? DIRECT_FOLLOW_COVERAGE : WOT_AUTHOR_COVERAGE,
+    )
+    authorWeight.set(
+      pk,
+      isFav ? FAVORITE_AUTHOR_WEIGHT : isDirect ? DIRECT_AUTHOR_WEIGHT : WOT_AUTHOR_WEIGHT,
+    )
 
     const list = relayLists[pk]
     let addedForAuthor = 0

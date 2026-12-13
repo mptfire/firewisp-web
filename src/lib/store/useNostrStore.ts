@@ -115,7 +115,7 @@ import { useAuthStore } from './useAuthStore'
 import { useListsStore } from './useListsStore'
 import { useSettingsStore, type SidebarFeedMode } from './useSettingsStore'
 import { useWotStore } from './useWotStore'
-import { getListFeedDTag, isListFeedKey } from '../nostr/followSets'
+import { FAVORITES_LIST_DTAG, getListFeedDTag, isListFeedKey } from '../nostr/followSets'
 import {
   capActiveRelaySetUrls,
   getCustomFeedStorageKey,
@@ -3617,12 +3617,14 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         ? overrideSince
         : Math.floor(Date.now() / 1000) - getFollowWindowSeconds(follows.length)
     let outboxLimitPerRelay = 80
+    const favoriteFollows = listState.lists[FAVORITES_LIST_DTAG]?.members ?? []
     const outboxPlan = useOutboxModel
       ? (() => {
           if (tab === 'foryou') {
             outboxLimitPerRelay = 80
             return planOutboxFeedRouting({
               ownPubkey: forYouIncludeFollows ? myPubkey : null,
+              favoriteFollows: forYouIncludeFollows ? favoriteFollows : [],
               directFollows: forYouIncludeFollows ? follows : [],
               extendedAuthors: forYouIncludeExtended ? extendedAuthors.slice(0, 150) : [],
               mutedPubkeys: getCompiledMuteSets().mutedPubkeys,
@@ -3639,6 +3641,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
             outboxLimitPerRelay = 100
             return planOutboxFeedRouting({
               ownPubkey: myPubkey,
+              favoriteFollows,
               directFollows: follows,
               extendedAuthors: [],
               mutedPubkeys: getCompiledMuteSets().mutedPubkeys,
@@ -3657,9 +3660,11 @@ export const useNostrStore = create<NostrState>((set, get) => ({
               ? overrideSince
               : Math.floor(Date.now() / 1000) - 7 * 86400
           outboxLimitPerRelay = 80
+          const listMembers = listState.lists[listDTag!]?.members ?? []
           return planOutboxFeedRouting({
             ownPubkey: null,
-            directFollows: listState.lists[listDTag!]?.members ?? [],
+            favoriteFollows: listDTag === FAVORITES_LIST_DTAG ? listMembers : favoriteFollows,
+            directFollows: listMembers,
             extendedAuthors: [],
             mutedPubkeys: getCompiledMuteSets().mutedPubkeys,
             relayLists: get().relayLists,
