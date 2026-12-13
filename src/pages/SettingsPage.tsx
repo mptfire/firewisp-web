@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import * as nip19 from 'nostr-tools/nip19'
 import type { Event } from 'nostr-tools/pure'
 import {
@@ -29,6 +29,7 @@ import { AndroidSection } from '../components/settings/AndroidSection'
 import { AppearanceSection } from '../components/settings/AppearanceSection'
 import { TranslationSection } from '../components/settings/TranslationSection'
 import { BlossomSection } from '../components/settings/BlossomSection'
+import { DmRelaysCard } from '../components/settings/DmRelaysCard'
 import { PowSection } from '../components/settings/PowSection'
 import { SettingsSection, type SettingsGroupAccent } from '../components/settings/SettingsSection'
 import { WalletSection } from '../components/settings/WalletSection'
@@ -234,6 +235,16 @@ export function SettingsPage() {
   useEffect(() => {
     setArchivalRelayInput(settings.archivalRelay)
   }, [settings.archivalRelay])
+
+  const [searchParams] = useSearchParams()
+  const requestedSection = searchParams.get('section')
+  useEffect(() => {
+    if (requestedSection === 'relays') {
+      setActiveGroup((prev) => (prev === 'all' || prev === 'network' ? prev : 'all'))
+      setOpenGroups((prev) => (prev.network ? prev : { ...prev, network: true }))
+      setOpenSections((prev) => (prev.relays ? prev : { ...prev, relays: true }))
+    }
+  }, [requestedSection])
 
   useEffect(() => {
     return () => {
@@ -1517,6 +1528,7 @@ export function SettingsPage() {
             })}
           </div>
         )}
+            <DmRelaysCard relayStatuses={relayStatuses} />
           </SettingsSection>
 
           {/* Blossom media servers */}

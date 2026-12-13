@@ -18,6 +18,7 @@ import {
   MessageSquarePlus,
   Minimize2,
   Plus,
+  Radio,
   Search,
   Send,
   ShieldCheck,
@@ -102,11 +103,27 @@ function DayDivider({ timestampSec }: { timestampSec: number }) {
   )
 }
 
+export function extractPastedMediaFiles(dt: DataTransfer | null | undefined): File[] {
+  if (!dt) return []
+  const files: File[] = []
+  if (dt.files && dt.files.length > 0) {
+    files.push(...Array.from(dt.files))
+  } else if (dt.items) {
+    for (const item of Array.from(dt.items)) {
+      if (item.kind === 'file') {
+        const f = item.getAsFile()
+        if (f) files.push(f)
+      }
+    }
+  }
+  return files.filter((f) => f.type.startsWith('image/') || f.type.startsWith('video/'))
+}
+
 interface ChatComposerProps {
   value: string
   onChange: (value: string) => void
   onSubmit: () => void
-  onUploadFiles: (files: FileList | null) => void
+  onUploadFiles: (files: FileList | File[] | null) => void
   onOpenCloud: () => void
   onToggleEmotes: () => void
   onNsecBlocked: () => void
@@ -181,10 +198,18 @@ function ChatComposer({
             }
           }}
           onPaste={(e) => {
-            const pastedText = e.clipboardData?.getData('text/plain')
+            const dt = e.clipboardData
+            const pastedText = dt?.getData('text/plain')
             if (pastedText && containsNsecSecret(pastedText)) {
               e.preventDefault()
               onNsecBlocked()
+              return
+            }
+            if (sending || uploading) return
+            const mediaFiles = extractPastedMediaFiles(dt)
+            if (mediaFiles.length > 0) {
+              e.preventDefault()
+              onUploadFiles(mediaFiles)
             }
           }}
           autoComplete="off"
@@ -1038,7 +1063,7 @@ export function MessagesPage() {
     useNostrStore.getState().setToast('Marked all conversations read')
   }
 
-  const handleUploadFiles = async (files: FileList | null) => {
+  const handleUploadFiles = async (files: FileList | File[] | null) => {
     if (!files || files.length === 0) return
     if (!signer?.canSign) {
       openAuthModal()
@@ -1140,6 +1165,17 @@ export function MessagesPage() {
             </button>
           ) : (
             <div className="flex items-center gap-1.5 shrink-0">
+              <Link
+                to="/settings?section=relays"
+                title="Manage DM inbox relays (kind: 10050)"
+                aria-label="Manage DM inbox relays"
+                className="px-2 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-[11px] font-medium text-fw-text-secondary hover:text-fw-text inline-flex items-center gap-1 transition"
+              >
+                <Radio className="w-3.5 h-3.5 text-fw-accent-text" />
+                {userDmRelays.length > 0 && (
+                  <span className="tabular-nums">{userDmRelays.length}</span>
+                )}
+              </Link>
               {totalUnreadCount > 0 && (
                 <button
                   type="button"

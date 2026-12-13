@@ -764,7 +764,7 @@ export function MiniCompanionPage() {
                     </div>
                     {activeSpaces.map((space) => {
                       const title = space.title || 'Live Audio Space'
-                      if (space.kind === 30311) {
+                      if (space.kind === 30311 && !space.serviceUrl) {
                         const naddr = encodeLiveNaddr(space.hostPubkey, space.dTag, space.relayHints)
                         return (
                           <Link

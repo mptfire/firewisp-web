@@ -21,6 +21,7 @@ import {
   filterActiveLiveStreams,
   getStreamPrimaryPubkey,
   isAudioOnlyLiveActivity,
+  isListeningPartySpace,
   isStreamFollowed,
   liveActivityToAudioSpace,
   sortLiveStreams,
@@ -540,7 +541,7 @@ export function LiveNowRow({
           const primaryPk = space.streamerPubkey || space.hostPubkey
           const roomTitle = space.title || 'Live Audio Space'
           const listeners = space.currentParticipants ?? space.participants.length
-          if (space.kind === 30311) {
+          if (space.kind === 30311 && !space.serviceUrl) {
             const naddr = encodeLiveNaddr(space.hostPubkey, space.dTag, space.relayHints)
             return (
               <Link
@@ -574,7 +575,11 @@ export function LiveNowRow({
               <div className="min-w-0 flex-1">
                 <div className="font-semibold text-fw-text truncate">{roomTitle}</div>
                 <div className="text-[11px] text-fw-muted truncate">
-                  {listeners > 0 ? `${listeners.toLocaleString()} listening` : 'Audio room'}
+                  {listeners > 0
+                    ? `${listeners.toLocaleString()} listening`
+                    : isListeningPartySpace(space)
+                      ? 'Listening party'
+                      : 'Audio room'}
                 </div>
               </div>
               <ExternalLink className="w-3 h-3 text-violet-300 shrink-0" />
@@ -793,9 +798,6 @@ export function LiveNowRow({
                 ? 'Live audio rooms'
                 : 'Listening now'}
           </span>
-          <Link to="/live" className="font-medium text-fw-accent-text hover:underline">
-            Browse all →
-          </Link>
         </div>
       </section>
     )
@@ -835,12 +837,6 @@ export function LiveNowRow({
             {liveCycleButton}
             {spacesPillButton}
             {listeningPillButton}
-            <Link
-              to="/live"
-              className="text-[11px] font-medium text-fw-accent-text hover:underline ml-1"
-            >
-              Browse all →
-            </Link>
           </div>
           <div className="flex items-center gap-1 shrink-0">
             {dockPlacementButton}
@@ -930,14 +926,6 @@ export function LiveNowRow({
               ? `${activeStreams.length} of ${totalLiveStreams.length} live`
               : `${totalLiveStreams.length} ${totalLiveStreams.length === 1 ? 'stream' : 'streams'}`}
           </span>
-          {!forceShow && (
-            <Link
-              to="/live"
-              className="text-[11px] font-medium text-fw-accent-text hover:underline ml-1"
-            >
-              Browse all →
-            </Link>
-          )}
         </div>
 
         <div className="flex items-center gap-1">

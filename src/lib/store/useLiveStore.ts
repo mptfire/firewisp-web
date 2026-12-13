@@ -13,11 +13,13 @@ import { containsNsecSecret, NSEC_BLOCK_MESSAGE } from '../nostr/nsecGuard'
 import {
   buildLiveATag,
   getChatActivityRef,
+  isListeningPartyActivity,
   isPlayableStreamUrl,
   KIND_AUDIO_SPACE,
   KIND_LIVE_ACTIVITY,
   KIND_LIVE_CHAT_MESSAGE,
   LIVE_DISCOVERY_RELAYS,
+  liveActivityToAudioSpace,
   parseAudioSpace,
   parseLiveActivity,
   shouldAcceptLiveActivityUpdate,
@@ -656,6 +658,34 @@ export const useLiveStore = create<LiveState>((set, get) => ({
             createdAt: activity.createdAt,
             status: activity.status || '',
           })
+
+          if (isListeningPartyActivity(activity) && !isPlayableStreamUrl(activity.streamingUrl)) {
+            const space = liveActivityToAudioSpace(activity)
+            const isExpired = Boolean(
+              activity.ends && activity.ends > 0 && activity.ends <= Math.floor(Date.now() / 1000),
+            )
+            const isOpen = activity.status === 'live' && Boolean(space.serviceUrl) && !isExpired
+            if (!isOpen) {
+              set((s) => {
+                if (!s.audioSpaces[aTag]) return s
+                const next = { ...s.audioSpaces }
+                delete next[aTag]
+                return { audioSpaces: next }
+              })
+              return
+            }
+            queueProfile(space.streamerPubkey || space.hostPubkey)
+            for (const p of space.participants.slice(0, 4)) {
+              queueProfile(p.pubkey)
+            }
+            set((s) => ({
+              audioSpaces: {
+                ...s.audioSpaces,
+                [aTag]: space,
+              },
+            }))
+            return
+          }
 
           set((s) => {
             const existing = s.liveStreams[aTag]

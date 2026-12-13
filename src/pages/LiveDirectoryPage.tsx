@@ -24,6 +24,7 @@ import {
   filterActiveAudioSpaces,
   getStreamPrimaryPubkey,
   isAudioOnlyLiveActivity,
+  isListeningPartySpace,
   isLiveStreamFresh,
   isStreamFollowed,
   liveActivityToAudioSpace,
@@ -661,7 +662,7 @@ export function LiveDirectoryPage() {
                 const primaryPk = space.streamerPubkey || space.hostPubkey
                 const roomTitle = space.title || 'Live Audio Space'
                 const listenerCount = space.currentParticipants ?? space.participants.length
-                if (space.kind === 30311) {
+                if (space.kind === 30311 && !space.serviceUrl) {
                   const naddr = encodeLiveNaddr(space.hostPubkey, space.dTag, space.relayHints)
                   return (
                     <Link
@@ -699,7 +700,9 @@ export function LiveDirectoryPage() {
                       <div className="text-[11px] text-fw-muted truncate">
                         {listenerCount > 0
                           ? `${listenerCount.toLocaleString()} listening`
-                          : 'Audio room'}
+                          : isListeningPartySpace(space)
+                            ? 'Listening party'
+                            : 'Audio room'}
                       </div>
                     </div>
                     <ExternalLink className="w-3 h-3 text-violet-300 shrink-0" />

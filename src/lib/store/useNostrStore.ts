@@ -428,6 +428,7 @@ export interface NostrState {
     publishedCount: number
   }>
   sendDm: (recipientPubkey: string, plaintext: string) => Promise<DecryptedDm>
+  fetchUserDmRelays: () => Promise<string[]>
   publishDmRelayList: (relayUrls?: readonly string[]) => Promise<{
     okCount: number
     totalRelays: number
@@ -541,6 +542,7 @@ let activeNotifCleanup: (() => void) | null = null
 let activeDmSub: {
   ownerPubkey: string
   refCount: number
+  refreshDmRelays?: (nextRelays: string[]) => void
   cleanup: () => void
 } | null = null
 let activeFeedRelays: string[] = []
@@ -4578,6 +4580,34 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     })
     let extraSub: { close: () => void } | null = null
 
+    const refreshDmRelays = (nextRelays: string[]) => {
+      if (!active) return
+      extraSub?.close()
+      extraSub = null
+      const strictOnly = useSettingsStore.getState().strictRelayOnly
+      const eligibleOwnRelays = strictOnly
+        ? nextRelays.filter((url) => {
+            const clean = sanitizeRelayUrl(url)
+            return Boolean(clean && baseNormalizedSet.has(clean))
+          })
+        : nextRelays
+      const relaysNeedingSub = eligibleOwnRelays.filter((url) => {
+        const clean = sanitizeRelayUrl(url)
+        return Boolean(clean && !authenticatedBaseSet.has(clean))
+      })
+      if (relaysNeedingSub.length > 0 && active) {
+        const dmOnAuth = createScopedRelayAuthHandler({
+          allowedRelays: relaysNeedingSub,
+          signer,
+          getActivePubkey: () => useAuthStore.getState().pubkey,
+        })
+        extraSub = nostrPool.subscribeVerified(relaysNeedingSub, [filter], {
+          onevent: (ev) => handleWrap(ev as Event),
+          onauth: dmOnAuth,
+        })
+      }
+    }
+
     void nostrPool
       .query(baseRelays, { kinds: [KIND_DM_RELAYS], authors: [myPubkey], limit: 2 }, 2500)
       .then((evs) => {
@@ -4585,28 +4615,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         const ownDmRelays = extractDmRelayUrls(evs)
         if (ownDmRelays.length === 0) return
         set({ userDmRelays: ownDmRelays })
-        const strictOnly = useSettingsStore.getState().strictRelayOnly
-        const eligibleOwnRelays = strictOnly
-          ? ownDmRelays.filter((url) => {
-              const clean = sanitizeRelayUrl(url)
-              return Boolean(clean && baseNormalizedSet.has(clean))
-            })
-          : ownDmRelays
-        const relaysNeedingSub = eligibleOwnRelays.filter((url) => {
-          const clean = sanitizeRelayUrl(url)
-          return Boolean(clean && !authenticatedBaseSet.has(clean))
-        })
-        if (relaysNeedingSub.length > 0 && active) {
-          const dmOnAuth = createScopedRelayAuthHandler({
-            allowedRelays: relaysNeedingSub,
-            signer,
-            getActivePubkey: () => useAuthStore.getState().pubkey,
-          })
-          extraSub = nostrPool.subscribeVerified(relaysNeedingSub, [filter], {
-            onevent: (ev) => handleWrap(ev as Event),
-            onauth: dmOnAuth,
-          })
-        }
+        refreshDmRelays(ownDmRelays)
       })
       .catch(() => {
         // Own kind-10050 query is best-effort
@@ -4615,6 +4624,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     const subEntry = {
       ownerPubkey: myPubkey,
       refCount: 1,
+      refreshDmRelays,
       cleanup: () => {
         active = false
         baseSub.close()
@@ -5760,6 +5770,27 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     return dm
   },
 
+  fetchUserDmRelays: async () => {
+    const pubkey = useAuthStore.getState().pubkey?.toLowerCase()
+    if (!pubkey) return []
+    const readRelays = [
+      ...new Set([
+        ...useSettingsStore.getState().getReadRelays(),
+        ...get().userReadRelays,
+        ...get().userDmRelays,
+      ]),
+    ].slice(0, 10)
+    if (readRelays.length === 0) return []
+    const evs = await nostrPool
+      .query(readRelays, { kinds: [KIND_DM_RELAYS], authors: [pubkey], limit: 2 }, 2500)
+      .catch(() => [] as Event[])
+    const ownDmRelays = extractDmRelayUrls(evs)
+    if (ownDmRelays.length > 0) {
+      set({ userDmRelays: ownDmRelays })
+    }
+    return ownDmRelays
+  },
+
   publishDmRelayList: async (relayUrls) => {
     const signer = useAuthStore.getState().signer
     if (!signer?.canSign) {
@@ -5795,6 +5826,9 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       throw new Error('Relays did not accept your kind:10050 DM relay list')
     }
     set({ userDmRelays: cleanRelays })
+    if (activeDmSub && activeDmSub.ownerPubkey === signer.pubkey.toLowerCase()) {
+      activeDmSub.refreshDmRelays?.(cleanRelays)
+    }
     return { okCount, totalRelays: writeRelays.length }
   },
 }))

@@ -1,6 +1,6 @@
 import * as nip19 from 'nostr-tools/nip19'
 import type { Event } from 'nostr-tools/pure'
-import { isValidHex64, sanitizePublicHttpsUrl, sanitizePublicRelayUrl } from '../sanitize'
+import { isPublicHostname, isValidHex64, sanitizePublicHttpsUrl, sanitizePublicRelayUrl } from '../sanitize'
 
 export const KIND_LIVE_ACTIVITY = 30311
 export const KIND_AUDIO_SPACE = 30312
@@ -22,6 +22,7 @@ export interface LiveActivity {
   summary?: string
   image?: string
   status?: 'live' | 'planned' | 'ended' | string
+  serviceUrl?: string
   streamingUrl?: string
   whepUrl?: string
   recordingUrl?: string
@@ -126,6 +127,7 @@ export function parseLiveActivity(event: Pick<Event, 'id' | 'kind' | 'pubkey' | 
       if (hashtags.length >= 10) break
     }
   }
+  const serviceUrl = deriveListeningPartyServiceUrl(event, dTag, hashtags)
 
   return {
     eventId: event.id,
@@ -136,6 +138,7 @@ export function parseLiveActivity(event: Pick<Event, 'id' | 'kind' | 'pubkey' | 
     summary,
     image,
     status,
+    serviceUrl,
     streamingUrl,
     whepUrl,
     recordingUrl,
@@ -455,6 +458,12 @@ export function rankTopZappers(
 export const AUDIO_SPACE_HEARTBEAT_MAX_AGE_SEC = 4 * 3600
 
 const AUDIO_FILE_RE = /\.(?:mp3|ogg|oga|opus|m4a|aac|flac|wav)(?:[?#].*)?$/i
+const CLIENT_HOST_RE = /^[a-z0-9.-]+$/
+export const LISTENING_PARTY_TAGS = new Set([
+  'ostrify-listening-room-v1',
+  'listening-party',
+  'listening-room',
+])
 const AUDIO_SPACE_TAGS = new Set([
   'audio',
   'space',
@@ -463,7 +472,34 @@ const AUDIO_SPACE_TAGS = new Set([
   'podcast',
   'nostrnests',
   'cornychat',
+  ...LISTENING_PARTY_TAGS,
 ])
+
+function deriveListeningPartyServiceUrl(
+  event: Pick<Event, 'pubkey' | 'tags'>,
+  dTag: string,
+  hashtags: readonly string[],
+): string | undefined {
+  const explicitService = event.tags.find((t) => t[0] === 'service' && t[1])?.[1]
+  const cleanExplicit = sanitizePublicHttpsUrl(explicitService)
+  if (cleanExplicit) return cleanExplicit
+
+  if (!hashtags.includes('ostrify-listening-room-v1') || !isValidHex64(event.pubkey)) {
+    return undefined
+  }
+  const rawClientHost = event.tags
+    .find((t) => t[0] === 'client' && t[1])?.[1]
+    ?.trim()
+    .toLowerCase()
+  if (!rawClientHost || !CLIENT_HOST_RE.test(rawClientHost) || !isPublicHostname(rawClientHost)) {
+    return undefined
+  }
+  return (
+    sanitizePublicHttpsUrl(
+      `https://${rawClientHost}/rooms/${encodeURIComponent(dTag)}?host=${event.pubkey.toLowerCase()}`,
+    ) ?? undefined
+  )
+}
 
 export interface AudioSpace {
   kind: 30312 | 30311
@@ -601,6 +637,23 @@ export function isAudioOnlyLiveActivity(
 }
 
 /**
+ * Returns true when a `kind: 30311` live activity is a group listening party backed by a public HTTPS room URL.
+ */
+export function isListeningPartyActivity(
+  activity: Pick<LiveActivity, 'hashtags' | 'serviceUrl'>,
+): boolean {
+  if (!sanitizePublicHttpsUrl(activity.serviceUrl)) return false
+  return Boolean(activity.hashtags?.some((t) => LISTENING_PARTY_TAGS.has(t.toLowerCase())))
+}
+
+/**
+ * Returns true when an `AudioSpace` entry originated from a group listening party event.
+ */
+export function isListeningPartySpace(space: Pick<AudioSpace, 'hashtags'>): boolean {
+  return Boolean(space.hashtags?.some((t) => LISTENING_PARTY_TAGS.has(t.toLowerCase())))
+}
+
+/**
  * Checks whether an Audio Space (`kind: 30312` or audio-only `kind: 30311`) is open/live, unexpired,
  * and backed by a sanitized HTTPS room or stream URL.
  */
@@ -623,6 +676,7 @@ export function isAudioSpaceFresh(
  */
 export function liveActivityToAudioSpace(activity: LiveActivity): AudioSpace {
   const cleanStreamUrl = sanitizePublicHttpsUrl(activity.streamingUrl)
+  const cleanServiceUrl = sanitizePublicHttpsUrl(activity.serviceUrl)
   return {
     kind: KIND_LIVE_ACTIVITY,
     eventId: activity.eventId,
@@ -634,10 +688,13 @@ export function liveActivityToAudioSpace(activity: LiveActivity): AudioSpace {
     summary: activity.summary,
     image: activity.image,
     status: activity.status,
+    serviceUrl: cleanServiceUrl ?? undefined,
     streamingUrl: cleanStreamUrl ?? undefined,
     starts: activity.starts,
     ends: activity.ends,
-    currentParticipants: activity.currentParticipants,
+    currentParticipants:
+      activity.currentParticipants ??
+      (activity.participants.length > 0 ? activity.participants.length : undefined),
     participants: activity.participants,
     hashtags: activity.hashtags || [],
     relayHints: activity.relayHints,
