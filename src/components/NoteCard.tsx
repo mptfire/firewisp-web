@@ -604,7 +604,7 @@ const QuotedNoteCard = memo(function QuotedNoteCard({
               <EmoteText
                 text={
                   quoted.content
-                    .replace(/https?:\/\/\S+\.(?:png|jpe?g|gif|webp|avif|mp4|webm|mov|m4v)([?#]\S*)?/gi, '')
+                    .replace(/https?:\/\/\S+\.(?:png|jpe?g|gif|webp|avif|jxl|mp4|webm|mov|m4v)([?#]\S*)?/gi, '')
                     .trim() || quoted.content
                 }
                 emojiMap={extractNip30EmojiMap(quoted.tags)}
@@ -770,7 +770,7 @@ const ReplyContextLine = memo(function ReplyContextLine({
   }
 
   const parentSnippet = (parentEvent.content || '')
-    .replace(/https?:\/\/\S+\.(?:png|jpe?g|gif|webp|avif|mp4|webm|mov|m4v)([?#]\S*)?/gi, '')
+    .replace(/https?:\/\/\S+\.(?:png|jpe?g|gif|webp|avif|jxl|mp4|webm|mov|m4v)([?#]\S*)?/gi, '')
     .replace(/\s+/g, ' ')
     .trim()
   const parentImage = parsedParent?.media.find((m) => m.kind === 'image')
@@ -812,37 +812,43 @@ const ReplyContextLine = memo(function ReplyContextLine({
       )}
 
       {parentImage && (
-        <img
-          src={parentImage.url}
-          alt={parentImage.alt || 'Original note image'}
-          loading="lazy"
-          referrerPolicy="no-referrer"
-          onClick={(e) => {
-            e.stopPropagation()
-            if (onOpenLightbox) {
-              onOpenLightbox(parentImage)
-            } else {
-              navigate(`/e/${replyTargetId}`, replyHintState ? { state: replyHintState } : undefined)
-            }
-          }}
-          className="relative z-[6] mt-2 rounded-lg max-h-72 max-w-full w-auto h-auto object-contain bg-fw-surface-0 border border-fw-outline-variant hover:border-fw-primary/60 transition cursor-zoom-in"
-        />
+        <div className="relative z-[6] mt-2">
+          <GatedMedia url={parentImage.url} kind="image">
+            <img
+              src={parentImage.url}
+              alt={parentImage.alt || 'Original note image'}
+              loading="lazy"
+              referrerPolicy="no-referrer"
+              onClick={(e) => {
+                e.stopPropagation()
+                if (onOpenLightbox) {
+                  onOpenLightbox(parentImage)
+                } else {
+                  navigate(`/e/${replyTargetId}`, replyHintState ? { state: replyHintState } : undefined)
+                }
+              }}
+              className="rounded-lg max-h-72 max-w-full w-auto h-auto object-contain bg-fw-surface-0 border border-fw-outline-variant hover:border-fw-primary/60 transition cursor-zoom-in"
+            />
+          </GatedMedia>
+        </div>
       )}
 
       {!parentImage && parentVideo && (
         <div className="relative z-[6] mt-2 rounded-lg overflow-hidden border border-fw-outline-variant">
-          <FireWispVideoPlayer
-            src={parentVideo.url}
-            poster={parentVideo.poster}
-            sourceLabel={formatAudioSourceLabel(
-              label,
-              parentVideo.alt || 'Reply video',
-              parentVideo.url,
-            )}
-            notePath={`/e/${replyTargetId}`}
-            compact
-            videoClassName="max-h-64 w-full object-contain bg-black"
-          />
+          <GatedMedia url={parentVideo.url} kind="video">
+            <FireWispVideoPlayer
+              src={parentVideo.url}
+              poster={parentVideo.poster}
+              sourceLabel={formatAudioSourceLabel(
+                label,
+                parentVideo.alt || 'Reply video',
+                parentVideo.url,
+              )}
+              notePath={`/e/${replyTargetId}`}
+              compact
+              videoClassName="max-h-64 w-full object-contain bg-black"
+            />
+          </GatedMedia>
         </div>
       )}
 
@@ -953,7 +959,7 @@ export const NoteCard = memo(function NoteCard({
   )
   const [expanded, setExpanded] = useState(false)
   const [followBusy, setFollowBusy] = useState(false)
-  const menuRef = useRef<HTMLDivElement>(null)
+  const menuTriggerRef = useRef<HTMLButtonElement>(null)
   const repostTriggerRef = useRef<HTMLButtonElement>(null)
   const reactTriggerRef = useRef<HTMLButtonElement>(null)
   const reactSearchInputRef = useRef<HTMLInputElement>(null)
@@ -1066,25 +1072,6 @@ export const NoteCard = memo(function NoteCard({
     const lines = (event.content || '').split('\n').length
     return lines > LONG_NOTE_LINE_LIMIT
   }, [event.content])
-
-  // Close ••• menu on outside click or Escape (works reliably on mobile & desktop)
-  useEffect(() => {
-    if (!menuOpen) return
-    const onPointerDown = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setMenuOpen(false)
-      }
-    }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMenuOpen(false)
-    }
-    document.addEventListener('mousedown', onPointerDown)
-    window.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown)
-      window.removeEventListener('keydown', onKey)
-    }
-  }, [menuOpen])
 
   useEffect(() => {
     if (!reactPickerOpen) {
@@ -1273,8 +1260,10 @@ export const NoteCard = memo(function NoteCard({
                 <AddToListButton pubkey={event.pubkey} displayName={displayName} variant="compact" />
               )}
 
-              <div className="relative" ref={menuRef}>
+              <div className="relative">
                 <button
+                  ref={menuTriggerRef}
+                  type="button"
                   onClick={() => setMenuOpen((o) => !o)}
                   className="p-1 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-3 cursor-pointer"
                   aria-label={t('note.more_options')}
@@ -1282,12 +1271,16 @@ export const NoteCard = memo(function NoteCard({
                 >
                   <MoreHorizontal className="w-4 h-4" />
                 </button>
-                {menuOpen && (
-                  <div
-                    role="menu"
-                    onClick={(e) => e.stopPropagation()}
-                    className="absolute right-0 mt-1 w-52 rounded-xl bg-fw-surface-2 border border-fw-outline-variant shadow-xl py-1 z-20 text-xs"
-                  >
+                <AnchoredPopover
+                  isOpen={menuOpen}
+                  anchorRef={menuTriggerRef}
+                  onClose={() => setMenuOpen(false)}
+                  preferredPlacement="bottom"
+                  align="right"
+                  role="menu"
+                  ariaLabel={t('note.more_options')}
+                  className="w-52 rounded-xl bg-fw-surface-2 border border-fw-outline-variant shadow-xl py-1 text-xs"
+                >
                     {!isMyNote && (
                       <button
                         type="button"
@@ -1436,8 +1429,7 @@ export const NoteCard = memo(function NoteCard({
                         </button>
                       </>
                     )}
-                  </div>
-                )}
+                </AnchoredPopover>
               </div>
             </div>
           </div>

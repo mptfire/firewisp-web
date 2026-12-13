@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import { ChevronLeft, ChevronRight, X, ExternalLink, MessageSquare } from 'lucide-react'
 import type { MediaAttachment } from '../lib/nostr/content'
+import { sanitizePublicHttpsUrl } from '../lib/sanitize'
 import { formatAudioSourceLabel } from '../lib/mediaAudio'
 import { FireWispVideoPlayer } from './FireWispVideoPlayer'
 
@@ -83,16 +84,22 @@ export function MediaLightbox({
             <span>View note</span>
           </Link>
         )}
-        <a
-          href={activeMedia.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={(e) => e.stopPropagation()}
-          className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition"
-          title="Open original"
-        >
-          <ExternalLink className="w-5 h-5" />
-        </a>
+        {(() => {
+          const externalHref = sanitizePublicHttpsUrl(activeMedia.sourceUrl ?? activeMedia.url)
+          if (!externalHref) return null
+          return (
+            <a
+              href={externalHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition"
+              title="Open original"
+            >
+              <ExternalLink className="w-5 h-5" />
+            </a>
+          )
+        })()}
         <button
           onClick={onClose}
           className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition cursor-pointer"

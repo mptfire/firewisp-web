@@ -65,6 +65,7 @@ import {
   type ProfileReactionEntry,
   type ProfileZapActivityEntry,
 } from '../lib/nostr/profileView'
+import { extractScrupleAddressFromText } from '../lib/nostr/scruple'
 import { isTopLevelNote } from '../lib/nostr/spamFilter'
 import { sanitizePublicHttpsUrl } from '../lib/sanitize'
 import { buildEmojiMapFromRecord } from '../lib/emotes/nip30'
@@ -74,6 +75,7 @@ import { useLiveStore } from '../lib/store/useLiveStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
 import { useProfileHoverStore } from '../lib/store/useProfileHoverStore'
 import { useProfileViewStore } from '../lib/store/useProfileViewStore'
+import { useScrupleStore } from '../lib/store/useScrupleStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { useStatusStore } from '../lib/store/useStatusStore'
 import { AddToListButton } from '../components/AddToListButton'
@@ -86,6 +88,9 @@ import { NoteCard } from '../components/NoteCard'
 
 const ZapModal = lazy(() =>
   import('../components/ZapModal').then((m) => ({ default: m.ZapModal })),
+)
+const ScrupleQrModal = lazy(() =>
+  import('../components/ScrupleQrModal').then((m) => ({ default: m.ScrupleQrModal })),
 )
 const EditProfileModal = lazy(() =>
   import('../components/EditProfileModal').then((m) => ({ default: m.EditProfileModal })),
@@ -404,6 +409,17 @@ export function ProfilePage() {
   const profileStatusRecord = useStatusStore((s) =>
     hexPubkey ? s.statuses[hexPubkey.toLowerCase()] : undefined,
   )
+  const scrupleFromStore = useScrupleStore((s) =>
+    hexPubkey ? s.addressesByPubkey[hexPubkey.toLowerCase()] : undefined,
+  )
+  const profileScrupleAddress =
+    scrupleFromStore || extractScrupleAddressFromText(profile?.about) || null
+
+  useEffect(() => {
+    if (hexPubkey) {
+      useScrupleStore.getState().queueScrupleLookup(hexPubkey)
+    }
+  }, [hexPubkey])
   const statusPublishing = useStatusStore((s) => s.publishing)
   const publishStatus = useStatusStore((s) => s.publishStatus)
   const clearStatus = useStatusStore((s) => s.clearStatus)
@@ -469,6 +485,7 @@ export function ProfilePage() {
   const [loadingMore, setLoadingMore] = useState(false)
   const [noMoreOlder, setNoMoreOlder] = useState(false)
   const [zapOpen, setZapOpen] = useState(false)
+  const [scrupleQrOpen, setScrupleQrOpen] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
   const [qrOpen, setQrOpen] = useState(false)
   const [relaysModalOpen, setRelaysModalOpen] = useState(false)
@@ -622,6 +639,7 @@ export function ProfilePage() {
         setLoadingMore(false)
         setRefreshing(false)
         setZapOpen(false)
+        setScrupleQrOpen(false)
         setQrOpen(false)
         setRelaysModalOpen(false)
         setFollowModalTab(null)
@@ -1712,6 +1730,18 @@ export function ProfilePage() {
                 <Zap className="w-3.5 h-3.5" />
               </button>
             )}
+            {profileScrupleAddress && (
+              <button
+                type="button"
+                onClick={() => setScrupleQrOpen(true)}
+                className="px-2 py-1.5 rounded-lg bg-fw-surface-2 border border-fw-outline-variant hover:border-fw-primary text-fw-accent-text text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition"
+                title={`Scruple QR (${profileScrupleAddress})`}
+                aria-label={`Show Scruple QR for ${displayName}`}
+              >
+                <QrCode className="w-3.5 h-3.5" />
+                <span>SQR</span>
+              </button>
+            )}
             {!isMe && signer?.canEncrypt && (
               <Link
                 to={`/chat/${hexPubkey}`}
@@ -2793,6 +2823,15 @@ export function ProfilePage() {
             recipientName={displayName}
             lud16={profile.lud16}
             onClose={() => setZapOpen(false)}
+          />
+        </Suspense>
+      )}
+      {scrupleQrOpen && profileScrupleAddress && (
+        <Suspense fallback={null}>
+          <ScrupleQrModal
+            recipientName={displayName}
+            scrupleAddress={profileScrupleAddress}
+            onClose={() => setScrupleQrOpen(false)}
           />
         </Suspense>
       )}

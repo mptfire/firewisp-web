@@ -8,6 +8,7 @@ import { extractYouTubeVideo, type YouTubeRef } from './youtube'
 export interface MediaAttachment {
   url: string
   kind: 'image' | 'video' | 'audio'
+  sourceUrl?: string
   alt?: string
   mime?: string
   poster?: string
@@ -87,7 +88,7 @@ export type ContentSegment =
       relays?: string[]
     }
 
-const IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp|avif|svg|heic|heif|jfif|bmp)(?:[?#].*)?$/i
+const IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp|avif|jxl|svg|heic|heif|jfif|bmp)(?:[?#].*)?$/i
 const VIDEO_EXT_RE = /\.(mp4|webm|mov|m4v|m3u8|mkv|ogv|3gp)(?:[?#].*)?$/i
 const AUDIO_EXT_RE = /\.(mp3|ogg|wav|m4a|flac|aac|opus|mpga)(?:[?#].*)?$/i
 

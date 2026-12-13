@@ -44,8 +44,9 @@ printf '%s\n' "$HEAD_COMMIT" > "$REPO_ROOT/dist/build-commit.txt"
 # this build, so --delete would otherwise destroy it.
 # --delay-updates: stage transfers then move into place at the end, so index.html
 # and its hashed chunks land together (no window pointing at missing assets).
-rsync -av --delete --delay-updates --exclude='.well-known/' --exclude='advent/' \
-  -e "ssh -i $SSH_KEY -o BatchMode=yes" \
+printf -v SSH_KEY_Q '%q' "$SSH_KEY"
+rsync -av --delete-delay --delay-updates --exclude='.well-known/' --exclude='advent/' \
+  -e "ssh -i $SSH_KEY_Q -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes" \
   "$REPO_ROOT/dist/" "$REMOTE_TARGET"
 
 echo "=== Live headers ==="

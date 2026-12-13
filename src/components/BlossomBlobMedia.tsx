@@ -135,12 +135,14 @@ export function BlossomBlobMedia({
 }: BlossomBlobMediaProps) {
   const [mode, setMode] = useState<RenderMode>(() => initialModeForUrl(url))
   const [resolvedUrl, setResolvedUrl] = useState(url)
+  const [recoveredSourceUrl, setRecoveredSourceUrl] = useState<string | null>(null)
   const [recovering, setRecovering] = useState(false)
   const [failed, setFailed] = useState(false)
   const [objectUrl, setObjectUrl] = useState<string | null>(null)
 
   useEffect(() => {
     setResolvedUrl(url)
+    setRecoveredSourceUrl(null)
     setRecovering(false)
     setFailed(false)
     setObjectUrl((prev) => {
@@ -184,12 +186,14 @@ export function BlossomBlobMedia({
       authorPubkey,
       userServers: settings.blossomServers,
       readRelays,
+      strictRelayOnly: settings.strictRelayOnly,
     })
     setRecovering(false)
     if (recovered) {
       const nextObjUrl = URL.createObjectURL(recovered.blob)
       setObjectUrl(nextObjUrl)
       setResolvedUrl(nextObjUrl)
+      setRecoveredSourceUrl(recovered.url)
       if (recovered.blob.type.startsWith('video/')) setMode('video')
       else if (recovered.blob.type.startsWith('audio/')) setMode('audio')
       else setMode('img')
@@ -321,6 +325,7 @@ export function BlossomBlobMedia({
         e.stopPropagation()
         onOpenLightbox({
           url: resolvedUrl,
+          sourceUrl: recoveredSourceUrl ?? url,
           kind: 'image',
           alt: variant === 'note' ? 'Note media' : 'Chat media',
         })

@@ -903,6 +903,28 @@ export async function saveNip85CacheToDb(
   })
 }
 
+export async function deleteAllNip85CacheFromDb(): Promise<void> {
+  const db = await openWotDb()
+  if (!db) return
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(NIP85_STORE, 'readwrite')
+      tx.objectStore(NIP85_STORE).clear()
+      tx.oncomplete = () => {
+        db.close()
+        resolve()
+      }
+      tx.onerror = () => {
+        db.close()
+        resolve()
+      }
+    } catch {
+      db.close()
+      resolve()
+    }
+  })
+}
+
 export async function loadWotHistoryFromDb(ownerPubkey: string): Promise<WotStatsPoint[]> {
   const cleanPk = ownerPubkey.trim().toLowerCase()
   if (!isValidHex64(cleanPk)) return []

@@ -20,6 +20,12 @@ vi.mock('../nostr/nip57', async (importOriginal) => {
   }
 })
 
+vi.mock('../../components/HlsVideoPlayer', () => ({
+  HlsVideoPlayer: ({ poster, className }: { poster?: string; className?: string }) => (
+    <video data-testid="mock-hls-player" poster={poster} className={className} />
+  ),
+}))
+
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 function makeSignedEvent(

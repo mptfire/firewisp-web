@@ -546,14 +546,28 @@ export class Nip46BunkerSigner implements FireWispSigner {
     if (!bp) {
       throw new Error('Invalid bunker:// URI or NIP-05 bunker address')
     }
+    const safeRelays = bp.relays
+      .map((r) => sanitizeRelayUrl(r))
+      .filter((r): r is string => Boolean(r))
+    if (safeRelays.length === 0) {
+      throw new Error('No valid WebSocket relays in bunker URI')
+    }
+    const safeBp = { ...bp, relays: safeRelays }
     const clientSk = generateSecretKey()
     const pool = createBunkerPool()
-    const bunker = BunkerSigner.fromBunker(clientSk, bp, { pool })
+    const bunker = BunkerSigner.fromBunker(clientSk, safeBp, { pool })
     try {
-      await bunker.connect()
-      const pubkey = await bunker.getPublicKey()
+      await withTimeout(bunker.connect(), BUNKER_SIGN_TIMEOUT_MS, 'Bunker connection timed out.')
+      const pubkey = await withTimeout(
+        bunker.getPublicKey(),
+        BUNKER_SIGN_TIMEOUT_MS,
+        'Bunker getPublicKey timed out.',
+      )
+      if (!isValidHex64(pubkey)) {
+        throw new Error('Bunker returned invalid public key')
+      }
       return {
-        signer: new Nip46BunkerSigner(pubkey, bunker, clientSk, pool),
+        signer: new Nip46BunkerSigner(pubkey.toLowerCase(), bunker, clientSk, pool),
         bunkerUri: bunkerUri.trim(),
       }
     } catch (err) {
@@ -589,7 +603,7 @@ export class Nip46BunkerSigner implements FireWispSigner {
       if (cancelled || completed) return
       cancelled = true
       clientSk.fill(0)
-      pool.close(relays)
+      pool.destroy()
     }
 
     const waitForConnection = async (signal?: AbortSignal): Promise<Nip46BunkerSigner> => {
@@ -608,9 +622,17 @@ export class Nip46BunkerSigner implements FireWispSigner {
           throw new DOMException('Cancelled', 'AbortError')
         }
         const pubkey = await bunker.getPublicKey()
+        if (cancelled) {
+          await bunker.close().catch(() => {})
+          throw new DOMException('Cancelled', 'AbortError')
+        }
+        if (!isValidHex64(pubkey)) {
+          await bunker.close().catch(() => {})
+          throw new Error('Bunker returned invalid public key')
+        }
         completed = true
         signal?.removeEventListener('abort', onAbort)
-        return new Nip46BunkerSigner(pubkey, bunker, clientSk, pool)
+        return new Nip46BunkerSigner(pubkey.toLowerCase(), bunker, clientSk, pool)
       } catch (err) {
         signal?.removeEventListener('abort', onAbort)
         cancel()

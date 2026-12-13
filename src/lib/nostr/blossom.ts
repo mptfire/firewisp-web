@@ -60,11 +60,16 @@ export async function buildBlossomAuthHeader(
   action: 'upload' | 'media' | 'delete' | 'list',
   fileSha256?: string,
   description = action === 'list' ? 'List blobs' : 'Fire Wisp media upload',
+  serverHost?: string,
 ): Promise<string> {
   const now = Math.floor(Date.now() / 1000)
   const tags: string[][] = [['t', action]]
   if (fileSha256) {
     tags.push(['x', fileSha256])
+  }
+  const cleanHost = serverHost?.trim().toLowerCase()
+  if (cleanHost) {
+    tags.push(['server', cleanHost])
   }
   tags.push(['expiration', String(now + 300)])
   const signed = await signer.signEvent({
@@ -86,7 +91,15 @@ export async function buildBlossomAuthHeader(
 export function buildCandidateServers(userServers: string[]): string[] {
   const out: string[] = []
   const seen = new Set<string>()
-  for (const raw of [...userServers, DEFAULT_BLOSSOM_PRIMARY, DEFAULT_BLOSSOM_FALLBACK]) {
+  for (const raw of userServers) {
+    const clean = sanitizeBlossomUrl(raw)
+    if (clean && !seen.has(clean)) {
+      seen.add(clean)
+      out.push(clean)
+    }
+  }
+  if (out.length > 0) return out
+  for (const raw of [DEFAULT_BLOSSOM_PRIMARY, DEFAULT_BLOSSOM_FALLBACK]) {
     const clean = sanitizeBlossomUrl(raw)
     if (clean && !seen.has(clean)) {
       seen.add(clean)
@@ -385,7 +398,7 @@ export interface ListBlossomBlobsPageResult {
   authHeaderUsed?: string
 }
 
-const IMAGE_EXT_RE = /\.(?:jpe?g|png|gif|webp|avif|svg|bmp|ico)$/i
+const IMAGE_EXT_RE = /\.(?:jpe?g|png|gif|webp|avif|jxl|svg|bmp|ico)$/i
 const VIDEO_EXT_RE = /\.(?:mp4|webm|mov|m4v|ogv|mkv|avi|m3u8)$/i
 const AUDIO_EXT_RE = /\.(?:mp3|wav|ogg|oga|opus|flac|m4a|aac)$/i
 
@@ -578,25 +591,23 @@ export async function mirrorMediaToBlossom(
       ? options.sha256.trim().toLowerCase()
       : undefined
 
-  let cachedAuthHeader: string | null = null
   let lastError: Error = new Error('No Blossom servers available')
 
   for (const server of candidates) {
     try {
-      if (!cachedAuthHeader) {
-        cachedAuthHeader = await buildBlossomAuthHeader(
-          signer,
-          'upload',
-          validShaHint,
-          'Mirror media to Blossom',
-        )
-      }
+      const authHeader = await buildBlossomAuthHeader(
+        signer,
+        'upload',
+        validShaHint,
+        'Mirror media to Blossom',
+        formatBlossomHost(server),
+      )
       const resp = await fetchImpl(`${server}/mirror`, {
         method: 'PUT',
         credentials: 'omit',
         referrerPolicy: 'no-referrer',
         headers: {
-          Authorization: cachedAuthHeader,
+          Authorization: authHeader,
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({ url: cleanUrl }),
@@ -621,6 +632,10 @@ export async function mirrorMediaToBlossom(
       const returnedHash = (data.sha256 || '').trim().toLowerCase()
       if (returnedHash && !isValidHex64(returnedHash)) {
         lastError = new Error(`${server}/mirror returned an invalid SHA-256 descriptor`)
+        continue
+      }
+      if (validShaHint && returnedHash && returnedHash !== validShaHint) {
+        lastError = new Error(`${server}/mirror returned a mismatched SHA-256 descriptor`)
         continue
       }
 

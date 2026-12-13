@@ -1,3 +1,4 @@
+import { bech32m } from '@scure/base'
 import { verifyEvent, type Event, type UnsignedEvent } from 'nostr-tools/pure'
 import { nostrPool } from './pool'
 import type { FireWispSigner } from './signer'
@@ -36,10 +37,24 @@ export function sanitizeScrupleAddress(raw?: string | null): string | null {
   if (!raw || typeof raw !== 'string') return null
   const stripped = raw.trim().replace(/^scruple:/i, '').trim().toLowerCase()
   if (!stripped) return null
-  if (SCRUPLE_BECH32_RE.test(stripped) || SCRUPLE_LEGACY_HEX_RE.test(stripped)) {
+  if (SCRUPLE_LEGACY_HEX_RE.test(stripped)) {
     return stripped
   }
-  return null
+  if (!SCRUPLE_BECH32_RE.test(stripped)) {
+    return null
+  }
+  try {
+    const decoded = bech32m.decode(stripped as `${string}1${string}`, 120)
+    if (decoded.prefix !== 'xsl' && decoded.prefix !== 'txsl' && decoded.prefix !== 'dxsl') {
+      return null
+    }
+    if (decoded.words.length < 32) {
+      return null
+    }
+    return stripped
+  } catch {
+    return null
+  }
 }
 
 /**
@@ -74,7 +89,7 @@ export function extractScrupleFromPaymentTargetsEvent(
  * unrelated `payto` tags (Bitcoin, Lightning, Monero, etc.).
  */
 export function buildScruplePaymentTargetsEvent(
-  existingEvent: Pick<Event, 'tags' | 'content'> | null | undefined,
+  existingEvent: (Pick<Event, 'tags' | 'content'> & { created_at?: number }) | null | undefined,
   nextAddressRaw: string | null | undefined,
   pubkey: string,
   createdAt?: number,
@@ -101,10 +116,14 @@ export function buildScruplePaymentTargetsEvent(
     nextTags.push(['payto', 'scruple', clean])
   }
 
+  const baseTs = typeof existingEvent?.created_at === 'number' ? existingEvent.created_at : 0
+  const nextCreatedAt =
+    createdAt ?? Math.max(Math.floor(Date.now() / 1000), baseTs > 0 ? baseTs + 1 : 0)
+
   return {
     kind: KIND_PAYMENT_TARGETS,
     pubkey: pubkey.toLowerCase(),
-    created_at: createdAt ?? Math.floor(Date.now() / 1000),
+    created_at: nextCreatedAt,
     tags: nextTags,
     content: typeof existingEvent?.content === 'string' ? existingEvent.content : '',
   }
@@ -116,7 +135,7 @@ export function buildScruplePaymentTargetsEvent(
 export async function fetchPaymentTargetsEvent(
   pubkey: string,
   relays: readonly string[],
-  options?: { force?: boolean },
+  options?: { force?: boolean; throwOnError?: boolean },
 ): Promise<Event | null> {
   const cleanPk = pubkey.trim().toLowerCase()
   if (!isValidHex64(cleanPk)) return null
@@ -152,7 +171,10 @@ export async function fetchPaymentTargetsEvent(
     }
     setPaymentCache(cleanPk, newest)
     return newest
-  } catch {
+  } catch (err) {
+    if (options?.throwOnError) {
+      throw err instanceof Error ? err : new Error('Failed to fetch existing NIP-A3 targets')
+    }
     return null
   }
 }
@@ -196,7 +218,7 @@ export async function publishScruplePaymentTarget(params: {
 
   const baseEvent =
     params.existingEvent ??
-    (await fetchPaymentTargetsEvent(cleanPk, params.readRelays, { force: true }))
+    (await fetchPaymentTargetsEvent(cleanPk, params.readRelays, { force: true, throwOnError: true }))
   const unsigned = buildScruplePaymentTargetsEvent(baseEvent, trimmedInput, cleanPk)
   const signed = await params.signer.signEvent(unsigned)
   if (!verifyEvent(signed)) {

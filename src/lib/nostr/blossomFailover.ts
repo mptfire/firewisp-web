@@ -7,9 +7,46 @@ import { nostrPool, type FireWispPool } from './pool'
 
 export const MAX_FAILOVER_BLOB_BYTES = 15 * 1024 * 1024
 export const FAILOVER_FETCH_TIMEOUT_MS = 4_500
+export const MAX_BUD03_AUTHOR_SERVERS = 6
+export const MAX_FAILOVER_CANDIDATE_URLS = 8
 const FAILOVER_CONCURRENCY = 4
 const AUTHOR_SERVER_CACHE_MAX = 200
 const AUTHOR_SERVER_TTL_MS = 10 * 60 * 1000
+
+const SAFE_FAILOVER_MIME_TYPES = new Set([
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/gif',
+  'image/webp',
+  'image/avif',
+  'image/jxl',
+  'image/bmp',
+  'image/heic',
+  'image/heif',
+  'image/x-icon',
+  'image/vnd.microsoft.icon',
+  'video/mp4',
+  'video/webm',
+  'video/quicktime',
+  'video/ogg',
+  'video/x-m4v',
+  'video/3gpp',
+  'video/x-matroska',
+  'audio/mpeg',
+  'audio/mp3',
+  'audio/ogg',
+  'audio/wav',
+  'audio/x-wav',
+  'audio/webm',
+  'audio/aac',
+  'audio/mp4',
+  'audio/flac',
+  'audio/opus',
+  'audio/x-m4a',
+])
+
+const ACTIVE_SCRIPT_MIME_RE = /(svg|html|xml|script)/i
 
 const authorBlossomCache = new Map<string, { servers: string[]; fetchedAt: number }>()
 
@@ -26,6 +63,7 @@ export function extractBud03ServersFromEvent(ev: Pick<Event, 'tags'>): string[] 
     if (clean && !seen.has(clean)) {
       seen.add(clean)
       out.push(clean)
+      if (out.length >= MAX_BUD03_AUTHOR_SERVERS) break
     }
   }
   return out
@@ -73,6 +111,7 @@ export function buildFailoverCandidateUrls(params: {
   sha256: string
   authorServers: readonly string[]
   userServers?: readonly string[]
+  strictRelayOnly?: boolean
 }): string[] {
   const hash = params.sha256.trim().toLowerCase()
   if (!isValidHex64(hash)) return []
@@ -88,14 +127,18 @@ export function buildFailoverCandidateUrls(params: {
     // keep empty
   }
 
+  const rawPool = params.strictRelayOnly
+    ? [...(params.userServers ?? [])]
+    : [
+        ...params.authorServers.slice(0, MAX_BUD03_AUTHOR_SERVERS),
+        ...(params.userServers ?? []),
+        DEFAULT_BLOSSOM_FALLBACK,
+        DEFAULT_BLOSSOM_PRIMARY,
+      ]
+
   const servers: string[] = []
   const seenServers = new Set<string>()
-  for (const raw of [
-    ...params.authorServers,
-    ...(params.userServers ?? []),
-    DEFAULT_BLOSSOM_FALLBACK,
-    DEFAULT_BLOSSOM_PRIMARY,
-  ]) {
+  for (const raw of rawPool) {
     const clean = sanitizeBlossomUrl(raw)
     if (!clean || seenServers.has(clean)) continue
     if (failedHost && formatBlossomHost(clean).toLowerCase() === failedHost) continue
@@ -112,6 +155,9 @@ export function buildFailoverCandidateUrls(params: {
       if (safe && !seenUrls.has(safe)) {
         seenUrls.add(safe)
         urls.push(safe)
+        if (urls.length >= MAX_FAILOVER_CANDIDATE_URLS) {
+          return urls
+        }
       }
     }
   }
@@ -165,8 +211,15 @@ async function probeAndVerifyCandidate(
       throw new Error('SHA-256 mismatch')
     }
 
-    const contentType =
-      resp.headers.get('content-type')?.split(';')[0].trim() || 'application/octet-stream'
+    const rawMime =
+      resp.headers.get('content-type')?.split(';')[0].trim().toLowerCase() ||
+      'application/octet-stream'
+    if (ACTIVE_SCRIPT_MIME_RE.test(rawMime)) {
+      throw new Error('Unsupported active media MIME type')
+    }
+    const contentType = SAFE_FAILOVER_MIME_TYPES.has(rawMime)
+      ? rawMime
+      : 'application/octet-stream'
     const server = new URL(candidateUrl).origin
     return {
       blob: new Blob([buf], { type: contentType }),
@@ -195,6 +248,7 @@ export async function resolveBlossomFailover(params: {
   authorPubkey?: string
   userServers?: readonly string[]
   readRelays?: readonly string[]
+  strictRelayOnly?: boolean
   fetchImpl?: typeof fetch
   pool?: FireWispPool
   signal?: AbortSignal
@@ -209,7 +263,10 @@ export async function resolveBlossomFailover(params: {
   if (!fetchImpl) return null
 
   const authorServers =
-    params.authorPubkey && params.readRelays && params.readRelays.length > 0
+    !params.strictRelayOnly &&
+    params.authorPubkey &&
+    params.readRelays &&
+    params.readRelays.length > 0
       ? await fetchAuthorBlossomServers(params.authorPubkey, params.readRelays, params.pool)
       : []
   if (params.signal?.aborted) return null
@@ -219,6 +276,7 @@ export async function resolveBlossomFailover(params: {
     sha256: expectedHash,
     authorServers,
     userServers: params.userServers,
+    strictRelayOnly: params.strictRelayOnly,
   })
   const timeoutMs = params.timeoutMs ?? FAILOVER_FETCH_TIMEOUT_MS
 

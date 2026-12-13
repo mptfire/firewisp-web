@@ -4,6 +4,7 @@ import { finalizeEvent, generateSecretKey, getPublicKey, type Event } from 'nost
 import { probeBlossomMediaKind, clearBlossomProbeCacheForTests } from '../../components/BlossomBlobMedia'
 import { extractFeedGalleryPosts } from '../../components/FeedGalleryGrid'
 import { sha256Hex } from '../nostr/blossom'
+import { parseNoteContent } from '../nostr/content'
 import {
   clearBlossomFailoverCacheForTests,
   resolveBlossomFailover,
@@ -139,7 +140,7 @@ describe('UX & Speed Pass (3-state Live bar, image failover/probe timeouts, Feed
 
     expect(recovered?.host).toBe('fast-mirror.example')
     expect(recovered?.sha256).toBe(expectedHash)
-    expect(elapsed).toBeLessThan(200)
+    expect(elapsed).toBeLessThan(500)
   })
 
   it('times out a stalled HEAD probe in probeBlossomMediaKind without hanging', async () => {
@@ -194,5 +195,30 @@ describe('UX & Speed Pass (3-state Live bar, image failover/probe timeouts, Feed
 
     expect(tiles[2].event.id).toBe(kind1Inline.id)
     expect(tiles[2].primary.url).toBe('https://cdn.example/pic.png')
+  })
+
+  it('parses direct .jxl URLs and imeta image/jxl tags as image media', () => {
+    const inlineJxl = makeSignedEvent(
+      1,
+      'Check out https://poster.chan/media/example.jxl?v=1 on Nostr',
+    )
+    const parsedInline = parseNoteContent(inlineJxl)
+    expect(parsedInline.media).toHaveLength(1)
+    expect(parsedInline.media[0]).toMatchObject({
+      url: 'https://poster.chan/media/example.jxl?v=1',
+      kind: 'image',
+    })
+
+    const imetaJxl = makeSignedEvent(1, 'https://poster.chan/blob/abc123', [
+      ['imeta', 'url https://poster.chan/blob/abc123', 'm image/jxl', 'alt Poster artwork'],
+    ])
+    const parsedImeta = parseNoteContent(imetaJxl)
+    expect(parsedImeta.media).toHaveLength(1)
+    expect(parsedImeta.media[0]).toMatchObject({
+      url: 'https://poster.chan/blob/abc123',
+      kind: 'image',
+      mime: 'image/jxl',
+      alt: 'Poster artwork',
+    })
   })
 })

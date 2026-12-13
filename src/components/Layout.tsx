@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
-import { Link, NavLink, matchPath, useLocation } from 'react-router-dom'
+import { Link, NavLink, matchPath, useLocation, useNavigate } from 'react-router-dom'
 import {
   Smartphone,
   LogOut,
@@ -71,6 +71,7 @@ const SidebarAudioDeck = lazy(() =>
 export function Layout({ children }: { children: ReactNode }) {
   const t = useT()
   const location = useLocation()
+  const navigate = useNavigate()
   const isMiniRoute = location.pathname === '/mini' || location.pathname.startsWith('/mini/')
   const isTheaterMode = location.pathname.startsWith('/live/')
   const profileRouteMatch = matchPath('/p/:pubkey', location.pathname)
@@ -857,7 +858,11 @@ export function Layout({ children }: { children: ReactNode }) {
                               'firewisp-mini',
                               'width=420,height=780,resizable=yes,scrollbars=yes',
                             )
-                            popup?.focus()
+                            if (popup) {
+                              popup.focus()
+                            } else {
+                              navigate('/mini')
+                            }
                           }
                         }}
                         title="Pop out Fire Wisp Mini companion window"

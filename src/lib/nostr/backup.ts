@@ -69,7 +69,7 @@ export interface ParsedBackupSummary {
 }
 
 const MEDIA_URL_IN_TEXT_RE = /https?:\/\/[^\s<>"'`)\]]+/gi
-const MEDIA_EXT_RE = /\.(?:jpe?g|png|gif|webp|avif|svg|mp4|mov|m4v|webm|m3u8|mp3|ogg|wav|flac|aac|m4a)(?:[?#].*)?$/i
+const MEDIA_EXT_RE = /\.(?:jpe?g|png|gif|webp|avif|jxl|svg|mp4|mov|m4v|webm|m3u8|mp3|ogg|wav|flac|aac|m4a)(?:[?#].*)?$/i
 
 function verifyEventStrict(ev: Event): boolean {
   return verifyEvent({

@@ -78,6 +78,7 @@ export function AuthModal() {
       setQrUri(null)
       setQrImg(null)
       setKeyInput('')
+      setBunkerUri('')
       setPassphrase('')
       setVaultPass('')
       setBackupPassword('')

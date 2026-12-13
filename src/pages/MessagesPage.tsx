@@ -616,6 +616,12 @@ export function MessagesPage() {
   const emoteBtnRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
+    setDraft('')
+    setGroupDraft('')
+    setActiveGroupKey(null)
+    setSendError(null)
+    setGroupError(null)
+    setRevealedMediaUrls(new Set())
     if (pubkey) {
       setChatMeta(loadChatMeta(pubkey))
       void fetchSubscribedGroups(pubkey)

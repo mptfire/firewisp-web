@@ -27,6 +27,7 @@ interface ScrupleStoreState {
   addressesByPubkey: Record<string, string | null>
   queueScrupleLookup: (pubkey: string) => void
   setScrupleAddress: (pubkey: string, address: string | null) => void
+  resetScrupleCache: () => void
   resetForTests: () => void
 }
 
@@ -43,11 +44,12 @@ async function flushBatch(): Promise<void> {
 
   if (batch.length === 0) return
 
-  const settingsRead = useSettingsStore.getState().getReadRelays()
+  const settings = useSettingsStore.getState()
+  const settingsRead = settings.getReadRelays()
   const userRead = useNostrStore.getState().userReadRelays
   const relays = [
     ...new Set(
-      [FIREWISP_RELAY, ...settingsRead, ...userRead]
+      [...(settings.strictRelayOnly ? [] : [FIREWISP_RELAY]), ...settingsRead, ...userRead]
         .map((r) => sanitizePublicRelayUrl(r))
         .filter((r): r is string => Boolean(r)),
     ),
@@ -56,6 +58,7 @@ async function flushBatch(): Promise<void> {
   if (relays.length === 0) return
 
   const batchSet = new Set(batch)
+  const startedAt = Date.now()
   for (const pk of batch) inFlightPubkeys.add(pk)
 
   try {
@@ -77,15 +80,21 @@ async function flushBatch(): Promise<void> {
       }
     }
 
+    const writableBatch = batch.filter((pk) => {
+      const updatedAt = fetchedAtByPubkey.get(pk)
+      return updatedAt === undefined || updatedAt < startedAt
+    })
+    if (writableBatch.length === 0) return
+
     const now = Date.now()
-    for (const pk of batch) {
+    for (const pk of writableBatch) {
       fetchedAtByPubkey.set(pk, now)
     }
 
     useScrupleStore.setState((state) => {
       let changed = false
       const next: Record<string, string | null> = { ...state.addressesByPubkey }
-      for (const pk of batch) {
+      for (const pk of writableBatch) {
         const addr = extractScrupleFromPaymentTargetsEvent(newestByAuthor.get(pk))
         if (next[pk] !== addr) {
           next[pk] = addr
@@ -155,7 +164,7 @@ export const useScrupleStore = create<ScrupleStoreState>(() => ({
     })
   },
 
-  resetForTests: () => {
+  resetScrupleCache: () => {
     if (batchTimer) {
       clearTimeout(batchTimer)
       batchTimer = null
@@ -164,5 +173,9 @@ export const useScrupleStore = create<ScrupleStoreState>(() => ({
     inFlightPubkeys.clear()
     fetchedAtByPubkey.clear()
     useScrupleStore.setState({ addressesByPubkey: {} })
+  },
+
+  resetForTests: () => {
+    useScrupleStore.getState().resetScrupleCache()
   },
 }))

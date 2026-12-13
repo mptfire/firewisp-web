@@ -304,6 +304,8 @@ export const useGroupsStore = create<GroupsState>((set, get) => ({
         throw new Error('Signed group message failed local validation')
       }
       const key = makeGroupKey(group.relay, group.id)
+      const activePk = useAuthStore.getState().pubkey?.toLowerCase()
+      if (!activePk || activePk !== signer.pubkey.toLowerCase()) return msg
       set((s) => ({
         messagesByKey: {
           ...s.messagesByKey,
@@ -322,14 +324,37 @@ export const useGroupsStore = create<GroupsState>((set, get) => ({
       useAuthStore.getState().openAuthModal()
       return false
     }
+    const myPk = signer.pubkey.toLowerCase()
     const key = makeGroupKey(group.relay, group.id)
-    const prevGroups = get().groups
+    const { readRelays, writeRelays } = getRelays()
+    let baseEvent = get().rawGroupListEvent
+    if (!baseEvent && readRelays.length > 0) {
+      const latestEvents = await nostrPool.query(
+        readRelays,
+        { kinds: [KIND_GROUP_LIST], authors: [myPk], limit: 3 },
+        3500,
+      )
+      for (const ev of latestEvents) {
+        if (ev.kind !== KIND_GROUP_LIST || ev.pubkey.toLowerCase() !== myPk) continue
+        if (
+          !baseEvent ||
+          ev.created_at > baseEvent.created_at ||
+          (ev.created_at === baseEvent.created_at && ev.id < baseEvent.id)
+        ) {
+          baseEvent = ev
+        }
+      }
+    }
+
+    const prevGroups = baseEvent ? parseGroupListEvent(baseEvent) : get().groups
     if (prevGroups.some((g) => makeGroupKey(g.relay, g.id) === key)) {
+      if (baseEvent && useAuthStore.getState().pubkey?.toLowerCase() === myPk) {
+        set({ groups: prevGroups, rawGroupListEvent: baseEvent, ownerPubkey: myPk })
+      }
       return true
     }
 
     const nextGroups = [...prevGroups, group]
-    const baseEvent = get().rawGroupListEvent
     const tags = buildGroupListTags(nextGroups, baseEvent?.tags)
     const signed = await signer.signEvent({
       kind: KIND_GROUP_LIST,
@@ -338,7 +363,6 @@ export const useGroupsStore = create<GroupsState>((set, get) => ({
       content: baseEvent?.content || '',
     })
 
-    const { writeRelays } = getRelays()
     if (writeRelays.length === 0) {
       throw new Error('No write relays configured')
     }
@@ -350,10 +374,13 @@ export const useGroupsStore = create<GroupsState>((set, get) => ({
       throw new Error('Relays did not accept your updated group list')
     }
 
+    if (useAuthStore.getState().pubkey?.toLowerCase() !== myPk) {
+      return false
+    }
     set({
       groups: parseGroupListEvent(signed),
       rawGroupListEvent: signed,
-      ownerPubkey: signer.pubkey.toLowerCase(),
+      ownerPubkey: myPk,
     })
     return true
   },
@@ -382,6 +409,8 @@ export const useGroupsStore = create<GroupsState>((set, get) => ({
     })
     if (!results.some((r) => r.ok)) return false
 
+    const activePk = useAuthStore.getState().pubkey?.toLowerCase()
+    if (!activePk || activePk !== signer.pubkey.toLowerCase()) return false
     set({
       groups: parseGroupListEvent(signed),
       rawGroupListEvent: signed,

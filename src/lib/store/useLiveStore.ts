@@ -9,6 +9,7 @@ import {
 } from '../nostr/liveStreamSub'
 import { appendNip30EmojiTags } from '../nostr/customEmotes'
 import { extractMentionPubkeysFromContent } from '../nostr/mentions'
+import { containsNsecSecret, NSEC_BLOCK_MESSAGE } from '../nostr/nsecGuard'
 import {
   buildLiveATag,
   getChatActivityRef,
@@ -140,12 +141,33 @@ interface LiveState {
   ingestLiveZapEvents: (aTag: string, events: readonly Event[]) => void
 }
 
+const MAX_HELPER_MAP_ENTRIES = 500
 const pendingChatters = new Map<string, Set<string>>()
 const pendingChatAt = new Map<string, number>()
 const latestActivitySeen = new Map<string, { createdAt: number; status: string }>()
 const offlineStreamBackup = new Map<string, LiveStreamEntry>()
 const fetchedFollowerPubkeys = new Set<string>()
 const NIP45_COUNT_RELAYS = ['wss://relay.primal.net', 'wss://nos.lol']
+
+function setBoundedMapEntry<K, V>(map: Map<K, V>, key: K, val: V): void {
+  if (map.has(key)) map.delete(key)
+  map.set(key, val)
+  while (map.size > MAX_HELPER_MAP_ENTRIES) {
+    const oldest = map.keys().next().value
+    if (oldest === undefined) break
+    map.delete(oldest)
+  }
+}
+
+function addBoundedSetEntry<T>(set: Set<T>, val: T): void {
+  if (set.has(val)) set.delete(val)
+  set.add(val)
+  while (set.size > MAX_HELPER_MAP_ENTRIES) {
+    const oldest = set.values().next().value
+    if (oldest === undefined) break
+    set.delete(oldest)
+  }
+}
 
 export function selectNip45CountRelays(strictRelayOnly: boolean): string[] {
   return strictRelayOnly
@@ -455,7 +477,7 @@ export const useLiveStore = create<LiveState>((set, get) => ({
 
     for (let i = 0; i < allPending.length; i += 25) {
       const pending = allPending.slice(i, i + 25)
-      for (const pk of pending) fetchedFollowerPubkeys.add(pk)
+      for (const pk of pending) addBoundedSetEntry(fetchedFollowerPubkeys, pk)
 
       let counts: Record<string, number> = {}
       const countRelays = selectNip45CountRelays(useSettingsStore.getState().strictRelayOnly)
@@ -465,9 +487,16 @@ export const useLiveStore = create<LiveState>((set, get) => ({
       }
 
       if (Object.keys(counts).length > 0) {
-        set((s) => ({
-          streamerFollowerCounts: { ...s.streamerFollowerCounts, ...counts },
-        }))
+        set((s) => {
+          const mergedCounts: Record<string, number> = { ...s.streamerFollowerCounts, ...counts }
+          const keys = Object.keys(mergedCounts)
+          if (keys.length > MAX_HELPER_MAP_ENTRIES) {
+            for (const oldKey of keys.slice(0, keys.length - MAX_HELPER_MAP_ENTRIES)) {
+              delete mergedCounts[oldKey]
+            }
+          }
+          return { streamerFollowerCounts: mergedCounts }
+        })
       }
       // Allow retry later for any pubkeys missing from the response
       for (const pk of pending) {
@@ -715,10 +744,14 @@ export const useLiveStore = create<LiveState>((set, get) => ({
             let setForTag = pendingChatters.get(aTag)
             if (!setForTag) {
               setForTag = new Set()
-              pendingChatters.set(aTag, setForTag)
+              setBoundedMapEntry(pendingChatters, aTag, setForTag)
             }
-            setForTag.add(pk)
-            pendingChatAt.set(aTag, Math.max(pendingChatAt.get(aTag) || 0, ev.created_at))
+            if (setForTag.size < 200) setForTag.add(pk)
+            setBoundedMapEntry(
+              pendingChatAt,
+              aTag,
+              Math.max(pendingChatAt.get(aTag) || 0, ev.created_at),
+            )
           }
 
           // Forward matching kind:1311 discovery events into active focused/mini chat immediately
@@ -1206,6 +1239,10 @@ export const useLiveStore = create<LiveState>((set, get) => ({
     if (!aTag || state.loadingOlderChat || state.noMoreOlderChat) return
     const current = state.currentChatMessages
     if (current.length === 0) return
+    if (current.length >= MAX_FOCUSED_CHAT_MESSAGES) {
+      set({ noMoreOlderChat: true })
+      return
+    }
 
     const oldestTs = current[0].createdAt
     const relays =
@@ -1456,7 +1493,7 @@ export const useLiveStore = create<LiveState>((set, get) => ({
       if (!active || !nextEventId) return
       const cleanId = nextEventId.trim().toLowerCase()
       if (!/^[0-9a-f]{64}$/.test(cleanId)) return
-      if (!forceResubscribe && cleanId === dynamicZapEventId && dynamicZapSub) return
+      if (!forceResubscribe && cleanId === dynamicZapEventId) return
       dynamicZapSub?.close()
       dynamicZapEventId = cleanId
       dynamicZapSub = nostrPool.subscribeVerified(
@@ -1545,10 +1582,6 @@ export const useLiveStore = create<LiveState>((set, get) => ({
     })
     closers.push(miniSub)
 
-    if (cached?.eventId) {
-      attachDynamicZapEventSub(cached.eventId)
-    }
-
     const unsubActivity = useLiveStore.subscribe((st) => {
       if (!active) return
       const activity = st.liveStreams[aTag]?.activity
@@ -1614,6 +1647,12 @@ export const useLiveStore = create<LiveState>((set, get) => ({
     }
     const cleanText = stripTrackingParamsInText(content.trim()).text
     if (!cleanText) return
+    if (
+      containsNsecSecret(cleanText) ||
+      extraTags.some((tag) => tag.some((part) => containsNsecSecret(part)))
+    ) {
+      throw new Error(NSEC_BLOCK_MESSAGE)
+    }
 
     const cleanHost = hostPubkey.toLowerCase()
     const aTag = buildLiveATag(cleanHost, dTag)

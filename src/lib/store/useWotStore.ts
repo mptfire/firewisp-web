@@ -8,6 +8,7 @@ import {
   buildCollectiveMuteCounts,
   buildWotGraphFromContactLists,
   countWotAuthorsForThreshold,
+  deleteAllNip85CacheFromDb,
   deleteWotHistoryFromDb,
   deleteWotSnapshotFromDb,
   formatUtcDayKey,
@@ -45,6 +46,8 @@ const inflightNip85Keys = new Set<string>()
 let nip85BatchQueue = new Set<string>()
 let nip85BatchTimer: ReturnType<typeof setTimeout> | null = null
 let activeRefreshPromise: Promise<string[]> | null = null
+let activeRefreshOwner: string | null = null
+let refreshSessionToken = 0
 
 export interface WotState {
   ownerPubkey: string | null
@@ -205,7 +208,13 @@ export const useWotStore = create<WotState>((set, get) => ({
       }
     }
 
-    if (activeRefreshPromise) return activeRefreshPromise
+    if (activeRefreshPromise && activeRefreshOwner === cleanOwner) {
+      return activeRefreshPromise
+    }
+
+    const myToken = refreshSessionToken
+    const isStaleSession = () =>
+      refreshSessionToken !== myToken || useAuthStore.getState().pubkey?.toLowerCase() !== cleanOwner
 
     const run = (async (): Promise<string[]> => {
       set({ crawling: true, crawlProgress: 0 })
@@ -279,7 +288,7 @@ export const useWotStore = create<WotState>((set, get) => ({
         }
 
         for (let i = 0; i < chunks.length; i += WAVE_CONCURRENCY) {
-          if (useAuthStore.getState().pubkey?.toLowerCase() !== cleanOwner) {
+          if (isStaleSession()) {
             return []
           }
           const wave = chunks.slice(i, i + WAVE_CONCURRENCY)
@@ -295,6 +304,9 @@ export const useWotStore = create<WotState>((set, get) => ({
               contactById.set(ev.id, ev)
             }
           }
+          if (isStaleSession()) {
+            return []
+          }
           const completed = Math.min(chunks.length, i + wave.length)
           set({ crawlProgress: Math.round((completed / Math.max(1, chunks.length)) * 80) })
 
@@ -303,7 +315,7 @@ export const useWotStore = create<WotState>((set, get) => ({
           }
         }
 
-        if (useAuthStore.getState().pubkey?.toLowerCase() !== cleanOwner) {
+        if (isStaleSession()) {
           return []
         }
 
@@ -330,6 +342,9 @@ export const useWotStore = create<WotState>((set, get) => ({
         )
         const allMuteEvents: Event[] = []
         for (const evs of muteResults) allMuteEvents.push(...evs)
+        if (isStaleSession()) {
+          return []
+        }
         set({ crawlProgress: 90 })
 
         const snapshot = buildWotGraphFromContactLists({
@@ -377,6 +392,10 @@ export const useWotStore = create<WotState>((set, get) => ({
           hop3Entries = {}
         }
 
+        if (isStaleSession()) {
+          return []
+        }
+
         const enrichedSnapshot: WotGraphSnapshot = {
           ...snapshot,
           crawlMethod,
@@ -385,6 +404,10 @@ export const useWotStore = create<WotState>((set, get) => ({
           ...(Object.keys(hop3Entries).length > 0 ? { hop3Entries } : {}),
         }
         await saveWotSnapshotToDb(enrichedSnapshot)
+
+        if (isStaleSession()) {
+          return []
+        }
 
         const minVouches = useSettingsStore.getState().wotMinVouches
         const nextHistory = upsertWotStatsPoint(get().history, {
@@ -397,7 +420,7 @@ export const useWotStore = create<WotState>((set, get) => ({
         })
         await saveWotHistoryToDb(cleanOwner, nextHistory)
 
-        if (useAuthStore.getState().pubkey?.toLowerCase() !== cleanOwner) {
+        if (isStaleSession()) {
           return []
         }
 
@@ -417,11 +440,15 @@ export const useWotStore = create<WotState>((set, get) => ({
 
         return getWotAuthorsForThreshold(enrichedSnapshot.entries, minVouches, 250)
       } finally {
-        activeRefreshPromise = null
-        set({ crawling: false, crawlProgress: 0 })
+        if (refreshSessionToken === myToken) {
+          activeRefreshPromise = null
+          activeRefreshOwner = null
+          set({ crawling: false, crawlProgress: 0 })
+        }
       }
     })()
 
+    activeRefreshOwner = cleanOwner
     activeRefreshPromise = run
     return run
   },
@@ -529,17 +556,22 @@ export const useWotStore = create<WotState>((set, get) => ({
   },
 
   clearLocalCache: async (ownerPubkey) => {
-    await deleteWotSnapshotFromDb(ownerPubkey)
-    set({
-      entries: {},
-      hop3Entries: {},
-      muteCounts: {},
-      mutesCrawled: 0,
-      crawlMethod: 'req',
-      updatedAt: 0,
-      followsCrawled: 0,
-      totalFollows: 0,
-    })
+    const cleanPk = ownerPubkey.trim().toLowerCase()
+    if (!isValidHex64(cleanPk)) return
+    await Promise.all([deleteWotSnapshotFromDb(cleanPk), deleteWotHistoryFromDb(cleanPk)])
+    if (get().ownerPubkey === cleanPk) {
+      set({
+        entries: {},
+        hop3Entries: {},
+        muteCounts: {},
+        mutesCrawled: 0,
+        crawlMethod: 'req',
+        updatedAt: 0,
+        followsCrawled: 0,
+        totalFollows: 0,
+        history: [],
+      })
+    }
   },
 
   fetchNip85Scores: (pubkeys) => {
@@ -557,67 +589,76 @@ export const useWotStore = create<WotState>((set, get) => ({
       nip85BatchQueue.add(pk)
     }
 
-    if (nip85BatchQueue.size === 0 || nip85BatchTimer) return
+    const scheduleNip85Drain = () => {
+      if (nip85BatchQueue.size === 0 || nip85BatchTimer) return
+      nip85BatchTimer = setTimeout(() => {
+        nip85BatchTimer = null
+        const activeCfg = getCurrentNip85Config()
+        if (!activeCfg || nip85BatchQueue.size === 0) {
+          nip85BatchQueue.clear()
+          return
+        }
+        const batch = [...nip85BatchQueue].slice(0, 40)
+        nip85BatchQueue = new Set([...nip85BatchQueue].slice(40))
+        if (nip85BatchQueue.size > 0) {
+          scheduleNip85Drain()
+        }
+        for (const pk of batch) {
+          const key = `${activeCfg.cacheKey}:${pk}`
+          inflightNip85Keys.add(key)
+          attemptedNip85Keys.add(key)
+        }
 
-    nip85BatchTimer = setTimeout(() => {
-      nip85BatchTimer = null
-      const activeCfg = getCurrentNip85Config()
-      if (!activeCfg || nip85BatchQueue.size === 0) {
-        nip85BatchQueue.clear()
-        return
-      }
-      const batch = [...nip85BatchQueue].slice(0, 40)
-      nip85BatchQueue = new Set([...nip85BatchQueue].slice(40))
-      for (const pk of batch) {
-        const key = `${activeCfg.cacheKey}:${pk}`
-        inflightNip85Keys.add(key)
-        attemptedNip85Keys.add(key)
-      }
+        set({ nip85Loading: true })
+        void nostrPool
+          .query(
+            [activeCfg.relayUrl],
+            {
+              kinds: [KIND_NIP85_USER_ASSERTION],
+              authors: [activeCfg.providerPubkey],
+              '#d': batch,
+              limit: batch.length * 2,
+            },
+            4000,
+          )
+          .then((evs) => {
+            const stillCfg = getCurrentNip85Config()
+            if (!stillCfg || stillCfg.cacheKey !== activeCfg.cacheKey) return
+            const updates: Record<string, Nip85TrustScore> = {}
+            for (const ev of evs) {
+              const parsed = parseNip85AssertionEvent(ev, activeCfg.providerPubkey)
+              if (!parsed) continue
+              const prev = updates[parsed.targetPubkey] ?? get().nip85Scores[parsed.targetPubkey]
+              if (!prev || parsed.score.updatedAt >= prev.updatedAt) {
+                updates[parsed.targetPubkey] = parsed.score
+              }
+            }
+            if (Object.keys(updates).length > 0) {
+              const nextScores = {
+                ...(get().nip85CacheKey === activeCfg.cacheKey ? get().nip85Scores : {}),
+                ...updates,
+              }
+              set({ nip85Scores: nextScores, nip85CacheKey: activeCfg.cacheKey })
+              void saveNip85CacheToDb(activeCfg.cacheKey, nextScores)
+            }
+          })
+          .catch(() => {})
+          .finally(() => {
+            for (const pk of batch) {
+              inflightNip85Keys.delete(`${activeCfg.cacheKey}:${pk}`)
+            }
+            set({ nip85Loading: inflightNip85Keys.size > 0 })
+          })
+      }, 120)
+    }
 
-      set({ nip85Loading: true })
-      void nostrPool
-        .query(
-          [activeCfg.relayUrl],
-          {
-            kinds: [KIND_NIP85_USER_ASSERTION],
-            authors: [activeCfg.providerPubkey],
-            '#d': batch,
-            limit: batch.length * 2,
-          },
-          4000,
-        )
-        .then((evs) => {
-          const stillCfg = getCurrentNip85Config()
-          if (!stillCfg || stillCfg.cacheKey !== activeCfg.cacheKey) return
-          const updates: Record<string, Nip85TrustScore> = {}
-          for (const ev of evs) {
-            const parsed = parseNip85AssertionEvent(ev, activeCfg.providerPubkey)
-            if (!parsed) continue
-            const prev = updates[parsed.targetPubkey] ?? get().nip85Scores[parsed.targetPubkey]
-            if (!prev || parsed.score.updatedAt >= prev.updatedAt) {
-              updates[parsed.targetPubkey] = parsed.score
-            }
-          }
-          if (Object.keys(updates).length > 0) {
-            const nextScores = {
-              ...(get().nip85CacheKey === activeCfg.cacheKey ? get().nip85Scores : {}),
-              ...updates,
-            }
-            set({ nip85Scores: nextScores, nip85CacheKey: activeCfg.cacheKey })
-            void saveNip85CacheToDb(activeCfg.cacheKey, nextScores)
-          }
-        })
-        .catch(() => {})
-        .finally(() => {
-          for (const pk of batch) {
-            inflightNip85Keys.delete(`${activeCfg.cacheKey}:${pk}`)
-          }
-          set({ nip85Loading: false })
-        })
-    }, 120)
+    scheduleNip85Drain()
   },
 
   resetSession: () => {
+    refreshSessionToken += 1
+    activeRefreshPromise = null
+    activeRefreshOwner = null
     attemptedNip85Keys.clear()
     inflightNip85Keys.clear()
     nip85BatchQueue.clear()
@@ -625,6 +666,7 @@ export const useWotStore = create<WotState>((set, get) => ({
       clearTimeout(nip85BatchTimer)
       nip85BatchTimer = null
     }
+    void deleteAllNip85CacheFromDb()
     set({
       ownerPubkey: null,
       entries: {},

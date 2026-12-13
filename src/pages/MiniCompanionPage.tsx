@@ -103,6 +103,10 @@ export function MiniCompanionPage() {
   const dmEndRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
+    setActiveChatPeer(null)
+    setDmDraft('')
+    setDmError(null)
+    setComposeOpen(false)
     if (pubkey) {
       setChatMeta(loadChatMeta(pubkey))
     } else {
@@ -263,9 +267,9 @@ export function MiniCompanionPage() {
   }
 
   return (
-    <div className="h-dvh w-full max-w-[540px] mx-auto flex flex-col bg-fw-surface-0 text-fw-text border-x border-fw-outline-variant/60 overflow-hidden">
+    <div className="h-dvh w-full max-w-[540px] mx-auto flex flex-col bg-fw-surface-0 text-fw-text border-x border-fw-outline-variant/60 overflow-hidden pb-[env(safe-area-inset-bottom,0px)]">
       {/* Compact Header */}
-      <header className="px-3 py-2.5 border-b border-fw-outline-variant bg-fw-surface-0/95 backdrop-blur-md flex items-center justify-between gap-2 shrink-0">
+      <header className="fw-safe-top px-3 pb-2.5 pt-[max(0.625rem,env(safe-area-inset-top,0px))] border-b border-fw-outline-variant bg-fw-surface-0/95 backdrop-blur-md flex items-center justify-between gap-2 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <ThemeBrandLogo className="w-6 h-6 rounded-md shrink-0" />
           <span data-fw-brand="" className="font-bold text-sm truncate">

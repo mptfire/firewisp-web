@@ -35,7 +35,9 @@ import {
   useNostrStore,
 } from './useNostrStore'
 import { useSettingsStore } from './useSettingsStore'
+import { useScrupleStore } from './useScrupleStore'
 import { useWotStore } from './useWotStore'
+import { deleteAllNip85CacheFromDb } from '../nostr/wot'
 
 const SESSION_META_KEY = 'firewisp_auth_meta_v1'
 const ENCRYPTED_VAULT_KEY = 'firewisp_ncryptsec_vault_v1'
@@ -843,6 +845,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       writeMeta(null)
     }
     useSettingsStore.getState().removeAccountSettings(cleanPk)
+    useListsStore.getState().clearPublicCaches(cleanPk)
     clearChatMeta(cleanPk)
     clearSearchHistory(cleanPk)
     clearBookmarksForAccount(cleanPk)
@@ -900,9 +903,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     useGroupsStore.getState().resetGroups()
     useStatusStore.getState().resetStatuses()
     useWotStore.getState().resetSession()
+    useScrupleStore.getState().resetScrupleCache()
     for (const pk of knownPubkeys) {
       void useWotStore.getState().clearLocalCache(pk)
     }
+    void deleteAllNip85CacheFromDb()
     useSettingsStore.getState().clearAllAccountSettings()
     clearAllChatMeta()
     clearAllSearchHistory()

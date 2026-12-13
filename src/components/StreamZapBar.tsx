@@ -43,18 +43,19 @@ export function StreamZapBar({
   const externalZapWallet = useSettingsStore((s) => s.externalZapWallet)
   const preferredZapMethod = useSettingsStore((s) => s.preferredZapMethod)
   const relays = useSettingsStore((s) => s.relays)
+  const strictRelayOnly = useSettingsStore((s) => s.strictRelayOnly)
   const activeChatRelays = useLiveStore((s) => s.activeChatRelays)
 
   const zapRelays = useMemo(
     () =>
       [
         ...new Set([
-          FIREWISP_RELAY,
+          ...(strictRelayOnly ? [] : [FIREWISP_RELAY]),
           ...activeChatRelays,
           ...relays.filter((r) => r.read).map((r) => r.url),
         ]),
       ].slice(0, 8),
-    [activeChatRelays, relays],
+    [activeChatRelays, relays, strictRelayOnly],
   )
 
   const [amountInput, setAmountInput] = useState('21')
@@ -73,6 +74,7 @@ export function StreamZapBar({
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const scrupleCopyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const backfillTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const targetGenRef = useRef(0)
   const hasWebln = typeof window !== 'undefined' && Boolean(window.webln)
 
   const parsedAmount = parseInt(amountInput, 10)
@@ -80,6 +82,7 @@ export function StreamZapBar({
 
   // Reset invoice & transient state whenever the target stream / Watch With tab changes
   useEffect(() => {
+    targetGenRef.current += 1
     setInvoice(null)
     setQrDataUrl(null)
     setError(null)
@@ -92,6 +95,7 @@ export function StreamZapBar({
 
   useEffect(() => {
     return () => {
+      targetGenRef.current += 1
       if (paidTimerRef.current) clearTimeout(paidTimerRef.current)
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
       if (scrupleCopyTimerRef.current) clearTimeout(scrupleCopyTimerRef.current)
@@ -110,9 +114,13 @@ export function StreamZapBar({
       margin: 4,
       errorCorrectionLevel: 'L',
       color: { dark: '#000000', light: '#ffffff' },
-    }).then((url) => {
-      if (!cancelled) setQrDataUrl(url)
     })
+      .then((url) => {
+        if (!cancelled) setQrDataUrl(url)
+      })
+      .catch(() => {
+        if (!cancelled) setQrDataUrl(null)
+      })
     return () => {
       cancelled = true
     }
@@ -143,6 +151,9 @@ export function StreamZapBar({
 
   const handleZap = async (mode: 'nwc' | 'webln' | 'external' | 'qr') => {
     if (!lud16 || busyMode || validAmount < 1) return
+    const gen = targetGenRef.current
+    const targetName = recipientName
+    const zapAmt = validAmount
     setScrupleQrOpen(false)
     setError(null)
     setBusyMode(mode)
@@ -152,7 +163,7 @@ export function StreamZapBar({
           ? invoice
           : await requestZapInvoice({
               lud16,
-              amountSats: validAmount,
+              amountSats: zapAmt,
               recipientPubkey,
               eventId,
               eventATag,
@@ -160,6 +171,8 @@ export function StreamZapBar({
               relays: zapRelays,
               signer,
             })
+
+      if (gen !== targetGenRef.current) return
 
       if (mode === 'qr') {
         setInvoice(pr)
@@ -181,6 +194,8 @@ export function StreamZapBar({
       } else {
         await payInvoiceWithNwc(nwcUri, pr)
       }
+
+      if (gen !== targetGenRef.current) return
 
       if (eventATag) {
         const paidAt = Math.floor(Date.now() / 1000)
@@ -225,19 +240,23 @@ export function StreamZapBar({
       setInvoice(null)
       setQrDataUrl(null)
       setComment('')
-      setLastPaidSats(validAmount)
+      setLastPaidSats(zapAmt)
       useNostrStore
         .getState()
-        .setToast(`Zapped ${validAmount.toLocaleString()} sats to ${recipientName} ⚡`)
+        .setToast(`Zapped ${zapAmt.toLocaleString()} sats to ${targetName} ⚡`)
       if (paidTimerRef.current) clearTimeout(paidTimerRef.current)
       paidTimerRef.current = setTimeout(() => {
         paidTimerRef.current = null
         setLastPaidSats(null)
       }, 3500)
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      if (gen === targetGenRef.current) {
+        setError(err instanceof Error ? err.message : String(err))
+      }
     } finally {
-      setBusyMode(null)
+      if (gen === targetGenRef.current) {
+        setBusyMode(null)
+      }
     }
   }
 

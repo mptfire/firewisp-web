@@ -138,7 +138,7 @@ export const AnchoredPopover: React.FC<AnchoredPopoverProps> = ({
   useEffect(() => {
     if (!isOpen) return
 
-    const handleMouseDown = (e: MouseEvent) => {
+    const handlePointerDown = (e: PointerEvent) => {
       const target = e.target as Node | null
       if (!target) return
       if (popoverRef.current?.contains(target)) return
@@ -156,10 +156,10 @@ export const AnchoredPopover: React.FC<AnchoredPopoverProps> = ({
       }
     }
 
-    document.addEventListener('mousedown', handleMouseDown)
+    document.addEventListener('pointerdown', handlePointerDown)
     document.addEventListener('keydown', handleKeyDown, true)
     return () => {
-      document.removeEventListener('mousedown', handleMouseDown)
+      document.removeEventListener('pointerdown', handlePointerDown)
       document.removeEventListener('keydown', handleKeyDown, true)
     }
   }, [anchorRef, isOpen, onClose, restoreFocusOnEscape])

@@ -7,6 +7,7 @@ import {
   type UnsignedEvent,
 } from 'nostr-tools/pure'
 import * as nip44 from 'nostr-tools/nip44'
+import { isValidHex64 } from '../sanitize'
 import type { FireWispSigner } from './signer'
 
 export const KIND_DM_RUMOR = 14
@@ -84,16 +85,27 @@ export async function unwrapGiftWrap(
     return null
   }
 
-  const computedId = getEventHash(rumor)
+  let computedId: string
+  try {
+    computedId = getEventHash(rumor)
+  } catch {
+    return null
+  }
   if (rumor.id !== undefined && (typeof rumor.id !== 'string' || rumor.id !== computedId)) {
     return null
   }
 
   const pTag = rumor.tags?.find((t) => t[0] === 'p' && t[1])?.[1]?.toLowerCase()
-  if (!pTag) return null
+  if (!pTag || !isValidHex64(pTag)) return null
 
   const myPubkey = signer.pubkey.toLowerCase()
   const sender = seal.pubkey.toLowerCase()
+  if (
+    sender !== myPubkey &&
+    !rumor.tags?.some((t) => t[0] === 'p' && t[1]?.toLowerCase() === myPubkey)
+  ) {
+    return null
+  }
   const peerPubkey = sender === myPubkey ? pTag : sender
 
   return {

@@ -45,12 +45,19 @@ export function encodeVarint(n: number): number[] {
   return out
 }
 
+export const MAX_NEG_MSG_HEX_CHARS = 256_000
+export const MAX_NEG_RANGES_PER_FRAME = 2_000
+export const MAX_COLLECTED_NEED_IDS = 5_000
+
 export function decodeVarint(bytes: Uint8Array, offset: number): { value: number; next: number } {
   let acc = 0n
   let i = offset
   while (i < bytes.length) {
     const b = bytes[i++]!
     acc = (acc << 7n) | BigInt(b & 0x7f)
+    if (acc > BigInt(Number.MAX_SAFE_INTEGER)) {
+      throw new Error('Negentropy varint exceeds safe integer range')
+    }
     if ((b & 0x80) === 0) {
       return { value: Number(acc), next: i }
     }
@@ -280,6 +287,9 @@ export async function reconcileNegentropyMessage(
   localItems: readonly NegentropyItem[],
   hexMsg: string,
 ): Promise<{ nextMsgHex: string | null; needIds: string[]; haveIds: string[] }> {
+  if (hexMsg.length > MAX_NEG_MSG_HEX_CHARS) {
+    throw new Error('Negentropy message exceeds maximum frame size')
+  }
   const items = normalizeItems(localItems)
   const bytes = hexToBytes(hexMsg)
   if (bytes.length === 0 || bytes[0] !== NEGENTROPY_PROTOCOL_VERSION) {
@@ -290,12 +300,17 @@ export async function reconcileNegentropyMessage(
   let inLastTs = 0
   let outLastTs = 0
   let prevIndex = 0
+  let rangeCount = 0
   const out: number[] = [NEGENTROPY_PROTOCOL_VERSION]
   const needIds: string[] = []
   const haveIds: string[] = []
   let hasOutgoing = false
 
   while (offset < bytes.length) {
+    rangeCount += 1
+    if (rangeCount > MAX_NEG_RANGES_PER_FRAME) {
+      throw new Error('Negentropy frame exceeds maximum range count')
+    }
     const bRes = decodeBound(bytes, offset, inLastTs)
     offset = bRes.next
     inLastTs = bRes.lastTimestamp
@@ -399,6 +414,7 @@ export async function negentropySyncIds(params: {
   return new Promise((resolve) => {
     let settled = false
     let rounds = 0
+    let inFlight = false
     const collectedNeedIds = new Set<string>()
     let ws: WebSocket | null = null
 
@@ -472,18 +488,31 @@ export async function negentropySyncIds(params: {
           return
         }
         if (msg[0] === 'NEG-MSG' && typeof msg[2] === 'string') {
+          if (inFlight || rounds >= MAX_ROUNDS) return
+          inFlight = true
           rounds += 1
           void reconcileNegentropyMessage(localItems, msg[2])
             .then(({ nextMsgHex, needIds }) => {
-              for (const id of needIds) collectedNeedIds.add(id)
+              inFlight = false
+              for (const id of needIds) {
+                if (collectedNeedIds.size >= MAX_COLLECTED_NEED_IDS) break
+                collectedNeedIds.add(id)
+              }
               if (settled) return
-              if (nextMsgHex && rounds < MAX_ROUNDS && ws && ws.readyState === 1) {
+              if (
+                nextMsgHex &&
+                rounds < MAX_ROUNDS &&
+                collectedNeedIds.size < MAX_COLLECTED_NEED_IDS &&
+                ws &&
+                ws.readyState === 1
+              ) {
                 ws.send(JSON.stringify(['NEG-MSG', subId, nextMsgHex]))
               } else {
                 finish({ ok: true, needIds: [...collectedNeedIds] })
               }
             })
             .catch((err) => {
+              inFlight = false
               finish({
                 ok: false,
                 needIds: [...collectedNeedIds],

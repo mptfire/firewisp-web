@@ -16,6 +16,7 @@ import { useNostrStore } from './useNostrStore'
 import { useSettingsStore } from './useSettingsStore'
 
 const STATUS_COOLDOWN_MS = 60_000
+const MAX_STATUS_CACHE = 2_000
 const lastFetchedAt = new Map<string, number>()
 
 export interface StatusState {
@@ -84,11 +85,20 @@ export const useStatusStore = create<StatusState>((set, get) => ({
     }
 
     if (nextStatuses) {
+      const keys = Object.keys(nextStatuses)
+      if (keys.length > MAX_STATUS_CACHE) {
+        for (const oldKey of keys.slice(0, keys.length - MAX_STATUS_CACHE)) {
+          delete nextStatuses[oldKey]
+        }
+      }
       set({ statuses: nextStatuses })
     }
   },
 
   fetchStatusesForPubkeys: async (pubkeys) => {
+    const { readRelays } = getStatusRelays()
+    if (readRelays.length === 0) return
+
     const now = Date.now()
     const needed: string[] = []
     const seen = new Set<string>()
@@ -98,13 +108,15 @@ export const useStatusStore = create<StatusState>((set, get) => ({
       seen.add(pk)
       const prevFetch = lastFetchedAt.get(pk) ?? 0
       if (now - prevFetch < STATUS_COOLDOWN_MS) continue
+      if (lastFetchedAt.has(pk)) lastFetchedAt.delete(pk)
       lastFetchedAt.set(pk, now)
+      if (lastFetchedAt.size > MAX_STATUS_CACHE) {
+        const oldest = lastFetchedAt.keys().next().value
+        if (oldest !== undefined) lastFetchedAt.delete(oldest)
+      }
       needed.push(pk)
     }
     if (needed.length === 0) return
-
-    const { readRelays } = getStatusRelays()
-    if (readRelays.length === 0) return
 
     const batches: string[][] = []
     for (let i = 0; i < needed.length; i += 80) {

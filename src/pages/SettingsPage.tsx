@@ -100,15 +100,35 @@ const GROUP_HEADER_BARS: Record<
   },
 }
 
-function SettingsGroupBanner({ group }: { group: SettingsGroupAccent }) {
+function SettingsGroupBanner({
+  group,
+  isOpen,
+  onToggle,
+}: {
+  group: SettingsGroupAccent
+  isOpen: boolean
+  onToggle: (group: SettingsGroupAccent) => void
+}) {
   const cfg = GROUP_HEADER_BARS[group]
   return (
-    <div className="px-4 py-2 bg-fw-surface-1/60 flex items-center gap-2">
-      <span aria-hidden="true" className={`w-2 h-2 rounded-full ${cfg.barClass}`} />
-      <h2 className={`text-[11px] font-bold uppercase tracking-wider ${cfg.textClass}`}>
-        {cfg.title}
-      </h2>
-    </div>
+    <button
+      type="button"
+      aria-expanded={isOpen}
+      onClick={() => onToggle(group)}
+      className="w-full px-4 py-2.5 bg-fw-surface-1/60 hover:bg-fw-surface-2/70 transition flex items-center justify-between gap-2 text-left cursor-pointer"
+    >
+      <div className="flex items-center gap-2 min-w-0">
+        <span aria-hidden="true" className={`w-2 h-2 rounded-full shrink-0 ${cfg.barClass}`} />
+        <h2 className={`text-[11px] font-bold uppercase tracking-wider ${cfg.textClass}`}>
+          {cfg.title}
+        </h2>
+      </div>
+      <ChevronDown
+        className={`w-4 h-4 text-fw-muted transition-transform shrink-0 ${
+          isOpen ? 'rotate-180' : ''
+        }`}
+      />
+    </button>
   )
 }
 
@@ -158,7 +178,15 @@ export function SettingsPage() {
   const [wordListBusy, setWordListBusy] = useState(false)
   const [wordListStatus, setWordListStatus] = useState<{ ok: boolean; text: string } | null>(null)
   const [activeGroup, setActiveGroup] = useState<SettingsGroupId>('all')
-  const [openSections, setOpenSections] = useState<Record<string, boolean>>({ appearance: true })
+  const [openGroups, setOpenGroups] = useState<Record<SettingsGroupAccent, boolean>>({
+    interface: true,
+    network: true,
+    safety: true,
+    apps: true,
+  })
+  const toggleGroup = (group: SettingsGroupAccent) =>
+    setOpenGroups((prev) => ({ ...prev, [group]: !prev[group] }))
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>({})
   const toggleSection = (id: string) =>
     setOpenSections((prev) => ({ ...prev, [id]: !prev[id] }))
   const showGroup = (group: SettingsGroupAccent) =>
@@ -630,7 +658,13 @@ export function SettingsPage() {
               type="button"
               role="tab"
               aria-selected={active}
-              onClick={() => setActiveGroup(pill.id)}
+              onClick={() => {
+                const nextGroup = pill.id
+                setActiveGroup(nextGroup)
+                if (nextGroup !== 'all') {
+                  setOpenGroups((prev) => (prev[nextGroup] ? prev : { ...prev, [nextGroup]: true }))
+                }
+              }}
               className={`px-2.5 py-1 rounded-full border text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer ${
                 active
                   ? 'bg-fw-primary-container border-fw-primary text-fw-text'
@@ -649,22 +683,27 @@ export function SettingsPage() {
       {/* Group 1: Interface & Personalization */}
       {showGroup('interface') && (
         <>
-          <SettingsGroupBanner group="interface" />
-
-          {/* Appearance (5 themes + Ember Light + 6 paired accents) */}
-          <AppearanceSection
-            isOpen={Boolean(openSections['appearance'])}
-            onToggle={toggleSection}
+          <SettingsGroupBanner
+            group="interface"
+            isOpen={openGroups.interface}
+            onToggle={toggleGroup}
           />
+          {openGroups.interface && (
+            <>
+              {/* Appearance (5 themes + Ember Light + 6 paired accents) */}
+              <AppearanceSection
+                isOpen={Boolean(openSections['appearance'])}
+                onToggle={toggleSection}
+              />
 
-          {/* Unified Language & Note Translation */}
-          <TranslationSection
-            isOpen={Boolean(openSections['language-translation'])}
-            onToggle={toggleSection}
-          />
+              {/* Unified Language & Note Translation */}
+              <TranslationSection
+                isOpen={Boolean(openSections['language-translation'])}
+                onToggle={toggleSection}
+              />
 
-          {/* Optional Feed Tabs */}
-          <SettingsSection
+              {/* Optional Feed Tabs */}
+              <SettingsSection
             id="feed-tabs"
             title="Feed Tabs"
             icon={LayoutGrid}
@@ -1143,16 +1182,23 @@ export function SettingsPage() {
           />
         </label>
       </SettingsSection>
+            </>
+          )}
         </>
       )}
 
       {/* Group 2: Network, Media & Zaps */}
       {showGroup('network') && (
         <>
-          <SettingsGroupBanner group="network" />
-
-          {/* Relays */}
-          <SettingsSection
+          <SettingsGroupBanner
+            group="network"
+            isOpen={openGroups.network}
+            onToggle={toggleGroup}
+          />
+          {openGroups.network && (
+            <>
+              {/* Relays */}
+              <SettingsSection
             id="relays"
             title="Nostr Relays"
             icon={Radio}
@@ -1479,16 +1525,23 @@ export function SettingsPage() {
           <WalletSection isOpen={Boolean(openSections['wallet'])} onToggle={toggleSection} />
 
           <PowSection isOpen={Boolean(openSections['pow'])} onToggle={toggleSection} />
+            </>
+          )}
         </>
       )}
 
       {/* Group 3: Trust, Safety & Data */}
       {showGroup('safety') && (
         <>
-          <SettingsGroupBanner group="safety" />
-
-          {/* Web of Trust (WoT) */}
-          <SettingsSection
+          <SettingsGroupBanner
+            group="safety"
+            isOpen={openGroups.safety}
+            onToggle={toggleGroup}
+          />
+          {openGroups.safety && (
+            <>
+              {/* Web of Trust (WoT) */}
+              <SettingsSection
             id="wot"
             title="Web of Trust (WoT)"
             icon={ShieldCheck}
@@ -3065,16 +3118,26 @@ export function SettingsPage() {
           </div>
         )}
       </SettingsSection>
+            </>
+          )}
         </>
       )}
 
       {/* Group 4: Apps & Info */}
       {showGroup('apps') && (
         <>
-          <SettingsGroupBanner group="apps" />
-          {/* Fire Wisp for Android */}
-          <AndroidSection isOpen={Boolean(openSections['android'])} onToggle={toggleSection} />
-          <AboutSection isOpen={Boolean(openSections['about'])} onToggle={toggleSection} />
+          <SettingsGroupBanner
+            group="apps"
+            isOpen={openGroups.apps}
+            onToggle={toggleGroup}
+          />
+          {openGroups.apps && (
+            <>
+              {/* Fire Wisp for Android */}
+              <AndroidSection isOpen={Boolean(openSections['android'])} onToggle={toggleSection} />
+              <AboutSection isOpen={Boolean(openSections['about'])} onToggle={toggleSection} />
+            </>
+          )}
         </>
       )}
     </div>

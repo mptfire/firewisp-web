@@ -42,7 +42,11 @@ export function fetchQuotedEventOnce(eventId: string, bech32?: string): Promise<
     return Promise.resolve()
   }
 
-  const hints = bech32 ? extractNeventHintsFromBech32(bech32) : { relays: [] as string[] }
+  const settings = useSettingsStore.getState()
+  const hints =
+    !settings.strictRelayOnly && bech32
+      ? extractNeventHintsFromBech32(bech32)
+      : { relays: [] as string[] }
   const safeHintRelays = hints.relays
     .map((r) => sanitizeOutboxRelayUrl(r))
     .filter((r): r is string => Boolean(r))
@@ -52,9 +56,11 @@ export function fetchQuotedEventOnce(eventId: string, bech32?: string): Promise<
   const relays = [
     ...new Set([
       ...safeHintRelays,
-      ...useSettingsStore.getState().getReadRelays(),
+      ...settings.getReadRelays(),
       ...store.userReadRelays,
-      ...DEFAULT_RELAYS.filter((r) => r.read).map((r) => r.url),
+      ...(settings.strictRelayOnly
+        ? []
+        : DEFAULT_RELAYS.filter((r) => r.read).map((r) => r.url)),
     ]),
   ].slice(0, 10)
 
@@ -211,7 +217,7 @@ export const ChatQuotedNoteCard = memo(function ChatQuotedNoteCard({
   const authorName =
     authorProfile?.display_name || authorProfile?.name || `${quoted.pubkey.slice(0, 10)}…`
   const cleanedText = quoted.content
-    .replace(/https?:\/\/\S+\.(?:png|jpe?g|gif|webp|avif|mp4|webm|mov|m4v)([?#]\S*)?/gi, '')
+    .replace(/https?:\/\/\S+\.(?:png|jpe?g|gif|webp|avif|jxl|mp4|webm|mov|m4v)([?#]\S*)?/gi, '')
     .trim()
   const displayText = cleanedText || (firstImage || firstVideo || firstYoutube ? '' : quoted.content)
 

@@ -291,7 +291,7 @@ export interface ListsState {
   deletedCoords: Record<string, number>
 
   fetchOwnLists: (pubkey: string) => Promise<void>
-  clearPublicCaches: () => void
+  clearPublicCaches: (pubkey?: string) => void
   createList: (name: string, isPrivate?: boolean) => Promise<FollowSet | null>
   renameList: (dTag: string, newName: string) => Promise<boolean>
   deleteList: (dTag: string) => Promise<boolean>
@@ -922,9 +922,13 @@ export const useListsStore = create<ListsState>((set, get) => ({
         void enqueueListMutation(FAVORITES_LIST_DTAG, async () => {
           const baseline = favoritePublishBaseline
           favoritePublishBaseline = undefined
+          const resolvers = favoritePendingResolvers.splice(0)
+          const resolveThisBatch = (ok: boolean) => {
+            for (const fn of resolvers) fn(ok)
+          }
           const current = get().lists[FAVORITES_LIST_DTAG]
           if (!current || useAuthStore.getState().pubkey?.toLowerCase() !== pk) {
-            resolvePendingFavorites(false)
+            resolveThisBatch(false)
             return false
           }
           try {
@@ -939,16 +943,30 @@ export const useListsStore = create<ListsState>((set, get) => ({
               basePrivateTags: baseline?.rawPrivateTags,
             })
             if (useAuthStore.getState().pubkey?.toLowerCase() !== pk) {
-              resolvePendingFavorites(false)
+              resolveThisBatch(false)
               return false
             }
-            const nextLists = { ...get().lists, [FAVORITES_LIST_DTAG]: list }
+            const newestOptimistic = get().lists[FAVORITES_LIST_DTAG]
+            const mergedList =
+              favoritePublishTimer !== null && newestOptimistic
+                ? {
+                    ...newestOptimistic,
+                    createdAt: list.createdAt,
+                    eventId: list.eventId,
+                    rawPublicTags: list.rawPublicTags,
+                    rawPrivateTags: list.rawPrivateTags,
+                  }
+                : list
+            const nextLists = { ...get().lists, [FAVORITES_LIST_DTAG]: mergedList }
             savePublicListsCache(pk, nextLists)
             set({ lists: nextLists })
-            resolvePendingFavorites(true)
+            resolveThisBatch(true)
             return true
           } catch (err) {
-            if (useAuthStore.getState().pubkey?.toLowerCase() === pk) {
+            if (
+              favoritePublishTimer === null &&
+              useAuthStore.getState().pubkey?.toLowerCase() === pk
+            ) {
               set((s) => {
                 const nextLists = { ...s.lists }
                 if (baseline) {
@@ -962,7 +980,7 @@ export const useListsStore = create<ListsState>((set, get) => ({
             useNostrStore
               .getState()
               .setToast(err instanceof Error ? err.message : 'Failed to update Favorites list')
-            resolvePendingFavorites(false)
+            resolveThisBatch(false)
             return false
           }
         })
@@ -1302,11 +1320,27 @@ export const useListsStore = create<ListsState>((set, get) => ({
     })
   },
 
-  clearPublicCaches: () => {
+  clearPublicCaches: (pubkey?: string) => {
     if (typeof localStorage === 'undefined') return
+    const targetPk = pubkey?.trim().toLowerCase()
     try {
-      localStorage.removeItem(PUBLIC_LISTS_CACHE_KEY)
-      localStorage.removeItem(PUBLIC_SETS_CACHE_KEY)
+      if (!targetPk) {
+        localStorage.removeItem(PUBLIC_LISTS_CACHE_KEY)
+        localStorage.removeItem(PUBLIC_SETS_CACHE_KEY)
+        return
+      }
+      for (const key of [PUBLIC_LISTS_CACHE_KEY, PUBLIC_SETS_CACHE_KEY]) {
+        const raw = localStorage.getItem(key)
+        if (!raw) continue
+        try {
+          const parsed = JSON.parse(raw) as { pubkey?: unknown }
+          if (typeof parsed.pubkey === 'string' && parsed.pubkey.toLowerCase() === targetPk) {
+            localStorage.removeItem(key)
+          }
+        } catch {
+          // ignore malformed cache
+        }
+      }
     } catch {
       // ignore storage errors
     }

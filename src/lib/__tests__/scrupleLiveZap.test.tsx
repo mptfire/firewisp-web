@@ -2,6 +2,7 @@
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
+import { bech32m } from '@scure/base'
 import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NoteCard } from '../../components/NoteCard'
@@ -29,10 +30,13 @@ vi.mock('qrcode', () => ({
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-const VALID_MAINNET_P = `xsl1p${'q'.repeat(42)}`
-const VALID_MAINNET_Z = `xsl1z${'r'.repeat(48)}`
-const VALID_TESTNET = `txsl1p${'s'.repeat(42)}`
-const VALID_DEVNET = `dxsl1p${'t'.repeat(42)}`
+const makeScrupleBech32 = (hrp: 'xsl' | 'txsl' | 'dxsl', fillByte: number) =>
+  bech32m.encode(hrp, bech32m.toWords(new Uint8Array(32).fill(fillByte)), 120)
+
+const VALID_MAINNET_P = makeScrupleBech32('xsl', 0x11)
+const VALID_MAINNET_Z = makeScrupleBech32('xsl', 0x22)
+const VALID_TESTNET = makeScrupleBech32('txsl', 0x33)
+const VALID_DEVNET = makeScrupleBech32('dxsl', 0x44)
 
 describe('Scruple NIP-A3 payment targets & Live Stream LNQR/SQR bar', () => {
   let container: HTMLDivElement | null = null
@@ -76,6 +80,10 @@ describe('Scruple NIP-A3 payment targets & Live Stream LNQR/SQR bar', () => {
     expect(sanitizeScrupleAddress('javascript:alert(1)')).toBeNull()
     expect(sanitizeScrupleAddress('xsl1tooShort')).toBeNull()
     expect(sanitizeScrupleAddress('')).toBeNull()
+    // 1-character Bech32m checksum typo must fail validation
+    const lastChar = VALID_MAINNET_P.slice(-1)
+    const mutatedTypo = VALID_MAINNET_P.slice(0, -1) + (lastChar === 'q' ? 'p' : 'q')
+    expect(sanitizeScrupleAddress(mutatedTypo)).toBeNull()
 
     expect(
       extractScrupleAddressFromText(`Tips welcome! Scruple: ${VALID_MAINNET_P} #nostr`),

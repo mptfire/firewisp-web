@@ -81,6 +81,7 @@ export function BlossomImage({
       authorPubkey,
       userServers: settings.blossomServers,
       readRelays,
+      strictRelayOnly: settings.strictRelayOnly,
     })
     if (recovered) {
       const nextUrl = URL.createObjectURL(recovered.blob)
@@ -109,6 +110,7 @@ export function BlossomImage({
   }
 
   const host = formatBlossomHost(src) || 'media host'
+  const isJxl = /\.jxl(?:[?#].*)?$/i.test(src)
 
   if (status === 'recovering') {
     return (
@@ -130,7 +132,16 @@ export function BlossomImage({
       >
         <ImageOff className="w-5 h-5 text-fw-muted" />
         <p className="text-fw-text-secondary">
-          <span className="font-mono">{host}</span> doesn&apos;t have this image anymore
+          {isJxl ? (
+            <>
+              JPEG XL (<span className="font-mono">.jxl</span>) unavailable on{' '}
+              <span className="font-mono">{host}</span> or unsupported by this browser
+            </>
+          ) : (
+            <>
+              <span className="font-mono">{host}</span> doesn&apos;t have this image anymore
+            </>
+          )}
         </p>
         <div className="flex items-center gap-2">
           <button

@@ -1319,7 +1319,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       })
     }
     const nextNwc = loadStoredNwc(targetPk)
-    let nextRelays = get().relays
+    let nextRelays: RelayEntry[] = DEFAULT_RELAYS.map((r) => ({ ...r }))
     if (targetPk) {
       const saved = sanitizeStoredRelayEntries(loadAllAccountRelays()[targetPk])
       if (saved) nextRelays = saved
@@ -1383,12 +1383,21 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     }
     set({
       activeAccountPubkey: null,
+      relays: DEFAULT_RELAYS.map((r) => ({ ...r })),
+      blossomServers: [...DEFAULT_BLOSSOM_SERVERS],
+      blossomCustomized: false,
       mutedPubkeys: [],
       mutedHashtags: [],
       mutedWords: [],
       privateMutedPubkeys: [],
       privateMutedHashtags: [],
       privateMutedWords: [],
+      subscribedWordLists: [],
+      pinnedListTabs: [],
+      feedDropdownListOverrides: {},
+      nip85Enabled: false,
+      nip85ProviderPubkey: '',
+      nip85RelayUrl: '',
       nwcUri: '',
       archivalRelay: '',
     })

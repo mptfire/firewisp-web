@@ -652,13 +652,16 @@ export function LiveStreamPage() {
     setHostScrupleFromNipA3(null)
     if (!activeHostPubkey) return
     let active = true
-    const extraRelays = focusedRelaysKey ? focusedRelaysKey.split(',').filter(Boolean) : []
+    const settings = useSettingsStore.getState()
+    const extraRelays =
+      !settings.strictRelayOnly && focusedRelaysKey
+        ? focusedRelaysKey.split(',').filter(Boolean)
+        : []
     const lookupRelays = [
       ...new Set([
-        FIREWISP_RELAY,
+        ...(settings.strictRelayOnly ? [] : [FIREWISP_RELAY, ...LIVE_DISCOVERY_RELAYS]),
         ...extraRelays,
-        ...LIVE_DISCOVERY_RELAYS,
-        ...useSettingsStore.getState().getReadRelays(),
+        ...settings.getReadRelays(),
         ...useNostrStore.getState().userReadRelays,
       ]),
     ].slice(0, 10)

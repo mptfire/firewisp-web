@@ -2476,7 +2476,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
           .replace(/nostr:[0-9a-z]+/gi, '')
           .trim()
         const hasMedia =
-          /https?:\/\/[^\s]+\.(png|jpe?g|gif|webp|avif|mp4|webm|mov)/i.test(ev.content) ||
+          /https?:\/\/[^\s]+\.(png|jpe?g|gif|webp|avif|jxl|mp4|webm|mov)/i.test(ev.content) ||
           /youtu(?:\.be|be\.com)/i.test(ev.content)
         return textOnly.length >= minChars || hasMedia
       }
@@ -4565,6 +4565,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         const ownDmRelays = extractDmRelayUrls(evs)
         if (ownDmRelays.length === 0) return
         set({ userDmRelays: ownDmRelays })
+        if (useSettingsStore.getState().strictRelayOnly) return
         const extraRelays = ownDmRelays.filter((url) => !baseSet.has(url))
         if (extraRelays.length > 0 && active) {
           extraSub = nostrPool.subscribe(extraRelays, filter, { onevent: handleWrap })
@@ -4930,7 +4931,11 @@ export const useNostrStore = create<NostrState>((set, get) => ({
 
     const settings = useSettingsStore.getState()
     const writeRelays = normalizeRelayUrls(
-      [...settings.getWriteRelays(), ...get().userWriteRelays, FIREWISP_RELAY],
+      [
+        ...settings.getWriteRelays(),
+        ...get().userWriteRelays,
+        ...(settings.strictRelayOnly ? [] : [FIREWISP_RELAY]),
+      ],
       12,
     )
     const results = await nostrPool.publish(writeRelays, signed, {
@@ -4957,7 +4962,11 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     try {
       const settings = useSettingsStore.getState()
       const relays = normalizeRelayUrls(
-        [FIREWISP_RELAY, ...settings.getReadRelays(), ...get().userReadRelays],
+        [
+          ...(settings.strictRelayOnly ? [] : [FIREWISP_RELAY]),
+          ...settings.getReadRelays(),
+          ...get().userReadRelays,
+        ],
         10,
       )
       if (relays.length === 0) return
@@ -5007,7 +5016,9 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         const extraRelays = normalizeRelayUrls(
           [
             ...relays,
-            ...missingRefs.map((r) => r.relay).filter((r): r is string => Boolean(r)),
+            ...(settings.strictRelayOnly
+              ? []
+              : missingRefs.map((r) => r.relay).filter((r): r is string => Boolean(r))),
           ],
           12,
         )
@@ -5607,6 +5618,9 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     if (!cleanText) {
       throw new Error('Message cannot be empty')
     }
+    if (containsNsecSecret(cleanText)) {
+      throw new Error(NSEC_BLOCK_MESSAGE)
+    }
     const cleanRecipient = recipientPubkey.toLowerCase()
     const myPubkey = signer.pubkey.toLowerCase()
     const { recipientWrap, selfWrap, dm } = await createGiftWrappedDm(
@@ -5614,67 +5628,72 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       cleanRecipient,
       cleanText,
     )
-    const writeRelays = [...new Set([...useSettingsStore.getState().getWriteRelays(), ...get().userWriteRelays])]
-    const readRelays = [...new Set([...useSettingsStore.getState().getReadRelays(), ...get().userReadRelays])].slice(0, 6)
+    const settings = useSettingsStore.getState()
+    const writeRelays = [...new Set([...settings.getWriteRelays(), ...get().userWriteRelays])]
+    const readRelays = [...new Set([...settings.getReadRelays(), ...get().userReadRelays])].slice(0, 6)
 
     // Resolve recipient's and sender's NIP-17 kind-10050 DM inbox relays, with recipient NIP-65 fallback
     let recipientRelays: string[] = []
     let ownDmRelays = get().userDmRelays
-    try {
-      const [recipientEvents, selfEvents] = await Promise.all([
-        nostrPool
-          .query(readRelays, { kinds: [KIND_DM_RELAYS], authors: [cleanRecipient], limit: 2 }, 2500)
-          .catch(() => [] as Event[]),
-        ownDmRelays.length > 0
-          ? Promise.resolve([] as Event[])
-          : nostrPool
-              .query(readRelays, { kinds: [KIND_DM_RELAYS], authors: [myPubkey], limit: 2 }, 2500)
-              .catch(() => [] as Event[]),
-      ])
-      const resolvedRecipient = extractDmRelayUrls(recipientEvents)
-      if (resolvedRecipient.length > 0) {
-        recipientRelays = resolvedRecipient
-      } else {
-        // Fall back to recipient NIP-65 kind:10002 read relays, then write relays
-        let nip65: CachedRelayList | null = get().relayLists[cleanRecipient] ?? null
-        if (!nip65) {
-          const nip65Events = await nostrPool
-            .query(readRelays, { kinds: [10002], authors: [cleanRecipient], limit: 2 }, 2500)
-            .catch(() => [] as Event[])
-          const latestNip65 = pickLatestReplaceable(
-            nip65Events.filter(
-              (ev) => ev.kind === 10002 && ev.pubkey.toLowerCase() === cleanRecipient,
-            ),
-          )
-          if (latestNip65) {
-            nip65 = parseNip65RelayListEvent(latestNip65)
+    if (!settings.strictRelayOnly) {
+      try {
+        const [recipientEvents, selfEvents] = await Promise.all([
+          nostrPool
+            .query(readRelays, { kinds: [KIND_DM_RELAYS], authors: [cleanRecipient], limit: 2 }, 2500)
+            .catch(() => [] as Event[]),
+          ownDmRelays.length > 0
+            ? Promise.resolve([] as Event[])
+            : nostrPool
+                .query(readRelays, { kinds: [KIND_DM_RELAYS], authors: [myPubkey], limit: 2 }, 2500)
+                .catch(() => [] as Event[]),
+        ])
+        const resolvedRecipient = extractDmRelayUrls(recipientEvents)
+        if (resolvedRecipient.length > 0) {
+          recipientRelays = resolvedRecipient
+        } else {
+          // Fall back to recipient NIP-65 kind:10002 read relays, then write relays
+          let nip65: CachedRelayList | null = get().relayLists[cleanRecipient] ?? null
+          if (!nip65) {
+            const nip65Events = await nostrPool
+              .query(readRelays, { kinds: [10002], authors: [cleanRecipient], limit: 2 }, 2500)
+              .catch(() => [] as Event[])
+            const latestNip65 = pickLatestReplaceable(
+              nip65Events.filter(
+                (ev) => ev.kind === 10002 && ev.pubkey.toLowerCase() === cleanRecipient,
+              ),
+            )
+            if (latestNip65) {
+              nip65 = parseNip65RelayListEvent(latestNip65)
+            }
+          }
+          if (nip65) {
+            const candidates = [...nip65.read, ...nip65.write]
+              .map((u) => sanitizePublicRelayUrl(u))
+              .filter((u): u is string => Boolean(u))
+            const deduped = [...new Set(candidates)].slice(0, 6)
+            if (deduped.length > 0) {
+              recipientRelays = deduped
+            }
           }
         }
-        if (nip65) {
-          const candidates = [...nip65.read, ...nip65.write]
-            .map((u) => sanitizePublicRelayUrl(u))
-            .filter((u): u is string => Boolean(u))
-          const deduped = [...new Set(candidates)].slice(0, 6)
-          if (deduped.length > 0) {
-            recipientRelays = deduped
+        if (ownDmRelays.length === 0 && selfEvents.length > 0) {
+          const resolvedOwn = extractDmRelayUrls(selfEvents)
+          if (resolvedOwn.length > 0) {
+            ownDmRelays = resolvedOwn
+            set({ userDmRelays: resolvedOwn })
           }
         }
+      } catch {
+        // Fallback cleanly to writeRelays
       }
-      if (ownDmRelays.length === 0 && selfEvents.length > 0) {
-        const resolvedOwn = extractDmRelayUrls(selfEvents)
-        if (resolvedOwn.length > 0) {
-          ownDmRelays = resolvedOwn
-          set({ userDmRelays: resolvedOwn })
-        }
-      }
-    } catch {
-      // Fallback cleanly to writeRelays
     }
     if (recipientRelays.length === 0) {
       recipientRelays = writeRelays
     }
 
-    const selfTargets = [...new Set([...writeRelays, ...ownDmRelays])].slice(0, 10)
+    const selfTargets = settings.strictRelayOnly
+      ? [...new Set(writeRelays)].slice(0, 10)
+      : [...new Set([...writeRelays, ...ownDmRelays])].slice(0, 10)
     const [recipientResults] = await Promise.all([
       nostrPool.publish(recipientRelays, recipientWrap),
       nostrPool.publish(selfTargets, selfWrap),
@@ -5698,7 +5717,11 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       throw new Error('Sign in with a signing method (NIP-07, Bunker, or key) to publish DM relays')
     }
     const settings = useSettingsStore.getState()
-    const defaults = [...settings.getReadRelays(), ...get().userReadRelays, FIREWISP_RELAY]
+    const defaults = [
+      ...settings.getReadRelays(),
+      ...get().userReadRelays,
+      ...(settings.strictRelayOnly ? [] : [FIREWISP_RELAY]),
+    ]
     const candidates = (relayUrls && relayUrls.length > 0 ? relayUrls : defaults)
       .map((u) => sanitizePublicRelayUrl(u))
       .filter((u): u is string => Boolean(u))
