@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import type { Event } from 'nostr-tools/pure'
 import { ArrowLeft, Loader2, Radio, Search, ShieldCheck } from 'lucide-react'
@@ -82,6 +82,38 @@ export function ThreadPage() {
   const [fallbackRelaysTried, setFallbackRelaysTried] = useState<string[]>([])
   const [sweeping, setSweeping] = useState(false)
   const [sweepResult, setSweepResult] = useState<{ checked: number; found: number } | null>(null)
+  const focusNoteRef = useRef<HTMLDivElement | null>(null)
+  const userScrolledRef = useRef(false)
+
+  useEffect(() => {
+    userScrolledRef.current = false
+    if (typeof window === 'undefined') return
+    const markUserScrolled = () => {
+      userScrolledRef.current = true
+    }
+    window.addEventListener('wheel', markUserScrolled, { passive: true, once: true })
+    window.addEventListener('touchmove', markUserScrolled, { passive: true, once: true })
+    window.addEventListener('keydown', markUserScrolled, { passive: true, once: true })
+    return () => {
+      window.removeEventListener('wheel', markUserScrolled)
+      window.removeEventListener('touchmove', markUserScrolled)
+      window.removeEventListener('keydown', markUserScrolled)
+    }
+  }, [eventId])
+
+  useEffect(() => {
+    if (!focusEvent || !(rootEvent || parentEvent) || userScrolledRef.current) return
+    if (typeof requestAnimationFrame !== 'function') {
+      focusNoteRef.current?.scrollIntoView({ behavior: 'auto', block: 'start' })
+      return
+    }
+    const rafId = requestAnimationFrame(() => {
+      if (!userScrolledRef.current) {
+        focusNoteRef.current?.scrollIntoView({ behavior: 'auto', block: 'start' })
+      }
+    })
+    return () => cancelAnimationFrame(rafId)
+  }, [eventId, focusEvent, rootEvent, parentEvent])
 
   useEffect(() => {
     if (!eventId) return
@@ -504,7 +536,11 @@ export function ThreadPage() {
                 </button>
               </div>
             )}
-          <div className="bg-fw-primary-container/45 border-l-2 border-l-fw-primary">
+          <div
+            ref={focusNoteRef}
+            data-focus-note={eventId}
+            className="bg-fw-primary-container/45 border-l-2 border-l-fw-primary scroll-mt-20"
+          >
             <NoteCard event={focusEvent} hideParentPreview={Boolean(parentEvent || rootEvent)} />
           </div>
           <Composer

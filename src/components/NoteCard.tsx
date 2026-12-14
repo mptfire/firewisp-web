@@ -86,7 +86,9 @@ import { ReactionEmote } from './ReactionEmote'
 import { SongLinkCard } from './SongLinkCard'
 import { WotBadge } from './WotBadge'
 import { YouTubeCard } from './YouTubeCard'
+import { Nip88PollCard } from './Nip88PollCard'
 import { ZapPollCard } from './ZapPollCard'
+import { KIND_POLL } from '../lib/nostr/nip88Polls'
 import { KIND_ZAP_POLL } from '../lib/nostr/zapPolls'
 
 const ZapModal = lazy(() => import('./ZapModal').then((m) => ({ default: m.ZapModal })))
@@ -1734,6 +1736,8 @@ export const NoteCard = memo(function NoteCard({
               {altPreview}
             </div>
           )}
+
+          {event.kind === KIND_POLL && <Nip88PollCard event={event} />}
 
           {event.kind === KIND_ZAP_POLL && (
             <ZapPollCard

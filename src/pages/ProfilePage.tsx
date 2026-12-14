@@ -719,7 +719,7 @@ export function ProfilePage() {
         const [evs, metaProfileEvs, contactEvs, pinEvs, reactEvs] = await Promise.all([
           nostrPool.queryFast(
             queryRelays,
-            { kinds: [1, 6, 20, 21, 22, 6969], authors: [hexPubkey], limit: 100 },
+            { kinds: [1, 6, 20, 21, 22, 1068, 6969], authors: [hexPubkey], limit: 100 },
             { maxWaitMs: 3500, eoseGraceMs: 350, signal },
           ),
           nostrPool.queryFast(
@@ -796,7 +796,7 @@ export function ProfilePage() {
               .queryFast(
                 queryRelays,
                 {
-                  kinds: [1, 20, 21, 22, 6969],
+                  kinds: [1, 20, 21, 22, 1068, 6969],
                   ids: missingReactTargets,
                   limit: missingReactTargets.length,
                 },
@@ -838,7 +838,7 @@ export function ProfilePage() {
               .queryFast(
                 queryRelays,
                 {
-                  kinds: [1, 20, 21, 22, 6969],
+                  kinds: [1, 20, 21, 22, 1068, 6969],
                   ids: missingPinIds,
                   limit: missingPinIds.length,
                 },
@@ -1073,7 +1073,7 @@ export function ProfilePage() {
       const targetRelays = profileRelays.length > 0 ? profileRelays : readRelays
       const older = await nostrPool.queryFast(
         targetRelays,
-        { kinds: [1, 6, 20, 21, 22, 6969], authors: [hexPubkey], until: oldest - 1, limit: 60 },
+        { kinds: [1, 6, 20, 21, 22, 1068, 6969], authors: [hexPubkey], until: oldest - 1, limit: 60 },
         { maxWaitMs: 3500, eoseGraceMs: 350, signal },
       )
       if (signal?.aborted || loadGenRef.current !== gen) return
@@ -1268,7 +1268,7 @@ export function ProfilePage() {
     void nostrPool
       .queryFast(
         targetRelays,
-        { kinds: [1, 20, 21, 22, 6969], ids: missingIds, limit: missingIds.length },
+        { kinds: [1, 20, 21, 22, 1068, 6969], ids: missingIds, limit: missingIds.length },
         { maxWaitMs: 3200, eoseGraceMs: 300, signal },
       )
       .then((evs) => {
@@ -1323,7 +1323,7 @@ export function ProfilePage() {
         if (missingIds.length > 0 && targetRelays.length > 0) {
           const noteEvs = await nostrPool.queryFast(
             targetRelays,
-            { kinds: [1, 20, 21, 22, 6969], ids: missingIds, limit: missingIds.length },
+            { kinds: [1, 20, 21, 22, 1068, 6969], ids: missingIds, limit: missingIds.length },
             { maxWaitMs: 3500, eoseGraceMs: 300, signal },
           )
           if (!active || signal?.aborted || loadGenRef.current !== gen) return
