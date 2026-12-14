@@ -64,12 +64,12 @@ export function parseZapPollEvent(ev: Event | null | undefined): ParsedZapPoll |
     const key = tag[0]
 
     if (key === 'poll_option' && typeof tag[1] === 'string' && typeof tag[2] === 'string') {
+      if (options.length >= 10) continue
       const id = tag[1].trim()
       const label = tag[2].trim().slice(0, 120)
       if (!id || !label || seenOptionIds.has(id)) continue
       seenOptionIds.add(id)
       options.push({ id, label })
-      if (options.length >= 10) continue
     } else if (key === 'value_minimum' && valueMinimum === null) {
       valueMinimum = parsePositiveIntTag(tag[1])
     } else if (key === 'value_maximum' && valueMaximum === null) {

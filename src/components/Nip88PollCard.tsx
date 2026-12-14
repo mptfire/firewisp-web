@@ -24,6 +24,8 @@ function responseTargetsPoll(ev: Event, eventIdLower: string): boolean {
   )
 }
 
+const MAX_POLL_RESPONSES = 2000
+
 function mergeResponses(prev: readonly Event[], incoming: readonly Event[]): Event[] {
   if (incoming.length === 0) return prev as Event[]
   const map = new Map<string, Event>()
@@ -35,7 +37,12 @@ function mergeResponses(prev: readonly Event[], incoming: readonly Event[]): Eve
       changed = true
     }
   }
-  return changed ? [...map.values()] : (prev as Event[])
+  if (!changed) return prev as Event[]
+  const merged = [...map.values()]
+  if (merged.length <= MAX_POLL_RESPONSES) return merged
+  return merged
+    .sort((a, b) => b.created_at - a.created_at || b.id.localeCompare(a.id))
+    .slice(0, MAX_POLL_RESPONSES)
 }
 
 export function Nip88PollCard({ event }: Nip88PollCardProps) {

@@ -211,11 +211,10 @@ export async function decryptNip17FileBytes(
     }
   }
 
+  const safeKind = classifySafeEncryptedPreview(meta.mimeType)
   const rawMime = meta.mimeType.toLowerCase().split(';')[0].trim()
   const safeBlobType =
-    rawMime === 'image/svg+xml' || rawMime === 'text/html' || rawMime === 'application/xhtml+xml'
-      ? 'application/octet-stream'
-      : rawMime || 'application/octet-stream'
+    safeKind === 'file' ? 'application/octet-stream' : rawMime || 'application/octet-stream'
 
   return {
     bytes: plainBytes,

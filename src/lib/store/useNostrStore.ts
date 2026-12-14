@@ -4791,20 +4791,20 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       activeDmSub = null
     }
 
+    const strictOnlyInit = useSettingsStore.getState().strictRelayOnly
+    const configuredRead = [
+      ...new Set([...useSettingsStore.getState().getReadRelays(), ...get().userReadRelays]),
+    ]
+      .map((u) => sanitizeRelayUrl(u))
+      .filter((u): u is string => Boolean(u))
+    const configuredReadSet = new Set(configuredRead)
     const initialDmRelays = get().userDmRelays
-    const baseRelays = [
-      ...new Set([
-        ...useSettingsStore.getState().getReadRelays(),
-        ...get().userReadRelays,
-        ...initialDmRelays,
-      ]),
-    ].slice(0, 10)
-    const baseNormalizedSet = new Set(
-      baseRelays.map((u) => sanitizeRelayUrl(u)).filter((u): u is string => Boolean(u)),
-    )
-    const authenticatedBaseSet = new Set(
-      initialDmRelays.map((u) => sanitizeRelayUrl(u)).filter((u): u is string => Boolean(u)),
-    )
+      .map((u) => sanitizeRelayUrl(u))
+      .filter((u): u is string => Boolean(u))
+      .filter((u) => !strictOnlyInit || configuredReadSet.has(u))
+    const baseRelays = [...new Set([...configuredRead, ...initialDmRelays])].slice(0, 10)
+    const baseNormalizedSet = new Set(baseRelays)
+    const authenticatedBaseSet = new Set(initialDmRelays)
     const filter = { kinds: [1059], '#p': [myPubkey], limit: 100 }
     let active = true
 
@@ -4955,9 +4955,9 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       nostrPool.clearRelayCooldown(url)
     }
     const onauth =
-      ownDmRelays.length > 0
+      eligibleOwn.length > 0
         ? createScopedRelayAuthHandler({
-            allowedRelays: ownDmRelays,
+            allowedRelays: eligibleOwn,
             signer,
             getActivePubkey: () => useAuthStore.getState().pubkey,
           })
@@ -4997,10 +4997,16 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     let foundCount = 0
     const peerPubkeys = new Set<string>()
     for (const wrap of wraps) {
+      if (useAuthStore.getState().pubkey?.toLowerCase() !== myPubkey) {
+        return { foundCount: 0, relayCount: targets.length }
+      }
       if (seenDmWraps.has(wrap.id)) continue
       seenDmWraps.add(wrap.id)
       try {
         const payload = await unwrapGiftWrapPayload(wrap, signer)
+        if (useAuthStore.getState().pubkey?.toLowerCase() !== myPubkey) {
+          return { foundCount: 0, relayCount: targets.length }
+        }
         if (!payload) continue
         if (payload.type === 'dm') {
           const dm = payload.dm
@@ -6099,7 +6105,11 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         userReadRelays: get().userReadRelays,
         userDmRelays: get().userDmRelays,
         relayLists: get().relayLists,
-        setUserDmRelays: (relays) => set({ userDmRelays: relays }),
+        setUserDmRelays: (relays) => {
+          if (useAuthStore.getState().pubkey?.toLowerCase() === myPubkey) {
+            set({ userDmRelays: relays })
+          }
+        },
       })
     await publishWrappedDmEvents({
       recipientWraps,
@@ -6112,6 +6122,9 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       signer,
       errorMessage: 'Could not deliver encrypted message to any relay',
     })
+    if (useAuthStore.getState().pubkey?.toLowerCase() !== myPubkey) {
+      return dm
+    }
     seenDmWraps.add(selfWrap.id)
     set((s) => {
       if (s.dms.some((existing) => existing.id === dm.id)) return s
@@ -6146,7 +6159,11 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         userReadRelays: get().userReadRelays,
         userDmRelays: get().userDmRelays,
         relayLists: get().relayLists,
-        setUserDmRelays: (relays) => set({ userDmRelays: relays }),
+        setUserDmRelays: (relays) => {
+          if (useAuthStore.getState().pubkey?.toLowerCase() === myPubkey) {
+            set({ userDmRelays: relays })
+          }
+        },
       })
     await publishWrappedDmEvents({
       recipientWraps,
@@ -6159,6 +6176,9 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       signer,
       errorMessage: 'Could not deliver encrypted file message to any relay',
     })
+    if (useAuthStore.getState().pubkey?.toLowerCase() !== myPubkey) {
+      return dm
+    }
     seenDmWraps.add(selfWrap.id)
     set((s) => {
       if (s.dms.some((existing) => existing.id === dm.id)) return s
@@ -6212,7 +6232,11 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         userReadRelays: get().userReadRelays,
         userDmRelays: get().userDmRelays,
         relayLists: get().relayLists,
-        setUserDmRelays: (relays) => set({ userDmRelays: relays }),
+        setUserDmRelays: (relays) => {
+          if (useAuthStore.getState().pubkey?.toLowerCase() === myPubkey) {
+            set({ userDmRelays: relays })
+          }
+        },
       })
     await publishWrappedDmEvents({
       recipientWraps,
@@ -6226,6 +6250,9 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       fast: true,
       errorMessage: 'Could not deliver encrypted reaction to any relay',
     })
+    if (useAuthStore.getState().pubkey?.toLowerCase() !== myPubkey) {
+      return reaction
+    }
     seenDmWraps.add(selfWrap.id)
     set((s) => {
       const existing = s.dmReactions[reaction.targetMessageId] ?? []
@@ -6251,11 +6278,12 @@ export const useNostrStore = create<NostrState>((set, get) => ({
   fetchUserDmRelays: async () => {
     const pubkey = useAuthStore.getState().pubkey?.toLowerCase()
     if (!pubkey) return []
+    const strictOnly = useSettingsStore.getState().strictRelayOnly
     const readRelays = [
       ...new Set([
         ...useSettingsStore.getState().getReadRelays(),
         ...get().userReadRelays,
-        ...get().userDmRelays,
+        ...(strictOnly ? [] : get().userDmRelays),
       ]),
     ].slice(0, 10)
     if (readRelays.length === 0) return []
@@ -6263,7 +6291,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       .query(readRelays, { kinds: [KIND_DM_RELAYS], authors: [pubkey], limit: 2 }, 2500)
       .catch(() => [] as Event[])
     const ownDmRelays = extractDmRelayUrls(evs)
-    if (ownDmRelays.length > 0) {
+    if (ownDmRelays.length > 0 && useAuthStore.getState().pubkey?.toLowerCase() === pubkey) {
       set({ userDmRelays: ownDmRelays })
     }
     return ownDmRelays

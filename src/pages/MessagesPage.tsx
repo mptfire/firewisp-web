@@ -1125,12 +1125,20 @@ export function MessagesPage() {
   const prevThreadKeyRef = useRef<string | null>(null)
   const prevMsgCountRef = useRef(0)
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pendingAttachmentsRef = useRef<PendingChatAttachment[]>([])
+  pendingAttachmentsRef.current = pendingAttachments
 
   const revokeAttachmentPreview = (att: PendingChatAttachment) => {
     if (att.previewUrl) {
       URL.revokeObjectURL(att.previewUrl)
     }
   }
+
+  useEffect(() => {
+    return () => {
+      pendingAttachmentsRef.current.forEach(revokeAttachmentPreview)
+    }
+  }, [])
 
   useEffect(() => {
     setDraft('')

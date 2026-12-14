@@ -187,4 +187,22 @@ describe('NIP-88 Standard Free Polls (kind 1068 & kind 1018)', () => {
     expect(multiTally.options[0].votes).toBe(1)
     expect(multiTally.options[1].votes).toBe(1)
   })
+
+  it('caps parsed options strictly at 10 when an event provides extra option tags', () => {
+    const sk = generateSecretKey()
+    const manyOptions = Array.from({ length: 15 }, (_, i) => ['option', `opt-${i}`, `Choice ${i}`])
+    const ev = finalizeEvent(
+      {
+        kind: KIND_POLL,
+        created_at: 1_700_000_000,
+        tags: [...manyOptions, ['endsAt', '1700086400']],
+        content: 'Capped poll?',
+      },
+      sk,
+    )
+    const parsed = parseNip88PollEvent(ev)
+    expect(parsed).not.toBeNull()
+    expect(parsed?.options).toHaveLength(10)
+    expect(parsed?.endsAt).toBe(1_700_086_400)
+  })
 })

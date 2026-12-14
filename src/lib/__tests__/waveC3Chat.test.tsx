@@ -566,4 +566,126 @@ describe('Wave C3 — NIP-29 Scoped AUTH, Roster, Moderation Delete & Group Disc
     expect(res.relayCount).toBeGreaterThanOrEqual(2)
     expect(useNostrStore.getState().dms.map((d) => d.content)).toEqual(['missed while offline'])
   })
+
+  it('queues out-of-order kind:9005 until kind:39001 arrives and honors strictRelayOnly for pre-populated userDmRelays', async () => {
+    const relay = 'wss://mod-order.groups.example'
+    const adminSk = generateSecretKey()
+    const memberSk = generateSecretKey()
+    const strangerSk = generateSecretKey()
+    const meSk = generateSecretKey()
+    const admin = new LocalKeySigner(adminSk)
+    const me = new LocalKeySigner(meSk)
+
+    useAuthStore.setState({ signer: me, pubkey: me.pubkey, method: 'local' })
+
+    const hooks: { onEvent: ((ev: any) => void) | null } = { onEvent: null }
+    vi.spyOn(nostrPool, 'subscribeVerified').mockImplementation((_relays, _filters, handlers) => {
+      hooks.onEvent = handlers.onevent
+      return { close: () => {} }
+    })
+
+    const group = { id: 'modroom', relay }
+    const key = makeGroupKey(relay, 'modroom')
+    const unsub = useGroupsStore.getState().subscribeGroupChat(group)
+
+    const memberMsg = finalizeEvent(
+      {
+        kind: KIND_GROUP_CHAT_MESSAGE,
+        created_at: 1000,
+        tags: [['h', 'modroom']],
+        content: 'Legitimate message',
+      },
+      memberSk,
+    )
+    const strangerDelete = finalizeEvent(
+      {
+        kind: KIND_GROUP_DELETE_EVENT,
+        created_at: 1001,
+        tags: [
+          ['h', 'modroom'],
+          ['e', memberMsg.id],
+        ],
+        content: '',
+      },
+      strangerSk,
+    )
+    const adminMsg = finalizeEvent(
+      {
+        kind: KIND_GROUP_CHAT_MESSAGE,
+        created_at: 1002,
+        tags: [['h', 'modroom']],
+        content: 'Second message',
+      },
+      memberSk,
+    )
+    const earlyAdminDelete = finalizeEvent(
+      {
+        kind: KIND_GROUP_DELETE_EVENT,
+        created_at: 1003,
+        tags: [
+          ['h', 'modroom'],
+          ['e', adminMsg.id],
+        ],
+        content: '',
+      },
+      adminSk,
+    )
+    const adminsEv = finalizeEvent(
+      {
+        kind: KIND_GROUP_ADMINS,
+        created_at: 1005,
+        tags: [
+          ['d', 'modroom'],
+          ['p', admin.pubkey, 'admin'],
+        ],
+        content: '',
+      },
+      adminSk,
+    )
+
+    // Out-of-order: stranger deletion + admin deletion arrive BEFORE kind:39001
+    hooks.onEvent?.(memberMsg)
+    hooks.onEvent?.(strangerDelete)
+    hooks.onEvent?.(adminMsg)
+    hooks.onEvent?.(earlyAdminDelete)
+    expect(useGroupsStore.getState().messagesByKey[key].map((m) => m.id)).toEqual([
+      memberMsg.id,
+      adminMsg.id,
+    ])
+
+    // Once kind:39001 lands, only earlyAdminDelete applies; strangerDelete remains rejected
+    hooks.onEvent?.(adminsEv)
+    expect(useGroupsStore.getState().messagesByKey[key].map((m) => m.id)).toEqual([memberMsg.id])
+    unsub()
+
+    // strictRelayOnly=true must NOT query or auth to out-of-list userDmRelays in subscribeDms/refreshDms/fetchUserDmRelays
+    const forbiddenDmRelay = 'wss://outside-dm.example.com'
+    const configuredRead = 'wss://relay.firewisp.de'
+    useSettingsStore.setState({ strictRelayOnly: true })
+    useNostrStore.setState({
+      userReadRelays: [configuredRead],
+      userDmRelays: [forbiddenDmRelay],
+    })
+
+    const seenSubRelays: Array<readonly string[]> = []
+    let dmOnAuthForbidden: unknown
+    vi.spyOn(nostrPool, 'subscribeVerified').mockImplementation((relays, _filters, handlers) => {
+      seenSubRelays.push(relays)
+      dmOnAuthForbidden = handlers.onauth?.(forbiddenDmRelay)
+      setTimeout(() => handlers.oneose?.(), 0)
+      return { close: () => {} }
+    })
+    const querySpy = vi.spyOn(nostrPool, 'query').mockResolvedValue([])
+
+    const unsubDms = useNostrStore.getState().subscribeDms()
+    unsubDms()
+    await useNostrStore.getState().refreshDms()
+    await useNostrStore.getState().fetchUserDmRelays()
+
+    expect(seenSubRelays.every((list) => !list.includes(forbiddenDmRelay))).toBe(true)
+    expect(dmOnAuthForbidden).toBeUndefined()
+    expect(
+      querySpy.mock.calls.every(([relays]) => !relays.includes(forbiddenDmRelay)),
+    ).toBe(true)
+  })
 })

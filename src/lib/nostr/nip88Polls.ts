@@ -62,12 +62,12 @@ export function parseNip88PollEvent(ev: Event | null | undefined): ParsedNip88Po
     const key = tag[0]
 
     if (key === 'option' && typeof tag[1] === 'string' && typeof tag[2] === 'string') {
+      if (options.length >= 10) continue
       const id = tag[1].trim()
       const label = tag[2].trim().slice(0, 120)
       if (!id || !label || seenOptionIds.has(id)) continue
       seenOptionIds.add(id)
       options.push({ id, label })
-      if (options.length >= 10) continue
     } else if (key === 'polltype' && typeof tag[1] === 'string') {
       if (tag[1].trim().toLowerCase() === 'multiplechoice') {
         pollType = 'multiplechoice'

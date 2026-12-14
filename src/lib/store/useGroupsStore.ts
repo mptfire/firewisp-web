@@ -248,6 +248,10 @@ export const useGroupsStore = create<GroupsState>((set, get) => ({
     const host = extractRelayHost(group.relay)
     let active = true
     let hadCloseError = false
+    let latestAdminsAt = -1
+    let latestMembersAt = -1
+    const pendingDeletes: NonNullable<ReturnType<typeof parseGroupDeleteEvent>>[] = []
+    const MAX_PENDING_DELETES = 200
 
     set((s) => ({
       connectionByKey: {
@@ -309,6 +313,8 @@ export const useGroupsStore = create<GroupsState>((set, get) => ({
           if (ev.kind === KIND_GROUP_ADMINS) {
             const parsed = parseGroupAdminsEvent(ev as Event, group.relay)
             if (!parsed || parsed.groupId !== group.id) return
+            if (parsed.updatedAt < latestAdminsAt) return
+            latestAdminsAt = parsed.updatedAt
             if (parsed.admins.length > 0) {
               void useNostrStore
                 .getState()
@@ -322,15 +328,41 @@ export const useGroupsStore = create<GroupsState>((set, get) => ({
                 members: [],
                 updatedAt: 0,
               }
+              const nextAdmins = parsed.admins
+              const adminSet = new Set(nextAdmins.map((a) => a.pubkey))
+              const currentMsgs = s.messagesByKey[key] ?? []
+              const newlyDeletedIds: string[] = []
+              for (const del of pendingDeletes) {
+                if (adminSet.has(del.moderatorPubkey)) {
+                  newlyDeletedIds.push(...del.deletedEventIds)
+                }
+              }
+              const nextDeleted =
+                newlyDeletedIds.length > 0 ? { ...(s.deletedIdsByKey[key] ?? {}) } : s.deletedIdsByKey[key]
+              if (newlyDeletedIds.length > 0 && nextDeleted) {
+                for (const id of newlyDeletedIds) nextDeleted[id] = true
+              }
+              const delSet = newlyDeletedIds.length > 0 ? new Set(newlyDeletedIds) : null
+              const nextMsgs = delSet ? currentMsgs.filter((m) => !delSet.has(m.id)) : currentMsgs
+
               return {
                 rosterByKey: {
                   ...s.rosterByKey,
                   [key]: {
                     ...prev,
-                    admins: parsed.admins,
+                    admins: nextAdmins,
                     updatedAt: Math.max(prev.updatedAt, parsed.updatedAt),
                   },
                 },
+                ...(newlyDeletedIds.length > 0
+                  ? {
+                      deletedIdsByKey: { ...s.deletedIdsByKey, [key]: nextDeleted! },
+                      messagesByKey:
+                        nextMsgs.length === currentMsgs.length
+                          ? s.messagesByKey
+                          : { ...s.messagesByKey, [key]: nextMsgs },
+                    }
+                  : {}),
               }
             })
             return
@@ -338,6 +370,8 @@ export const useGroupsStore = create<GroupsState>((set, get) => ({
           if (ev.kind === KIND_GROUP_MEMBERS) {
             const parsed = parseGroupMembersEvent(ev as Event, group.relay)
             if (!parsed || parsed.groupId !== group.id) return
+            if (parsed.updatedAt < latestMembersAt) return
+            latestMembersAt = parsed.updatedAt
             if (parsed.members.length > 0) {
               void useNostrStore.getState().fetchProfiles(parsed.members.slice(0, 40))
             }
@@ -368,17 +402,22 @@ export const useGroupsStore = create<GroupsState>((set, get) => ({
             set((s) => {
               const currentMsgs = s.messagesByKey[key] ?? []
               const rosterAdmins = s.rosterByKey[key]?.admins ?? []
-              const isAdmin = rosterAdmins.some((a) => a.pubkey === del.moderatorPubkey)
+              const hasAdminsLoaded = latestAdminsAt >= 0 || rosterAdmins.length > 0
+              const isAdmin = hasAdminsLoaded && rosterAdmins.some((a) => a.pubkey === del.moderatorPubkey)
               const acceptedIds: string[] = []
+              const unresolvedIds: string[] = []
               for (const targetId of del.deletedEventIds) {
                 const targetMsg = currentMsgs.find((m) => m.id === targetId)
-                if (
-                  !targetMsg ||
-                  targetMsg.pubkey === del.moderatorPubkey ||
-                  rosterAdmins.length === 0 ||
-                  isAdmin
-                ) {
+                if (isAdmin || targetMsg?.pubkey === del.moderatorPubkey) {
                   acceptedIds.push(targetId)
+                } else if (!hasAdminsLoaded || !targetMsg) {
+                  unresolvedIds.push(targetId)
+                }
+              }
+              if (unresolvedIds.length > 0 && !pendingDeletes.some((d) => d.id === del.id)) {
+                pendingDeletes.push({ ...del, deletedEventIds: unresolvedIds })
+                if (pendingDeletes.length > MAX_PENDING_DELETES) {
+                  pendingDeletes.shift()
                 }
               }
               if (acceptedIds.length === 0) return s
@@ -429,6 +468,22 @@ export const useGroupsStore = create<GroupsState>((set, get) => ({
           void useNostrStore.getState().fetchProfiles([msg.pubkey])
           set((s) => {
             if (s.deletedIdsByKey[key]?.[msg.id]) return s
+            const rosterAdmins = s.rosterByKey[key]?.admins ?? []
+            const hasAdminsLoaded = latestAdminsAt >= 0 || rosterAdmins.length > 0
+            const matchedPending = pendingDeletes.some(
+              (d) =>
+                d.deletedEventIds.includes(msg.id) &&
+                (d.moderatorPubkey === msg.pubkey ||
+                  (hasAdminsLoaded && rosterAdmins.some((a) => a.pubkey === d.moderatorPubkey))),
+            )
+            if (matchedPending) {
+              return {
+                deletedIdsByKey: {
+                  ...s.deletedIdsByKey,
+                  [key]: { ...(s.deletedIdsByKey[key] ?? {}), [msg.id]: true },
+                },
+              }
+            }
             const prev = s.messagesByKey[key] ?? []
             const next = mergeGroupMessages(prev, msg)
             const prevConn = s.connectionByKey[key]
