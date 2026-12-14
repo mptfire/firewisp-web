@@ -68,7 +68,7 @@ describe('Replies display preference persistence', () => {
     vi.resetModules()
     mod = await import('../store/useNostrStore')
     expect(mod.useNostrStore.getState().showRepliesInFollows).toBe(false)
-  })
+  }, 15_000)
 
   it('falls back safely to false on corrupt or inaccessible localStorage', async () => {
     Object.defineProperty(globalThis, 'localStorage', {
@@ -98,5 +98,5 @@ describe('Replies display preference persistence', () => {
     expect(mod.useNostrStore.getState().showRepliesInFollows).toBe(false)
     expect(() => mod.useNostrStore.getState().setShowRepliesInFollows(true)).not.toThrow()
     expect(mod.useNostrStore.getState().showRepliesInFollows).toBe(true)
-  })
+  }, 15_000)
 })

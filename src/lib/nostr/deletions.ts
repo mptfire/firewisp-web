@@ -123,7 +123,6 @@ export function applyDeletionEvent(
         if (!drafts.readPending()[scopedKey]) {
           const pending = drafts.getPending()
           pending[scopedKey] = true
-          evictOverflowFIFO(pending, MAX_PENDING_EVENT_DELETIONS)
           result.pendingChanged = true
         }
       }
@@ -149,7 +148,6 @@ export function applyDeletionEvent(
       if (prevTs === undefined || delEv.created_at > prevTs) {
         const addrMap = drafts.getAddress()
         addrMap[normalizedCoord] = delEv.created_at
-        evictOverflowFIFO(addrMap, MAX_ADDRESS_DELETIONS)
         result.addressChanged = true
       }
 
@@ -164,6 +162,13 @@ export function applyDeletionEvent(
         }
       }
     }
+  }
+
+  if (result.pendingChanged) {
+    evictOverflowFIFO(drafts.getPending(), MAX_PENDING_EVENT_DELETIONS)
+  }
+  if (result.addressChanged) {
+    evictOverflowFIFO(drafts.getAddress(), MAX_ADDRESS_DELETIONS)
   }
 
   return result

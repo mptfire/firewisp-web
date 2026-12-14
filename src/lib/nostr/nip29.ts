@@ -5,6 +5,7 @@ export const KIND_GROUP_LIST = 10009
 export const KIND_GROUP_METADATA = 39000
 export const KIND_GROUP_CHAT_MESSAGE = 9
 export const KIND_GROUP_THREAD = 11
+export const KIND_GROUP_REACTION = 7
 
 export const MAX_SUBSCRIBED_GROUPS = 50
 const GROUP_ID_RE = /^[a-zA-Z0-9._-]{1,64}$/
@@ -34,6 +35,18 @@ export interface Nip29GroupMessage {
   content: string
   createdAt: number
   tags: string[][]
+  replyToId?: string
+}
+
+export interface Nip29GroupReaction {
+  id: string
+  groupId: string
+  relay: string
+  pubkey: string
+  targetMessageId: string
+  emoji: string
+  emojiUrl?: string
+  createdAt: number
 }
 
 export function normalizeGroupId(raw: string): string | null {
@@ -174,6 +187,17 @@ export function parseGroupMessageEvent(
   const groupId = hRaw ? normalizeGroupId(hRaw) : null
   if (!groupId) return null
 
+  let replyToId: string | undefined
+  for (const tagName of ['q', 'e'] as const) {
+    const match = ev.tags.find(
+      (t) => Array.isArray(t) && t[0] === tagName && typeof t[1] === 'string' && isValidHex64(t[1]),
+    )
+    if (match) {
+      replyToId = match[1].trim().toLowerCase()
+      break
+    }
+  }
+
   return {
     id: ev.id,
     groupId,
@@ -182,5 +206,52 @@ export function parseGroupMessageEvent(
     content: ev.content || '',
     createdAt: ev.created_at,
     tags: ev.tags.map((t) => [...t]),
+    ...(replyToId ? { replyToId } : {}),
+  }
+}
+
+export function parseGroupReactionEvent(
+  ev: Event | null | undefined,
+  relay: string,
+): Nip29GroupReaction | null {
+  const cleanRelay = sanitizePublicRelayUrl(relay)
+  if (!ev || ev.kind !== KIND_GROUP_REACTION || !cleanRelay || !Array.isArray(ev.tags)) {
+    return null
+  }
+  const pubkey = ev.pubkey?.trim().toLowerCase() || ''
+  if (!isValidHex64(pubkey)) return null
+  const hRaw = ev.tags.find((t) => t[0] === 'h' && typeof t[1] === 'string')?.[1]
+  const groupId = hRaw ? normalizeGroupId(hRaw) : null
+  if (!groupId) return null
+
+  const targetTag = ev.tags.find(
+    (t) => Array.isArray(t) && t[0] === 'e' && typeof t[1] === 'string' && isValidHex64(t[1]),
+  )
+  if (!targetTag) return null
+  const targetMessageId = targetTag[1].trim().toLowerCase()
+  const emoji = (ev.content || '').trim().slice(0, 64) || '👍'
+
+  let emojiUrl: string | undefined
+  if (emoji.startsWith(':') && emoji.endsWith(':') && emoji.length > 2) {
+    const shortcode = emoji.slice(1, -1).trim()
+    const emojiTag = shortcode
+      ? ev.tags.find(
+          (t) => Array.isArray(t) && t[0] === 'emoji' && t[1] === shortcode && typeof t[2] === 'string',
+        )
+      : undefined
+    if (emojiTag) {
+      emojiUrl = sanitizePublicHttpsUrl(emojiTag[2]) ?? undefined
+    }
+  }
+
+  return {
+    id: ev.id,
+    groupId,
+    relay: cleanRelay,
+    pubkey,
+    targetMessageId,
+    emoji,
+    ...(emojiUrl ? { emojiUrl } : {}),
+    createdAt: ev.created_at,
   }
 }

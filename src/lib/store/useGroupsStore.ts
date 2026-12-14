@@ -8,17 +8,21 @@ import {
   KIND_GROUP_CHAT_MESSAGE,
   KIND_GROUP_LIST,
   KIND_GROUP_METADATA,
+  KIND_GROUP_REACTION,
   KIND_GROUP_THREAD,
   makeGroupKey,
   parseGroupListEvent,
   parseGroupMessageEvent,
   parseGroupMetadataEvent,
+  parseGroupReactionEvent,
   type Nip29GroupMessage,
   type Nip29GroupMetadata,
+  type Nip29GroupReaction,
   type Nip29GroupRef,
 } from '../nostr/nip29'
 import { containsNsecSecret, NSEC_BLOCK_MESSAGE } from '../nostr/nsecGuard'
 import { nostrPool } from '../nostr/pool'
+import { isValidHex64, sanitizePublicHttpsUrl } from '../sanitize'
 import { useAuthStore } from './useAuthStore'
 import { useNostrStore } from './useNostrStore'
 import { useSettingsStore } from './useSettingsStore'
@@ -62,6 +66,7 @@ export interface GroupsState {
   groups: Nip29GroupRef[]
   metadataByKey: Record<string, Nip29GroupMetadata>
   messagesByKey: Record<string, Nip29GroupMessage[]>
+  reactionsByKey: Record<string, Record<string, Nip29GroupReaction[]>>
   connectionByKey: Record<string, GroupConnectionState>
   rawGroupListEvent: Event | null
   loading: boolean
@@ -69,7 +74,18 @@ export interface GroupsState {
 
   fetchSubscribedGroups: (pubkey: string) => Promise<void>
   subscribeGroupChat: (group: Nip29GroupRef) => () => void
-  sendGroupMessage: (group: Nip29GroupRef, text: string) => Promise<Nip29GroupMessage>
+  sendGroupMessage: (
+    group: Nip29GroupRef,
+    text: string,
+    opts?: { replyTo?: { id: string; pubkey: string } },
+  ) => Promise<Nip29GroupMessage>
+  sendGroupReaction: (
+    group: Nip29GroupRef,
+    targetMessageId: string,
+    targetPubkey: string,
+    emoji: string,
+    emojiUrl?: string,
+  ) => Promise<Nip29GroupReaction>
   addGroup: (group: Nip29GroupRef) => Promise<boolean>
   removeGroup: (groupKey: string) => Promise<boolean>
   resetGroups: () => void
@@ -109,6 +125,7 @@ export const useGroupsStore = create<GroupsState>((set, get) => ({
   groups: [],
   metadataByKey: {},
   messagesByKey: {},
+  reactionsByKey: {},
   connectionByKey: {},
   rawGroupListEvent: null,
   loading: false,
@@ -212,11 +229,44 @@ export const useGroupsStore = create<GroupsState>((set, get) => ({
 
     const sub = nostrPool.subscribeVerified(
       [group.relay],
-      [{ kinds: [KIND_GROUP_CHAT_MESSAGE, KIND_GROUP_THREAD], '#h': [group.id], limit: 80 }],
+      [
+        {
+          kinds: [KIND_GROUP_CHAT_MESSAGE, KIND_GROUP_THREAD, KIND_GROUP_REACTION],
+          '#h': [group.id],
+          limit: 120,
+        },
+      ],
       {
         onevent: (ev) => {
           if (!active) return
           clearTimeout(timeoutId)
+          if (ev.kind === KIND_GROUP_REACTION) {
+            const reaction = parseGroupReactionEvent(ev as Event, group.relay)
+            if (!reaction) return
+            set((s) => {
+              const groupMap = s.reactionsByKey[key] ?? {}
+              const existing = groupMap[reaction.targetMessageId] ?? []
+              if (
+                existing.some(
+                  (r) =>
+                    r.id === reaction.id ||
+                    (r.pubkey === reaction.pubkey && r.emoji === reaction.emoji),
+                )
+              ) {
+                return s
+              }
+              return {
+                reactionsByKey: {
+                  ...s.reactionsByKey,
+                  [key]: {
+                    ...groupMap,
+                    [reaction.targetMessageId]: [...existing, reaction],
+                  },
+                },
+              }
+            })
+            return
+          }
           const msg = parseGroupMessageEvent(ev as Event, group.relay)
           if (!msg) return
           void useNostrStore.getState().fetchProfiles([msg.pubkey])
@@ -270,7 +320,7 @@ export const useGroupsStore = create<GroupsState>((set, get) => ({
     }
   },
 
-  sendGroupMessage: async (group, text) => {
+  sendGroupMessage: async (group, text, opts) => {
     const signer = useAuthStore.getState().signer
     if (!signer?.canSign) {
       throw new Error('Sign in with a signing method to post in NIP-29 groups')
@@ -283,6 +333,18 @@ export const useGroupsStore = create<GroupsState>((set, get) => ({
     try {
       const emojiLookup = useNostrStore.getState().userEmojiLookup
       const tags: string[][] = [['h', group.id]]
+      if (
+        opts?.replyTo &&
+        isValidHex64(opts.replyTo.id) &&
+        isValidHex64(opts.replyTo.pubkey)
+      ) {
+        tags.push([
+          'q',
+          opts.replyTo.id.trim().toLowerCase(),
+          group.relay,
+          opts.replyTo.pubkey.trim().toLowerCase(),
+        ])
+      }
       appendNip30EmojiTags(clean, tags, emojiLookup)
       const signed = await signer.signEvent({
         kind: KIND_GROUP_CHAT_MESSAGE,
@@ -316,6 +378,79 @@ export const useGroupsStore = create<GroupsState>((set, get) => ({
     } finally {
       set({ sending: false })
     }
+  },
+
+  sendGroupReaction: async (group, targetMessageId, targetPubkey, emoji, emojiUrl) => {
+    const signer = useAuthStore.getState().signer
+    if (!signer?.canSign) {
+      throw new Error('Sign in with a signing method to react in NIP-29 groups')
+    }
+    const cleanTargetId = targetMessageId.trim().toLowerCase()
+    if (!isValidHex64(cleanTargetId)) {
+      throw new Error('Invalid target message ID for group reaction')
+    }
+    const cleanEmoji = emoji.trim().slice(0, 64) || '👍'
+    const tags: string[][] = [
+      ['h', group.id],
+      ['e', cleanTargetId],
+    ]
+    if (isValidHex64(targetPubkey)) {
+      tags.push(['p', targetPubkey.trim().toLowerCase()])
+    }
+    const cleanEmojiUrl = emojiUrl ? sanitizePublicHttpsUrl(emojiUrl) : null
+    if (
+      cleanEmojiUrl &&
+      cleanEmoji.startsWith(':') &&
+      cleanEmoji.endsWith(':') &&
+      cleanEmoji.length > 2
+    ) {
+      tags.push(['emoji', cleanEmoji.slice(1, -1), cleanEmojiUrl])
+    }
+
+    const signed = await signer.signEvent({
+      kind: KIND_GROUP_REACTION,
+      created_at: Math.floor(Date.now() / 1000),
+      tags,
+      content: cleanEmoji,
+    })
+
+    const results = await nostrPool.publish([group.relay], signed, {
+      fast: true,
+      timeoutMs: 4500,
+    })
+    if (!results.some((r) => r.ok)) {
+      throw new Error(`Relay ${group.relay} did not accept the group reaction`)
+    }
+
+    const parsed = parseGroupReactionEvent(signed, group.relay)
+    if (!parsed) {
+      throw new Error('Signed group reaction failed local validation')
+    }
+    const key = makeGroupKey(group.relay, group.id)
+    const activePk = useAuthStore.getState().pubkey?.toLowerCase()
+    if (!activePk || activePk !== signer.pubkey.toLowerCase()) return parsed
+    set((s) => {
+      const groupMap = s.reactionsByKey[key] ?? {}
+      const existing = groupMap[parsed.targetMessageId] ?? []
+      if (
+        existing.some(
+          (r) =>
+            r.id === parsed.id || (r.pubkey === parsed.pubkey && r.emoji === parsed.emoji),
+        )
+      ) {
+        return s
+      }
+      return {
+        reactionsByKey: {
+          ...s.reactionsByKey,
+          [key]: {
+            ...groupMap,
+            [parsed.targetMessageId]: [...existing, parsed],
+          },
+        },
+      }
+    })
+    return parsed
   },
 
   addGroup: async (group) => {
@@ -424,6 +559,7 @@ export const useGroupsStore = create<GroupsState>((set, get) => ({
       groups: [],
       metadataByKey: {},
       messagesByKey: {},
+      reactionsByKey: {},
       connectionByKey: {},
       rawGroupListEvent: null,
       loading: false,

@@ -111,7 +111,14 @@ import {
   recordReplaceableBaseline,
 } from '../nostr/replaceableBaseline'
 import { fetchGlobalTrendingEvents, mergeTrendingNotes } from '../nostr/trending'
-import { createGiftWrappedDm, KIND_DM_RELAYS, unwrapGiftWrap, type DecryptedDm } from '../nostr/nip17'
+import {
+  createGiftWrappedDm,
+  createGiftWrappedDmReaction,
+  KIND_DM_RELAYS,
+  unwrapGiftWrapPayload,
+  type DecryptedDm,
+  type DecryptedDmReaction,
+} from '../nostr/nip17'
 import { createScopedRelayAuthHandler } from '../nostr/nip42'
 import { extractDmRelayUrls } from '../nostr/dmView'
 import { useAuthStore } from './useAuthStore'
@@ -316,6 +323,7 @@ export interface NostrState {
   userEmojiLookup: Record<string, string>
   userEmojiPacksLoading: boolean
   dms: DecryptedDm[]
+  dmReactions: Record<string, DecryptedDmReaction[]>
 
   loadingFeed: boolean
   powBusyMessage: string | null
@@ -427,7 +435,17 @@ export interface NostrState {
     totalRelays: number
     publishedCount: number
   }>
-  sendDm: (recipientPubkey: string, plaintext: string) => Promise<DecryptedDm>
+  sendDm: (
+    recipientPubkey: string,
+    plaintext: string,
+    opts?: { replyToId?: string },
+  ) => Promise<DecryptedDm>
+  sendDmReaction: (
+    recipientPubkey: string,
+    targetMessageId: string,
+    emoji: string,
+    emojiUrl?: string,
+  ) => Promise<DecryptedDmReaction>
   fetchUserDmRelays: () => Promise<string[]>
   publishDmRelayList: (relayUrls?: readonly string[]) => Promise<{
     okCount: number
@@ -957,6 +975,86 @@ function filterAllFeedSlices(
   return patch
 }
 
+async function resolveDmPublishTargets(params: {
+  cleanRecipient: string
+  myPubkey: string
+  userWriteRelays: string[]
+  userReadRelays: string[]
+  userDmRelays: string[]
+  relayLists: Record<string, CachedRelayList>
+  setUserDmRelays: (relays: string[]) => void
+}): Promise<{ recipientRelays: string[]; selfTargets: string[]; ownDmRelays: string[] }> {
+  const settings = useSettingsStore.getState()
+  const writeRelays = [...new Set([...settings.getWriteRelays(), ...params.userWriteRelays])]
+  const readRelays = [...new Set([...settings.getReadRelays(), ...params.userReadRelays])].slice(0, 6)
+
+  let recipientRelays: string[] = []
+  let ownDmRelays = params.userDmRelays
+  if (!settings.strictRelayOnly) {
+    try {
+      const [recipientEvents, selfEvents] = await Promise.all([
+        nostrPool
+          .query(
+            readRelays,
+            { kinds: [KIND_DM_RELAYS], authors: [params.cleanRecipient], limit: 2 },
+            2500,
+          )
+          .catch(() => [] as Event[]),
+        ownDmRelays.length > 0
+          ? Promise.resolve([] as Event[])
+          : nostrPool
+              .query(readRelays, { kinds: [KIND_DM_RELAYS], authors: [params.myPubkey], limit: 2 }, 2500)
+              .catch(() => [] as Event[]),
+      ])
+      const resolvedRecipient = extractDmRelayUrls(recipientEvents)
+      if (resolvedRecipient.length > 0) {
+        recipientRelays = resolvedRecipient
+      } else {
+        let nip65: CachedRelayList | null = params.relayLists[params.cleanRecipient] ?? null
+        if (!nip65) {
+          const nip65Events = await nostrPool
+            .query(readRelays, { kinds: [10002], authors: [params.cleanRecipient], limit: 2 }, 2500)
+            .catch(() => [] as Event[])
+          const latestNip65 = pickLatestReplaceable(
+            nip65Events.filter(
+              (ev) => ev.kind === 10002 && ev.pubkey.toLowerCase() === params.cleanRecipient,
+            ),
+          )
+          if (latestNip65) {
+            nip65 = parseNip65RelayListEvent(latestNip65)
+          }
+        }
+        if (nip65) {
+          const candidates = [...nip65.read, ...nip65.write]
+            .map((u) => sanitizePublicRelayUrl(u))
+            .filter((u): u is string => Boolean(u))
+          const deduped = [...new Set(candidates)].slice(0, 6)
+          if (deduped.length > 0) {
+            recipientRelays = deduped
+          }
+        }
+      }
+      if (ownDmRelays.length === 0 && selfEvents.length > 0) {
+        const resolvedOwn = extractDmRelayUrls(selfEvents)
+        if (resolvedOwn.length > 0) {
+          ownDmRelays = resolvedOwn
+          params.setUserDmRelays(resolvedOwn)
+        }
+      }
+    } catch {
+      // Fallback cleanly to writeRelays
+    }
+  }
+  if (recipientRelays.length === 0) {
+    recipientRelays = writeRelays
+  }
+  const selfTargets = settings.strictRelayOnly
+    ? [...new Set(writeRelays)].slice(0, 10)
+    : [...new Set([...writeRelays, ...ownDmRelays])].slice(0, 10)
+
+  return { recipientRelays, selfTargets, ownDmRelays }
+}
+
 export const useNostrStore = create<NostrState>((set, get) => ({
   relayStatuses: {},
   events: {},
@@ -1040,6 +1138,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
   userEmojiLookup: {},
   userEmojiPacksLoading: false,
   dms: [],
+  dmReactions: {},
 
   loadingFeed: false,
   powBusyMessage: null,
@@ -1245,6 +1344,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       userEmojiLookup: {},
       userEmojiPacksLoading: false,
       dms: [],
+      dmReactions: {},
     }))
   },
 
@@ -1391,6 +1491,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       userEmojiLookup: {},
       userEmojiPacksLoading: false,
       dms: [],
+      dmReactions: {},
     }))
   },
 
@@ -4551,14 +4652,37 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       if (!active) return
       if (seenDmWraps.has(wrap.id)) return
       seenDmWraps.add(wrap.id)
-      void unwrapGiftWrap(wrap, signer)
-        .then((dm) => {
-          if (!active || !dm) return
-          void get().fetchProfiles([dm.peerPubkey])
+      void unwrapGiftWrapPayload(wrap, signer)
+        .then((payload) => {
+          if (!active || !payload) return
+          if (payload.type === 'dm') {
+            const dm = payload.dm
+            void get().fetchProfiles([dm.peerPubkey])
+            set((s) => {
+              if (s.dms.some((existing) => existing.id === dm.id)) return s
+              const next = [...s.dms, dm].sort((a, b) => a.createdAt - b.createdAt)
+              return { dms: next }
+            })
+            return
+          }
+          const reaction = payload.reaction
           set((s) => {
-            if (s.dms.some((existing) => existing.id === dm.id)) return s
-            const next = [...s.dms, dm].sort((a, b) => a.createdAt - b.createdAt)
-            return { dms: next }
+            const existing = s.dmReactions[reaction.targetMessageId] ?? []
+            if (
+              existing.some(
+                (r) =>
+                  r.id === reaction.id ||
+                  (r.senderPubkey === reaction.senderPubkey && r.emoji === reaction.emoji),
+              )
+            ) {
+              return s
+            }
+            return {
+              dmReactions: {
+                ...s.dmReactions,
+                [reaction.targetMessageId]: [...existing, reaction],
+              },
+            }
           })
         })
         .catch(() => {
@@ -5656,10 +5780,13 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     return { okCount, totalRelays: targets.length, publishedCount: cleanServers.length }
   },
 
-  sendDm: async (recipientPubkey, plaintext) => {
+  sendDm: async (recipientPubkey, plaintext, opts) => {
     const signer = useAuthStore.getState().signer
     if (!signer?.canEncrypt) {
       throw new Error('Your sign-in method does not support NIP-44 encrypted DMs')
+    }
+    if (!isValidHex64(recipientPubkey)) {
+      throw new Error('Invalid recipient pubkey')
     }
     const cleanText = plaintext.trim()
     if (!cleanText) {
@@ -5670,77 +5797,26 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     }
     const cleanRecipient = recipientPubkey.toLowerCase()
     const myPubkey = signer.pubkey.toLowerCase()
+    const emojiTags: string[][] = []
+    appendNip30EmojiTags(cleanText, emojiTags, get().userEmojiLookup)
     const { recipientWrap, selfWrap, dm } = await createGiftWrappedDm(
       signer,
       cleanRecipient,
       cleanText,
+      {
+        replyToId: opts?.replyToId,
+        extraTags: emojiTags,
+      },
     )
-    const settings = useSettingsStore.getState()
-    const writeRelays = [...new Set([...settings.getWriteRelays(), ...get().userWriteRelays])]
-    const readRelays = [...new Set([...settings.getReadRelays(), ...get().userReadRelays])].slice(0, 6)
-
-    // Resolve recipient's and sender's NIP-17 kind-10050 DM inbox relays, with recipient NIP-65 fallback
-    let recipientRelays: string[] = []
-    let ownDmRelays = get().userDmRelays
-    if (!settings.strictRelayOnly) {
-      try {
-        const [recipientEvents, selfEvents] = await Promise.all([
-          nostrPool
-            .query(readRelays, { kinds: [KIND_DM_RELAYS], authors: [cleanRecipient], limit: 2 }, 2500)
-            .catch(() => [] as Event[]),
-          ownDmRelays.length > 0
-            ? Promise.resolve([] as Event[])
-            : nostrPool
-                .query(readRelays, { kinds: [KIND_DM_RELAYS], authors: [myPubkey], limit: 2 }, 2500)
-                .catch(() => [] as Event[]),
-        ])
-        const resolvedRecipient = extractDmRelayUrls(recipientEvents)
-        if (resolvedRecipient.length > 0) {
-          recipientRelays = resolvedRecipient
-        } else {
-          // Fall back to recipient NIP-65 kind:10002 read relays, then write relays
-          let nip65: CachedRelayList | null = get().relayLists[cleanRecipient] ?? null
-          if (!nip65) {
-            const nip65Events = await nostrPool
-              .query(readRelays, { kinds: [10002], authors: [cleanRecipient], limit: 2 }, 2500)
-              .catch(() => [] as Event[])
-            const latestNip65 = pickLatestReplaceable(
-              nip65Events.filter(
-                (ev) => ev.kind === 10002 && ev.pubkey.toLowerCase() === cleanRecipient,
-              ),
-            )
-            if (latestNip65) {
-              nip65 = parseNip65RelayListEvent(latestNip65)
-            }
-          }
-          if (nip65) {
-            const candidates = [...nip65.read, ...nip65.write]
-              .map((u) => sanitizePublicRelayUrl(u))
-              .filter((u): u is string => Boolean(u))
-            const deduped = [...new Set(candidates)].slice(0, 6)
-            if (deduped.length > 0) {
-              recipientRelays = deduped
-            }
-          }
-        }
-        if (ownDmRelays.length === 0 && selfEvents.length > 0) {
-          const resolvedOwn = extractDmRelayUrls(selfEvents)
-          if (resolvedOwn.length > 0) {
-            ownDmRelays = resolvedOwn
-            set({ userDmRelays: resolvedOwn })
-          }
-        }
-      } catch {
-        // Fallback cleanly to writeRelays
-      }
-    }
-    if (recipientRelays.length === 0) {
-      recipientRelays = writeRelays
-    }
-
-    const selfTargets = settings.strictRelayOnly
-      ? [...new Set(writeRelays)].slice(0, 10)
-      : [...new Set([...writeRelays, ...ownDmRelays])].slice(0, 10)
+    const { recipientRelays, selfTargets, ownDmRelays } = await resolveDmPublishTargets({
+      cleanRecipient,
+      myPubkey,
+      userWriteRelays: get().userWriteRelays,
+      userReadRelays: get().userReadRelays,
+      userDmRelays: get().userDmRelays,
+      relayLists: get().relayLists,
+      setUserDmRelays: (relays) => set({ userDmRelays: relays }),
+    })
     const selfDmOnAuth =
       ownDmRelays.length > 0
         ? createScopedRelayAuthHandler({
@@ -5768,6 +5844,73 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       }
     })
     return dm
+  },
+
+  sendDmReaction: async (recipientPubkey, targetMessageId, emoji, emojiUrl) => {
+    const signer = useAuthStore.getState().signer
+    if (!signer?.canEncrypt || !signer.canSign) {
+      throw new Error('Your sign-in method does not support NIP-44 encrypted DM reactions')
+    }
+    if (!isValidHex64(recipientPubkey)) {
+      throw new Error('Invalid recipient pubkey')
+    }
+    const cleanRecipient = recipientPubkey.toLowerCase()
+    const myPubkey = signer.pubkey.toLowerCase()
+    const { recipientWrap, selfWrap, reaction } = await createGiftWrappedDmReaction(
+      signer,
+      cleanRecipient,
+      targetMessageId,
+      emoji,
+      { emojiUrl },
+    )
+    const { recipientRelays, selfTargets, ownDmRelays } = await resolveDmPublishTargets({
+      cleanRecipient,
+      myPubkey,
+      userWriteRelays: get().userWriteRelays,
+      userReadRelays: get().userReadRelays,
+      userDmRelays: get().userDmRelays,
+      relayLists: get().relayLists,
+      setUserDmRelays: (relays) => set({ userDmRelays: relays }),
+    })
+    const selfDmOnAuth =
+      ownDmRelays.length > 0
+        ? createScopedRelayAuthHandler({
+            allowedRelays: ownDmRelays,
+            signer,
+            getActivePubkey: () => useAuthStore.getState().pubkey,
+          })
+        : undefined
+    const [recipientResults] = await Promise.all([
+      nostrPool.publish(recipientRelays, recipientWrap, { fast: true }),
+      nostrPool.publish(
+        selfTargets,
+        selfWrap,
+        selfDmOnAuth ? { fast: true, onauth: selfDmOnAuth } : { fast: true },
+      ),
+    ])
+    if (!recipientResults.some((r) => r.ok)) {
+      throw new Error('Could not deliver encrypted reaction to any relay')
+    }
+    seenDmWraps.add(selfWrap.id)
+    set((s) => {
+      const existing = s.dmReactions[reaction.targetMessageId] ?? []
+      if (
+        existing.some(
+          (r) =>
+            r.id === reaction.id ||
+            (r.senderPubkey === reaction.senderPubkey && r.emoji === reaction.emoji),
+        )
+      ) {
+        return s
+      }
+      return {
+        dmReactions: {
+          ...s.dmReactions,
+          [reaction.targetMessageId]: [...existing, reaction],
+        },
+      }
+    })
+    return reaction
   },
 
   fetchUserDmRelays: async () => {

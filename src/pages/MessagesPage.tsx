@@ -3,12 +3,14 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import * as nip19 from 'nostr-tools/nip19'
 import {
   AlertTriangle,
+  ArrowDown,
   ArrowLeft,
   Ban,
   Check,
   CheckCheck,
   Cloud,
-  Eye,
+  CornerUpLeft,
+  Film,
   Heart,
   ImagePlus,
   Loader2,
@@ -28,10 +30,15 @@ import {
   X,
 } from 'lucide-react'
 import type { EmoteDef } from '../lib/emotes/catalog'
-import { buildEmojiMapFromRecord, extractNip30EmojiMap } from '../lib/emotes/nip30'
-import { buildEmojiMapFromText } from '../lib/nostr/customEmotes'
+import { buildEmojiMapFromRecord } from '../lib/emotes/nip30'
 import { formatChatTime, formatRelativeTime } from '../lib/format'
-import { parseNoteContent, withVideoPreviewFragment, type MediaAttachment } from '../lib/nostr/content'
+import type { MediaAttachment } from '../lib/nostr/content'
+import {
+  aggregateChatReactions,
+  formatReplyPreviewText,
+  isGroupedWithPrevious,
+  type AggregatedReaction,
+} from '../lib/nostr/chatUi'
 import {
   classifyDmConversation,
   countUnreadMessages,
@@ -61,7 +68,12 @@ import { useStatusStore } from '../lib/store/useStatusStore'
 import { useWotStore } from '../lib/store/useWotStore'
 import { Avatar } from '../components/Avatar'
 import { BlossomGalleryModal } from '../components/BlossomGalleryModal'
-import { ChatQuotedNoteCard } from '../components/ChatQuotedNoteCard'
+import {
+  MessageActionBar,
+  MessageReactionPills,
+  ReplyQuoteBanner,
+} from '../components/chat/ChatMessageActions'
+import { ChatMessageContent } from '../components/chat/ChatMessageContent'
 import { EmotePicker } from '../components/emotes/EmotePicker'
 import { EmoteText } from '../components/emotes/EmoteText'
 import { MediaLightbox } from '../components/MediaLightbox'
@@ -119,11 +131,41 @@ export function extractPastedMediaFiles(dt: DataTransfer | null | undefined): Fi
   return files.filter((f) => f.type.startsWith('image/') || f.type.startsWith('video/'))
 }
 
+function UnreadDivider() {
+  return (
+    <div className="flex items-center gap-2 py-1">
+      <div className="h-px flex-1 bg-fw-primary/50" />
+      <span className="px-2 py-0.5 rounded-full bg-fw-primary/15 border border-fw-primary/40 text-[10px] font-semibold uppercase tracking-wider text-fw-accent-text">
+        New messages
+      </span>
+      <div className="h-px flex-1 bg-fw-primary/50" />
+    </div>
+  )
+}
+
+interface PendingChatAttachment {
+  url: string
+  kind: 'image' | 'video'
+  server: string
+}
+
+interface ChatReplyTarget {
+  id: string
+  pubkey: string
+  authorLabel: string
+  content: string
+  threadKey: string
+}
+
 interface ChatComposerProps {
   value: string
   onChange: (value: string) => void
   onSubmit: () => void
   onUploadFiles: (files: FileList | File[] | null) => void
+  pendingAttachments: readonly PendingChatAttachment[]
+  onRemoveAttachment: (url: string) => void
+  replyTarget: ChatReplyTarget | null
+  onCancelReply: () => void
   onOpenCloud: () => void
   onToggleEmotes: () => void
   onNsecBlocked: () => void
@@ -142,6 +184,10 @@ function ChatComposer({
   onChange,
   onSubmit,
   onUploadFiles,
+  pendingAttachments,
+  onRemoveAttachment,
+  replyTarget,
+  onCancelReply,
   onOpenCloud,
   onToggleEmotes,
   onNsecBlocked,
@@ -155,6 +201,8 @@ function ChatComposer({
   emoteBtnRef,
 }: ChatComposerProps) {
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const [dragOver, setDragOver] = useState(false)
+  const canSend = !sending && !uploading && (Boolean(value.trim()) || pendingAttachments.length > 0)
 
   useEffect(() => {
     const el = textareaRef.current
@@ -168,7 +216,22 @@ function ChatComposer({
     <form
       onSubmit={(e) => {
         e.preventDefault()
-        onSubmit()
+        if (canSend) onSubmit()
+      }}
+      onDragOver={(e) => {
+        if (e.dataTransfer?.types?.includes('Files')) {
+          e.preventDefault()
+          setDragOver(true)
+        }
+      }}
+      onDragLeave={() => setDragOver(false)}
+      onDrop={(e) => {
+        setDragOver(false)
+        const files = extractPastedMediaFiles(e.dataTransfer)
+        if (files.length > 0) {
+          e.preventDefault()
+          onUploadFiles(files)
+        }
       }}
       className="px-3.5 sm:px-5 pt-3 pb-5 border-t border-fw-outline-variant bg-fw-surface-0 shrink-0"
     >
@@ -183,16 +246,96 @@ function ChatComposer({
           e.target.value = ''
         }}
       />
-      <div className="max-w-4xl mx-auto w-full rounded-2xl bg-fw-surface-1 border border-fw-outline-variant focus-within:border-fw-primary focus-within:ring-1 focus-within:ring-fw-primary/30 shadow-sm transition">
+      <div
+        className={`relative max-w-4xl mx-auto w-full rounded-2xl bg-fw-surface-1 border shadow-sm transition ${
+          dragOver
+            ? 'border-fw-primary ring-2 ring-fw-primary/40'
+            : 'border-fw-outline-variant focus-within:border-fw-primary focus-within:ring-1 focus-within:ring-fw-primary/30'
+        }`}
+      >
+        {dragOver && (
+          <div className="px-4 py-2 border-b border-fw-primary/30 bg-fw-primary/10 text-xs font-medium text-fw-accent-text rounded-t-2xl">
+            Drop image or video to upload via Blossom (EXIF stripped)
+          </div>
+        )}
+
+        {replyTarget && (
+          <div className="px-3.5 py-2 border-b border-fw-outline-variant/70 bg-fw-surface-2/60 rounded-t-2xl flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0 text-xs">
+              <CornerUpLeft className="w-3.5 h-3.5 text-fw-accent-text shrink-0" />
+              <div className="min-w-0 truncate">
+                <span className="font-semibold text-fw-accent-text">
+                  Replying to {replyTarget.authorLabel}:{' '}
+                </span>
+                <span className="text-fw-muted">
+                  {formatReplyPreviewText(replyTarget.content, 85)}
+                </span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onCancelReply}
+              aria-label="Cancel reply"
+              title="Cancel reply (Esc)"
+              className="p-1 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-3 cursor-pointer shrink-0"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        {pendingAttachments.length > 0 && (
+          <div className="px-3 pt-2.5 flex flex-wrap items-center gap-2">
+            {pendingAttachments.map((att) => {
+              const safeUrl = sanitizePublicHttpsUrl(att.url)
+              if (!safeUrl) return null
+              return (
+                <div
+                  key={att.url}
+                  className="relative group/att flex items-center gap-1.5 pr-1.5 rounded-xl bg-fw-surface-0 border border-fw-outline-variant overflow-hidden text-[11px]"
+                >
+                  {att.kind === 'image' ? (
+                    <img
+                      src={safeUrl}
+                      alt="Pending upload"
+                      className="w-11 h-11 object-cover shrink-0"
+                      referrerPolicy="no-referrer"
+                    />
+                  ) : (
+                    <div className="w-11 h-11 bg-fw-surface-2 flex items-center justify-center shrink-0 text-fw-accent-text">
+                      <Film className="w-4 h-4" />
+                    </div>
+                  )}
+                  <span className="max-w-[110px] truncate text-fw-muted">{att.server}</span>
+                  <button
+                    type="button"
+                    onClick={() => onRemoveAttachment(att.url)}
+                    aria-label="Remove attachment"
+                    title="Remove attachment"
+                    className="p-0.5 rounded-full bg-fw-surface-2 hover:bg-red-500/20 text-fw-muted hover:text-fw-error-text cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              )
+            })}
+          </div>
+        )}
+
         <textarea
           ref={textareaRef}
           rows={expanded ? 6 : 3}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={(e) => {
+            if (e.key === 'Escape' && replyTarget) {
+              e.preventDefault()
+              onCancelReply()
+              return
+            }
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault()
-              if (!sending && !uploading && value.trim()) {
+              if (canSend) {
                 onSubmit()
               }
             }
@@ -276,7 +419,7 @@ function ChatComposer({
             </span>
             <button
               type="submit"
-              disabled={sending || uploading || !value.trim()}
+              disabled={!canSend}
               aria-label={sendAriaLabel}
               className="px-4 py-1.5 rounded-xl bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-45 text-fw-on-primary text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer shrink-0"
             >
@@ -297,225 +440,99 @@ function ChatComposer({
 function DmBubble({
   dm,
   isMine,
+  groupedWithPrev,
+  replyParent,
+  reactions,
+  highlighted,
   dmAutoLoadMedia,
   revealedMediaUrls,
   onRevealMedia,
   onOpenLightbox,
+  onReply,
+  onReact,
+  onOpenFullReactPicker,
+  onJumpToMessage,
 }: {
   dm: DecryptedDm
   isMine: boolean
+  groupedWithPrev: boolean
+  replyParent?: { id: string; authorLabel: string; content: string }
+  reactions: readonly AggregatedReaction[]
+  highlighted: boolean
   dmAutoLoadMedia: boolean
   revealedMediaUrls: ReadonlySet<string>
   onRevealMedia: (url: string) => void
   onOpenLightbox: (m: MediaAttachment) => void
+  onReply: () => void
+  onReact: (emoji: string, emojiUrl?: string) => void
+  onOpenFullReactPicker: (anchorEl: HTMLButtonElement) => void
+  onJumpToMessage: (messageId: string) => void
 }) {
   const profiles = useNostrStore((s) => s.profiles)
-  const dmEmojiMap = useMemo(() => buildEmojiMapFromText(dm.content), [dm.content])
-  const parsed = useMemo(
-    () => parseNoteContent({ content: dm.content, tags: [] }),
-    [dm.content],
-  )
-  const mediaUrlSet = useMemo(() => new Set(parsed.media.map((m) => m.url)), [parsed.media])
-  const quoteSegments = useMemo(() => {
-    const out: Array<{ bech32: string; eventId: string }> = []
-    const seen = new Set<string>()
-    for (const seg of parsed.segments) {
-      if (seg.type !== 'quote' || !seg.eventId || seen.has(seg.eventId)) continue
-      seen.add(seg.eventId)
-      out.push({ bech32: seg.bech32, eventId: seg.eventId })
-      if (out.length >= 3) break
-    }
-    return out
-  }, [parsed.segments])
-  const hasVisibleTextSegments = useMemo(
-    () =>
-      parsed.segments.some((seg) => {
-        if (seg.type === 'quote') return false
-        if (seg.type === 'text') return seg.text.trim().length > 0
-        if (seg.type === 'link') {
-          const pub = sanitizePublicHttpsUrl(seg.url)
-          if (pub && mediaUrlSet.has(pub)) return false
-        }
-        return true
-      }),
-    [parsed.segments, mediaUrlSet],
-  )
 
   return (
-    <div className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}>
+    <div
+      id={`msg-${dm.id}`}
+      className={`group/msg flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
+    >
       <div
-        className={`max-w-[85%] sm:max-w-[75%] rounded-2xl px-3.5 py-2 text-sm space-y-2 border ${
-          isMine
-            ? 'bg-fw-primary/20 border-fw-primary/40 text-fw-text rounded-br-sm'
-            : 'bg-fw-surface-1 border-fw-outline-variant text-fw-text rounded-bl-sm'
+        className={`flex items-end gap-1.5 max-w-[92%] sm:max-w-[82%] ${
+          isMine ? 'flex-row-reverse' : 'flex-row'
         }`}
       >
-        {hasVisibleTextSegments && (
-          <div className="whitespace-pre-wrap break-words leading-relaxed">
-            {parsed.segments.map((seg, idx) => {
-              if (seg.type === 'text') {
-                return <EmoteText key={idx} text={seg.text} emojiMap={dmEmojiMap} />
-              }
-              if (seg.type === 'link') {
-                const pub = sanitizePublicHttpsUrl(seg.url)
-                if (pub && mediaUrlSet.has(pub)) return null
-                return (
-                  <a
-                    key={idx}
-                    href={seg.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-fw-accent-text hover:underline break-all"
-                  >
-                    {seg.display}
-                  </a>
-                )
-              }
-              if (seg.type === 'hashtag') {
-                return (
-                  <Link
-                    key={idx}
-                    to={`/search?q=${encodeURIComponent('#' + seg.tag)}`}
-                    className="text-fw-accent-text hover:underline"
-                  >
-                    #{seg.tag}
-                  </Link>
-                )
-              }
-              if (seg.type === 'mention') {
-                const p = profiles[seg.pubkey]
-                const label = p?.display_name || p?.name || `${seg.bech32.slice(0, 12)}…`
-                return (
-                  <Link
-                    key={idx}
-                    to={`/p/${seg.pubkey}`}
-                    className="text-fw-accent-text hover:underline font-medium"
-                  >
-                    @{label}
-                  </Link>
-                )
-              }
-              if (seg.type === 'quote' && seg.eventId) {
-                return null
-              }
-              if (seg.type === 'live') {
-                return (
-                  <Link
-                    key={idx}
-                    to={`/live/${seg.bech32}`}
-                    className="text-fw-accent-text hover:underline"
-                  >
-                    Watch stream
-                  </Link>
-                )
-              }
-              return null
-            })}
-          </div>
-        )}
+        <div
+          className={`min-w-0 rounded-2xl px-3.5 py-2 text-sm space-y-1.5 border transition ${
+            isMine
+              ? 'bg-fw-primary/20 border-fw-primary/40 text-fw-text rounded-br-sm'
+              : 'bg-fw-surface-1 border-fw-outline-variant text-fw-text rounded-bl-sm'
+          } ${highlighted ? 'ring-2 ring-fw-primary shadow-md' : ''}`}
+        >
+          {replyParent && (
+            <ReplyQuoteBanner
+              replyToId={replyParent.id}
+              authorLabel={replyParent.authorLabel}
+              content={replyParent.content}
+              isMine={isMine}
+              onJumpToMessage={onJumpToMessage}
+            />
+          )}
 
-        {parsed.media.length > 0 && (
-          <div className="space-y-1.5">
-            {parsed.media.map((m) => {
-              const safeUrl = sanitizePublicHttpsUrl(m.url)
-              if (!safeUrl) return null
-              const isRevealed = dmAutoLoadMedia || revealedMediaUrls.has(safeUrl)
-              if (!isRevealed) {
-                return (
-                  <button
-                    key={safeUrl}
-                    type="button"
-                    onClick={() => onRevealMedia(safeUrl)}
-                    className="w-full px-2.5 py-2 rounded-xl bg-fw-surface-0 hover:bg-fw-surface-2 border border-fw-outline-variant text-left flex items-center gap-2 text-xs text-fw-text-secondary hover:text-fw-text transition cursor-pointer"
-                  >
-                    <Eye className="w-3.5 h-3.5 text-fw-success-text shrink-0" />
-                    <span className="truncate">
-                      Show external {m.kind} ({getHostname(safeUrl)} — reveals IP)
-                    </span>
-                  </button>
-                )
-              }
-              if (m.kind === 'image') {
-                return (
-                  <button
-                    key={safeUrl}
-                    type="button"
-                    onClick={() => onOpenLightbox({ ...m, url: safeUrl })}
-                    className="block rounded-xl overflow-hidden border border-fw-outline-variant bg-fw-surface-0 hover:border-fw-primary/60 transition cursor-pointer"
-                  >
-                    <img
-                      src={safeUrl}
-                      alt={m.alt || 'DM attachment'}
-                      loading="lazy"
-                      referrerPolicy="no-referrer"
-                      className="max-h-56 max-w-full object-contain"
-                    />
-                  </button>
-                )
-              }
-              if (m.kind === 'video') {
-                return (
-                  <video
-                    key={safeUrl}
-                    src={withVideoPreviewFragment(safeUrl)}
-                    controls
-                    playsInline
-                    preload="metadata"
-                    className="max-h-56 max-w-full rounded-xl border border-fw-outline-variant bg-black"
-                  />
-                )
-              }
-              return (
-                <audio
-                  key={safeUrl}
-                  src={safeUrl}
-                  controls
-                  preload="none"
-                  className="w-full h-8"
-                />
-              )
-            })}
-          </div>
-        )}
+          <ChatMessageContent
+            content={dm.content}
+            tags={dm.tags}
+            profiles={profiles}
+            autoLoadMedia={dmAutoLoadMedia}
+            revealedMediaUrls={revealedMediaUrls}
+            onRevealMedia={onRevealMedia}
+            onOpenLightbox={onOpenLightbox}
+            mediaGateLabel="external"
+          />
 
-        {parsed.youtube.length > 0 && (
-          <div className="space-y-1">
-            {parsed.youtube.map((yt) => (
-              <a
-                key={yt.videoId}
-                href={yt.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="block text-xs text-fw-accent-text hover:underline break-all"
-              >
-                {yt.url}
-              </a>
-            ))}
-          </div>
-        )}
-
-        {quoteSegments.length > 0 && (
-          <div className="space-y-1.5">
-            {quoteSegments.map((q) => (
-              <ChatQuotedNoteCard
-                key={q.eventId}
-                eventId={q.eventId}
-                bech32={q.bech32}
-                allowAutoMedia={dmAutoLoadMedia}
-                revealedMediaUrls={revealedMediaUrls}
-                onRevealMedia={onRevealMedia}
-                onOpenLightbox={onOpenLightbox}
-              />
-            ))}
-          </div>
-        )}
-
-        <div className="flex items-center justify-end gap-1.5 text-[10px] text-fw-muted">
-          <span title={new Date(dm.createdAt * 1000).toLocaleString()}>
-            {formatChatTime(dm.createdAt)}
-          </span>
+          {!groupedWithPrev || !dm.content ? (
+            <div className="flex items-center justify-end gap-1.5 text-[10px] text-fw-muted">
+              <span title={new Date(dm.createdAt * 1000).toLocaleString()}>
+                {formatChatTime(dm.createdAt)}
+              </span>
+            </div>
+          ) : (
+            <div className="flex items-center justify-end gap-1.5 text-[10px] text-fw-muted/80">
+              <span title={new Date(dm.createdAt * 1000).toLocaleString()}>
+                {formatChatTime(dm.createdAt)}
+              </span>
+            </div>
+          )}
         </div>
+
+        <MessageActionBar
+          content={dm.content}
+          alignRight={isMine}
+          onReply={onReply}
+          onQuickReact={(emoji) => onReact(emoji)}
+          onOpenFullReactPicker={onOpenFullReactPicker}
+        />
       </div>
+
+      <MessageReactionPills reactions={reactions} alignRight={isMine} onReact={onReact} />
     </div>
   )
 }
@@ -524,39 +541,116 @@ function GroupBubble({
   msg,
   isMine,
   profile,
+  groupedWithPrev,
+  replyParent,
+  reactions,
+  highlighted,
+  autoLoadMedia,
+  revealedMediaUrls,
+  onRevealMedia,
+  onOpenLightbox,
+  onReply,
+  onReact,
+  onOpenFullReactPicker,
+  onJumpToMessage,
 }: {
   msg: Nip29GroupMessage
   isMine: boolean
   profile?: NostrProfile
+  groupedWithPrev: boolean
+  replyParent?: { id: string; authorLabel: string; content: string }
+  reactions: readonly AggregatedReaction[]
+  highlighted: boolean
+  autoLoadMedia: boolean
+  revealedMediaUrls: ReadonlySet<string>
+  onRevealMedia: (url: string) => void
+  onOpenLightbox: (m: MediaAttachment) => void
+  onReply: () => void
+  onReact: (emoji: string, emojiUrl?: string) => void
+  onOpenFullReactPicker: (anchorEl: HTMLButtonElement) => void
+  onJumpToMessage: (messageId: string) => void
 }) {
-  const emojiMap = useMemo(() => extractNip30EmojiMap(msg.tags), [msg.tags])
+  const profiles = useNostrStore((s) => s.profiles)
   const senderLabel = formatPeerLabel(msg.pubkey, profile)
   return (
-    <div className={`flex items-start gap-2 ${isMine ? 'flex-row-reverse' : ''}`}>
-      <Link to={`/p/${msg.pubkey}`} className="shrink-0 mt-0.5">
-        <Avatar src={profile?.picture} pubkey={msg.pubkey} name={senderLabel} size="sm" />
-      </Link>
-      <div
-        className={`max-w-[82%] sm:max-w-[74%] rounded-2xl px-3.5 py-2 text-sm space-y-1 border ${
-          isMine
-            ? 'bg-fw-primary/20 border-fw-primary/40 text-fw-text rounded-br-sm'
-            : 'bg-fw-surface-1 border-fw-outline-variant text-fw-text rounded-bl-sm'
-        }`}
-      >
-        <div className="flex items-center justify-between gap-2 text-[11px]">
-          <Link
-            to={`/p/${msg.pubkey}`}
-            className="font-semibold text-fw-accent-text hover:underline truncate"
-          >
-            {senderLabel}
+    <div id={`msg-${msg.id}`} className="group/msg flex flex-col">
+      <div className={`flex items-start gap-2 ${isMine ? 'flex-row-reverse' : ''}`}>
+        {groupedWithPrev ? (
+          <div className="w-7 shrink-0" aria-hidden="true" />
+        ) : (
+          <Link to={`/p/${msg.pubkey}`} className="shrink-0 mt-0.5">
+            <Avatar src={profile?.picture} pubkey={msg.pubkey} name={senderLabel} size="sm" />
           </Link>
-          <span className="text-[10px] text-fw-muted shrink-0">
-            {formatChatTime(msg.createdAt)}
-          </span>
+        )}
+
+        <div
+          className={`flex items-end gap-1.5 max-w-[88%] sm:max-w-[80%] ${
+            isMine ? 'flex-row-reverse' : 'flex-row'
+          }`}
+        >
+          <div
+            className={`min-w-0 rounded-2xl px-3.5 py-2 text-sm space-y-1.5 border transition ${
+              isMine
+                ? 'bg-fw-primary/20 border-fw-primary/40 text-fw-text rounded-br-sm'
+                : 'bg-fw-surface-1 border-fw-outline-variant text-fw-text rounded-bl-sm'
+            } ${highlighted ? 'ring-2 ring-fw-primary shadow-md' : ''}`}
+          >
+            {!groupedWithPrev && (
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <Link
+                  to={`/p/${msg.pubkey}`}
+                  className="font-semibold text-fw-accent-text hover:underline truncate"
+                >
+                  {senderLabel}
+                </Link>
+                <span className="text-[10px] text-fw-muted shrink-0">
+                  {formatChatTime(msg.createdAt)}
+                </span>
+              </div>
+            )}
+
+            {replyParent && (
+              <ReplyQuoteBanner
+                replyToId={replyParent.id}
+                authorLabel={replyParent.authorLabel}
+                content={replyParent.content}
+                isMine={isMine}
+                onJumpToMessage={onJumpToMessage}
+              />
+            )}
+
+            <ChatMessageContent
+              content={msg.content}
+              tags={msg.tags}
+              profiles={profiles}
+              autoLoadMedia={autoLoadMedia}
+              revealedMediaUrls={revealedMediaUrls}
+              onRevealMedia={onRevealMedia}
+              onOpenLightbox={onOpenLightbox}
+              mediaGateLabel="group"
+            />
+
+            {groupedWithPrev && (
+              <div className="flex items-center justify-end text-[10px] text-fw-muted/80">
+                <span title={new Date(msg.createdAt * 1000).toLocaleString()}>
+                  {formatChatTime(msg.createdAt)}
+                </span>
+              </div>
+            )}
+          </div>
+
+          <MessageActionBar
+            content={msg.content}
+            alignRight={isMine}
+            onReply={onReply}
+            onQuickReact={(emoji) => onReact(emoji)}
+            onOpenFullReactPicker={onOpenFullReactPicker}
+          />
         </div>
-        <div className="whitespace-pre-wrap break-words leading-relaxed">
-          <EmoteText text={msg.content} emojiMap={emojiMap} />
-        </div>
+      </div>
+
+      <div className={isMine ? 'pr-9' : 'pl-9'}>
+        <MessageReactionPills reactions={reactions} alignRight={isMine} onReact={onReact} />
       </div>
     </div>
   )
@@ -575,8 +669,10 @@ export function MessagesPage() {
   const follows = useNostrStore((s) => s.follows)
   const statuses = useStatusStore((s) => s.statuses)
   const userDmRelays = useNostrStore((s) => s.userDmRelays)
+  const dmReactions = useNostrStore((s) => s.dmReactions)
   const subscribeDms = useNostrStore((s) => s.subscribeDms)
   const sendDm = useNostrStore((s) => s.sendDm)
+  const sendDmReaction = useNostrStore((s) => s.sendDmReaction)
   const publishDmRelayList = useNostrStore((s) => s.publishDmRelayList)
   const blockPubkey = useNostrStore((s) => s.blockPubkey)
   const fetchProfiles = useNostrStore((s) => s.fetchProfiles)
@@ -588,12 +684,14 @@ export function MessagesPage() {
   const groups = useGroupsStore((s) => s.groups)
   const groupMetadataByKey = useGroupsStore((s) => s.metadataByKey)
   const groupMessagesByKey = useGroupsStore((s) => s.messagesByKey)
+  const groupReactionsByKey = useGroupsStore((s) => s.reactionsByKey)
   const groupConnectionByKey = useGroupsStore((s) => s.connectionByKey)
   const groupsLoading = useGroupsStore((s) => s.loading)
   const groupSending = useGroupsStore((s) => s.sending)
   const fetchSubscribedGroups = useGroupsStore((s) => s.fetchSubscribedGroups)
   const subscribeGroupChat = useGroupsStore((s) => s.subscribeGroupChat)
   const sendGroupMessage = useGroupsStore((s) => s.sendGroupMessage)
+  const sendGroupReaction = useGroupsStore((s) => s.sendGroupReaction)
   const addGroup = useGroupsStore((s) => s.addGroup)
   const removeGroup = useGroupsStore((s) => s.removeGroup)
 
@@ -627,23 +725,44 @@ export function MessagesPage() {
   const [publishingDmRelays, setPublishingDmRelays] = useState(false)
   const [sendError, setSendError] = useState<string | null>(null)
   const [blossomGalleryOpen, setBlossomGalleryOpen] = useState(false)
-  const [emotePickerOpen, setEmotePickerOpen] = useState(false)
+  const [emotePickerMode, setEmotePickerMode] = useState<
+    | { type: 'composer' }
+    | { type: 'react'; targetId: string; targetPubkey: string; isGroup: boolean }
+    | null
+  >(null)
   const [composerExpanded, setComposerExpanded] = useState(false)
   const [contactsFilter, setContactsFilter] = useState('')
+  const [replyTarget, setReplyTarget] = useState<ChatReplyTarget | null>(null)
+  const [pendingAttachments, setPendingAttachments] = useState<PendingChatAttachment[]>([])
+  const [highlightedMsgId, setHighlightedMsgId] = useState<string | null>(null)
+  const [isNearBottom, setIsNearBottom] = useState(true)
+  const [unseenBelowCount, setUnseenBelowCount] = useState(0)
+  const [entryReadCutoff, setEntryReadCutoff] = useState<{ peer: string; cutoff: number } | null>(
+    null,
+  )
   const [revealedMediaUrls, setRevealedMediaUrls] = useState<Set<string>>(() => new Set())
   const [lightboxMedia, setLightboxMedia] = useState<MediaAttachment | null>(null)
   const [chatMeta, setChatMeta] = useState<ChatMetaState>(() =>
     pubkey ? loadChatMeta(pubkey) : { lastReadByPeer: {}, acceptedPeers: [] },
   )
 
+  const scrollViewportRef = useRef<HTMLDivElement>(null)
   const threadBottomRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const emoteBtnRef = useRef<HTMLButtonElement>(null)
+  const reactAnchorRef = useRef<HTMLElement | null>(null)
+  const prevThreadKeyRef = useRef<string | null>(null)
+  const prevMsgCountRef = useRef(0)
+  const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
     setDraft('')
     setGroupDraft('')
     setActiveGroupKey(null)
+    setReplyTarget(null)
+    setPendingAttachments([])
+    setHighlightedMsgId(null)
+    setEntryReadCutoff(null)
     setSendError(null)
     setGroupError(null)
     setRevealedMediaUrls(new Set())
@@ -868,6 +987,18 @@ export function MessagesPage() {
     wotCollectiveMuteThreshold,
   ])
 
+  useEffect(() => {
+    if (!pubkey || !activePeer) {
+      setEntryReadCutoff(null)
+      return
+    }
+    const stored = loadChatMeta(pubkey)
+    setEntryReadCutoff({
+      peer: activePeer,
+      cutoff: stored.lastReadByPeer[activePeer] ?? 0,
+    })
+  }, [pubkey, activePeer])
+
   // Mark active DM thread read when viewing or receiving new messages
   useEffect(() => {
     if (!pubkey || !activePeer || !activeConversation) return
@@ -885,18 +1016,82 @@ export function MessagesPage() {
     saveChatMeta(pubkey, nextMeta)
   }, [pubkey, activePeer, activeConversation, chatMeta])
 
+  const currentThreadKey = activeGroupKey
+    ? `group:${activeGroupKey}`
+    : activePeer
+      ? `dm:${activePeer}`
+      : null
+  const currentMessageCount = activeGroupKey ? activeGroupMessages.length : activeMessages.length
+
   useEffect(() => {
-    threadBottomRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [activePeer, activeGroupKey, activeMessages.length, activeGroupMessages.length])
+    if (!currentThreadKey) {
+      prevThreadKeyRef.current = null
+      prevMsgCountRef.current = 0
+      return
+    }
+    const threadChanged = prevThreadKeyRef.current !== currentThreadKey
+    const prevCount = prevMsgCountRef.current
+    prevThreadKeyRef.current = currentThreadKey
+    prevMsgCountRef.current = currentMessageCount
+
+    if (threadChanged) {
+      setIsNearBottom(true)
+      setUnseenBelowCount(0)
+      requestAnimationFrame(() => {
+        threadBottomRef.current?.scrollIntoView({ behavior: 'auto' })
+      })
+      return
+    }
+
+    if (currentMessageCount > prevCount) {
+      if (isNearBottom) {
+        threadBottomRef.current?.scrollIntoView({ behavior: 'smooth' })
+      } else {
+        setUnseenBelowCount((c) => c + (currentMessageCount - prevCount))
+      }
+    }
+  }, [currentThreadKey, currentMessageCount, isNearBottom])
 
   useEffect(() => {
     setSendError(null)
-    setEmotePickerOpen(false)
+    setEmotePickerMode(null)
     if (activePeer || activeGroupKey) {
       setNewChatOpen(false)
       requestAnimationFrame(() => inputRef.current?.focus())
     }
   }, [activePeer, activeGroupKey])
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current)
+    }
+  }, [])
+
+  const dmById = useMemo(() => {
+    const map: Record<string, DecryptedDm> = {}
+    for (const dm of activeMessages) map[dm.id] = dm
+    return map
+  }, [activeMessages])
+
+  const groupMsgById = useMemo(() => {
+    const map: Record<string, Nip29GroupMessage> = {}
+    for (const msg of activeGroupMessages) map[msg.id] = msg
+    return map
+  }, [activeGroupMessages])
+
+  const activeGroupReactions = activeGroupKey ? groupReactionsByKey[activeGroupKey] ?? {} : {}
+
+  const unreadDividerMsgId = useMemo(() => {
+    if (!pubkey || !activePeer || !entryReadCutoff || entryReadCutoff.peer !== activePeer) {
+      return null
+    }
+    if (entryReadCutoff.cutoff <= 0) return null
+    const myPk = pubkey.toLowerCase()
+    const firstUnread = activeMessages.find(
+      (dm) => dm.senderPubkey.toLowerCase() !== myPk && dm.createdAt > entryReadCutoff.cutoff,
+    )
+    return firstUnread?.id ?? null
+  }, [pubkey, activePeer, entryReadCutoff, activeMessages])
 
   const directParsedPeer = useMemo(() => parseDmPeerInput(peerQuery), [peerQuery])
 
@@ -1007,20 +1202,58 @@ export function MessagesPage() {
   const activeProfile = activePeer ? profiles[activePeer] : undefined
   const activePeerName = activePeer ? formatPeerLabel(activePeer, activeProfile) : ''
   const isThreadSelected = Boolean(activePeer || activeGroup)
+  const scopedReplyTarget =
+    replyTarget && currentThreadKey && replyTarget.threadKey === currentThreadKey
+      ? replyTarget
+      : null
+
+  const handleThreadScroll = () => {
+    const el = scrollViewportRef.current
+    if (!el) return
+    const near = el.scrollHeight - el.scrollTop - el.clientHeight < 140
+    setIsNearBottom(near)
+    if (near && unseenBelowCount > 0) {
+      setUnseenBelowCount(0)
+    }
+  }
+
+  const jumpToBottom = () => {
+    setIsNearBottom(true)
+    setUnseenBelowCount(0)
+    threadBottomRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }
+
+  const jumpToMessage = (messageId: string) => {
+    const el = document.getElementById(`msg-${messageId}`)
+    if (!el) {
+      useNostrStore.getState().setToast('Original message is outside loaded history')
+      return
+    }
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    setHighlightedMsgId(messageId)
+    if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current)
+    highlightTimerRef.current = setTimeout(() => setHighlightedMsgId(null), 1600)
+  }
 
   const handleSend = async () => {
     if (!activePeer || sending) return
-    const clean = draft.trim()
-    if (!clean) return
-    if (containsNsecSecret(clean)) {
+    const textPart = draft.trim()
+    const attachmentPart = pendingAttachments.map((a) => a.url).join('\n')
+    const combined = [textPart, attachmentPart].filter(Boolean).join('\n').trim()
+    if (!combined) return
+    if (containsNsecSecret(combined)) {
       setSendError(NSEC_BLOCK_MESSAGE)
       return
     }
     setSendError(null)
     setSending(true)
     try {
-      await sendDm(activePeer, clean)
+      await sendDm(activePeer, combined, {
+        replyToId: scopedReplyTarget?.id,
+      })
       setDraft('')
+      setPendingAttachments([])
+      if (scopedReplyTarget) setReplyTarget(null)
       requestAnimationFrame(() => inputRef.current?.focus())
     } catch (err) {
       setSendError(err instanceof Error ? err.message : 'Failed to send encrypted message')
@@ -1031,16 +1264,24 @@ export function MessagesPage() {
 
   const handleSendGroup = async () => {
     if (!activeGroup || groupSending) return
-    const clean = groupDraft.trim()
-    if (!clean) return
-    if (containsNsecSecret(clean)) {
+    const textPart = groupDraft.trim()
+    const attachmentPart = pendingAttachments.map((a) => a.url).join('\n')
+    const combined = [textPart, attachmentPart].filter(Boolean).join('\n').trim()
+    if (!combined) return
+    if (containsNsecSecret(combined)) {
       setSendError(NSEC_BLOCK_MESSAGE)
       return
     }
     setSendError(null)
     try {
-      await sendGroupMessage(activeGroup, clean)
+      await sendGroupMessage(
+        activeGroup,
+        combined,
+        scopedReplyTarget ? { replyTo: { id: scopedReplyTarget.id, pubkey: scopedReplyTarget.pubkey } } : undefined,
+      )
       setGroupDraft('')
+      setPendingAttachments([])
+      if (scopedReplyTarget) setReplyTarget(null)
       requestAnimationFrame(() => inputRef.current?.focus())
     } catch (err) {
       setSendError(err instanceof Error ? err.message : 'Failed to send group message')
@@ -1061,6 +1302,15 @@ export function MessagesPage() {
     setChatMeta(nextMeta)
     saveChatMeta(pubkey, nextMeta)
     useNostrStore.getState().setToast('Marked all conversations read')
+  }
+
+  const appendPendingAttachment = (url: string, kind: 'image' | 'video', serverLabel: string) => {
+    const cleanUrl = sanitizePublicHttpsUrl(url)
+    if (!cleanUrl) return
+    setPendingAttachments((prev) => {
+      if (prev.some((p) => p.url === cleanUrl) || prev.length >= 4) return prev
+      return [...prev, { url: cleanUrl, kind, server: serverLabel }]
+    })
   }
 
   const handleUploadFiles = async (files: FileList | File[] | null) => {
@@ -1087,12 +1337,13 @@ export function MessagesPage() {
           blossomServers,
           fetch,
         )
-        if (activeGroup) {
-          setGroupDraft((prev) => (prev.trim() ? `${prev.trim()} ${res.url}` : res.url))
-        } else {
-          setDraft((prev) => (prev.trim() ? `${prev.trim()} ${res.url}` : res.url))
-        }
-        useNostrStore.getState().setToast(`Uploaded to ${formatBlossomHost(res.server)}`)
+        const hostLabel = formatBlossomHost(res.server)
+        appendPendingAttachment(
+          res.url,
+          file.type.startsWith('video/') ? 'video' : 'image',
+          hostLabel,
+        )
+        useNostrStore.getState().setToast(`Uploaded to ${hostLabel}`)
       }
       requestAnimationFrame(() => inputRef.current?.focus())
     } catch (err) {
@@ -1101,6 +1352,33 @@ export function MessagesPage() {
       useNostrStore.getState().setToast(msg)
     } finally {
       setMediaUploading(false)
+    }
+  }
+
+  const handleReactDm = async (targetMessageId: string, emoji: string, emojiUrl?: string) => {
+    if (!activePeer) return
+    try {
+      await sendDmReaction(activePeer, targetMessageId, emoji, emojiUrl)
+    } catch (err) {
+      useNostrStore
+        .getState()
+        .setToast(err instanceof Error ? err.message : 'Failed to send reaction')
+    }
+  }
+
+  const handleReactGroup = async (
+    targetMessageId: string,
+    targetPubkey: string,
+    emoji: string,
+    emojiUrl?: string,
+  ) => {
+    if (!activeGroup) return
+    try {
+      await sendGroupReaction(activeGroup, targetMessageId, targetPubkey, emoji, emojiUrl)
+    } catch (err) {
+      useNostrStore
+        .getState()
+        .setToast(err instanceof Error ? err.message : 'Failed to send group reaction')
     }
   }
 
@@ -1117,14 +1395,29 @@ export function MessagesPage() {
     useNostrStore.getState().setToast(`Accepted ${activePeerName} into Inbox`)
   }
 
-  const handleInsertEmote = (em: EmoteDef) => {
+  const handleEmoteSelect = (em: EmoteDef) => {
     const token = em.kind === 'unicode' ? em.unicode : `:${em.shortcode}:`
+    if (emotePickerMode?.type === 'react') {
+      const emojiUrl = em.kind === 'unicode' ? undefined : em.publicUrl
+      if (emotePickerMode.isGroup) {
+        void handleReactGroup(
+          emotePickerMode.targetId,
+          emotePickerMode.targetPubkey,
+          token,
+          emojiUrl,
+        )
+      } else {
+        void handleReactDm(emotePickerMode.targetId, token, emojiUrl)
+      }
+      setEmotePickerMode(null)
+      return
+    }
     if (activeGroup) {
       setGroupDraft((prev) => (prev ? `${prev}${prev.endsWith(' ') ? '' : ' '}${token} ` : `${token} `))
     } else {
       setDraft((prev) => (prev ? `${prev}${prev.endsWith(' ') ? '' : ' '}${token} ` : `${token} `))
     }
-    setEmotePickerOpen(false)
+    setEmotePickerMode(null)
     requestAnimationFrame(() => inputRef.current?.focus())
   }
 
@@ -1658,58 +1951,145 @@ export function MessagesPage() {
               )
             })()}
 
-            <div className="flex-1 overflow-y-auto p-4 sm:p-5 min-h-0">
-              {activeGroupMessages.length === 0 ? (
-                <div className="h-full max-w-4xl mx-auto w-full flex items-center justify-center text-xs text-fw-muted text-center px-6">
-                  {activeGroupConn?.status === 'error' ? (
-                    <div className="max-w-sm rounded-xl bg-red-500/10 border border-red-500/30 p-3.5 space-y-2 text-left">
-                      <div className="flex items-center gap-1.5 font-semibold text-fw-error-text">
-                        <AlertTriangle className="w-4 h-4 shrink-0" />
-                        <span>Group relay unreachable</span>
+            <div className="relative flex-1 min-h-0 flex flex-col">
+              <div
+                ref={scrollViewportRef}
+                onScroll={handleThreadScroll}
+                className="flex-1 overflow-y-auto p-4 sm:p-5 min-h-0"
+              >
+                {activeGroupMessages.length === 0 ? (
+                  <div className="h-full max-w-4xl mx-auto w-full flex items-center justify-center text-xs text-fw-muted text-center px-6">
+                    {activeGroupConn?.status === 'error' ? (
+                      <div className="max-w-sm rounded-xl bg-red-500/10 border border-red-500/30 p-3.5 space-y-2 text-left">
+                        <div className="flex items-center gap-1.5 font-semibold text-fw-error-text">
+                          <AlertTriangle className="w-4 h-4 shrink-0" />
+                          <span>Group relay unreachable</span>
+                        </div>
+                        <p className="text-xs text-fw-text-secondary leading-relaxed">
+                          {activeGroupConn.reason}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setGroupRetryNonce((n) => n + 1)}
+                          className="px-2.5 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-xs font-medium text-fw-text cursor-pointer"
+                        >
+                          Retry
+                        </button>
                       </div>
-                      <p className="text-xs text-fw-text-secondary leading-relaxed">
-                        {activeGroupConn.reason}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => setGroupRetryNonce((n) => n + 1)}
-                        className="px-2.5 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-xs font-medium text-fw-text cursor-pointer"
-                      >
-                        Retry
-                      </button>
-                    </div>
-                  ) : !activeGroupConn || activeGroupConn.status === 'connecting' ? (
-                    <span className="inline-flex items-center gap-2">
-                      <Loader2 className="w-4 h-4 animate-spin text-fw-accent-text" />
-                      <span>Connecting to {getHostname(activeGroup.relay)}…</span>
-                    </span>
-                  ) : (
-                    <span>
-                      Connected to {getHostname(activeGroup.relay)}. No messages yet in #
-                      {activeGroup.id}.
-                    </span>
-                  )}
-                </div>
-              ) : (
-                <div className="max-w-4xl mx-auto w-full space-y-2.5">
-                  {activeGroupMessages.map((msg, idx) => {
-                    const prev = activeGroupMessages[idx - 1]
-                    const showDay =
-                      !prev || getLocalDayKey(prev.createdAt) !== getLocalDayKey(msg.createdAt)
-                    return (
-                      <div key={msg.id} className="space-y-2">
-                        {showDay && <DayDivider timestampSec={msg.createdAt} />}
-                        <GroupBubble
-                          msg={msg}
-                          isMine={msg.pubkey.toLowerCase() === pubkey.toLowerCase()}
-                          profile={profiles[msg.pubkey]}
-                        />
-                      </div>
-                    )
-                  })}
-                </div>
+                    ) : !activeGroupConn || activeGroupConn.status === 'connecting' ? (
+                      <span className="inline-flex items-center gap-2">
+                        <Loader2 className="w-4 h-4 animate-spin text-fw-accent-text" />
+                        <span>Connecting to {getHostname(activeGroup.relay)}…</span>
+                      </span>
+                    ) : (
+                      <span>
+                        Connected to {getHostname(activeGroup.relay)}. No messages yet in #
+                        {activeGroup.id}.
+                      </span>
+                    )}
+                  </div>
+                ) : (
+                  <div className="max-w-4xl mx-auto w-full">
+                    {activeGroupMessages.map((msg, idx) => {
+                      const prev = activeGroupMessages[idx - 1]
+                      const showDay =
+                        !prev || getLocalDayKey(prev.createdAt) !== getLocalDayKey(msg.createdAt)
+                      const groupedWithPrev = isGroupedWithPrevious(
+                        prev ? { sender: prev.pubkey, createdAt: prev.createdAt } : undefined,
+                        { sender: msg.pubkey, createdAt: msg.createdAt },
+                        !showDay,
+                      )
+                      const rawParent = msg.replyToId ? groupMsgById[msg.replyToId] : undefined
+                      const replyParent = rawParent
+                        ? {
+                            id: rawParent.id,
+                            authorLabel:
+                              rawParent.pubkey.toLowerCase() === pubkey.toLowerCase()
+                                ? 'You'
+                                : formatPeerLabel(rawParent.pubkey, profiles[rawParent.pubkey]),
+                            content: rawParent.content,
+                          }
+                        : undefined
+                      const reactions = aggregateChatReactions(
+                        (activeGroupReactions[msg.id] ?? []).map((r) => ({
+                          senderPubkey: r.pubkey,
+                          emoji: r.emoji,
+                          emojiUrl: r.emojiUrl,
+                        })),
+                        pubkey,
+                      )
+                      return (
+                        <div key={msg.id} className={groupedWithPrev ? 'mt-0.5' : idx === 0 ? '' : 'mt-2.5'}>
+                          {showDay && (
+                            <div className="my-2">
+                              <DayDivider timestampSec={msg.createdAt} />
+                            </div>
+                          )}
+                          <GroupBubble
+                            msg={msg}
+                            isMine={msg.pubkey.toLowerCase() === pubkey.toLowerCase()}
+                            profile={profiles[msg.pubkey]}
+                            groupedWithPrev={groupedWithPrev}
+                            replyParent={replyParent}
+                            reactions={reactions}
+                            highlighted={highlightedMsgId === msg.id}
+                            autoLoadMedia={dmAutoLoadMedia}
+                            revealedMediaUrls={revealedMediaUrls}
+                            onRevealMedia={(url) =>
+                              setRevealedMediaUrls((prevSet) => {
+                                if (prevSet.has(url)) return prevSet
+                                const next = new Set(prevSet)
+                                next.add(url)
+                                return next
+                              })
+                            }
+                            onOpenLightbox={setLightboxMedia}
+                            onReply={() => {
+                              if (!currentThreadKey) return
+                              setReplyTarget({
+                                id: msg.id,
+                                pubkey: msg.pubkey,
+                                authorLabel:
+                                  msg.pubkey.toLowerCase() === pubkey.toLowerCase()
+                                    ? 'You'
+                                    : formatPeerLabel(msg.pubkey, profiles[msg.pubkey]),
+                                content: msg.content,
+                                threadKey: currentThreadKey,
+                              })
+                              requestAnimationFrame(() => inputRef.current?.focus())
+                            }}
+                            onReact={(emoji, emojiUrl) => {
+                              void handleReactGroup(msg.id, msg.pubkey, emoji, emojiUrl)
+                            }}
+                            onOpenFullReactPicker={(anchorEl) => {
+                              reactAnchorRef.current = anchorEl
+                              setEmotePickerMode({
+                                type: 'react',
+                                targetId: msg.id,
+                                targetPubkey: msg.pubkey,
+                                isGroup: true,
+                              })
+                            }}
+                            onJumpToMessage={jumpToMessage}
+                          />
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+                <div ref={threadBottomRef} />
+              </div>
+
+              {!isNearBottom && activeGroupMessages.length > 0 && (
+                <button
+                  type="button"
+                  onClick={jumpToBottom}
+                  className="absolute bottom-3 right-5 z-20 px-3 py-1.5 rounded-full bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline text-xs font-semibold text-fw-text shadow-lg inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ArrowDown className="w-3.5 h-3.5 text-fw-accent-text" />
+                  <span>{unseenBelowCount > 0 ? `${unseenBelowCount} new` : 'Jump to latest'}</span>
+                </button>
               )}
-              <div ref={threadBottomRef} />
             </div>
 
             {sendError && (
@@ -1738,8 +2118,17 @@ export function MessagesPage() {
               onUploadFiles={(files) => {
                 void handleUploadFiles(files)
               }}
+              pendingAttachments={pendingAttachments}
+              onRemoveAttachment={(url) =>
+                setPendingAttachments((prev) => prev.filter((p) => p.url !== url))
+              }
+              replyTarget={scopedReplyTarget}
+              onCancelReply={() => setReplyTarget(null)}
               onOpenCloud={() => setBlossomGalleryOpen(true)}
-              onToggleEmotes={() => setEmotePickerOpen((o) => !o)}
+              onToggleEmotes={() => {
+                reactAnchorRef.current = emoteBtnRef.current
+                setEmotePickerMode((prev) => (prev?.type === 'composer' ? null : { type: 'composer' }))
+              }}
               onNsecBlocked={() => setSendError(NSEC_BLOCK_MESSAGE)}
               sending={groupSending}
               uploading={mediaUploading}
@@ -1861,42 +2250,124 @@ export function MessagesPage() {
               </div>
             )}
 
-            <div className="flex-1 overflow-y-auto p-4 sm:p-5 min-h-0">
-              {activeMessages.length === 0 ? (
-                <div className="h-full max-w-4xl mx-auto w-full flex items-center justify-center text-xs text-fw-muted text-center px-6">
-                  No messages with {activePeerName} yet. Say hello — messages are NIP-44 encrypted
-                  and gift-wrapped per NIP-17.
-                </div>
-              ) : (
-                <div className="max-w-4xl mx-auto w-full space-y-2.5">
-                  {activeMessages.map((dm, idx) => {
-                    const prev = activeMessages[idx - 1]
-                    const showDay =
-                      !prev || getLocalDayKey(prev.createdAt) !== getLocalDayKey(dm.createdAt)
-                    return (
-                      <div key={dm.id} className="space-y-2.5">
-                        {showDay && <DayDivider timestampSec={dm.createdAt} />}
-                        <DmBubble
-                          dm={dm}
-                          isMine={dm.senderPubkey.toLowerCase() === pubkey.toLowerCase()}
-                          dmAutoLoadMedia={dmAutoLoadMedia}
-                          revealedMediaUrls={revealedMediaUrls}
-                          onRevealMedia={(url) =>
-                            setRevealedMediaUrls((prevSet) => {
-                              if (prevSet.has(url)) return prevSet
-                              const next = new Set(prevSet)
-                              next.add(url)
-                              return next
-                            })
+            <div className="relative flex-1 min-h-0 flex flex-col">
+              <div
+                ref={scrollViewportRef}
+                onScroll={handleThreadScroll}
+                className="flex-1 overflow-y-auto p-4 sm:p-5 min-h-0"
+              >
+                {activeMessages.length === 0 ? (
+                  <div className="h-full max-w-4xl mx-auto w-full flex items-center justify-center text-xs text-fw-muted text-center px-6">
+                    No messages with {activePeerName} yet. Say hello — messages are NIP-44 encrypted
+                    and gift-wrapped per NIP-17.
+                  </div>
+                ) : (
+                  <div className="max-w-4xl mx-auto w-full">
+                    {activeMessages.map((dm, idx) => {
+                      const prev = activeMessages[idx - 1]
+                      const showDay =
+                        !prev || getLocalDayKey(prev.createdAt) !== getLocalDayKey(dm.createdAt)
+                      const showUnread = unreadDividerMsgId === dm.id
+                      const groupedWithPrev = isGroupedWithPrevious(
+                        prev ? { sender: prev.senderPubkey, createdAt: prev.createdAt } : undefined,
+                        { sender: dm.senderPubkey, createdAt: dm.createdAt },
+                        !showDay && !showUnread,
+                      )
+                      const rawParent = dm.replyToId ? dmById[dm.replyToId] : undefined
+                      const replyParent = rawParent
+                        ? {
+                            id: rawParent.id,
+                            authorLabel:
+                              rawParent.senderPubkey.toLowerCase() === pubkey.toLowerCase()
+                                ? 'You'
+                                : activePeerName,
+                            content: rawParent.content,
                           }
-                          onOpenLightbox={setLightboxMedia}
-                        />
-                      </div>
-                    )
-                  })}
-                </div>
+                        : undefined
+                      const reactions = aggregateChatReactions(
+                        dmReactions[dm.id]?.map((r) => ({
+                          senderPubkey: r.senderPubkey,
+                          emoji: r.emoji,
+                          emojiUrl: r.emojiUrl,
+                        })),
+                        pubkey,
+                      )
+                      return (
+                        <div key={dm.id} className={groupedWithPrev ? 'mt-0.5' : idx === 0 ? '' : 'mt-2.5'}>
+                          {showDay && (
+                            <div className="my-2">
+                              <DayDivider timestampSec={dm.createdAt} />
+                            </div>
+                          )}
+                          {showUnread && (
+                            <div className="my-2">
+                              <UnreadDivider />
+                            </div>
+                          )}
+                          <DmBubble
+                            dm={dm}
+                            isMine={dm.senderPubkey.toLowerCase() === pubkey.toLowerCase()}
+                            groupedWithPrev={groupedWithPrev}
+                            replyParent={replyParent}
+                            reactions={reactions}
+                            highlighted={highlightedMsgId === dm.id}
+                            dmAutoLoadMedia={dmAutoLoadMedia}
+                            revealedMediaUrls={revealedMediaUrls}
+                            onRevealMedia={(url) =>
+                              setRevealedMediaUrls((prevSet) => {
+                                if (prevSet.has(url)) return prevSet
+                                const next = new Set(prevSet)
+                                next.add(url)
+                                return next
+                              })
+                            }
+                            onOpenLightbox={setLightboxMedia}
+                            onReply={() => {
+                              if (!currentThreadKey) return
+                              setReplyTarget({
+                                id: dm.id,
+                                pubkey: dm.senderPubkey,
+                                authorLabel:
+                                  dm.senderPubkey.toLowerCase() === pubkey.toLowerCase()
+                                    ? 'You'
+                                    : activePeerName,
+                                content: dm.content,
+                                threadKey: currentThreadKey,
+                              })
+                              requestAnimationFrame(() => inputRef.current?.focus())
+                            }}
+                            onReact={(emoji, emojiUrl) => {
+                              void handleReactDm(dm.id, emoji, emojiUrl)
+                            }}
+                            onOpenFullReactPicker={(anchorEl) => {
+                              reactAnchorRef.current = anchorEl
+                              setEmotePickerMode({
+                                type: 'react',
+                                targetId: dm.id,
+                                targetPubkey: dm.senderPubkey,
+                                isGroup: false,
+                              })
+                            }}
+                            onJumpToMessage={jumpToMessage}
+                          />
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+                <div ref={threadBottomRef} />
+              </div>
+
+              {!isNearBottom && activeMessages.length > 0 && (
+                <button
+                  type="button"
+                  onClick={jumpToBottom}
+                  className="absolute bottom-3 right-5 z-20 px-3 py-1.5 rounded-full bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline text-xs font-semibold text-fw-text shadow-lg inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ArrowDown className="w-3.5 h-3.5 text-fw-accent-text" />
+                  <span>{unseenBelowCount > 0 ? `${unseenBelowCount} new` : 'Jump to latest'}</span>
+                </button>
               )}
-              <div ref={threadBottomRef} />
             </div>
 
             {sendError && (
@@ -1925,8 +2396,17 @@ export function MessagesPage() {
               onUploadFiles={(files) => {
                 void handleUploadFiles(files)
               }}
+              pendingAttachments={pendingAttachments}
+              onRemoveAttachment={(url) =>
+                setPendingAttachments((prev) => prev.filter((p) => p.url !== url))
+              }
+              replyTarget={scopedReplyTarget}
+              onCancelReply={() => setReplyTarget(null)}
               onOpenCloud={() => setBlossomGalleryOpen(true)}
-              onToggleEmotes={() => setEmotePickerOpen((o) => !o)}
+              onToggleEmotes={() => {
+                reactAnchorRef.current = emoteBtnRef.current
+                setEmotePickerMode((prev) => (prev?.type === 'composer' ? null : { type: 'composer' }))
+              }}
               onNsecBlocked={() => setSendError(NSEC_BLOCK_MESSAGE)}
               sending={sending}
               uploading={mediaUploading}
@@ -2067,23 +2547,20 @@ export function MessagesPage() {
       </aside>
 
       <EmotePicker
-        isOpen={emotePickerOpen}
-        onClose={() => setEmotePickerOpen(false)}
-        onSelect={handleInsertEmote}
-        anchorRef={emoteBtnRef}
-        position="top"
-        align="left"
+        isOpen={Boolean(emotePickerMode)}
+        onClose={() => setEmotePickerMode(null)}
+        onSelect={handleEmoteSelect}
+        anchorRef={emotePickerMode?.type === 'react' ? reactAnchorRef : emoteBtnRef}
+        position={emotePickerMode?.type === 'react' ? 'bottom' : 'top'}
+        align={emotePickerMode?.type === 'react' ? 'right' : 'left'}
       />
       <MediaLightbox media={lightboxMedia} onClose={() => setLightboxMedia(null)} />
       <BlossomGalleryModal
         isOpen={blossomGalleryOpen}
         onClose={() => setBlossomGalleryOpen(false)}
         onInsertBlob={(blob) => {
-          if (activeGroup) {
-            setGroupDraft((prev) => (prev.trim() ? `${prev.trim()} ${blob.url}` : blob.url))
-          } else {
-            setDraft((prev) => (prev.trim() ? `${prev.trim()} ${blob.url}` : blob.url))
-          }
+          const isVideo = blob.mimeType?.toLowerCase().startsWith('video/')
+          appendPendingAttachment(blob.url, isVideo ? 'video' : 'image', formatBlossomHost(blob.server))
           if (sendError) setSendError(null)
           requestAnimationFrame(() => inputRef.current?.focus())
         }}
