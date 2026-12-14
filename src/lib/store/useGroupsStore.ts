@@ -3,22 +3,35 @@ import { create } from 'zustand'
 import { FIREWISP_RELAY } from '../constants'
 import { appendNip30EmojiTags } from '../nostr/customEmotes'
 import { computeNextReplaceableCreatedAt } from '../nostr/lists'
+import { createScopedRelayAuthHandler, type RelayAuthResolver } from '../nostr/nip42'
 import {
+  aggregateDiscoveredGroups,
   buildGroupListTags,
+  CURATED_NIP29_DISCOVERY_RELAYS,
+  isDeletedGroupMetadata,
+  KIND_GROUP_ADMINS,
   KIND_GROUP_CHAT_MESSAGE,
+  KIND_GROUP_DELETE_EVENT,
   KIND_GROUP_LIST,
+  KIND_GROUP_MEMBERS,
   KIND_GROUP_METADATA,
   KIND_GROUP_REACTION,
   KIND_GROUP_THREAD,
   makeGroupKey,
+  normalizeDiscoveryRelayInput,
+  parseGroupAdminsEvent,
+  parseGroupDeleteEvent,
   parseGroupListEvent,
+  parseGroupMembersEvent,
   parseGroupMessageEvent,
   parseGroupMetadataEvent,
   parseGroupReactionEvent,
+  type Nip29DiscoveredGroup,
   type Nip29GroupMessage,
   type Nip29GroupMetadata,
   type Nip29GroupReaction,
   type Nip29GroupRef,
+  type Nip29GroupRoster,
 } from '../nostr/nip29'
 import { containsNsecSecret, NSEC_BLOCK_MESSAGE } from '../nostr/nsecGuard'
 import { nostrPool } from '../nostr/pool'
@@ -33,6 +46,22 @@ const GROUP_CONNECT_TIMEOUT_MS = 10_000
 export interface GroupConnectionState {
   status: 'connecting' | 'connected' | 'error'
   reason?: string
+}
+
+export interface DiscoveryRelayState {
+  status: 'loading' | 'ok' | 'error'
+  count: number
+  error?: string
+}
+
+function createGroupRelayAuth(relay: string): RelayAuthResolver | undefined {
+  const signer = useAuthStore.getState().signer
+  if (!signer?.canSign) return undefined
+  return createScopedRelayAuthHandler({
+    allowedRelays: [relay],
+    signer,
+    getActivePubkey: () => useAuthStore.getState().pubkey,
+  })
 }
 
 function extractRelayHost(relay: string): string {
@@ -65,9 +94,15 @@ export interface GroupsState {
   ownerPubkey: string | null
   groups: Nip29GroupRef[]
   metadataByKey: Record<string, Nip29GroupMetadata>
+  rosterByKey: Record<string, Nip29GroupRoster>
   messagesByKey: Record<string, Nip29GroupMessage[]>
   reactionsByKey: Record<string, Record<string, Nip29GroupReaction[]>>
+  deletedIdsByKey: Record<string, Record<string, true>>
   connectionByKey: Record<string, GroupConnectionState>
+  discoveredGroups: Nip29DiscoveredGroup[]
+  discoveryLoading: boolean
+  discoveryCustomRelays: string[]
+  discoveryRelayStatus: Record<string, DiscoveryRelayState>
   rawGroupListEvent: Event | null
   loading: boolean
   sending: boolean
@@ -86,6 +121,9 @@ export interface GroupsState {
     emoji: string,
     emojiUrl?: string,
   ) => Promise<Nip29GroupReaction>
+  deleteGroupMessage: (group: Nip29GroupRef, targetMessageId: string) => Promise<void>
+  discoverGroups: (opts?: { customRelay?: string; follows?: readonly string[] }) => Promise<void>
+  seedGroupMetadata: (meta: Nip29GroupMetadata) => void
   addGroup: (group: Nip29GroupRef) => Promise<boolean>
   removeGroup: (groupKey: string) => Promise<boolean>
   resetGroups: () => void
@@ -124,9 +162,15 @@ export const useGroupsStore = create<GroupsState>((set, get) => ({
   ownerPubkey: null,
   groups: [],
   metadataByKey: {},
+  rosterByKey: {},
   messagesByKey: {},
   reactionsByKey: {},
+  deletedIdsByKey: {},
   connectionByKey: {},
+  discoveredGroups: [],
+  discoveryLoading: false,
+  discoveryCustomRelays: [],
+  discoveryRelayStatus: {},
   rawGroupListEvent: null,
   loading: false,
   sending: false,
@@ -227,19 +271,131 @@ export const useGroupsStore = create<GroupsState>((set, get) => ({
       }
     }, GROUP_CONNECT_TIMEOUT_MS)
 
+    const onauth = createGroupRelayAuth(group.relay)
     const sub = nostrPool.subscribeVerified(
       [group.relay],
       [
         {
-          kinds: [KIND_GROUP_CHAT_MESSAGE, KIND_GROUP_THREAD, KIND_GROUP_REACTION],
+          kinds: [
+            KIND_GROUP_CHAT_MESSAGE,
+            KIND_GROUP_THREAD,
+            KIND_GROUP_REACTION,
+            KIND_GROUP_DELETE_EVENT,
+          ],
           '#h': [group.id],
-          limit: 120,
+          limit: 150,
+        },
+        {
+          kinds: [KIND_GROUP_METADATA, KIND_GROUP_ADMINS, KIND_GROUP_MEMBERS],
+          '#d': [group.id],
+          limit: 6,
         },
       ],
       {
+        ...(onauth ? { onauth } : {}),
         onevent: (ev) => {
           if (!active) return
           clearTimeout(timeoutId)
+          if (ev.kind === KIND_GROUP_METADATA) {
+            const parsed = parseGroupMetadataEvent(ev as Event, group.relay)
+            if (!parsed || parsed.id !== group.id) return
+            set((s) => {
+              const prev = s.metadataByKey[key]
+              if (prev && parsed.updatedAt < prev.updatedAt) return s
+              return { metadataByKey: { ...s.metadataByKey, [key]: parsed } }
+            })
+            return
+          }
+          if (ev.kind === KIND_GROUP_ADMINS) {
+            const parsed = parseGroupAdminsEvent(ev as Event, group.relay)
+            if (!parsed || parsed.groupId !== group.id) return
+            if (parsed.admins.length > 0) {
+              void useNostrStore
+                .getState()
+                .fetchProfiles(parsed.admins.slice(0, 30).map((a) => a.pubkey))
+            }
+            set((s) => {
+              const prev: Nip29GroupRoster = s.rosterByKey[key] ?? {
+                groupId: group.id,
+                relay: group.relay,
+                admins: [],
+                members: [],
+                updatedAt: 0,
+              }
+              return {
+                rosterByKey: {
+                  ...s.rosterByKey,
+                  [key]: {
+                    ...prev,
+                    admins: parsed.admins,
+                    updatedAt: Math.max(prev.updatedAt, parsed.updatedAt),
+                  },
+                },
+              }
+            })
+            return
+          }
+          if (ev.kind === KIND_GROUP_MEMBERS) {
+            const parsed = parseGroupMembersEvent(ev as Event, group.relay)
+            if (!parsed || parsed.groupId !== group.id) return
+            if (parsed.members.length > 0) {
+              void useNostrStore.getState().fetchProfiles(parsed.members.slice(0, 40))
+            }
+            set((s) => {
+              const prev: Nip29GroupRoster = s.rosterByKey[key] ?? {
+                groupId: group.id,
+                relay: group.relay,
+                admins: [],
+                members: [],
+                updatedAt: 0,
+              }
+              return {
+                rosterByKey: {
+                  ...s.rosterByKey,
+                  [key]: {
+                    ...prev,
+                    members: parsed.members,
+                    updatedAt: Math.max(prev.updatedAt, parsed.updatedAt),
+                  },
+                },
+              }
+            })
+            return
+          }
+          if (ev.kind === KIND_GROUP_DELETE_EVENT) {
+            const del = parseGroupDeleteEvent(ev as Event, group.relay)
+            if (!del || del.groupId !== group.id) return
+            set((s) => {
+              const currentMsgs = s.messagesByKey[key] ?? []
+              const rosterAdmins = s.rosterByKey[key]?.admins ?? []
+              const isAdmin = rosterAdmins.some((a) => a.pubkey === del.moderatorPubkey)
+              const acceptedIds: string[] = []
+              for (const targetId of del.deletedEventIds) {
+                const targetMsg = currentMsgs.find((m) => m.id === targetId)
+                if (
+                  !targetMsg ||
+                  targetMsg.pubkey === del.moderatorPubkey ||
+                  rosterAdmins.length === 0 ||
+                  isAdmin
+                ) {
+                  acceptedIds.push(targetId)
+                }
+              }
+              if (acceptedIds.length === 0) return s
+              const acceptedSet = new Set(acceptedIds)
+              const nextDeleted = { ...(s.deletedIdsByKey[key] ?? {}) }
+              for (const id of acceptedIds) nextDeleted[id] = true
+              const nextMsgs = currentMsgs.filter((m) => !acceptedSet.has(m.id))
+              return {
+                deletedIdsByKey: { ...s.deletedIdsByKey, [key]: nextDeleted },
+                messagesByKey:
+                  nextMsgs.length === currentMsgs.length
+                    ? s.messagesByKey
+                    : { ...s.messagesByKey, [key]: nextMsgs },
+              }
+            })
+            return
+          }
           if (ev.kind === KIND_GROUP_REACTION) {
             const reaction = parseGroupReactionEvent(ev as Event, group.relay)
             if (!reaction) return
@@ -269,8 +425,10 @@ export const useGroupsStore = create<GroupsState>((set, get) => ({
           }
           const msg = parseGroupMessageEvent(ev as Event, group.relay)
           if (!msg) return
+          if (get().deletedIdsByKey[key]?.[msg.id]) return
           void useNostrStore.getState().fetchProfiles([msg.pubkey])
           set((s) => {
+            if (s.deletedIdsByKey[key]?.[msg.id]) return s
             const prev = s.messagesByKey[key] ?? []
             const next = mergeGroupMessages(prev, msg)
             const prevConn = s.connectionByKey[key]
@@ -353,9 +511,11 @@ export const useGroupsStore = create<GroupsState>((set, get) => ({
         content: clean,
       })
 
+      const onauth = createGroupRelayAuth(group.relay)
       const results = await nostrPool.publish([group.relay], signed, {
         fast: true,
         timeoutMs: 4500,
+        ...(onauth ? { onauth } : {}),
       })
       if (!results.some((r) => r.ok)) {
         throw new Error(`Relay ${group.relay} did not accept the group message`)
@@ -414,9 +574,11 @@ export const useGroupsStore = create<GroupsState>((set, get) => ({
       content: cleanEmoji,
     })
 
+    const onauth = createGroupRelayAuth(group.relay)
     const results = await nostrPool.publish([group.relay], signed, {
       fast: true,
       timeoutMs: 4500,
+      ...(onauth ? { onauth } : {}),
     })
     if (!results.some((r) => r.ok)) {
       throw new Error(`Relay ${group.relay} did not accept the group reaction`)
@@ -451,6 +613,140 @@ export const useGroupsStore = create<GroupsState>((set, get) => ({
       }
     })
     return parsed
+  },
+
+  deleteGroupMessage: async (group, targetMessageId) => {
+    const signer = useAuthStore.getState().signer
+    if (!signer?.canSign) {
+      throw new Error('Sign in with a signing method to delete NIP-29 messages')
+    }
+    const cleanTargetId = targetMessageId.trim().toLowerCase()
+    if (!isValidHex64(cleanTargetId)) {
+      throw new Error('Invalid message ID to delete')
+    }
+    const signed = await signer.signEvent({
+      kind: KIND_GROUP_DELETE_EVENT,
+      created_at: Math.floor(Date.now() / 1000),
+      tags: [
+        ['h', group.id],
+        ['e', cleanTargetId],
+      ],
+      content: '',
+    })
+    const onauth = createGroupRelayAuth(group.relay)
+    const results = await nostrPool.publish([group.relay], signed, {
+      fast: true,
+      timeoutMs: 4500,
+      ...(onauth ? { onauth } : {}),
+    })
+    if (!results.some((r) => r.ok)) {
+      throw new Error(`Relay ${group.relay} did not accept the deletion request`)
+    }
+    const key = makeGroupKey(group.relay, group.id)
+    const activePk = useAuthStore.getState().pubkey?.toLowerCase()
+    if (!activePk || activePk !== signer.pubkey.toLowerCase()) return
+    set((s) => ({
+      deletedIdsByKey: {
+        ...s.deletedIdsByKey,
+        [key]: { ...(s.deletedIdsByKey[key] ?? {}), [cleanTargetId]: true },
+      },
+      messagesByKey: {
+        ...s.messagesByKey,
+        [key]: (s.messagesByKey[key] ?? []).filter((m) => m.id !== cleanTargetId),
+      },
+    }))
+  },
+
+  discoverGroups: async (opts) => {
+    let nextCustom = get().discoveryCustomRelays
+    if (opts?.customRelay) {
+      const normalized = normalizeDiscoveryRelayInput(opts.customRelay)
+      if (!normalized) {
+        throw new Error('Enter a valid public wss:// NIP-29 relay URL')
+      }
+      if (!CURATED_NIP29_DISCOVERY_RELAYS.includes(normalized) && !nextCustom.includes(normalized)) {
+        nextCustom = [...nextCustom, normalized]
+      }
+    }
+
+    const targetRelays = [...new Set([...CURATED_NIP29_DISCOVERY_RELAYS, ...nextCustom])]
+    const initialStatus: Record<string, DiscoveryRelayState> = {}
+    for (const r of targetRelays) {
+      initialStatus[r] = { status: 'loading', count: 0 }
+    }
+    set({
+      discoveryLoading: true,
+      discoveryCustomRelays: nextCustom,
+      discoveryRelayStatus: initialStatus,
+    })
+
+    const { readRelays } = getRelays()
+    const cleanFollows = [...new Set((opts?.follows ?? []).map((p) => p.trim().toLowerCase()))]
+      .filter((p) => isValidHex64(p))
+      .slice(0, 200)
+
+    const relayPromises = targetRelays.map(async (relay) => {
+      try {
+        // Passive discovery across third-party relays must never trigger NIP-42 AUTH
+        const events = await nostrPool.query([relay], { kinds: [KIND_GROUP_METADATA], limit: 40 }, 3500)
+        const activeMetas = events
+          .map((ev) => parseGroupMetadataEvent(ev, relay))
+          .filter((m): m is Nip29GroupMetadata => Boolean(m && !isDeletedGroupMetadata(m)))
+        const uniqueIds = new Set(activeMetas.map((m) => m.id))
+        const poolStatus = nostrPool.getStatuses()[relay]
+        const status: DiscoveryRelayState =
+          events.length === 0 && poolStatus === 'error'
+            ? { status: 'error', count: 0, error: 'Relay unreachable or auth-gated' }
+            : { status: 'ok', count: uniqueIds.size }
+        return { relay, events, status }
+      } catch (err) {
+        return {
+          relay,
+          events: [] as Event[],
+          status: {
+            status: 'error' as const,
+            count: 0,
+            error: err instanceof Error ? err.message : 'Query failed',
+          },
+        }
+      }
+    })
+
+    const followsPromise =
+      cleanFollows.length > 0 && readRelays.length > 0
+        ? nostrPool
+            .query(readRelays, { kinds: [KIND_GROUP_LIST], authors: cleanFollows, limit: 200 }, 3000)
+            .catch(() => [] as Event[])
+        : Promise.resolve([] as Event[])
+
+    const [relayResults, followEvents] = await Promise.all([
+      Promise.all(relayPromises),
+      followsPromise,
+    ])
+
+    const nextStatus: Record<string, DiscoveryRelayState> = {}
+    for (const item of relayResults) {
+      nextStatus[item.relay] = item.status
+    }
+    const discovered = aggregateDiscoveredGroups({
+      metadataByRelay: relayResults.map((r) => ({ relay: r.relay, events: r.events })),
+      followGroupListEvents: followEvents,
+    })
+
+    set({
+      discoveredGroups: discovered,
+      discoveryRelayStatus: nextStatus,
+      discoveryLoading: false,
+    })
+  },
+
+  seedGroupMetadata: (meta) => {
+    const key = makeGroupKey(meta.relay, meta.id)
+    set((s) => {
+      const prev = s.metadataByKey[key]
+      if (prev && prev.updatedAt > meta.updatedAt) return s
+      return { metadataByKey: { ...s.metadataByKey, [key]: meta } }
+    })
   },
 
   addGroup: async (group) => {
@@ -558,9 +854,15 @@ export const useGroupsStore = create<GroupsState>((set, get) => ({
       ownerPubkey: null,
       groups: [],
       metadataByKey: {},
+      rosterByKey: {},
       messagesByKey: {},
       reactionsByKey: {},
+      deletedIdsByKey: {},
       connectionByKey: {},
+      discoveredGroups: [],
+      discoveryLoading: false,
+      discoveryCustomRelays: [],
+      discoveryRelayStatus: {},
       rawGroupListEvent: null,
       loading: false,
       sending: false,

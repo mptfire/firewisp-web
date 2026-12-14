@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, Copy, CornerUpLeft, Plus, SmilePlus } from 'lucide-react'
+import { Check, Copy, CornerUpLeft, Plus, SmilePlus, Trash2 } from 'lucide-react'
 import {
   formatReplyPreviewText,
   QUICK_CHAT_REACTIONS,
@@ -47,12 +47,14 @@ export function MessageActionBar({
   onReply,
   onQuickReact,
   onOpenFullReactPicker,
+  onDelete,
 }: {
   content: string
   alignRight: boolean
   onReply: () => void
   onQuickReact: (emoji: string) => void
   onOpenFullReactPicker: (anchorEl: HTMLButtonElement) => void
+  onDelete?: () => void
 }) {
   const [reactBarOpen, setReactBarOpen] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -122,6 +124,17 @@ export function MessageActionBar({
             <Copy className="w-3.5 h-3.5" />
           )}
         </button>
+        {onDelete && (
+          <button
+            type="button"
+            onClick={onDelete}
+            title="Delete message"
+            aria-label="Delete message"
+            className="p-1 rounded text-fw-muted hover:text-fw-error-text hover:bg-red-500/15 transition cursor-pointer"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+          </button>
+        )}
       </div>
 
       {reactBarOpen && (
