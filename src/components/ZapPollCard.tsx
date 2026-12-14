@@ -1,6 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Event } from 'nostr-tools/pure'
 import { BarChart3, CheckCircle2, RefreshCw, Zap } from 'lucide-react'
+import { resolveLnurlNostrPubkey } from '../lib/nostr/nip57'
 import { nostrPool } from '../lib/nostr/pool'
 import {
   formatPollTimeRemaining,
@@ -73,7 +74,21 @@ export function ZapPollCard({ event, authorName, authorLud16 }: ZapPollCardProps
   const [tallyMode, setTallyMode] = useState<'sats' | 'voters'>('sats')
   const [refreshing, setRefreshing] = useState(false)
   const [selectedOption, setSelectedOption] = useState<ZapPollOption | null>(null)
+  const [authorizedReceiptPubkey, setAuthorizedReceiptPubkey] = useState<string | null>(null)
   const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000))
+  const strictRelayOnly = useSettingsStore((s) => s.strictRelayOnly)
+
+  useEffect(() => {
+    let active = true
+    setAuthorizedReceiptPubkey(null)
+    if (!authorLud16 || strictRelayOnly) return
+    void resolveLnurlNostrPubkey(authorLud16).then((pk) => {
+      if (active) setAuthorizedReceiptPubkey(pk)
+    })
+    return () => {
+      active = false
+    }
+  }, [authorLud16, strictRelayOnly])
 
   const abortRef = useRef<AbortController | null>(null)
   const refreshTimersRef = useRef<ReturnType<typeof setTimeout>[]>([])
@@ -134,8 +149,8 @@ export function ZapPollCard({ event, authorName, authorLud16 }: ZapPollCardProps
 
   const tally = useMemo(() => {
     if (!poll) return null
-    return tallyZapPollVotes(poll, receipts, myPubkey)
-  }, [poll, receipts, myPubkey])
+    return tallyZapPollVotes(poll, receipts, myPubkey, { authorizedReceiptPubkey })
+  }, [poll, receipts, myPubkey, authorizedReceiptPubkey])
 
   if (!poll || !tally) return null
 
@@ -307,6 +322,17 @@ export function ZapPollCard({ event, authorName, authorLud16 }: ZapPollCardProps
           <Zap className="w-3 h-3 text-fw-zap-text" />
           {tally.totalSats.toLocaleString()} sats · {tally.totalVoters}{' '}
           {tally.totalVoters === 1 ? 'voter' : 'voters'}
+          {tally.totalVoters > 0 && (
+            <span
+              className={`ml-1 px-1.5 py-0.5 rounded text-[10px] font-medium ${
+                tally.receiptSignerVerified
+                  ? 'bg-emerald-500/12 text-fw-success-text'
+                  : 'bg-fw-surface-2 text-fw-muted'
+              }`}
+            >
+              {tally.receiptSignerVerified ? 'LNURL verified' : 'Unverified receipt signer'}
+            </span>
+          )}
         </span>
         {!authorLud16 ? (
           <span className="text-[10px] text-fw-muted">

@@ -1,7 +1,9 @@
 import { create } from 'zustand'
-import type { Event } from 'nostr-tools/pure'
+import { verifyEvent, type Event } from 'nostr-tools/pure'
 import { FIREWISP_RELAY } from '../constants'
 import { nostrPool } from '../nostr/pool'
+import { getCachedLnurlNostrPubkey } from '../nostr/nip57'
+import { isValidHex64, sanitizePublicRelayUrl } from '../sanitize'
 import {
   MAX_LIVE_CHAT_RELAYS,
   mergeLiveChatRelays,
@@ -27,7 +29,6 @@ import {
   type LiveActivity,
   type StreamZapperSummary,
 } from '../nostr/nip53'
-import { sanitizePublicRelayUrl } from '../sanitize'
 import { useAuthStore } from './useAuthStore'
 import { parseZapReceiptInfo, useNostrStore } from './useNostrStore'
 import { useSettingsStore } from './useSettingsStore'
@@ -1791,11 +1792,23 @@ export const useLiveStore = create<LiveState>((set, get) => ({
     const senderPubkeys = new Set<string>()
 
     const seenBatch = new Set<string>()
+    const aParts = aTag.split(':')
+    const hostPubkey =
+      aParts.length >= 3 && isValidHex64(aParts[1]) ? aParts[1].toLowerCase() : undefined
+    const strictOnly = useSettingsStore.getState().strictRelayOnly
+    const hostLud16 = hostPubkey ? ns.profiles[hostPubkey]?.lud16 : undefined
+    const cachedLnurlPubkey =
+      !strictOnly && hostLud16 ? (getCachedLnurlNostrPubkey(hostLud16) ?? undefined) : undefined
+
     for (const ev of events) {
       if (!ev || ev.kind !== 9735 || seenBatch.has(ev.id)) continue
       seenBatch.add(ev.id)
+      if (!verifyEvent(ev)) continue
       if (ns.isEventDeleted(ev)) continue
-      const info = parseZapReceiptInfo(ev)
+      const info = parseZapReceiptInfo(ev, {
+        ...(hostPubkey ? { expectedRecipientPubkey: hostPubkey } : {}),
+        ...(cachedLnurlPubkey ? { authorizedReceiptPubkey: cachedLnurlPubkey } : {}),
+      })
       if (info.sats <= 0) continue
 
       const zapKey = `zap-${ev.id}`

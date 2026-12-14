@@ -2,7 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as nip19 from 'nostr-tools/nip19'
 import type { Filter } from 'nostr-tools/filter'
 import { finalizeEvent, generateSecretKey, getPublicKey, type Event } from 'nostr-tools/pure'
+import { bytesToHex } from 'nostr-tools/utils'
+import { sha256 } from '@noble/hashes/sha256'
 import { resetBlockHeightCacheForTests } from '../blockClock'
+import { encodeBolt11ForTests } from '../nostr/bolt11'
 import { classifyMediaUrl, parseNoteContent, withVideoPreviewFragment } from '../nostr/content'
 import {
   clearQuotedEventFetchCacheForTests,
@@ -31,6 +34,16 @@ function signZap(
   overrideDescAmountMsats?: number,
 ): Event {
   const amountMsats = overrideDescAmountMsats ?? sats * 1000
+  const descJson = JSON.stringify({
+    pubkey: senderPk,
+    content: comment,
+    tags: [
+      ['amount', String(amountMsats)],
+      ['p', hostPk],
+      ['a', aTag],
+    ],
+  })
+  const descHash = bytesToHex(sha256(new TextEncoder().encode(descJson)))
   return finalizeEvent(
     {
       kind: 9735,
@@ -39,19 +52,8 @@ function signZap(
         ['p', hostPk],
         ['P', senderPk],
         ['a', aTag],
-        ['bolt11', `lnbc${sats * 10}n1p3mock`],
-        [
-          'description',
-          JSON.stringify({
-            pubkey: senderPk,
-            content: comment,
-            tags: [
-              ['amount', String(amountMsats)],
-              ['p', hostPk],
-              ['a', aTag],
-            ],
-          }),
-        ],
+        ['bolt11', encodeBolt11ForTests({ amountMsats: sats * 1000, descriptionHash: descHash })],
+        ['description', descJson],
       ],
       content: '',
     },

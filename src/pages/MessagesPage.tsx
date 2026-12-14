@@ -140,7 +140,9 @@ function getHostname(url: string): string {
 }
 
 function getLocalDayKey(tsSec: number): string {
+  if (!Number.isFinite(tsSec)) return 'unknown'
   const d = new Date(tsSec * 1000)
+  if (Number.isNaN(d.getTime())) return 'unknown'
   return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
 }
 
@@ -825,6 +827,7 @@ function DmBubble({
               tags={dm.tags}
               profiles={profiles}
               autoLoadMedia={dmAutoLoadMedia}
+              allowRelayHints={false}
               revealedMediaUrls={revealedMediaUrls}
               onRevealMedia={onRevealMedia}
               onOpenLightbox={onOpenLightbox}

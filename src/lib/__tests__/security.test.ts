@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { bytesToHex, hexToBytes } from 'nostr-tools/utils'
+import { sha256 } from '@noble/hashes/sha256'
 import { generateSecretKey, finalizeEvent, getPublicKey } from 'nostr-tools/pure'
+import { encodeBolt11ForTests } from '../nostr/bolt11'
 import * as nip19 from 'nostr-tools/nip19'
 import * as nip44 from 'nostr-tools/nip44'
 import { decryptNcryptsec, encryptNcryptsec, inspectNcryptsecLogN } from '../crypto/nip49'
@@ -515,9 +517,9 @@ describe('Sanitization, SSRF guards, NIP-92 imeta, and NWC/LNURL parsing', () =>
   })
 
   it('verifies BOLT-11 invoice amount pre-pay and rejects tampered LNURL invoices', async () => {
-    expect(parseBolt11AmountSats('lnbc210n1p0testinvoice')).toBe(21)
-    expect(parseBolt11AmountSats('lnbc1m1p0testinvoice')).toBe(100_000)
-    expect(parseBolt11AmountSats('lnbc1p0amountless')).toBeNull()
+    expect(parseBolt11AmountSats(encodeBolt11ForTests({ amountMsats: 21_000 }))).toBe(21)
+    expect(parseBolt11AmountSats(encodeBolt11ForTests({ amountMsats: 100_000_000 }))).toBe(100_000)
+    expect(parseBolt11AmountSats(encodeBolt11ForTests())).toBeNull()
 
     const evilFetch: typeof fetch = async (input) => {
       const u = String(input)
@@ -532,7 +534,10 @@ describe('Sanitization, SSRF guards, NIP-92 imeta, and NWC/LNURL parsing', () =>
         )
       }
       // User requested 21 sats, evil server returns 100,000 sats invoice!
-      return new Response(JSON.stringify({ pr: 'lnbc1m1p0tamperedinvoice' }), { status: 200 })
+      return new Response(
+        JSON.stringify({ pr: encodeBolt11ForTests({ amountMsats: 100_000_000 }) }),
+        { status: 200 },
+      )
     }
 
     await expect(
@@ -729,7 +734,11 @@ describe('NIP-53 live streaming parser & security guards', () => {
         )
       }
       capturedZapReq = u.searchParams.get('nostr') || ''
-      return new Response(JSON.stringify({ pr: 'lnbc210n1p0streamzap' }), { status: 200 })
+      const descriptionHash = bytesToHex(sha256(new TextEncoder().encode(capturedZapReq)))
+      return new Response(
+        JSON.stringify({ pr: encodeBolt11ForTests({ amountMsats: 21_000, descriptionHash }) }),
+        { status: 200 },
+      )
     }
 
     const aTag = `30311:${'a'.repeat(64)}:stream-1`
@@ -1127,7 +1136,7 @@ describe('Full code-audit regression & security hardening', () => {
     const noteId = '3'.repeat(64)
     const now = 1_800_000_000
 
-    // Valid note zap (21 sats = lnbc210n1...)
+    // Valid note zap (21 sats)
     const noteZap = parseLiveZapReceipt(
       {
         id: 'a'.repeat(64),
@@ -1137,7 +1146,7 @@ describe('Full code-audit regression & security hardening', () => {
         tags: [
           ['p', recipient],
           ['e', noteId],
-          ['bolt11', 'lnbc210n1p0livezapnote'],
+          ['bolt11', encodeBolt11ForTests({ amountMsats: 21_000 })],
           [
             'description',
             JSON.stringify({
@@ -1158,7 +1167,7 @@ describe('Full code-audit regression & security hardening', () => {
       targetEventId: noteId,
     })
 
-    // Valid live stream zap (100 sats = lnbc1u1..., #a tag 30311:...)
+    // Valid live stream zap (100 sats, #a tag 30311:...)
     const streamZap = parseLiveZapReceipt(
       {
         id: 'b'.repeat(64),
@@ -1168,7 +1177,7 @@ describe('Full code-audit regression & security hardening', () => {
         tags: [
           ['p', recipient],
           ['a', `30311:${recipient}:radio-live`],
-          ['bolt11', 'lnbc1u1p0livezapstream'],
+          ['bolt11', encodeBolt11ForTests({ amountMsats: 100_000 })],
           ['description', JSON.stringify({ pubkey: sender, content: 'Nice track!' })],
         ],
       },
@@ -1187,7 +1196,7 @@ describe('Full code-audit regression & security hardening', () => {
         created_at: now - 30,
         tags: [
           ['p', recipient],
-          ['bolt11', 'lnbc210n1p0spoof'],
+          ['bolt11', encodeBolt11ForTests({ amountMsats: 21_000 })],
           ['description', JSON.stringify({ pubkey: sender, tags: [['amount', '50000000']] })],
         ],
       },
@@ -1204,7 +1213,7 @@ describe('Full code-audit regression & security hardening', () => {
         created_at: now + 900,
         tags: [
           ['p', recipient],
-          ['bolt11', 'lnbc210n1p0future'],
+          ['bolt11', encodeBolt11ForTests({ amountMsats: 21_000 })],
           ['description', JSON.stringify({ pubkey: sender })],
         ],
       },
@@ -1346,7 +1355,10 @@ describe('Full code-audit regression & security hardening', () => {
           { status: 200 },
         )
       }
-      return new Response(JSON.stringify({ pr: 'lnbc210n1p0privacytest' }), { status: 200 })
+      return new Response(
+        JSON.stringify({ pr: encodeBolt11ForTests({ amountMsats: 21_000 }) }),
+        { status: 200 },
+      )
     }
     await requestZapInvoice({
       lud16: 'alice@ln.example',
@@ -1734,23 +1746,30 @@ describe('Full code-audit regression & security hardening', () => {
 
     const { parseZapReceiptInfo } = await import('../store/useNostrStore')
     const hash = 'a'.repeat(64)
-    const zapReq = {
+    const zapReqJson = JSON.stringify({
       pubkey: 'b'.repeat(64),
       content: `Great stream! https://blossom.primal.net/${hash} https://example.com/pic.png https://youtu.be/20t-IZZztOk`,
       tags: [['imeta', `url https://blossom.primal.net/${hash}`, 'm image/webp']],
-    }
-    const receipt = {
-      id: 'c'.repeat(64),
-      pubkey: 'd'.repeat(64),
-      kind: 9735,
-      created_at: 1795700100,
-      content: '',
-      tags: [
-        ['bolt11', 'lnbc210u1ptest'],
-        ['description', JSON.stringify(zapReq)],
-      ],
-      sig: 'e'.repeat(128),
-    }
+    })
+    const relaySk = generateSecretKey()
+    const receipt = finalizeEvent(
+      {
+        kind: 9735,
+        created_at: 1795700100,
+        content: '',
+        tags: [
+          [
+            'bolt11',
+            encodeBolt11ForTests({
+              amountMsats: 21_000_000,
+              descriptionHash: bytesToHex(sha256(new TextEncoder().encode(zapReqJson))),
+            }),
+          ],
+          ['description', zapReqJson],
+        ],
+      },
+      relaySk,
+    )
 
     const info = parseZapReceiptInfo(receipt)
     expect(info.senderPubkey).toBe('b'.repeat(64))
@@ -2740,9 +2759,9 @@ describe('Full code-audit regression & security hardening', () => {
     const { parseBolt11AmountSats } = await import('../nostr/nip57')
     const { parseLiveZapReceipt } = await import('../nostr/zapsFeed')
 
-    expect(parseBolt11AmountSats('lnbc10u1p000000')).toBe(1000)
-    expect(parseBolt11AmountSats('lntb10u1p000000')).toBeNull()
-    expect(parseBolt11AmountSats('lnbcrt10u1p000000')).toBeNull()
+    expect(parseBolt11AmountSats(encodeBolt11ForTests({ amountMsats: 1_000_000 }))).toBe(1000)
+    expect(parseBolt11AmountSats(encodeBolt11ForTests({ amountMsats: 1_000_000, hrpPrefix: 'lntb' }))).toBeNull()
+    expect(parseBolt11AmountSats(encodeBolt11ForTests({ amountMsats: 1_000_000, hrpPrefix: 'lnbcrt' }))).toBeNull()
 
     const invalidReceipt = {
       id: '1'.repeat(64),

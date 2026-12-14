@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react'
 import { tokenizeTextWithEmotes } from '../../lib/emotes/nip30'
+import { useSettingsStore } from '../../lib/store/useSettingsStore'
 
 interface Nip30ImgProps {
   shortcode: string
@@ -32,13 +33,19 @@ export interface EmoteTextProps {
   text: string
   emojiMap: ReadonlyMap<string, string>
   sizeClass?: string
+  allowRemoteImages?: boolean
 }
 
 export const EmoteText: React.FC<EmoteTextProps> = ({
   text,
   emojiMap,
   sizeClass = 'h-[1.35em] w-auto max-w-[3.5em] mx-[1px]',
+  allowRemoteImages,
 }) => {
+  const inlineMediaPlayback = useSettingsStore((s) => s.inlineMediaPlayback)
+  const mobileDataSaving = useSettingsStore((s) => s.mobileDataSaving)
+  const canRenderImages = allowRemoteImages ?? (inlineMediaPlayback && !mobileDataSaving)
+
   const tokens = useMemo(
     () => tokenizeTextWithEmotes(text, emojiMap),
     [text, emojiMap],
@@ -49,6 +56,8 @@ export const EmoteText: React.FC<EmoteTextProps> = ({
       {tokens.map((tok, idx) =>
         tok.type === 'text' ? (
           <React.Fragment key={idx}>{tok.value}</React.Fragment>
+        ) : !canRenderImages ? (
+          <React.Fragment key={`${idx}-${tok.shortcode}`}>:{tok.shortcode}:</React.Fragment>
         ) : (
           <Nip30EmojiImg
             key={`${idx}-${tok.shortcode}`}

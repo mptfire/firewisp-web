@@ -23,6 +23,7 @@ import { extractNip30EmojiMap } from '../lib/emotes/nip30'
 import { EmoteAutocomplete } from './emotes/EmoteAutocomplete'
 import { EmotePicker } from './emotes/EmotePicker'
 import { EmoteText } from './emotes/EmoteText'
+import { GatedMedia } from './GatedMedia'
 import { formatRelativeTime } from '../lib/format'
 import {
   blobItemToUploadResult,
@@ -260,13 +261,15 @@ export function QuoteNoteModal({ target, onClose, onPublished }: QuoteNoteModalP
 
       {firstImage && (
         <div className="relative inline-block">
-          <img
-            src={firstImage.url}
-            alt={firstImage.alt || 'Quoted image'}
-            loading="lazy"
-            referrerPolicy="no-referrer"
-            className="rounded-lg max-h-56 max-w-full w-auto h-auto object-contain bg-fw-surface-0 border border-fw-outline-variant"
-          />
+          <GatedMedia kind="image" url={firstImage.url} compact>
+            <img
+              src={firstImage.url}
+              alt={firstImage.alt || 'Quoted image'}
+              loading="lazy"
+              referrerPolicy="no-referrer"
+              className="rounded-lg max-h-56 max-w-full w-auto h-auto object-contain bg-fw-surface-0 border border-fw-outline-variant"
+            />
+          </GatedMedia>
           {extraImageCount > 0 && (
             <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/80 border border-white/15 text-[10px] font-semibold text-white">
               +{extraImageCount} more

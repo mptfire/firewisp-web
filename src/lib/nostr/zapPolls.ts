@@ -1,6 +1,6 @@
-import { verifyEvent, type Event } from 'nostr-tools/pure'
+import { type Event } from 'nostr-tools/pure'
 import { isValidHex64 } from '../sanitize'
-import { parseBolt11AmountSats } from './nip57'
+import { verifyZapReceiptEnvelope } from './nip57'
 
 export const KIND_ZAP_POLL = 6969
 
@@ -37,6 +37,7 @@ export interface ZapPollTally {
   totalSats: number
   totalVoters: number
   myVotedOptions: string[]
+  receiptSignerVerified: boolean
 }
 
 function parsePositiveIntTag(raw: string | undefined): number | null {
@@ -173,87 +174,44 @@ export function tallyZapPollVotes(
   poll: ParsedZapPoll,
   receiptEvents: readonly Event[],
   myPubkey?: string | null,
+  options?: { authorizedReceiptPubkey?: string | null },
 ): ZapPollTally {
   const optionSet = new Set(poll.options.map((o) => o.id))
   const seenReceiptIds = new Set<string>()
   const validVotes: ValidPollVote[] = []
+  const authorizedReceiptPubkey =
+    options?.authorizedReceiptPubkey && isValidHex64(options.authorizedReceiptPubkey)
+      ? options.authorizedReceiptPubkey.trim().toLowerCase()
+      : null
 
   for (const ev of receiptEvents) {
     if (!ev || ev.kind !== 9735 || seenReceiptIds.has(ev.id)) continue
     seenReceiptIds.add(ev.id)
-    if (!verifyEvent(ev)) continue
     if (poll.closedAt !== null && ev.created_at > poll.closedAt) continue
 
-    const bolt11 = ev.tags.find((t) => t[0] === 'bolt11' && t[1])?.[1]
-    const rawSats = bolt11 ? (parseBolt11AmountSats(bolt11) ?? 0) : 0
-    if (rawSats <= 0) continue
+    const verified = verifyZapReceiptEnvelope(ev, {
+      expectedRecipientPubkey: poll.authorPubkey,
+      authorizedReceiptPubkey,
+    })
+    if (!verified) continue
 
-    let outerTargetId = ev.tags
-      .find((t) => t[0] === 'e' && typeof t[1] === 'string' && isValidHex64(t[1]))?.[1]
-      ?.trim()
-      .toLowerCase()
-    const upperPTag = ev.tags
-      .find((t) => t[0] === 'P' && typeof t[1] === 'string' && isValidHex64(t[1]))?.[1]
-      ?.trim()
-      .toLowerCase()
+    if (!verified.targetEventId || verified.targetEventId !== poll.eventId) continue
+
     const outerOption = ev.tags
       .find((t) => t[0] === 'poll_option' && typeof t[1] === 'string')?.[1]
       ?.trim()
-
-    let sats = rawSats
-    let descPubkey: string | undefined
-    let descTargetId: string | undefined
-    let descOption: string | undefined
-
-    const desc = ev.tags.find((t) => t[0] === 'description' && t[1])?.[1]
-    if (desc) {
-      try {
-        const parsed = JSON.parse(desc) as { pubkey?: unknown; tags?: unknown }
-        if (typeof parsed.pubkey === 'string' && isValidHex64(parsed.pubkey)) {
-          descPubkey = parsed.pubkey.trim().toLowerCase()
-        }
-        if (Array.isArray(parsed.tags)) {
-          for (const t of parsed.tags) {
-            if (!Array.isArray(t) || typeof t[0] !== 'string') continue
-            if (t[0] === 'amount' && typeof t[1] === 'string') {
-              const msats = Number(t[1])
-              if (Number.isFinite(msats) && msats > 0) {
-                const reqSats = Math.floor(msats / 1000)
-                if (Math.abs(reqSats - rawSats) > 1) {
-                  sats = 0
-                }
-              }
-            } else if (!descTargetId && t[0] === 'e' && typeof t[1] === 'string' && isValidHex64(t[1])) {
-              descTargetId = t[1].trim().toLowerCase()
-            } else if (!descOption && t[0] === 'poll_option' && typeof t[1] === 'string') {
-              descOption = t[1].trim()
-            }
-          }
-        }
-      } catch {
-        // Ignore malformed description JSON and reject if amount check cannot be satisfied
-      }
-    }
-
-    if (sats <= 0) continue
-
-    const targetEventId = descTargetId ?? outerTargetId
-    if (!targetEventId || targetEventId !== poll.eventId) continue
-    if (descTargetId && outerTargetId && descTargetId !== outerTargetId) continue
-
-    const optionId = descOption ?? outerOption
+    const optionId = verified.pollOption ?? outerOption
     if (!optionId || !optionSet.has(optionId)) continue
 
-    if (poll.valueMinimum !== null && sats < poll.valueMinimum) continue
-    if (poll.valueMaximum !== null && sats > poll.valueMaximum) continue
+    if (poll.valueMinimum !== null && verified.sats < poll.valueMinimum) continue
+    if (poll.valueMaximum !== null && verified.sats > poll.valueMaximum) continue
 
-    const senderPubkey = descPubkey ?? upperPTag ?? ev.pubkey.toLowerCase()
     validVotes.push({
       id: ev.id,
       createdAt: ev.created_at,
-      senderPubkey,
+      senderPubkey: verified.senderPubkey,
       optionId,
-      sats,
+      sats: verified.sats,
     })
   }
 
@@ -296,7 +254,7 @@ export function tallyZapPollVotes(
   const myClean = myPubkey?.trim().toLowerCase() || null
   const myVotedOptions: string[] = []
 
-  const options: ZapPollOptionTally[] = poll.options.map((opt) => {
+  const tallyOptions: ZapPollOptionTally[] = poll.options.map((opt) => {
     const sats = satsByOption.get(opt.id) || 0
     const votersSet = votersByOption.get(opt.id)!
     const voters = votersSet.size
@@ -314,10 +272,11 @@ export function tallyZapPollVotes(
   })
 
   return {
-    options,
+    options: tallyOptions,
     totalSats,
     totalVoters,
     myVotedOptions,
+    receiptSignerVerified: Boolean(authorizedReceiptPubkey),
   }
 }
 

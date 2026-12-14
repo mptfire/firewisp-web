@@ -55,7 +55,7 @@ import { MAX_REPLY_BOT_SECONDS } from '../lib/nostr/spamFilter'
 import { nostrPool } from '../lib/nostr/pool'
 import { Nip07Signer } from '../lib/nostr/signer'
 import { getWotAuthorsForThreshold } from '../lib/nostr/wot'
-import { useAuthStore } from '../lib/store/useAuthStore'
+import { hasSavedVaultForPubkey, useAuthStore } from '../lib/store/useAuthStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { useWotStore } from '../lib/store/useWotStore'
@@ -610,16 +610,24 @@ export function SettingsPage() {
   const totalMutedUsers = settings.mutedPubkeys.length + settings.privateMutedPubkeys.length
   const totalMutedAll = totalMutedWords + totalMutedTags + totalMutedUsers
 
+  const [currentVaultPass, setCurrentVaultPass] = useState('')
   const [exportPass, setExportPass] = useState('')
   const [exportBusy, setExportBusy] = useState(false)
   const [exported, setExported] = useState<string | null>(null)
   const [exportErr, setExportErr] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const exportClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const savedAccounts = useAuthStore((s) => s.accounts)
+  const activeAccountHasVault = hasSavedVaultForPubkey(pubkey, savedAccounts)
 
   useEffect(() => {
     return () => {
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
+      if (exportClearTimerRef.current) clearTimeout(exportClearTimerRef.current)
+      setExported(null)
+      setExportPass('')
+      setCurrentVaultPass('')
     }
   }, [])
 
@@ -3029,6 +3037,19 @@ export function SettingsPage() {
         {signer?.exportSecretKey && (
           <div className="p-3.5 rounded-xl bg-fw-surface-1 border border-fw-outline-variant space-y-2.5">
             <div className="text-xs font-semibold">Export NIP-49 Encrypted Key (ncryptsec1)</div>
+            {activeAccountHasVault && (
+              <input
+                id="fw-setting-export-current-vault-pass"
+                name="setting-export-current-vault-pass"
+                type="password"
+                value={currentVaultPass}
+                onChange={(e) => setCurrentVaultPass(e.target.value)}
+                autoComplete="current-password"
+                spellCheck={false}
+                placeholder="Current browser vault passphrase (required to authorize)"
+                className="w-full px-3 py-2 rounded-lg bg-fw-surface-0 border border-fw-outline-variant text-xs"
+              />
+            )}
             <div className="flex gap-2">
               <input
                 id="fw-setting-export-ncryptsec-pass"
@@ -3038,16 +3059,36 @@ export function SettingsPage() {
                 onChange={(e) => setExportPass(e.target.value)}
                 autoComplete="new-password"
                 spellCheck={false}
-                placeholder="Passphrase (min 8 chars)"
+                placeholder="New export passphrase (min 8 chars)"
                 className="flex-1 px-3 py-2 rounded-lg bg-fw-surface-0 border border-fw-outline-variant text-xs"
               />
               <button
-                disabled={exportBusy}
+                disabled={exportBusy || (activeAccountHasVault && !currentVaultPass)}
                 onClick={async () => {
+                  if (
+                    !activeAccountHasVault &&
+                    typeof window !== 'undefined' &&
+                    !window.confirm(
+                      'This local session has no saved vault. Exporting creates a portable encrypted copy of your active key. Continue?',
+                    )
+                  ) {
+                    return
+                  }
                   setExportErr(null)
                   setExportBusy(true)
                   try {
-                    setExported(await exportNcryptsecAsync(exportPass))
+                    const nextExported = await exportNcryptsecAsync(
+                      exportPass,
+                      activeAccountHasVault ? currentVaultPass : undefined,
+                    )
+                    setExported(nextExported)
+                    setExportPass('')
+                    setCurrentVaultPass('')
+                    if (exportClearTimerRef.current) clearTimeout(exportClearTimerRef.current)
+                    exportClearTimerRef.current = setTimeout(() => {
+                      exportClearTimerRef.current = null
+                      setExported(null)
+                    }, 60_000)
                   } catch (e) {
                     setExportErr(e instanceof Error ? e.message : String(e))
                   } finally {
@@ -3084,6 +3125,19 @@ export function SettingsPage() {
                   {copied ? <Check className="w-3 h-3 text-fw-success-text" /> : <Copy className="w-3 h-3" />}
                   {copied ? 'Copied' : 'Copy'}
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (exportClearTimerRef.current) {
+                      clearTimeout(exportClearTimerRef.current)
+                      exportClearTimerRef.current = null
+                    }
+                    setExported(null)
+                  }}
+                  className="px-2 py-1 rounded bg-fw-surface-2 hover:bg-fw-surface-3 text-xs text-fw-muted hover:text-fw-text cursor-pointer"
+                >
+                  Clear
+                </button>
               </div>
             )}
           </div>
@@ -3091,7 +3145,19 @@ export function SettingsPage() {
 
         {hasVault && (
           <button
-            onClick={clearEncryptedVault}
+            type="button"
+            onClick={() => {
+              if (
+                typeof window !== 'undefined' &&
+                !window.confirm(
+                  'Remove the saved encrypted browser vault? Without an offline backup (ncryptsec or recovery phrase), losing this session will permanently lock you out of your key. Continue?',
+                )
+              ) {
+                return
+              }
+              clearEncryptedVault()
+              useNostrStore.getState().setToast('Saved encrypted browser vault removed')
+            }}
             className="text-xs text-fw-error-text hover:underline cursor-pointer"
           >
             Remove saved encrypted browser vault

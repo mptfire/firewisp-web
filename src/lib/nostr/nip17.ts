@@ -403,6 +403,14 @@ export async function unwrapGiftWrapPayload(
   if (!rumor.pubkey || rumor.pubkey.toLowerCase() !== seal.pubkey.toLowerCase()) {
     return null
   }
+  if (
+    typeof rumor.created_at !== 'number' ||
+    !Number.isSafeInteger(rumor.created_at) ||
+    rumor.created_at < 0 ||
+    rumor.created_at > 4_102_444_800
+  ) {
+    return null
+  }
 
   let computedId: string
   try {

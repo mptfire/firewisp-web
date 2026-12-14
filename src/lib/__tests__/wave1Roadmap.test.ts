@@ -2,8 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as nip19 from 'nostr-tools/nip19'
 import type { Filter } from 'nostr-tools/filter'
 import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure'
+import { bytesToHex } from 'nostr-tools/utils'
+import { sha256 } from '@noble/hashes/sha256'
 import { extractZapReceiptBlockHeight, resetBlockHeightCacheForTests } from '../blockClock'
 import { FIREWISP_RELAY } from '../constants'
+import { encodeBolt11ForTests } from '../nostr/bolt11'
 import { mergeLiveChatRelays, startLiveStreamSubscription } from '../nostr/liveStreamSub'
 import {
   applyMentionInsertion,
@@ -53,9 +56,13 @@ describe('Wave 1 roadmap features', () => {
           }),
         } as Response
       }
+      const nostrParam = new URL(url).searchParams.get('nostr') || ''
+      const descriptionHash = bytesToHex(sha256(new TextEncoder().encode(nostrParam)))
       return {
         ok: true,
-        json: async () => ({ pr: 'lnbc210n1p3mockzapinvoice' }),
+        json: async () => ({
+          pr: encodeBolt11ForTests({ amountMsats: 21_000, descriptionHash }),
+        }),
       } as Response
     })
 
@@ -102,6 +109,15 @@ describe('Wave 1 roadmap features', () => {
     const recipientPk = getPublicKey(generateSecretKey())
     const now = Math.floor(Date.now() / 1000)
 
+    const validDesc = JSON.stringify({
+      pubkey: senderPk,
+      content: 'stacking blocks',
+      tags: [
+        ['amount', '21000'],
+        ['p', recipientPk],
+        ['blockheight', '978241'],
+      ],
+    })
     const validZap = finalizeEvent(
       {
         kind: 9735,
@@ -109,19 +125,14 @@ describe('Wave 1 roadmap features', () => {
         tags: [
           ['p', recipientPk],
           ['P', senderPk],
-          ['bolt11', 'lnbc210n1p3mock'],
           [
-            'description',
-            JSON.stringify({
-              pubkey: senderPk,
-              content: 'stacking blocks',
-              tags: [
-                ['amount', '21000'],
-                ['p', recipientPk],
-                ['blockheight', '978241'],
-              ],
+            'bolt11',
+            encodeBolt11ForTests({
+              amountMsats: 21_000,
+              descriptionHash: bytesToHex(sha256(new TextEncoder().encode(validDesc))),
             }),
           ],
+          ['description', validDesc],
         ],
         content: '',
       },
@@ -134,7 +145,7 @@ describe('Wave 1 roadmap features', () => {
         created_at: now - 20,
         tags: [
           ['p', recipientPk],
-          ['bolt11', 'lnbc210n1p3mock'],
+          ['bolt11', encodeBolt11ForTests({ amountMsats: 21_000 })],
           [
             'description',
             JSON.stringify({
@@ -161,7 +172,7 @@ describe('Wave 1 roadmap features', () => {
         created_at: now - 10,
         tags: [
           ['p', recipientPk],
-          ['bolt11', 'lnbc210n1p3mock'],
+          ['bolt11', encodeBolt11ForTests({ amountMsats: 21_000 })],
           ['blockheight', '978999'],
           [
             'description',
@@ -182,7 +193,7 @@ describe('Wave 1 roadmap features', () => {
         created_at: now - 5,
         tags: [
           ['p', recipientPk],
-          ['bolt11', 'lnbc210n1p3mock'],
+          ['bolt11', encodeBolt11ForTests({ amountMsats: 21_000 })],
           ['blockheight', '978500'],
           [
             'description',

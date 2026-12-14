@@ -358,7 +358,7 @@ const LiveStreamEmbedCard = memo(function LiveStreamEmbedCard({
             className="block w-full h-full cursor-pointer text-left"
             aria-label={inlineMediaPlayback ? `Play ${title} inline` : `Open ${title} in player`}
           >
-            {thumb && !thumbFailed ? (
+            {thumb && !thumbFailed && inlineMediaPlayback && !mobileDataSaving ? (
               <img
                 src={thumb}
                 alt={title}

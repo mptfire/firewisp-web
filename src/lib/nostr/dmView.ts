@@ -262,8 +262,12 @@ export function countUnreadMessages(
 }
 
 export function formatChatDayLabel(timestampSec: number, nowMs = Date.now()): string {
+  if (!Number.isFinite(timestampSec) || !Number.isFinite(nowMs)) return 'Unknown date'
   const msgDate = new Date(timestampSec * 1000)
   const nowDate = new Date(nowMs)
+  if (Number.isNaN(msgDate.getTime()) || Number.isNaN(nowDate.getTime())) {
+    return 'Unknown date'
+  }
   const msgDayStart = new Date(
     msgDate.getFullYear(),
     msgDate.getMonth(),
@@ -277,11 +281,15 @@ export function formatChatDayLabel(timestampSec: number, nowMs = Date.now()): st
   const diffDays = Math.round((nowDayStart - msgDayStart) / 86_400_000)
   if (diffDays === 0) return 'Today'
   if (diffDays === 1) return 'Yesterday'
-  return new Intl.DateTimeFormat(undefined, {
-    month: 'short',
-    day: 'numeric',
-    ...(msgDate.getFullYear() !== nowDate.getFullYear() ? { year: 'numeric' } : {}),
-  }).format(msgDate)
+  try {
+    return new Intl.DateTimeFormat(undefined, {
+      month: 'short',
+      day: 'numeric',
+      ...(msgDate.getFullYear() !== nowDate.getFullYear() ? { year: 'numeric' } : {}),
+    }).format(msgDate)
+  } catch {
+    return 'Unknown date'
+  }
 }
 
 function chatMetaStorageKey(pubkey: string): string {

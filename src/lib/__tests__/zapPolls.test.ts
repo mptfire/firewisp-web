@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure'
+import { bytesToHex } from 'nostr-tools/utils'
+import { sha256 } from '@noble/hashes/sha256'
 import { resetBlockHeightCacheForTests } from '../blockClock'
+import { encodeBolt11ForTests } from '../nostr/bolt11'
 import { requestZapInvoice } from '../nostr/nip57'
 import { LocalKeySigner } from '../nostr/signer'
 import {
@@ -18,7 +21,7 @@ function makeZapReceipt(params: {
   recipientPk: string
   pollEventId: string
   optionId: string
-  bolt11: string
+  amountMsats: number
   descAmountMsats: number
   createdAt: number
   descTagsExtra?: string[][]
@@ -31,22 +34,21 @@ function makeZapReceipt(params: {
     ...(params.outerPollOption ? [] : [['poll_option', params.optionId]]),
     ...(params.descTagsExtra ?? []),
   ]
+  const descJson = JSON.stringify({
+    kind: 9734,
+    pubkey: params.senderPk,
+    created_at: params.createdAt - 1,
+    content: '',
+    tags: descTags,
+  })
+  const descHash = bytesToHex(sha256(new TextEncoder().encode(descJson)))
   const tags: string[][] = [
     ['p', params.recipientPk],
     ['P', params.senderPk],
     ['e', params.pollEventId],
-    ['bolt11', params.bolt11],
+    ['bolt11', encodeBolt11ForTests({ amountMsats: params.amountMsats, descriptionHash: descHash })],
     ...(params.outerPollOption ? [['poll_option', params.optionId]] : []),
-    [
-      'description',
-      JSON.stringify({
-        kind: 9734,
-        pubkey: params.senderPk,
-        created_at: params.createdAt - 1,
-        content: '',
-        tags: descTags,
-      }),
-    ],
+    ['description', descJson],
   ]
 
   return finalizeEvent(
@@ -225,7 +227,7 @@ describe('NIP-69 Zap Polls (kind 6969)', () => {
       recipientPk,
       pollEventId: pollEvent.id,
       optionId: '0',
-      bolt11: 'lnbc210n1p3mock',
+      amountMsats: 21_000,
       descAmountMsats: 21_000,
       createdAt: now + 100,
     })
@@ -237,7 +239,7 @@ describe('NIP-69 Zap Polls (kind 6969)', () => {
       recipientPk,
       pollEventId: pollEvent.id,
       optionId: '1',
-      bolt11: 'lnbc1u1p3mock',
+      amountMsats: 100_000,
       descAmountMsats: 100_000,
       createdAt: now + 200,
       outerPollOption: true,
@@ -252,7 +254,7 @@ describe('NIP-69 Zap Polls (kind 6969)', () => {
           recipientPk,
           pollEventId: pollEvent.id,
           optionId: '1',
-          bolt11: 'lnbc5u1p3mock',
+          amountMsats: 500_000,
           descAmountMsats: 500_000,
           createdAt: now + 250,
         }),
@@ -270,7 +272,7 @@ describe('NIP-69 Zap Polls (kind 6969)', () => {
       recipientPk,
       pollEventId: pollEvent.id,
       optionId: '1',
-      bolt11: 'lnbc210n1p3mock',
+      amountMsats: 21_000,
       descAmountMsats: 500_000,
       createdAt: now + 300,
     })
@@ -282,7 +284,7 @@ describe('NIP-69 Zap Polls (kind 6969)', () => {
       recipientPk,
       pollEventId: pollEvent.id,
       optionId: '0',
-      bolt11: 'lnbc50n1p3mock',
+      amountMsats: 5_000,
       descAmountMsats: 5_000,
       createdAt: now + 350,
     })
@@ -294,7 +296,7 @@ describe('NIP-69 Zap Polls (kind 6969)', () => {
       recipientPk,
       pollEventId: pollEvent.id,
       optionId: '0',
-      bolt11: 'lnbc10u1p3mock',
+      amountMsats: 1_000_000,
       descAmountMsats: 1_000_000,
       createdAt: now + 400,
     })
@@ -306,7 +308,7 @@ describe('NIP-69 Zap Polls (kind 6969)', () => {
       recipientPk,
       pollEventId: pollEvent.id,
       optionId: '1',
-      bolt11: 'lnbc1u1p3mock',
+      amountMsats: 100_000,
       descAmountMsats: 100_000,
       createdAt: now + 3601,
     })
@@ -369,7 +371,7 @@ describe('NIP-69 Zap Polls (kind 6969)', () => {
       recipientPk,
       pollEventId: singleEvent.id,
       optionId: '0',
-      bolt11: 'lnbc1u1p3mock',
+      amountMsats: 100_000,
       descAmountMsats: 100_000,
       createdAt: now + 10,
     })
@@ -379,7 +381,7 @@ describe('NIP-69 Zap Polls (kind 6969)', () => {
       recipientPk,
       pollEventId: singleEvent.id,
       optionId: '1',
-      bolt11: 'lnbc210n1p3mock',
+      amountMsats: 21_000,
       descAmountMsats: 21_000,
       createdAt: now + 20,
     })
@@ -389,7 +391,7 @@ describe('NIP-69 Zap Polls (kind 6969)', () => {
       recipientPk,
       pollEventId: singleEvent.id,
       optionId: '1',
-      bolt11: 'lnbc1u1p3mock',
+      amountMsats: 100_000,
       descAmountMsats: 100_000,
       createdAt: now + 30,
     })
@@ -422,7 +424,7 @@ describe('NIP-69 Zap Polls (kind 6969)', () => {
       recipientPk,
       pollEventId: multiEvent.id,
       optionId: '0',
-      bolt11: 'lnbc1u1p3mock',
+      amountMsats: 100_000,
       descAmountMsats: 100_000,
       createdAt: now + 10,
     })
@@ -432,7 +434,7 @@ describe('NIP-69 Zap Polls (kind 6969)', () => {
       recipientPk,
       pollEventId: multiEvent.id,
       optionId: '1',
-      bolt11: 'lnbc210n1p3mock',
+      amountMsats: 21_000,
       descAmountMsats: 21_000,
       createdAt: now + 20,
     })
@@ -466,9 +468,13 @@ describe('NIP-69 Zap Polls (kind 6969)', () => {
           }),
         } as Response
       }
+      const nostrParam = new URL(url).searchParams.get('nostr') || ''
+      const descriptionHash = bytesToHex(sha256(new TextEncoder().encode(nostrParam)))
       return {
         ok: true,
-        json: async () => ({ pr: 'lnbc210n1p3mockzapinvoice' }),
+        json: async () => ({
+          pr: encodeBolt11ForTests({ amountMsats: 21_000, descriptionHash }),
+        }),
       } as Response
     })
 

@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import * as nip19 from 'nostr-tools/nip19'
+import { getPublicKey } from 'nostr-tools/pure'
 import { hexToBytes } from 'nostr-tools/utils'
 import {
   LocalKeySigner,
@@ -13,6 +14,7 @@ import {
 } from '../nostr/signer'
 import { createNewMnemonic, derivePrivkeyFromMnemonic, isLikelyMnemonic } from '../crypto/nip06'
 import {
+  decryptNcryptsec,
   decryptNcryptsecAsync,
   encryptNcryptsec,
   encryptNcryptsecAsync,
@@ -88,8 +90,8 @@ export interface AuthState {
   clearEncryptedVault: () => void
   createNewAccount: () => string
   confirmAccountBackup: () => void
-  exportNcryptsec: (passphrase: string) => string
-  exportNcryptsecAsync: (passphrase: string) => Promise<string>
+  exportNcryptsec: (passphrase: string, currentVaultPassphrase?: string) => string
+  exportNcryptsecAsync: (passphrase: string, currentVaultPassphrase?: string) => Promise<string>
   switchToAccount: (pubkey: string, passphrase?: string) => Promise<void>
   removeSavedAccount: (pubkey: string) => void
   softLogout: () => void
@@ -142,6 +144,41 @@ function runSerializedSwitch<T>(task: () => Promise<T>): Promise<T> {
     () => undefined,
   )
   return next
+}
+
+export function getSavedVaultNcryptsecForPubkey(
+  pubkey: string | null | undefined,
+  accounts: readonly SavedAccountRecord[],
+): string | null {
+  const cleanPk = pubkey?.trim().toLowerCase()
+  if (!cleanPk || !isValidHex64(cleanPk)) return null
+  const matched = accounts.find(
+    (a) => a.method === 'vault' && a.pubkey.toLowerCase() === cleanPk && a.ncryptsec && isNcryptsec(a.ncryptsec),
+  )
+  if (matched?.ncryptsec) return matched.ncryptsec
+  if (typeof localStorage !== 'undefined') {
+    try {
+      const legacyVault = localStorage.getItem(ENCRYPTED_VAULT_KEY)
+      const legacyMeta = readMeta()
+      if (
+        legacyVault &&
+        isNcryptsec(legacyVault) &&
+        (!legacyMeta?.pubkey || legacyMeta.pubkey.toLowerCase() === cleanPk)
+      ) {
+        return legacyVault
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
+  return null
+}
+
+export function hasSavedVaultForPubkey(
+  pubkey: string | null | undefined,
+  accounts: readonly SavedAccountRecord[],
+): boolean {
+  return Boolean(getSavedVaultNcryptsecForPubkey(pubkey, accounts))
 }
 
 function readMeta(): StoredAuthMeta | null {
@@ -623,7 +660,17 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   saveEncryptedVault: (passphrase: string) => {
-    const ncryptsec = get().exportNcryptsec(passphrase)
+    const signer = get().signer
+    if (!signer?.exportSecretKey) {
+      throw new Error('Encrypted key export is only available for locally unlocked accounts')
+    }
+    const priv = signer.exportSecretKey()
+    let ncryptsec: string
+    try {
+      ncryptsec = encryptNcryptsec(priv, passphrase)
+    } finally {
+      priv.fill(0)
+    }
     const activePk = get().pubkey?.toLowerCase()
     try {
       if (typeof localStorage !== 'undefined') {
@@ -704,10 +751,30 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ pendingMnemonicBackup: null, authModalOpen: false })
   },
 
-  exportNcryptsec: (passphrase: string) => {
+  exportNcryptsec: (passphrase: string, currentVaultPassphrase?: string) => {
     const signer = get().signer
     if (!signer?.exportSecretKey) {
       throw new Error('Encrypted key export is only available for locally unlocked accounts')
+    }
+    const activePk = signer.pubkey.toLowerCase()
+    const savedVaultNcryptsec = getSavedVaultNcryptsecForPubkey(activePk, get().accounts)
+    if (savedVaultNcryptsec) {
+      const vaultPass = currentVaultPassphrase ?? ''
+      if (!vaultPass) {
+        throw new Error('Enter your current browser vault passphrase to authorize key export')
+      }
+      let decryptedVaultKey: Uint8Array | null = null
+      try {
+        decryptedVaultKey = decryptNcryptsec(savedVaultNcryptsec, vaultPass)
+        if (getPublicKey(decryptedVaultKey).toLowerCase() !== activePk) {
+          throw new Error('Current vault passphrase does not match active account')
+        }
+      } catch (err) {
+        if (err instanceof Error && err.message.includes('active account')) throw err
+        throw new Error('Current vault passphrase is incorrect')
+      } finally {
+        decryptedVaultKey?.fill(0)
+      }
     }
     const priv = signer.exportSecretKey()
     try {
@@ -717,10 +784,30 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
-  exportNcryptsecAsync: async (passphrase: string) => {
+  exportNcryptsecAsync: async (passphrase: string, currentVaultPassphrase?: string) => {
     const signer = get().signer
     if (!signer?.exportSecretKey) {
       throw new Error('Encrypted key export is only available for locally unlocked accounts')
+    }
+    const activePk = signer.pubkey.toLowerCase()
+    const savedVaultNcryptsec = getSavedVaultNcryptsecForPubkey(activePk, get().accounts)
+    if (savedVaultNcryptsec) {
+      const vaultPass = currentVaultPassphrase ?? ''
+      if (!vaultPass) {
+        throw new Error('Enter your current browser vault passphrase to authorize key export')
+      }
+      let decryptedVaultKey: Uint8Array | null = null
+      try {
+        decryptedVaultKey = await decryptNcryptsecAsync(savedVaultNcryptsec, vaultPass)
+        if (getPublicKey(decryptedVaultKey).toLowerCase() !== activePk) {
+          throw new Error('Current vault passphrase does not match active account')
+        }
+      } catch (err) {
+        if (err instanceof Error && err.message.includes('active account')) throw err
+        throw new Error('Current vault passphrase is incorrect')
+      } finally {
+        decryptedVaultKey?.fill(0)
+      }
     }
     const priv = signer.exportSecretKey()
     try {

@@ -27,24 +27,31 @@ export function clearQuotedEventFetchCacheForTests(): void {
 }
 
 /** Fetches a referenced note by ID once across relays (deduped in-flight, 30s miss cooldown). */
-export function fetchQuotedEventOnce(eventId: string, bech32?: string): Promise<void> {
+export function fetchQuotedEventOnce(
+  eventId: string,
+  bech32?: string,
+  opts?: { allowRelayHints?: boolean },
+): Promise<void> {
   const cleanId = (eventId || '').toLowerCase()
   if (!isValidHex64(cleanId)) return Promise.resolve()
 
   const store = useNostrStore.getState()
   if (store.events[cleanId]) return Promise.resolve()
 
-  const existing = inFlightQuoteFetches.get(cleanId)
+  const settings = useSettingsStore.getState()
+  const allowHints = opts?.allowRelayHints !== false && !settings.strictRelayOnly
+  const cacheKey = `${cleanId}:${allowHints ? 'h' : 'n'}`
+
+  const existing = inFlightQuoteFetches.get(cacheKey)
   if (existing) return existing
 
-  const lastMiss = missedQuoteFetchAt.get(cleanId)
+  const lastMiss = missedQuoteFetchAt.get(cacheKey)
   if (lastMiss && Date.now() - lastMiss < MISS_COOLDOWN_MS) {
     return Promise.resolve()
   }
 
-  const settings = useSettingsStore.getState()
   const hints =
-    !settings.strictRelayOnly && bech32
+    allowHints && bech32
       ? extractNeventHintsFromBech32(bech32)
       : { relays: [] as string[] }
   const safeHintRelays = hints.relays
@@ -80,18 +87,20 @@ export function fetchQuotedEventOnce(eventId: string, bech32?: string): Promise<
       }
       if (foundTarget) {
         missedQuoteFetchAt.delete(cleanId)
+        missedQuoteFetchAt.delete(`${cleanId}:h`)
+        missedQuoteFetchAt.delete(`${cleanId}:n`)
       } else {
-        missedQuoteFetchAt.set(cleanId, Date.now())
+        missedQuoteFetchAt.set(cacheKey, Date.now())
       }
     })
     .catch(() => {
-      missedQuoteFetchAt.set(cleanId, Date.now())
+      missedQuoteFetchAt.set(cacheKey, Date.now())
     })
     .finally(() => {
-      inFlightQuoteFetches.delete(cleanId)
+      inFlightQuoteFetches.delete(cacheKey)
     })
 
-  inFlightQuoteFetches.set(cleanId, task)
+  inFlightQuoteFetches.set(cacheKey, task)
   return task
 }
 
@@ -108,6 +117,7 @@ export interface ChatQuotedNoteCardProps {
   bech32: string
   compact?: boolean
   allowAutoMedia?: boolean
+  allowRelayHints?: boolean
   revealedMediaUrls?: ReadonlySet<string>
   onRevealMedia?: (url: string) => void
   onOpenLightbox?: (m: MediaAttachment) => void
@@ -119,12 +129,14 @@ export const ChatQuotedNoteCard = memo(function ChatQuotedNoteCard({
   bech32,
   compact = false,
   allowAutoMedia,
+  allowRelayHints = true,
   revealedMediaUrls,
   onRevealMedia,
   onOpenLightbox,
 }: ChatQuotedNoteCardProps) {
   const inlineMediaPlayback = useSettingsStore((s) => s.inlineMediaPlayback)
   const mobileDataSaving = useSettingsStore((s) => s.mobileDataSaving)
+  const strictRelayOnly = useSettingsStore((s) => s.strictRelayOnly)
   const effectiveAutoMedia = allowAutoMedia ?? (inlineMediaPlayback && !mobileDataSaving)
   const navigate = useNavigate()
   const cleanId = eventId.toLowerCase()
@@ -149,13 +161,13 @@ export const ChatQuotedNoteCard = memo(function ChatQuotedNoteCard({
     }
     let active = true
     setLoading(true)
-    void fetchQuotedEventOnce(cleanId, bech32).finally(() => {
+    void fetchQuotedEventOnce(cleanId, bech32, { allowRelayHints }).finally(() => {
       if (active) setLoading(false)
     })
     return () => {
       active = false
     }
-  }, [quoted, cleanId, bech32])
+  }, [quoted, cleanId, bech32, allowRelayHints])
 
   const parsedQuote = useMemo(() => (quoted ? parseNoteContent(quoted) : null), [quoted])
   const firstImage = parsedQuote?.media.find((m) => m.kind === 'image')
@@ -196,21 +208,47 @@ export const ChatQuotedNoteCard = memo(function ChatQuotedNoteCard({
     )
   }
 
+  const safeHintRelays = useMemo(
+    () =>
+      extractNeventHintsFromBech32(bech32)
+        .relays.map((r) => sanitizeOutboxRelayUrl(r))
+        .filter((r): r is string => Boolean(r)),
+    [bech32],
+  )
+
   if (!quoted) {
+    const canOfferHintRetry = !loading && !allowRelayHints && !strictRelayOnly && safeHintRelays.length > 0
     return (
-      <Link
-        to={`/e/${cleanId}`}
-        state={navHints}
-        onClick={(e) => e.stopPropagation()}
-        className={`flex items-center gap-1.5 rounded-xl bg-fw-surface-2/80 hover:bg-fw-surface-2 border border-fw-outline-variant hover:border-fw-primary/50 text-fw-accent-text transition ${
-          compact ? 'px-2 py-1 text-[10px]' : 'px-2.5 py-1.5 text-[11px]'
-        }`}
-      >
-        <MessageSquareText className="w-3.5 h-3.5 shrink-0" />
-        <span className="truncate font-mono">
-          {loading ? 'Loading note' : 'Open note'} · {bech32.slice(0, 16)}…
-        </span>
-      </Link>
+      <div className="space-y-1">
+        <Link
+          to={`/e/${cleanId}`}
+          state={navHints}
+          onClick={(e) => e.stopPropagation()}
+          className={`flex items-center gap-1.5 rounded-xl bg-fw-surface-2/80 hover:bg-fw-surface-2 border border-fw-outline-variant hover:border-fw-primary/50 text-fw-accent-text transition ${
+            compact ? 'px-2 py-1 text-[10px]' : 'px-2.5 py-1.5 text-[11px]'
+          }`}
+        >
+          <MessageSquareText className="w-3.5 h-3.5 shrink-0" />
+          <span className="truncate font-mono">
+            {loading ? 'Loading note' : 'Open note'} · {bech32.slice(0, 16)}…
+          </span>
+        </Link>
+        {canOfferHintRetry && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation()
+              setLoading(true)
+              void fetchQuotedEventOnce(cleanId, bech32, { allowRelayHints: true }).finally(() => {
+                setLoading(false)
+              })
+            }}
+            className="text-[10px] text-fw-muted hover:text-fw-accent-text hover:underline cursor-pointer"
+          >
+            Try relay hint ({getHostname(safeHintRelays[0])} — connects to sender-suggested relay)
+          </button>
+        )}
+      </div>
     )
   }
 

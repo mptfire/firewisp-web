@@ -2,7 +2,7 @@ import type { Event } from 'nostr-tools/pure'
 import { extractZapReceiptBlockHeight } from '../blockClock'
 import { extractProfileNip30Emojis } from '../emotes/nip30'
 import { extractShortcode } from '../nostr/customEmotes'
-import { parseBolt11AmountSats } from '../nostr/nip57'
+import { parseBolt11AmountSats, verifyZapReceiptEnvelope, type ZapReceiptVerificationOptions } from '../nostr/nip57'
 
 export interface NostrProfile {
   pubkey: string
@@ -64,7 +64,10 @@ export function parseBolt11Sats(bolt11: string): number {
 }
 
 /** Extracts verified sender, sat amount, comment, tags, and block height from a kind: 9735 receipt. */
-export function parseZapReceiptInfo(ev: Event): {
+export function parseZapReceiptInfo(
+  ev: Event,
+  options?: ZapReceiptVerificationOptions,
+): {
   senderPubkey: string
   sats: number
   comment?: string
@@ -72,49 +75,17 @@ export function parseZapReceiptInfo(ev: Event): {
   blockHeight: number | null
 } {
   const blockHeight = extractZapReceiptBlockHeight(ev)
-  const bolt11 = ev.tags.find((t) => t[0] === 'bolt11' && t[1])?.[1]
-  const rawSats = bolt11 ? parseBolt11Sats(bolt11) : 0
-  const desc = ev.tags.find((t) => t[0] === 'description' && t[1])?.[1]
-  if (desc) {
-    try {
-      const parsed = JSON.parse(desc) as { pubkey?: unknown; content?: unknown; tags?: unknown }
-      if (typeof parsed.pubkey === 'string' && /^[0-9a-f]{64}$/i.test(parsed.pubkey)) {
-        const cleanTags = Array.isArray(parsed.tags)
-          ? parsed.tags.filter(
-              (t): t is string[] =>
-                Array.isArray(t) && t.length > 0 && t.every((item) => typeof item === 'string'),
-            )
-          : undefined
-        let verifiedSats = rawSats
-        if (cleanTags) {
-          for (const t of cleanTags) {
-            if (t[0] === 'amount' && t[1]) {
-              const msats = Number(t[1])
-              if (Number.isFinite(msats) && msats > 0) {
-                const reqSats = Math.floor(msats / 1000)
-                if (rawSats > 0 && Math.abs(reqSats - rawSats) > 1) {
-                  verifiedSats = 0
-                }
-              }
-            }
-          }
-        }
-        return {
-          senderPubkey: parsed.pubkey.toLowerCase(),
-          sats: verifiedSats,
-          comment:
-            typeof parsed.content === 'string' && parsed.content.trim()
-              ? parsed.content.trim()
-              : undefined,
-          tags: cleanTags && cleanTags.length > 0 ? cleanTags : undefined,
-          blockHeight,
-        }
-      }
-    } catch {
-      // fallback to receipt pubkey
-    }
+  const verified = verifyZapReceiptEnvelope(ev, options)
+  if (!verified) {
+    return { senderPubkey: ev.pubkey.toLowerCase(), sats: 0, blockHeight }
   }
-  return { senderPubkey: ev.pubkey.toLowerCase(), sats: rawSats, blockHeight }
+  return {
+    senderPubkey: verified.senderPubkey,
+    sats: verified.sats,
+    ...(verified.comment ? { comment: verified.comment } : {}),
+    ...(verified.tags ? { tags: verified.tags } : {}),
+    blockHeight,
+  }
 }
 
 /** Inserts an event ID into a capped, newest-first ID list without duplicates. */

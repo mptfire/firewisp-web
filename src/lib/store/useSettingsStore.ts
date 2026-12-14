@@ -164,7 +164,7 @@ function loadStoredNwc(pubkey?: string | null): { nwcUri: string; remember: bool
   } catch {
     // ignore storage access errors
   }
-  return { nwcUri: '', remember: true }
+  return { nwcUri: '', remember: false }
 }
 
 function saveStoredNwc(uri: string, remember: boolean, pubkey?: string | null) {

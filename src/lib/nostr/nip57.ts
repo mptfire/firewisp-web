@@ -1,12 +1,14 @@
-import { finalizeEvent, getPublicKey, verifyEvent } from 'nostr-tools/pure'
+import { finalizeEvent, getPublicKey, verifyEvent, type Event } from 'nostr-tools/pure'
 import { SimplePool } from 'nostr-tools/pool'
 import * as nip04 from 'nostr-tools/nip04'
-import { hexToBytes } from 'nostr-tools/utils'
+import { bytesToHex, hexToBytes } from 'nostr-tools/utils'
+import { sha256 } from '@noble/hashes/sha256'
 import type { FireWispSigner } from './signer'
+import { decodeBolt11Invoice } from './bolt11'
 import { containsNsecSecret, NSEC_BLOCK_MESSAGE } from './nsecGuard'
 import { getBlockHeightForTag } from '../blockClock'
 import { useSettingsStore } from '../store/useSettingsStore'
-import { sanitizePublicHttpsUrl, sanitizeRelayUrl } from '../sanitize'
+import { isValidHex64, sanitizePublicHttpsUrl, sanitizeRelayUrl } from '../sanitize'
 
 export interface LnurlPayMetadata {
   callback: string
@@ -59,6 +61,7 @@ export async function fetchLnurlPayMetadata(
     headers: { Accept: 'application/json' },
     credentials: 'omit',
     referrerPolicy: 'no-referrer',
+    redirect: 'error',
   })
   if (!resp.ok) throw new Error(`Lightning provider returned HTTP ${resp.status}`)
   const data = (await resp.json()) as Partial<LnurlPayMetadata> & { status?: string; reason?: string }
@@ -69,32 +72,68 @@ export async function fetchLnurlPayMetadata(
   if (!safeCallback) {
     throw new Error('Lightning provider callback URL failed safety checks')
   }
+  const cleanNostrPubkey =
+    typeof data.nostrPubkey === 'string' && isValidHex64(data.nostrPubkey.trim())
+      ? data.nostrPubkey.trim().toLowerCase()
+      : undefined
   return {
     callback: safeCallback,
     minSendable: Number(data.minSendable) || 1000,
     maxSendable: Number(data.maxSendable) || 100_000_000_000,
     allowsNostr: Boolean(data.allowsNostr),
-    nostrPubkey: data.nostrPubkey,
+    nostrPubkey: cleanNostrPubkey,
   }
 }
 
-export function parseBolt11AmountSats(invoice: string): number | null {
-  const m = invoice.trim().toLowerCase().match(/^lnbc(\d+)([munp])1/)
-  if (!m) return null
-  const num = Number(m[1])
-  if (!Number.isFinite(num) || num <= 0) return null
-  switch (m[2]) {
-    case 'm':
-      return Math.round(num * 100_000)
-    case 'u':
-      return Math.round(num * 100)
-    case 'n':
-      return Math.round(num * 0.1)
-    case 'p':
-      return Math.round(num * 0.0001)
-    default:
-      return null
+const LNURL_KEY_CACHE_TTL_MS = 30 * 60 * 1000
+const MAX_LNURL_KEY_CACHE = 200
+const lnurlNostrPubkeyCache = new Map<string, { pubkey: string | null; checkedAt: number }>()
+
+export function clearLnurlNostrPubkeyCacheForTests(): void {
+  lnurlNostrPubkeyCache.clear()
+}
+
+export function getCachedLnurlNostrPubkey(lud16?: string | null): string | null | undefined {
+  const key = lud16?.trim().toLowerCase()
+  if (!key) return undefined
+  const cached = lnurlNostrPubkeyCache.get(key)
+  if (!cached) return undefined
+  if (Date.now() - cached.checkedAt >= LNURL_KEY_CACHE_TTL_MS) {
+    lnurlNostrPubkeyCache.delete(key)
+    return undefined
   }
+  return cached.pubkey
+}
+
+export async function resolveLnurlNostrPubkey(
+  lud16: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<string | null> {
+  const key = lud16.trim().toLowerCase()
+  if (!key) return null
+  const cached = getCachedLnurlNostrPubkey(key)
+  if (cached !== undefined) return cached
+
+  let resolved: string | null = null
+  try {
+    const meta = await fetchLnurlPayMetadata(key, fetchImpl)
+    resolved = meta.allowsNostr && meta.nostrPubkey && isValidHex64(meta.nostrPubkey) ? meta.nostrPubkey : null
+  } catch {
+    resolved = null
+  }
+  if (lnurlNostrPubkeyCache.has(key)) lnurlNostrPubkeyCache.delete(key)
+  lnurlNostrPubkeyCache.set(key, { pubkey: resolved, checkedAt: Date.now() })
+  if (lnurlNostrPubkeyCache.size > MAX_LNURL_KEY_CACHE) {
+    const oldest = lnurlNostrPubkeyCache.keys().next().value
+    if (oldest !== undefined) lnurlNostrPubkeyCache.delete(oldest)
+  }
+  return resolved
+}
+
+export function parseBolt11AmountSats(invoice: string): number | null {
+  const decoded = decodeBolt11Invoice(invoice)
+  if (!decoded || decoded.amountMsats === null || decoded.amountMsats <= 0) return null
+  return decoded.amountSats
 }
 
 export async function requestZapInvoice(params: {
@@ -131,6 +170,7 @@ export async function requestZapInvoice(params: {
 
   const cbUrl = new URL(meta.callback)
   cbUrl.searchParams.set('amount', String(amountMsats))
+  let signedZapRequestJson: string | null = null
 
   if (meta.allowsNostr && params.signer?.canSign) {
     const tags: string[][] = [
@@ -162,7 +202,8 @@ export async function requestZapInvoice(params: {
       content: params.comment?.trim() || '',
       tags,
     })
-    cbUrl.searchParams.set('nostr', JSON.stringify(zapRequest))
+    signedZapRequestJson = JSON.stringify(zapRequest)
+    cbUrl.searchParams.set('nostr', signedZapRequestJson)
   } else if (params.comment?.trim()) {
     cbUrl.searchParams.set('comment', params.comment.trim().slice(0, 200))
   }
@@ -170,6 +211,7 @@ export async function requestZapInvoice(params: {
   const resp = await fetchFn(cbUrl.toString(), {
     credentials: 'omit',
     referrerPolicy: 'no-referrer',
+    redirect: 'error',
   })
   if (!resp.ok) throw new Error(`Invoice fetch failed (HTTP ${resp.status})`)
   const data = (await resp.json()) as { pr?: string; status?: string; reason?: string }
@@ -177,15 +219,24 @@ export async function requestZapInvoice(params: {
     throw new Error(data.reason || 'Lightning provider did not return an invoice')
   }
   const invoice = data.pr.trim()
-  if (!/^lnbc[0-9a-z]+$/i.test(invoice)) {
+  const decoded = decodeBolt11Invoice(invoice)
+  if (!decoded) {
     throw new Error('Provider returned an invalid or non-mainnet BOLT-11 invoice')
   }
-  // CRITICAL: Pre-pay BOLT-11 amount verification (fail-closed against malicious LNURL servers)
-  const invoicedSats = parseBolt11AmountSats(invoice)
-  if (invoicedSats === null || invoicedSats !== Math.round(params.amountSats)) {
+  // CRITICAL: Pre-pay BOLT-11 exact msats, expiry, and description_hash verification (fail-closed)
+  if (decoded.amountMsats === null || decoded.amountMsats !== amountMsats) {
     throw new Error(
-      `Invoice amount mismatch: requested ${params.amountSats} sats, provider returned ${invoicedSats ?? 'amountless'} sats`,
+      `Invoice amount mismatch: requested ${params.amountSats} sats, provider returned ${decoded.amountSats ?? 'amountless'} sats`,
     )
+  }
+  if (decoded.expiresAt <= Math.floor(Date.now() / 1000)) {
+    throw new Error('Provider returned an expired BOLT-11 invoice')
+  }
+  if (signedZapRequestJson !== null) {
+    const expectedDescHash = bytesToHex(sha256(new TextEncoder().encode(signedZapRequestJson)))
+    if (decoded.descriptionHash !== expectedDescHash) {
+      throw new Error('Invoice description hash does not match zap request')
+    }
   }
   return invoice
 }
@@ -200,9 +251,10 @@ export async function payInvoiceWithWebln(invoice: string): Promise<string> {
 export async function payInvoiceWithNwc(nwcUri: string, invoice: string): Promise<string> {
   const parsed = parseNwcUri(nwcUri)
   if (!parsed) throw new Error('Invalid NWC connection URI')
+  const decodedInvoice = decodeBolt11Invoice(invoice)
 
   const secretBytes = hexToBytes(parsed.secretHex)
-  const clientPubkey = getPublicKey(secretBytes)
+  const clientPubkey = getPublicKey(secretBytes).toLowerCase()
   const pool = new SimplePool()
 
   try {
@@ -211,11 +263,15 @@ export async function payInvoiceWithNwc(nwcUri: string, invoice: string): Promis
       params: { invoice },
     })
     const encrypted = await nip04.encrypt(parsed.secretHex, parsed.walletPubkey, reqPayload)
+    const nowSec = Math.floor(Date.now() / 1000)
     const reqEvent = finalizeEvent(
       {
         kind: 23194,
-        created_at: Math.floor(Date.now() / 1000),
-        tags: [['p', parsed.walletPubkey]],
+        created_at: nowSec,
+        tags: [
+          ['p', parsed.walletPubkey],
+          ['expiration', String(nowSec + 60)],
+        ],
         content: encrypted,
       },
       secretBytes,
@@ -242,7 +298,14 @@ export async function payInvoiceWithNwc(nwcUri: string, invoice: string): Promis
         },
         {
           onevent: async (ev) => {
-            if (settled || !verifyEvent(ev) || ev.pubkey.toLowerCase() !== parsed.walletPubkey) {
+            if (
+              settled ||
+              ev.kind !== 23195 ||
+              !verifyEvent(ev) ||
+              ev.pubkey.toLowerCase() !== parsed.walletPubkey ||
+              !ev.tags.some((t) => t[0] === 'e' && t[1] === reqEvent.id) ||
+              !ev.tags.some((t) => t[0] === 'p' && t[1]?.toLowerCase() === clientPubkey)
+            ) {
               return
             }
             settled = true
@@ -256,9 +319,24 @@ export async function payInvoiceWithNwc(nwcUri: string, invoice: string): Promis
               }
               if (parsedResp.error) {
                 reject(new Error(parsedResp.error.message || parsedResp.error.code || 'NWC error'))
-              } else {
-                resolve(parsedResp.result?.preimage || 'paid')
+                return
               }
+              const preimage =
+                typeof parsedResp.result?.preimage === 'string'
+                  ? parsedResp.result.preimage.trim().toLowerCase()
+                  : ''
+              if (!isValidHex64(preimage)) {
+                reject(new Error('NWC wallet response missing valid payment preimage'))
+                return
+              }
+              if (decodedInvoice?.paymentHash) {
+                const derivedHash = bytesToHex(sha256(hexToBytes(preimage)))
+                if (derivedHash !== decodedInvoice.paymentHash) {
+                  reject(new Error('NWC wallet returned mismatched payment preimage'))
+                  return
+                }
+              }
+              resolve(preimage)
             } catch (e) {
               reject(e instanceof Error ? e : new Error(String(e)))
             }
@@ -284,5 +362,151 @@ export async function payInvoiceWithNwc(nwcUri: string, invoice: string): Promis
   } finally {
     secretBytes.fill(0)
     pool.close([parsed.relay])
+  }
+}
+
+export interface ZapReceiptVerificationOptions {
+  expectedRecipientPubkey?: string
+  authorizedReceiptPubkey?: string | null
+  requireEventSignature?: boolean
+}
+
+export interface VerifiedZapReceiptData {
+  senderPubkey: string
+  recipientPubkey?: string
+  sats: number
+  amountMsats: number
+  comment?: string
+  tags?: string[][]
+  targetEventId?: string
+  pollOption?: string
+}
+
+/**
+ * Cryptographically verifies a kind-9735 NIP-57 zap receipt:
+ * 1) Schnorr event signature (`verifyEvent`)
+ * 2) Optional LNURL `nostrPubkey` signer binding & recipient `p`-tag binding
+ * 3) Bech32 checksummed mainnet BOLT-11 invoice (`decodeBolt11Invoice`)
+ * 4) `description_hash === sha256(description)` and exact millisatoshi `amount` agreement
+ * 5) Optional `preimage` -> `payment_hash` SHA-256 verification when `preimage` tag is present
+ */
+export function verifyZapReceiptEnvelope(
+  ev: Event | null | undefined,
+  options: ZapReceiptVerificationOptions = {},
+): VerifiedZapReceiptData | null {
+  if (!ev || ev.kind !== 9735 || !Array.isArray(ev.tags)) return null
+  if (options.requireEventSignature !== false && !verifyEvent(ev)) return null
+
+  const authorizedPk = options.authorizedReceiptPubkey?.trim().toLowerCase()
+  if (authorizedPk && isValidHex64(authorizedPk) && ev.pubkey.toLowerCase() !== authorizedPk) {
+    return null
+  }
+
+  const expectedRecipient = options.expectedRecipientPubkey?.trim().toLowerCase()
+  const outerRecipient = ev.tags
+    .find((t) => t[0] === 'p' && typeof t[1] === 'string' && isValidHex64(t[1]))?.[1]
+    ?.trim()
+    .toLowerCase()
+  if (expectedRecipient && isValidHex64(expectedRecipient) && outerRecipient !== expectedRecipient) {
+    return null
+  }
+
+  const bolt11 = ev.tags.find((t) => t[0] === 'bolt11' && t[1])?.[1]
+  if (!bolt11) return null
+  const decoded = decodeBolt11Invoice(bolt11)
+  if (!decoded || decoded.amountMsats === null || decoded.amountMsats <= 0) return null
+
+  const preimage = ev.tags
+    .find((t) => t[0] === 'preimage' && typeof t[1] === 'string' && t[1].trim())?.[1]
+    ?.trim()
+    .toLowerCase()
+  if (preimage !== undefined) {
+    if (!isValidHex64(preimage)) return null
+    if (decoded.paymentHash) {
+      const derivedHash = bytesToHex(sha256(hexToBytes(preimage)))
+      if (derivedHash !== decoded.paymentHash) return null
+    }
+  }
+
+  const desc = ev.tags.find((t) => t[0] === 'description' && typeof t[1] === 'string' && t[1])?.[1]
+  if (!desc) return null
+
+  const expectedDescHash = bytesToHex(sha256(new TextEncoder().encode(desc)))
+  if (!decoded.descriptionHash || decoded.descriptionHash !== expectedDescHash) {
+    return null
+  }
+
+  let senderPubkey: string
+  let comment: string | undefined
+  let cleanTags: string[][] | undefined
+  let descTargetId: string | undefined
+  let descOption: string | undefined
+  let descRecipientMatch = false
+  let descHasPTag = false
+
+  try {
+    const parsed = JSON.parse(desc) as {
+      kind?: unknown
+      pubkey?: unknown
+      content?: unknown
+      tags?: unknown
+    }
+    if (parsed.kind !== undefined && parsed.kind !== 9734) return null
+    if (typeof parsed.pubkey !== 'string' || !isValidHex64(parsed.pubkey)) return null
+    senderPubkey = parsed.pubkey.trim().toLowerCase()
+
+    if (typeof parsed.content === 'string' && parsed.content.trim()) {
+      comment = parsed.content.trim()
+    }
+
+    if (Array.isArray(parsed.tags)) {
+      cleanTags = parsed.tags.filter(
+        (t): t is string[] =>
+          Array.isArray(t) && t.length > 0 && t.every((item) => typeof item === 'string'),
+      )
+      for (const t of cleanTags) {
+        if (t[0] === 'amount' && typeof t[1] === 'string') {
+          const reqMsats = Number(t[1])
+          if (!Number.isFinite(reqMsats) || reqMsats <= 0 || reqMsats !== decoded.amountMsats) {
+            return null
+          }
+        } else if (t[0] === 'p' && typeof t[1] === 'string' && isValidHex64(t[1])) {
+          descHasPTag = true
+          if (expectedRecipient && t[1].trim().toLowerCase() === expectedRecipient) {
+            descRecipientMatch = true
+          }
+        } else if (!descTargetId && t[0] === 'e' && typeof t[1] === 'string' && isValidHex64(t[1])) {
+          descTargetId = t[1].trim().toLowerCase()
+        } else if (!descOption && t[0] === 'poll_option' && typeof t[1] === 'string') {
+          descOption = t[1].trim()
+        }
+      }
+    }
+  } catch {
+    return null
+  }
+
+  if (expectedRecipient && isValidHex64(expectedRecipient) && descHasPTag && !descRecipientMatch) {
+    return null
+  }
+
+  const sats = Math.floor(decoded.amountMsats / 1000)
+  if (sats <= 0) return null
+
+  const outerTargetId = ev.tags
+    .find((t) => t[0] === 'e' && typeof t[1] === 'string' && isValidHex64(t[1]))?.[1]
+    ?.trim()
+    .toLowerCase()
+  if (descTargetId && outerTargetId && descTargetId !== outerTargetId) return null
+
+  return {
+    senderPubkey,
+    recipientPubkey: outerRecipient,
+    sats,
+    amountMsats: decoded.amountMsats,
+    comment,
+    tags: cleanTags && cleanTags.length > 0 ? cleanTags : undefined,
+    targetEventId: descTargetId ?? outerTargetId,
+    pollOption: descOption,
   }
 }

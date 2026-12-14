@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ExternalLink, ImageOff, Loader2, RotateCcw } from 'lucide-react'
+import { ExternalLink, Eye, ImageOff, Loader2, RotateCcw } from 'lucide-react'
 import { formatBlossomHost } from '../lib/nostr/blossom'
 import { resolveBlossomFailover } from '../lib/nostr/blossomFailover'
 import { type MediaAttachment } from '../lib/nostr/content'
@@ -71,6 +71,7 @@ export async function probeBlossomMediaKind(
       method: 'HEAD',
       mode: 'cors',
       referrerPolicy: 'no-referrer',
+      redirect: 'error',
       signal: ctrl.signal,
     })
     if (options?.signal?.aborted) return 'unknown'
@@ -119,6 +120,7 @@ export interface BlossomBlobMediaProps {
   variant?: 'chat' | 'mini' | 'note'
   authorPubkey?: string
   notePath?: string
+  allowAutoLoad?: boolean
 }
 
 /**
@@ -132,7 +134,12 @@ export function BlossomBlobMedia({
   variant = 'chat',
   authorPubkey,
   notePath,
+  allowAutoLoad,
 }: BlossomBlobMediaProps) {
+  const inlineMediaPlayback = useSettingsStore((s) => s.inlineMediaPlayback)
+  const mobileDataSaving = useSettingsStore((s) => s.mobileDataSaving)
+  const canAutoLoad = allowAutoLoad ?? (inlineMediaPlayback && !mobileDataSaving)
+  const [revealed, setRevealed] = useState(false)
   const [mode, setMode] = useState<RenderMode>(() => initialModeForUrl(url))
   const [resolvedUrl, setResolvedUrl] = useState(url)
   const [recoveredSourceUrl, setRecoveredSourceUrl] = useState<string | null>(null)
@@ -141,6 +148,7 @@ export function BlossomBlobMedia({
   const [objectUrl, setObjectUrl] = useState<string | null>(null)
 
   useEffect(() => {
+    setRevealed(false)
     setResolvedUrl(url)
     setRecoveredSourceUrl(null)
     setRecovering(false)
@@ -149,6 +157,12 @@ export function BlossomBlobMedia({
       if (prev) URL.revokeObjectURL(prev)
       return null
     })
+  }, [url])
+
+  useEffect(() => {
+    if (!canAutoLoad && !revealed) {
+      return
+    }
     const cached = probeCache.get(url.trim())
     if (cached !== undefined) {
       setMode(modeFromProbe(cached))
@@ -162,7 +176,7 @@ export function BlossomBlobMedia({
       }
     })
     return () => ctrl.abort()
-  }, [url])
+  }, [url, canAutoLoad, revealed])
 
   useEffect(() => {
     return () => {
@@ -216,6 +230,36 @@ export function BlossomBlobMedia({
         ? 'rounded-xl border-fw-outline-variant'
         : 'rounded-lg border-fw-outline-variant'
   const imgBgClass = variant === 'chat' ? 'bg-fw-surface-0' : 'bg-fw-surface-0'
+
+  if (!canAutoLoad && !revealed) {
+    const host = formatBlossomHost(url) || 'media host'
+    return (
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className={`relative z-[6] ${spacingClass} px-2.5 py-2 ${radiusClass} border border-fw-outline-variant bg-fw-surface-1 flex items-center justify-between gap-2 text-xs`}
+      >
+        <button
+          type="button"
+          onClick={() => setRevealed(true)}
+          title={`Load media from ${host} (reveals IP)`}
+          aria-label={`Load media from ${host}`}
+          className="inline-flex items-center gap-1.5 text-fw-text-secondary hover:text-fw-text transition cursor-pointer min-w-0"
+        >
+          <Eye className="w-3.5 h-3.5 text-fw-success-text shrink-0" />
+          <span className="truncate">Load media ({host} — reveals IP)</span>
+        </button>
+        <a
+          href={url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-fw-accent-text hover:underline shrink-0 text-[11px] inline-flex items-center gap-1"
+        >
+          <ExternalLink className="w-3 h-3" />
+          Open
+        </a>
+      </div>
+    )
+  }
 
   if (recovering) {
     return (
@@ -335,7 +379,7 @@ export function BlossomBlobMedia({
       <img
         src={resolvedUrl}
         alt={variant === 'note' ? 'Note media' : 'Chat media'}
-        loading="eager"
+        loading="lazy"
         decoding="async"
         referrerPolicy="no-referrer"
         onError={() => void attemptFailover(nextOnImgError)}

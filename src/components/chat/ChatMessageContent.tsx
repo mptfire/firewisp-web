@@ -26,6 +26,7 @@ interface ChatMessageContentProps {
   tags?: string[][]
   profiles: Record<string, NostrProfile>
   autoLoadMedia: boolean
+  allowRelayHints?: boolean
   revealedMediaUrls: ReadonlySet<string>
   onRevealMedia: (url: string) => void
   onOpenLightbox: (media: MediaAttachment) => void
@@ -37,6 +38,7 @@ export function ChatMessageContent({
   tags = [],
   profiles,
   autoLoadMedia,
+  allowRelayHints = true,
   revealedMediaUrls,
   onRevealMedia,
   onOpenLightbox,
@@ -226,6 +228,7 @@ export function ChatMessageContent({
               eventId={q.eventId}
               bech32={q.bech32}
               allowAutoMedia={autoLoadMedia}
+              allowRelayHints={allowRelayHints}
               revealedMediaUrls={revealedMediaUrls}
               onRevealMedia={onRevealMedia}
               onOpenLightbox={onOpenLightbox}

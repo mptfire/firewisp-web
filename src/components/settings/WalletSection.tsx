@@ -199,6 +199,12 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
           className="accent-fw-primary"
         />
       </label>
+      {nwcUri && nwcRememberDevice && (
+        <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-fw-warning-text">
+          NWC URI is stored persistently in this browser&apos;s storage. Use a spending-capped budget
+          URI, or uncheck &quot;Remember NWC wallet on this device&quot; to limit it to this tab session.
+        </div>
+      )}
       {canEncryptBackup && (
         <div className="p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant space-y-2.5 text-xs">
           <div className="flex items-start gap-2">

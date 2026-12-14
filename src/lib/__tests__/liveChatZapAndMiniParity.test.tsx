@@ -4,8 +4,11 @@ import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import type { Filter } from 'nostr-tools/filter'
 import { finalizeEvent, generateSecretKey, getPublicKey, type Event } from 'nostr-tools/pure'
+import { bytesToHex } from 'nostr-tools/utils'
+import { sha256 } from '@noble/hashes/sha256'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FloatingStreamPlayer } from '../../components/FloatingStreamPlayer'
+import { encodeBolt11ForTests } from '../nostr/bolt11'
 import { encodeLiveNaddr, KIND_LIVE_ACTIVITY, KIND_LIVE_CHAT_MESSAGE } from '../nostr/nip53'
 import { nostrPool } from '../nostr/pool'
 import { MAX_MINI_CHAT_MESSAGES, useLiveStore, type LiveChatMessage } from '../store/useLiveStore'
@@ -48,6 +51,16 @@ function signStreamZap(
   createdAt = 1_700_000_200,
 ): Event {
   const amountMsats = sats * 1000
+  const descJson = JSON.stringify({
+    pubkey: senderPk,
+    content: comment,
+    tags: [
+      ['amount', String(amountMsats)],
+      ['p', hostPk],
+      ['e', activityEventId],
+    ],
+  })
+  const descHash = bytesToHex(sha256(new TextEncoder().encode(descJson)))
   return finalizeEvent(
     {
       kind: 9735,
@@ -56,19 +69,8 @@ function signStreamZap(
         ['p', hostPk],
         ['P', senderPk],
         ['e', activityEventId],
-        ['bolt11', `lnbc${sats * 10}n1p3mock`],
-        [
-          'description',
-          JSON.stringify({
-            pubkey: senderPk,
-            content: comment,
-            tags: [
-              ['amount', String(amountMsats)],
-              ['p', hostPk],
-              ['e', activityEventId],
-            ],
-          }),
-        ],
+        ['bolt11', encodeBolt11ForTests({ amountMsats, descriptionHash: descHash })],
+        ['description', descJson],
       ],
       content: '',
     },

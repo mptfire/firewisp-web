@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import * as nip19 from 'nostr-tools/nip19'
 import { finalizeEvent, generateSecretKey, getPublicKey, type Event } from 'nostr-tools/pure'
+import { encodeBolt11ForTests } from '../nostr/bolt11'
 import {
   buildProfileQueryRelays,
   buildProfileReactionEntries,
@@ -333,7 +334,7 @@ describe('profileView helpers (P0)', () => {
       [
         ['p', targetPk],
         ['e', targetEventId],
-        ['bolt11', 'lnbc21u1p3example'],
+        ['bolt11', encodeBolt11ForTests({ amountMsats: 2_100_000 })],
         [
           'description',
           JSON.stringify({
@@ -356,7 +357,7 @@ describe('profileView helpers (P0)', () => {
       '',
       [
         ['p', targetPk],
-        ['bolt11', 'lnbc10u1p3example'],
+        ['bolt11', encodeBolt11ForTests({ amountMsats: 1_000_000 })],
         [
           'description',
           JSON.stringify({
@@ -475,7 +476,7 @@ describe('profileView helpers (P0)', () => {
       [
         ['p', profilePk],
         ['e', noteId],
-        ['bolt11', 'lnbc50u1p3recd'],
+        ['bolt11', encodeBolt11ForTests({ amountMsats: 5_000_000 })],
         ['description', JSON.stringify({ pubkey: fanPk, content: 'Nice!', tags: [['amount', '5000000']] })],
       ],
       2_000,
@@ -488,7 +489,7 @@ describe('profileView helpers (P0)', () => {
         ['p', creatorPk],
         ['P', profilePk],
         ['e', noteId],
-        ['bolt11', 'lnbc21u1p3sent'],
+        ['bolt11', encodeBolt11ForTests({ amountMsats: 2_100_000 })],
         ['description', JSON.stringify({ pubkey: profilePk, content: 'Cheers', tags: [['amount', '2100000']] })],
       ],
       3_000,
@@ -500,7 +501,7 @@ describe('profileView helpers (P0)', () => {
       [
         ['p', profilePk],
         ['P', profilePk],
-        ['bolt11', 'lnbc10u1p3self'],
+        ['bolt11', encodeBolt11ForTests({ amountMsats: 1_000_000 })],
         ['description', JSON.stringify({ pubkey: profilePk, content: 'Self test', tags: [['amount', '1000000']] })],
       ],
       1_500,
@@ -558,7 +559,7 @@ describe('profileView helpers (P0)', () => {
       '',
       [
         ['p', pkAlice],
-        ['bolt11', 'lnbc50u1p3recd'],
+        ['bolt11', encodeBolt11ForTests({ amountMsats: 5_000_000 })],
         ['description', JSON.stringify({ pubkey: fanPk, content: 'Great post', tags: [['amount', '5000000']] })],
       ],
       2_000,
@@ -570,7 +571,7 @@ describe('profileView helpers (P0)', () => {
       [
         ['p', creatorPk],
         ['P', pkAlice],
-        ['bolt11', 'lnbc21u1p3sent'],
+        ['bolt11', encodeBolt11ForTests({ amountMsats: 2_100_000 })],
         ['description', JSON.stringify({ pubkey: pkAlice, content: 'Nice!', tags: [['amount', '2100000']] })],
       ],
       3_000,
