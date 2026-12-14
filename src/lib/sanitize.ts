@@ -127,6 +127,12 @@ export function sanitizePublicHttpsUrl(raw: string | undefined | null): string |
   }
 }
 
+export function isPrivateOrLocalRelayUrl(raw: string | undefined | null): boolean {
+  const clean = sanitizeRelayUrl(raw)
+  if (!clean) return false
+  return sanitizePublicRelayUrl(clean) === null
+}
+
 export function isValidHex64(value: string): boolean {
   return /^[0-9a-f]{64}$/i.test(value.trim())
 }

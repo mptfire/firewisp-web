@@ -142,6 +142,7 @@ export async function connectWhepStream(
           method: 'DELETE',
           credentials: 'omit',
           referrerPolicy: 'no-referrer',
+          redirect: 'error',
         })
       } catch {
         // Best-effort teardown; server sessions also expire naturally
@@ -171,6 +172,7 @@ export async function connectWhepStream(
       body: offerSdp,
       credentials: 'omit',
       referrerPolicy: 'no-referrer',
+      redirect: 'error',
       signal: controller.signal,
     })
 

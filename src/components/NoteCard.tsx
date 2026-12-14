@@ -1450,25 +1450,28 @@ export const NoteCard = memo(function NoteCard({
                   isLongNote && !expanded ? 'max-h-72 overflow-hidden' : ''
                 }`}
               >
-                {bodySegments.map((seg, i) => {
-                  if (seg.type === 'text') {
-                    return <EmoteText key={i} text={seg.text} emojiMap={eventEmojiMap} />
-                  }
-                  if (seg.type === 'link') {
-                    const publicHttps = sanitizePublicHttpsUrl(seg.url)
-                    if (publicHttps && isBlossomHexUrl(publicHttps)) {
-                      return (
-                        <BlossomBlobMedia
-                          key={i}
-                          url={publicHttps}
-                          display={seg.display}
-                          onOpenLightbox={setLightboxMedia}
-                          variant="note"
-                          authorPubkey={event.pubkey}
-                          notePath={`/e/${event.id}`}
-                        />
-                      )
+                {(() => {
+                  let blossomProbeCount = 0
+                  return bodySegments.map((seg, i) => {
+                    if (seg.type === 'text') {
+                      return <EmoteText key={i} text={seg.text} emojiMap={eventEmojiMap} />
                     }
+                    if (seg.type === 'link') {
+                      const publicHttps = sanitizePublicHttpsUrl(seg.url)
+                      if (publicHttps && isBlossomHexUrl(publicHttps) && blossomProbeCount < 6) {
+                        blossomProbeCount += 1
+                        return (
+                          <BlossomBlobMedia
+                            key={i}
+                            url={publicHttps}
+                            display={seg.display}
+                            onOpenLightbox={setLightboxMedia}
+                            variant="note"
+                            authorPubkey={event.pubkey}
+                            notePath={`/e/${event.id}`}
+                          />
+                        )
+                      }
                     return (
                       <a
                         key={i}
@@ -1530,8 +1533,9 @@ export const NoteCard = memo(function NoteCard({
                       />
                     )
                   }
-                  return null
-                })}
+                    return null
+                  })
+                })()}
               </div>
               {isLongNote && !expanded && (
                 <div className="pt-4 -mt-10 relative bg-gradient-to-t from-fw-surface-0 via-fw-surface-0/90 to-transparent">

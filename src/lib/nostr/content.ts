@@ -20,6 +20,8 @@ export interface MediaAttachment {
 
 const NPUB_LRU_MAX = 1000
 const PARSE_LRU_MAX = 500
+export const MAX_MEDIA_PER_NOTE = 20
+export const MAX_LINKS_PER_NOTE = 40
 const IMETA_DIM_RE = /^(\d{2,5})x(\d{2,5})$/i
 
 const npubCache = new Map<string, string>()
@@ -306,6 +308,16 @@ export function parseNoteContent(
   const songSeen = new Set<string>()
   const quotes: string[] = []
   const segments: ContentSegment[] = []
+  let linkCount = 0
+
+  const pushBoundedLink = (url: string, display: string) => {
+    if (linkCount < MAX_LINKS_PER_NOTE) {
+      linkCount += 1
+      segments.push({ type: 'link', url, display })
+    } else {
+      segments.push({ type: 'text', text: url })
+    }
+  }
 
   const content = event.content || ''
   let lastIndex = 0
@@ -374,11 +386,7 @@ export function parseNoteContent(
               youtube.push(ytRef)
             } else {
               const cleanedUrl = cleanTrackingUrl(safe).url
-              segments.push({
-                type: 'link',
-                url: cleanedUrl,
-                display: cleanedUrl.replace(/^https?:\/\//, '').slice(0, 60),
-              })
+              pushBoundedLink(cleanedUrl, cleanedUrl.replace(/^https?:\/\//, '').slice(0, 60))
             }
           }
         } else {
@@ -413,27 +421,28 @@ export function parseNoteContent(
             }
           } else if (mediaKind && safePublicMedia) {
             if (!mediaSeen.has(safePublicMedia)) {
-              mediaSeen.add(safePublicMedia)
-              if (matchedImeta?.url) mediaSeen.add(matchedImeta.url)
-              media.push({
-                url: safePublicMedia,
-                kind: mediaKind,
-                alt: meta?.alt,
-                mime: effectiveMime,
-                poster: meta?.poster,
-                width: meta?.width,
-                height: meta?.height,
-                size: meta?.size,
-                sha256: meta?.sha256 ?? extractBlossomSha256(safePublicMedia) ?? undefined,
-              })
+              if (media.length < MAX_MEDIA_PER_NOTE) {
+                mediaSeen.add(safePublicMedia)
+                if (matchedImeta?.url) mediaSeen.add(matchedImeta.url)
+                media.push({
+                  url: safePublicMedia,
+                  kind: mediaKind,
+                  alt: meta?.alt,
+                  mime: effectiveMime,
+                  poster: meta?.poster,
+                  width: meta?.width,
+                  height: meta?.height,
+                  size: meta?.size,
+                  sha256: meta?.sha256 ?? extractBlossomSha256(safePublicMedia) ?? undefined,
+                })
+              } else {
+                const cleanedUrl = cleanTrackingUrl(safe).url
+                pushBoundedLink(cleanedUrl, cleanedUrl.replace(/^https?:\/\//, '').slice(0, 60))
+              }
             }
           } else {
             const cleanedUrl = cleanTrackingUrl(safe).url
-            segments.push({
-              type: 'link',
-              url: cleanedUrl,
-              display: cleanedUrl.replace(/^https?:\/\//, '').slice(0, 60),
-            })
+            pushBoundedLink(cleanedUrl, cleanedUrl.replace(/^https?:\/\//, '').slice(0, 60))
           }
         }
       } else {
@@ -493,6 +502,7 @@ export function parseNoteContent(
 
   // Also include imeta attachments for kind-20 gallery & kind-21/22 video posts whose URLs aren't inline in content.
   for (const [url, meta] of imeta.entries()) {
+    if (media.length >= MAX_MEDIA_PER_NOTE) break
     if (!url.startsWith('https://')) continue
     if (!mediaSeen.has(url)) {
       const kind = classifyMediaUrl(url, meta.mime ?? topLevelMime) || (isVideoEventKind ? 'video' : 'image')
@@ -513,6 +523,7 @@ export function parseNoteContent(
 
   // Support legacy NIP-71 `url` tag if no imeta/inline video matched
   for (const tag of event.tags) {
+    if (media.length >= MAX_MEDIA_PER_NOTE) break
     if (tag[0] !== 'url' || !tag[1]) continue
     const safe = sanitizePublicHttpsUrl(tag[1])
     if (!safe || mediaSeen.has(safe)) continue
@@ -525,6 +536,7 @@ export function parseNoteContent(
 
   // Support `r`-tag audio attachments (e.g. Ostrify / podcast MP3 links attached out-of-band)
   for (const tag of event.tags) {
+    if (media.length >= MAX_MEDIA_PER_NOTE) break
     if (tag[0] !== 'r' || !tag[1]) continue
     const safe = sanitizePublicHttpsUrl(tag[1])
     if (!safe || mediaSeen.has(safe)) continue

@@ -67,6 +67,7 @@ export async function probeHlsManifestLiveness(
       },
       credentials: 'omit',
       referrerPolicy: 'no-referrer',
+      redirect: 'error',
       signal: controller.signal,
     })
 

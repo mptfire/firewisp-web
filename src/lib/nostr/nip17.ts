@@ -17,6 +17,8 @@ export const KIND_SEAL = 13
 export const KIND_GIFT_WRAP = 1059
 export const KIND_DM_RELAYS = 10050
 export const MAX_DM_GROUP_PARTICIPANTS = 24
+export const MAX_DM_RUMOR_CONTENT_LEN = 32_768
+export const MAX_DM_RUMOR_TAGS = 128
 
 export interface Nip17EncryptedFileMeta {
   url: string
@@ -412,6 +414,14 @@ export async function unwrapGiftWrapPayload(
     return null
   }
 
+  // Reject rumors carrying oversized tags arrays or excessive payloads before hashing
+  if (Array.isArray(rumor.tags) && rumor.tags.length > 512) {
+    return null
+  }
+  if (typeof rumor.content === 'string' && rumor.content.length > MAX_DM_RUMOR_CONTENT_LEN * 2) {
+    return null
+  }
+
   let computedId: string
   try {
     computedId = getEventHash(rumor)
@@ -461,7 +471,9 @@ export async function unwrapGiftWrapPayload(
   const replyToId = extractFirstValidHexTag(rumor.tags, 'e')
   const subject = extractSubjectTag(rumor.tags)
   const clonedTags = Array.isArray(rumor.tags)
-    ? rumor.tags.map((row) => (Array.isArray(row) ? [...row] : []))
+    ? rumor.tags
+        .slice(0, MAX_DM_RUMOR_TAGS)
+        .map((row) => (Array.isArray(row) ? row.slice(0, 16) : []))
     : undefined
 
   if (rumor.kind === KIND_DM_FILE) {
@@ -501,7 +513,7 @@ export async function unwrapGiftWrapPayload(
       ...(isGroup ? { isGroupDm: true } : {}),
       ...(subject ? { subject } : {}),
       kind: KIND_DM_RUMOR,
-      content: rumor.content || '',
+      content: (rumor.content || '').slice(0, MAX_DM_RUMOR_CONTENT_LEN),
       createdAt: rumor.created_at,
       ...(replyToId ? { replyToId } : {}),
       ...(clonedTags ? { tags: clonedTags } : {}),

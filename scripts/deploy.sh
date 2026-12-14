@@ -50,7 +50,19 @@ rsync -av --delete-delay --delay-updates --exclude='.well-known/' --exclude='adv
   "$REPO_ROOT/dist/" "$REMOTE_TARGET"
 
 echo "=== Live headers ==="
-curl -fsSI "$SITE_URL/"
+LIVE_HEADERS="$(curl -fsSI "$SITE_URL/")"
+printf '%s\n' "$LIVE_HEADERS"
+
+for hdr in "content-security-policy:" "strict-transport-security:" "x-content-type-options:"; do
+  if ! grep -qi "^$hdr" <<< "$LIVE_HEADERS"; then
+    echo "Error: missing required live security header '$hdr'" >&2
+    exit 1
+  fi
+done
+if ! grep -qiE "^x-frame-options:|frame-ancestors" <<< "$LIVE_HEADERS"; then
+  echo "Error: missing required framing protection header (X-Frame-Options or CSP frame-ancestors)" >&2
+  exit 1
+fi
 
 echo "=== NIP-05 check ==="
 curl -fsSI "$SITE_URL/.well-known/nostr.json"

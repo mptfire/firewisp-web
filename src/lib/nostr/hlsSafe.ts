@@ -42,6 +42,7 @@ export function createSafeHlsConfig(
     xhrSetup: (xhr: XMLHttpRequest) => {
       xhr.withCredentials = false
     },
+    // Note: native <video> and XHR fallback paths cannot intercept cross-origin HTTP redirects client-side.
     fetchSetup: (context: { url: string }, initParams: RequestInit) => {
       const safeUrl = sanitizePublicHttpsUrl(context.url)
       if (!safeUrl) {
@@ -51,6 +52,7 @@ export function createSafeHlsConfig(
         ...initParams,
         credentials: 'omit',
         referrerPolicy: 'no-referrer',
+        redirect: 'error',
       })
     },
     ...overrides,

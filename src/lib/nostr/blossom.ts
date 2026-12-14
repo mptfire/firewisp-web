@@ -16,6 +16,8 @@ export interface BlossomUploadResult {
   size: number
   type: string
   server: string
+  exifStripped?: boolean
+  exifWarning?: string
   fallbackFrom?: {
     server: string
     host: string
@@ -25,10 +27,13 @@ export interface BlossomUploadResult {
 
 export function formatBlossomUploadToast(res: BlossomUploadResult, verb = 'Uploaded'): string {
   const host = formatBlossomHost(res.server)
-  if (res.fallbackFrom) {
-    return `${res.fallbackFrom.host} failed (${res.fallbackFrom.reason}) — ${verb.toLowerCase()} to ${host}`
+  const base = res.fallbackFrom
+    ? `${res.fallbackFrom.host} failed (${res.fallbackFrom.reason}) — ${verb.toLowerCase()} to ${host}`
+    : `${verb} to ${host}`
+  if (res.exifStripped === false && res.exifWarning) {
+    return `${base} — ${res.exifWarning}`
   }
-  return `${verb} to ${host}`
+  return base
 }
 
 export interface BlossomUploadProgress {
@@ -122,15 +127,60 @@ export function buildCandidateServers(userServers: string[]): string[] {
   return out
 }
 
+const MULTI_PART_PUBLIC_SUFFIXES = new Set([
+  'co.uk',
+  'org.uk',
+  'ac.uk',
+  'gov.uk',
+  'com.au',
+  'net.au',
+  'org.au',
+  'co.nz',
+  'co.jp',
+  'com.br',
+])
+
+function extractRegistrableDomain(hostname: string): string {
+  const parts = hostname.toLowerCase().replace(/\.+$/, '').split('.').filter(Boolean)
+  if (parts.length <= 2) return parts.join('.')
+  const lastTwo = parts.slice(-2).join('.')
+  if (MULTI_PART_PUBLIC_SUFFIXES.has(lastTwo) && parts.length >= 3) {
+    return parts.slice(-3).join('.')
+  }
+  return lastTwo
+}
+
+/**
+ * Verifies a Blossom descriptor URL matches the issuing server origin or shares its
+ * registrable parent domain (supporting legitimate CDN subdomains like `cdn.host.tld`
+ * while rejecting unrelated third-party hosts).
+ */
+export function isCompatibleBlossomDescriptorOrigin(
+  descriptorUrl: string,
+  serverUrl: string,
+): boolean {
+  const cleanDescriptor = sanitizePublicHttpsUrl(descriptorUrl)
+  const cleanServer = sanitizePublicHttpsUrl(serverUrl)
+  if (!cleanDescriptor || !cleanServer) return false
+  try {
+    const descHost = new URL(cleanDescriptor).hostname.toLowerCase()
+    const srvHost = new URL(cleanServer).hostname.toLowerCase()
+    if (descHost === srvHost) return true
+    return extractRegistrableDomain(descHost) === extractRegistrableDomain(srvHost)
+  } catch {
+    return false
+  }
+}
+
 /**
  * Strips EXIF/GPS metadata client-side for JPEG/PNG/WebP images via offscreen canvas before upload,
  * so camera/location metadata never leaves the browser even if a Blossom server falls back to raw /upload.
- * Animated GIFs, videos, audio, and non-browser runtimes pass through cleanly untouched.
+ * Animated GIFs, videos, audio, and non-browser runtimes pass through with `stripped: false`.
  */
 export async function stripImageExifClientSide(
   file: File | Blob,
   mimeType: string,
-): Promise<{ blob: Blob; mimeType: string }> {
+): Promise<{ blob: Blob; mimeType: string; stripped: boolean; reason?: string }> {
   const cleanMime = mimeType.toLowerCase().split(';')[0].trim()
   if (
     cleanMime !== 'image/jpeg' &&
@@ -138,10 +188,10 @@ export async function stripImageExifClientSide(
     cleanMime !== 'image/png' &&
     cleanMime !== 'image/webp'
   ) {
-    return { blob: file, mimeType }
+    return { blob: file, mimeType, stripped: false, reason: 'EXIF stripping unavailable for this format' }
   }
   if (typeof createImageBitmap !== 'function' || typeof document === 'undefined') {
-    return { blob: file, mimeType }
+    return { blob: file, mimeType, stripped: false, reason: 'EXIF stripping unavailable in this environment' }
   }
   if (cleanMime === 'image/webp') {
     try {
@@ -164,7 +214,7 @@ export async function stripImageExifClientSide(
             header[i + 2] === 0x49 &&
             header[i + 3] === 0x4d
           ) {
-            return { blob: file, mimeType }
+            return { blob: file, mimeType, stripped: false, reason: 'Animated WebP uploaded without EXIF stripping' }
           }
         }
       }
@@ -179,7 +229,7 @@ export async function stripImageExifClientSide(
       canvas.width = bitmap.width
       canvas.height = bitmap.height
       const ctx = canvas.getContext('2d')
-      if (!ctx) return { blob: file, mimeType }
+      if (!ctx) return { blob: file, mimeType, stripped: false, reason: 'Canvas context unavailable for EXIF stripping' }
       ctx.drawImage(bitmap, 0, 0)
       const outMime = cleanMime === 'image/jpg' ? 'image/jpeg' : cleanMime
       const qualities =
@@ -189,7 +239,7 @@ export async function stripImageExifClientSide(
           canvas.toBlob((b) => resolve(b), outMime, quality),
         )
         if (stripped && stripped.size > 0 && stripped.size <= MAX_BLOSSOM_UPLOAD_BYTES) {
-          return { blob: stripped, mimeType: outMime }
+          return { blob: stripped, mimeType: outMime, stripped: true }
         }
       }
     } finally {
@@ -198,7 +248,7 @@ export async function stripImageExifClientSide(
   } catch {
     // Fallback to original blob if canvas decode fails
   }
-  return { blob: file, mimeType }
+  return { blob: file, mimeType, stripped: false, reason: 'Uploaded original image without EXIF stripping' }
 }
 
 export async function uploadToBlossom(
@@ -217,6 +267,7 @@ export async function uploadToBlossom(
   const sanitized = await stripImageExifClientSide(file, mimeType)
   const effectiveBlob = sanitized.blob
   const effectiveMime = sanitized.mimeType
+  const isImageInput = mimeType.toLowerCase().startsWith('image/')
 
   const buffer = await effectiveBlob.arrayBuffer()
   const hash = await sha256Hex(buffer)
@@ -226,8 +277,8 @@ export async function uploadToBlossom(
   let primaryError: string | null = null
 
   let lastError: Error = new Error('No Blossom servers available')
-  // Cache BUD-11 auth headers per action across fallback servers (avoids repeated NIP-07/Bunker prompts)
-  const authHeaderCache = new Map<'media' | 'upload', string>()
+  // Cache BUD-11 auth headers per server AND action (never replay across fallback hosts)
+  const authHeaderCache = new Map<string, string>()
 
   const recordFailure = (server: string, reason: string) => {
     lastError = new Error(reason)
@@ -246,17 +297,19 @@ export async function uploadToBlossom(
           ]
         : [{ path: '/upload', action: 'upload' }]
 
+    const serverHost = formatBlossomHost(server)
     for (const ep of endpoints) {
       try {
         onProgress?.({
           server,
-          host: formatBlossomHost(server),
+          host: serverHost,
           endpoint: ep.path,
         })
-        let auth = authHeaderCache.get(ep.action)
+        const cacheKey = `${server}:${ep.action}`
+        let auth = authHeaderCache.get(cacheKey)
         if (!auth) {
-          auth = await buildBlossomAuthHeader(signer, ep.action, hash)
-          authHeaderCache.set(ep.action, auth)
+          auth = await buildBlossomAuthHeader(signer, ep.action, hash, 'Fire Wisp media upload', serverHost)
+          authHeaderCache.set(cacheKey, auth)
         }
         const resp = await fetchImpl(`${server}${ep.path}`, {
           method: 'PUT',
@@ -281,8 +334,8 @@ export async function uploadToBlossom(
           type?: string
         }
         const safeUrl = sanitizePublicHttpsUrl(data.url)
-        if (!safeUrl) {
-          recordFailure(server, `${server} returned an unsafe, cleartext, or private URL`)
+        if (!safeUrl || !isCompatibleBlossomDescriptorOrigin(safeUrl, server)) {
+          recordFailure(server, `${server} returned an unsafe, cleartext, or mismatched-origin URL`)
           continue
         }
 
@@ -304,6 +357,12 @@ export async function uploadToBlossom(
           size: typeof data.size === 'number' ? data.size : effectiveBlob.size,
           type: data.type || effectiveMime || 'application/octet-stream',
           server,
+          ...(isImageInput
+            ? {
+                exifStripped: sanitized.stripped,
+                ...(sanitized.reason ? { exifWarning: sanitized.reason } : {}),
+              }
+            : {}),
           ...(primaryServer && server !== primaryServer
             ? {
                 fallbackFrom: {
@@ -528,7 +587,13 @@ export async function listBlossomBlobsPage(
   let effectiveAuth = authHeader
   if (!effectiveAuth && signer?.canSign) {
     try {
-      effectiveAuth = await buildBlossomAuthHeader(signer, 'list')
+      effectiveAuth = await buildBlossomAuthHeader(
+        signer,
+        'list',
+        undefined,
+        'List blobs',
+        formatBlossomHost(cleanServer),
+      )
     } catch {
       // Allow public /list/<pubkey> read if user skips or signer declines auth signing.
     }
@@ -626,68 +691,73 @@ export async function mirrorMediaToBlossom(
 
   let lastError: Error = new Error('No Blossom servers available')
 
-  for (const server of candidates) {
-    try {
-      const authHeader = await buildBlossomAuthHeader(
-        signer,
-        'upload',
-        validShaHint,
-        'Mirror media to Blossom',
-        formatBlossomHost(server),
-      )
-      const resp = await fetchImpl(`${server}/mirror`, {
-        method: 'PUT',
-        credentials: 'omit',
-        referrerPolicy: 'no-referrer',
-        headers: {
-          Authorization: authHeader,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ url: cleanUrl }),
-      })
-      if (!resp.ok) {
-        const reason = resp.headers.get('X-Reason') || resp.statusText || `HTTP ${resp.status}`
-        lastError = new Error(`${server}/mirror: ${reason}`)
-        continue
-      }
+  if (validShaHint) {
+    for (const server of candidates) {
+      try {
+        const authHeader = await buildBlossomAuthHeader(
+          signer,
+          'upload',
+          validShaHint,
+          'Mirror media to Blossom',
+          formatBlossomHost(server),
+        )
+        const resp = await fetchImpl(`${server}/mirror`, {
+          method: 'PUT',
+          credentials: 'omit',
+          referrerPolicy: 'no-referrer',
+          headers: {
+            Authorization: authHeader,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ url: cleanUrl }),
+        })
+        if (!resp.ok) {
+          const reason = resp.headers.get('X-Reason') || resp.statusText || `HTTP ${resp.status}`
+          lastError = new Error(`${server}/mirror: ${reason}`)
+          continue
+        }
 
-      const data = (await resp.json()) as {
-        url?: string
-        sha256?: string
-        size?: number
-        type?: string
-      }
-      const safeUrl = sanitizePublicHttpsUrl(data.url)
-      if (!safeUrl) {
-        lastError = new Error(`${server}/mirror returned an unsafe or non-HTTPS URL`)
-        continue
-      }
-      const returnedHash = (data.sha256 || '').trim().toLowerCase()
-      if (returnedHash && !isValidHex64(returnedHash)) {
-        lastError = new Error(`${server}/mirror returned an invalid SHA-256 descriptor`)
-        continue
-      }
-      if (validShaHint && returnedHash && returnedHash !== validShaHint) {
-        lastError = new Error(`${server}/mirror returned a mismatched SHA-256 descriptor`)
-        continue
-      }
+        const data = (await resp.json()) as {
+          url?: string
+          sha256?: string
+          size?: number
+          type?: string
+        }
+        const safeUrl = sanitizePublicHttpsUrl(data.url)
+        if (!safeUrl || !isCompatibleBlossomDescriptorOrigin(safeUrl, server)) {
+          lastError = new Error(`${server}/mirror returned an unsafe or mismatched-origin URL`)
+          continue
+        }
+        const returnedHash = (data.sha256 || '').trim().toLowerCase()
+        if (returnedHash && !isValidHex64(returnedHash)) {
+          lastError = new Error(`${server}/mirror returned an invalid SHA-256 descriptor`)
+          continue
+        }
+        if (returnedHash && returnedHash !== validShaHint) {
+          lastError = new Error(`${server}/mirror returned a mismatched SHA-256 descriptor`)
+          continue
+        }
 
-      return {
-        url: safeUrl,
-        sha256: returnedHash || validShaHint || '',
-        size: typeof data.size === 'number' && data.size > 0 ? data.size : 0,
-        type: data.type || options.mimeType || 'application/octet-stream',
-        server,
+        return {
+          url: safeUrl,
+          sha256: returnedHash || validShaHint,
+          size: typeof data.size === 'number' && data.size > 0 ? data.size : 0,
+          type: data.type || options.mimeType || 'application/octet-stream',
+          server,
+        }
+      } catch (err) {
+        lastError = err instanceof Error ? err : new Error(String(err))
       }
-    } catch (err) {
-      lastError = err instanceof Error ? err : new Error(String(err))
     }
+  } else {
+    lastError = new Error('Skipped /mirror without SHA-256 digest; fetching source directly')
   }
 
   // Fallback: fetch public URL client-side and upload directly (strips EXIF on images)
   const srcResp = await fetchImpl(cleanUrl, {
     credentials: 'omit',
     referrerPolicy: 'no-referrer',
+    redirect: 'error',
   })
   if (!srcResp.ok) {
     throw new Error(

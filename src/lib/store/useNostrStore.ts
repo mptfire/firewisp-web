@@ -593,9 +593,80 @@ const reactionSeen = new Set<string>()
 const repostSeen = new Set<string>()
 const quoteSeen = new Set<string>()
 const zapSeen = new Set<string>()
+export const MAX_SEEN_DM_WRAPS = 10_000
+export const MAX_RETAINED_DMS = 2_000
+export const MAX_RETAINED_DM_REACTIONS = 3_000
 const seenDmWraps = new Set<string>()
 const MAX_KIND5_SEEN = 5000
 const kind5Seen = new Set<string>()
+
+function recordSeenDmWrap(wrapId: string): void {
+  if (seenDmWraps.has(wrapId)) return
+  seenDmWraps.add(wrapId)
+  if (seenDmWraps.size > MAX_SEEN_DM_WRAPS) {
+    const oldest = seenDmWraps.keys().next().value
+    if (oldest !== undefined) seenDmWraps.delete(oldest)
+  }
+}
+
+export function insertDmSorted(
+  existing: readonly DecryptedDm[],
+  incoming: DecryptedDm,
+  cap = MAX_RETAINED_DMS,
+): DecryptedDm[] {
+  if (existing.some((m) => m.id === incoming.id)) return existing as DecryptedDm[]
+  let next: DecryptedDm[]
+  if (existing.length === 0 || existing[existing.length - 1].createdAt <= incoming.createdAt) {
+    next = [...existing, incoming]
+  } else {
+    let lo = 0
+    let hi = existing.length
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1
+      if (existing[mid].createdAt <= incoming.createdAt) lo = mid + 1
+      else hi = mid
+    }
+    next = [...existing.slice(0, lo), incoming, ...existing.slice(lo)]
+  }
+  return next.length > cap ? next.slice(next.length - cap) : next
+}
+
+export function appendDmReactionBounded(
+  map: Record<string, DecryptedDmReaction[]>,
+  reaction: DecryptedDmReaction,
+  maxTotal = MAX_RETAINED_DM_REACTIONS,
+): Record<string, DecryptedDmReaction[]> | null {
+  const existing = map[reaction.targetMessageId] ?? []
+  if (
+    existing.some(
+      (r) =>
+        r.id === reaction.id ||
+        (r.senderPubkey === reaction.senderPubkey && r.emoji === reaction.emoji),
+    )
+  ) {
+    return null
+  }
+  const nextMap: Record<string, DecryptedDmReaction[]> = {
+    ...map,
+    [reaction.targetMessageId]: [...existing, reaction],
+  }
+  let total = 0
+  const keys = Object.keys(nextMap)
+  for (const k of keys) total += nextMap[k].length
+  if (total > maxTotal) {
+    for (const k of keys) {
+      if (total <= maxTotal) break
+      if (k === reaction.targetMessageId) continue
+      total -= nextMap[k].length
+      delete nextMap[k]
+    }
+    const targetList = nextMap[reaction.targetMessageId]
+    if (total > maxTotal && targetList) {
+      nextMap[reaction.targetMessageId] = targetList.slice(total - maxTotal)
+    }
+  }
+  return nextMap
+}
 
 let lastFollowsRef: string[] | null = null
 let cachedFollowsSet = new Set<string>()
@@ -4811,7 +4882,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     const handleWrap = (wrap: Event) => {
       if (!active) return
       if (seenDmWraps.has(wrap.id)) return
-      seenDmWraps.add(wrap.id)
+      recordSeenDmWrap(wrap.id)
       void unwrapGiftWrapPayload(wrap, signer)
         .then((payload) => {
           if (!active || !payload) return
@@ -4819,30 +4890,15 @@ export const useNostrStore = create<NostrState>((set, get) => ({
             const dm = payload.dm
             void get().fetchProfiles([dm.peerPubkey])
             set((s) => {
-              if (s.dms.some((existing) => existing.id === dm.id)) return s
-              const next = [...s.dms, dm].sort((a, b) => a.createdAt - b.createdAt)
-              return { dms: next }
+              const next = insertDmSorted(s.dms, dm)
+              return next === s.dms ? s : { dms: next }
             })
             return
           }
           const reaction = payload.reaction
           set((s) => {
-            const existing = s.dmReactions[reaction.targetMessageId] ?? []
-            if (
-              existing.some(
-                (r) =>
-                  r.id === reaction.id ||
-                  (r.senderPubkey === reaction.senderPubkey && r.emoji === reaction.emoji),
-              )
-            ) {
-              return s
-            }
-            return {
-              dmReactions: {
-                ...s.dmReactions,
-                [reaction.targetMessageId]: [...existing, reaction],
-              },
-            }
+            const nextReactions = appendDmReactionBounded(s.dmReactions, reaction)
+            return nextReactions ? { dmReactions: nextReactions } : s
           })
         })
         .catch(() => {
@@ -5001,7 +5057,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         return { foundCount: 0, relayCount: targets.length }
       }
       if (seenDmWraps.has(wrap.id)) continue
-      seenDmWraps.add(wrap.id)
+      recordSeenDmWrap(wrap.id)
       try {
         const payload = await unwrapGiftWrapPayload(wrap, signer)
         if (useAuthStore.getState().pubkey?.toLowerCase() !== myPubkey) {
@@ -5012,29 +5068,16 @@ export const useNostrStore = create<NostrState>((set, get) => ({
           const dm = payload.dm
           peerPubkeys.add(dm.peerPubkey)
           set((s) => {
-            if (s.dms.some((existing) => existing.id === dm.id)) return s
+            const next = insertDmSorted(s.dms, dm)
+            if (next === s.dms) return s
             foundCount += 1
-            return { dms: [...s.dms, dm].sort((a, b) => a.createdAt - b.createdAt) }
+            return { dms: next }
           })
         } else {
           const reaction = payload.reaction
           set((s) => {
-            const existing = s.dmReactions[reaction.targetMessageId] ?? []
-            if (
-              existing.some(
-                (r) =>
-                  r.id === reaction.id ||
-                  (r.senderPubkey === reaction.senderPubkey && r.emoji === reaction.emoji),
-              )
-            ) {
-              return s
-            }
-            return {
-              dmReactions: {
-                ...s.dmReactions,
-                [reaction.targetMessageId]: [...existing, reaction],
-              },
-            }
+            const nextReactions = appendDmReactionBounded(s.dmReactions, reaction)
+            return nextReactions ? { dmReactions: nextReactions } : s
           })
         }
       } catch {
@@ -6125,12 +6168,10 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     if (useAuthStore.getState().pubkey?.toLowerCase() !== myPubkey) {
       return dm
     }
-    seenDmWraps.add(selfWrap.id)
+    recordSeenDmWrap(selfWrap.id)
     set((s) => {
-      if (s.dms.some((existing) => existing.id === dm.id)) return s
-      return {
-        dms: [...s.dms, dm].sort((a, b) => a.createdAt - b.createdAt),
-      }
+      const next = insertDmSorted(s.dms, dm)
+      return next === s.dms ? s : { dms: next }
     })
     return dm
   },
@@ -6179,12 +6220,10 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     if (useAuthStore.getState().pubkey?.toLowerCase() !== myPubkey) {
       return dm
     }
-    seenDmWraps.add(selfWrap.id)
+    recordSeenDmWrap(selfWrap.id)
     set((s) => {
-      if (s.dms.some((existing) => existing.id === dm.id)) return s
-      return {
-        dms: [...s.dms, dm].sort((a, b) => a.createdAt - b.createdAt),
-      }
+      const next = insertDmSorted(s.dms, dm)
+      return next === s.dms ? s : { dms: next }
     })
     return dm
   },
@@ -6253,24 +6292,10 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     if (useAuthStore.getState().pubkey?.toLowerCase() !== myPubkey) {
       return reaction
     }
-    seenDmWraps.add(selfWrap.id)
+    recordSeenDmWrap(selfWrap.id)
     set((s) => {
-      const existing = s.dmReactions[reaction.targetMessageId] ?? []
-      if (
-        existing.some(
-          (r) =>
-            r.id === reaction.id ||
-            (r.senderPubkey === reaction.senderPubkey && r.emoji === reaction.emoji),
-        )
-      ) {
-        return s
-      }
-      return {
-        dmReactions: {
-          ...s.dmReactions,
-          [reaction.targetMessageId]: [...existing, reaction],
-        },
-      }
+      const nextReactions = appendDmReactionBounded(s.dmReactions, reaction)
+      return nextReactions ? { dmReactions: nextReactions } : s
     })
     return reaction
   },

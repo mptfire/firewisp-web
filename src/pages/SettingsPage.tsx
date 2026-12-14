@@ -1821,6 +1821,14 @@ export function SettingsPage() {
                   const file = e.target.files?.[0]
                   e.target.value = ''
                   if (!file) return
+                  if (
+                    typeof window !== 'undefined' &&
+                    !window.confirm(
+                      'WoT snapshots are unsigned JSON files. Only import a snapshot you exported yourself. Continue?',
+                    )
+                  ) {
+                    return
+                  }
                   try {
                     const text = await file.text()
                     const res = await wotImportJson(pubkey, text)

@@ -22,6 +22,7 @@ import {
 } from '../../lib/nostr/scruple'
 import { useAuthStore } from '../../lib/store/useAuthStore'
 import { useNostrStore } from '../../lib/store/useNostrStore'
+import { isPrivateOrLocalRelayUrl } from '../../lib/sanitize'
 import { useScrupleStore } from '../../lib/store/useScrupleStore'
 import { useSettingsStore } from '../../lib/store/useSettingsStore'
 import { SettingsSection } from './SettingsSection'
@@ -100,6 +101,8 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
   ]
   const canEncryptBackup = Boolean(signer?.canSign && signer?.canEncrypt)
   const hasValidNwc = Boolean(parseNwcUri(nwcUri))
+  const activeOrDraftNwc = parseNwcUri(nwcInput || nwcUri)
+  const nwcUsesLocalRelay = Boolean(activeOrDraftNwc && isPrivateOrLocalRelayUrl(activeOrDraftNwc.relay))
 
   return (
     <SettingsSection
@@ -199,6 +202,12 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
           className="accent-fw-primary"
         />
       </label>
+      {nwcUsesLocalRelay && (
+        <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-fw-warning-text">
+          This NWC URI uses a local or LAN relay ({activeOrDraftNwc?.relay}). Make sure that relay
+          is on a trusted local network and avoid scanning untrusted LAN connection strings.
+        </div>
+      )}
       {nwcUri && nwcRememberDevice && (
         <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-fw-warning-text">
           NWC URI is stored persistently in this browser&apos;s storage. Use a spending-capped budget
