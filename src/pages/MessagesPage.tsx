@@ -1083,6 +1083,7 @@ export function MessagesPage() {
     if (typeof localStorage === 'undefined') return true
     return localStorage.getItem('firewisp_chat_contacts_rail_v1') !== '0'
   })
+  const [contactsDrawerOpen, setContactsDrawerOpen] = useState(false)
   const [groupMembersOpen, setGroupMembersOpen] = useState(false)
   const [groupMembersFilter, setGroupMembersFilter] = useState('')
   const [discoverGroupsOpen, setDiscoverGroupsOpen] = useState(false)
@@ -2167,6 +2168,152 @@ export function MessagesPage() {
     requestAnimationFrame(() => inputRef.current?.focus())
   }
 
+  const contactsAsideBody = (
+    <>
+      <div className="px-3.5 py-3 border-b border-fw-outline-variant space-y-2 shrink-0">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-fw-text">Contacts</h2>
+            <span className="text-[11px] text-fw-muted tabular-nums">
+              {sortedContacts.length.toLocaleString()}
+            </span>
+          </div>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={toggleContactsRail}
+              aria-label="Hide contacts rail"
+              title="Hide contacts rail"
+              className="hidden lg:inline-flex p-1 rounded-md text-fw-muted hover:text-fw-text hover:bg-fw-surface-2 transition cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setContactsDrawerOpen(false)}
+              aria-label="Close contacts drawer"
+              title="Close contacts"
+              className="inline-flex lg:hidden p-1 rounded-md text-fw-muted hover:text-fw-text hover:bg-fw-surface-2 transition cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+        <div className="relative">
+          <Search className="w-3.5 h-3.5 text-fw-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={contactsFilter}
+            onChange={(e) => setContactsFilter(e.target.value)}
+            placeholder="Filter contacts…"
+            className="w-full pl-8 pr-7 py-1.5 rounded-lg bg-fw-surface-1 border border-fw-outline-variant focus:border-fw-primary text-xs text-fw-text focus:outline-none"
+          />
+          {contactsFilter && (
+            <button
+              type="button"
+              onClick={() => setContactsFilter('')}
+              aria-label="Clear contacts filter"
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-fw-muted hover:text-fw-text cursor-pointer"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          )}
+        </div>
+      </div>
+      <div className="flex-1 overflow-y-auto divide-y divide-fw-outline-variant/50 min-h-0">
+        {sortedContacts.length === 0 ? (
+          <div className="p-6 text-center text-xs text-fw-muted">
+            {contactsFilter.trim()
+              ? 'No matching contacts.'
+              : 'Follow accounts or star Fire Wisp Favorites to quick-start chats here.'}
+          </div>
+        ) : (
+          sortedContacts.map((contact, idx) => {
+            const prev = sortedContacts[idx - 1]
+            const showFavHeader = contact.isFavorite && idx === 0
+            const showFollowHeader =
+              !contact.isFavorite && (idx === 0 || Boolean(prev?.isFavorite))
+            const cProfile = profiles[contact.pubkey]
+            const cLabel = formatPeerLabel(contact.pubkey, cProfile)
+            const isSelected = activePeer === contact.pubkey && !activeGroup
+            return (
+              <div key={contact.pubkey}>
+                {showFavHeader && (
+                  <div className="px-3 py-1.5 bg-fw-surface-1 text-[10px] font-semibold uppercase tracking-wider text-rose-300 flex items-center gap-1 border-b border-fw-outline-variant/60">
+                    <Heart className="w-3 h-3 text-rose-400 fill-current" />
+                    <span>Fire Wisp Favorites</span>
+                  </div>
+                )}
+                {showFollowHeader && (
+                  <div className="px-3 py-1.5 bg-fw-surface-1 text-[10px] font-semibold uppercase tracking-wider text-fw-muted border-b border-fw-outline-variant/60">
+                    Following
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setContactsDrawerOpen(false)
+                    setActiveGroupKey(null)
+                    navigate(`/chat/${contact.pubkey}`)
+                  }}
+                  className={`w-full px-3 py-2 flex items-center gap-2.5 text-left transition cursor-pointer ${
+                    isSelected
+                      ? 'bg-fw-primary/12 border-l-2 border-l-fw-primary'
+                      : 'hover:bg-fw-surface-2/60'
+                  }`}
+                >
+                  <Avatar
+                    src={cProfile?.picture}
+                    pubkey={contact.pubkey}
+                    name={cLabel}
+                    size="sm"
+                    disableHoverPreview
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-1.5">
+                      <div className="flex items-center gap-1 min-w-0">
+                        <span className="text-xs font-medium text-fw-text truncate">
+                          <EmoteText
+                            text={cLabel}
+                            emojiMap={buildEmojiMapFromRecord(cProfile?.emojis)}
+                          />
+                        </span>
+                        {contact.isFavorite && (
+                          <Heart className="w-2.5 h-2.5 text-rose-400 fill-current shrink-0" />
+                        )}
+                      </div>
+                      {(contact.lastContactAt > 0 || contact.lastActiveAt > 0) && (
+                        <span
+                          title={
+                            contact.lastContactAt > 0
+                              ? `Last messaged ${formatRelativeTime(contact.lastContactAt, { underMinuteLabel: 'now' })}`
+                              : `Last active on Nostr ${formatRelativeTime(contact.lastActiveAt, { underMinuteLabel: 'now' })}`
+                          }
+                          className={`text-[10px] tabular-nums shrink-0 ${
+                            contact.lastContactAt > 0 ? 'text-fw-accent-text' : 'text-fw-muted'
+                          }`}
+                        >
+                          {formatRelativeTime(contact.lastContactAt || contact.lastActiveAt, {
+                            underMinuteLabel: 'now',
+                          })}
+                        </span>
+                      )}
+                    </div>
+                    {cProfile?.nip05 && (
+                      <div className="text-[10px] text-fw-muted truncate">
+                        {cProfile.nip05.replace(/^_@/, '')}
+                      </div>
+                    )}
+                  </div>
+                </button>
+              </div>
+            )
+          })
+        )}
+      </div>
+    </>
+  )
+
   return (
     <div className="h-[calc(100dvh-52px-5rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] md:h-dvh flex overflow-hidden">
       {/* Left pane: Trust Inbox / WoT / Requests / Groups */}
@@ -2175,39 +2322,20 @@ export function MessagesPage() {
           isThreadSelected ? 'hidden md:flex' : 'flex'
         } flex-col w-full md:w-72 lg:w-80 shrink-0 border-r border-fw-outline-variant bg-fw-surface-0 min-h-0`}
       >
-        <div className="px-4 py-3 border-b border-fw-outline-variant flex items-center justify-between gap-2 shrink-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <h1 className="font-bold text-base truncate">Chat</h1>
-            <span
-              className="px-1.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-semibold text-fw-success-text inline-flex items-center gap-1 shrink-0"
-              title="NIP-17 NIP-44 gift-wrapped direct messages with strict seal verification"
-            >
-              <ShieldCheck className="w-3 h-3" />
-              NIP-17
-            </span>
-          </div>
-          <div className="flex items-center gap-1.5 shrink-0">
-            {activeTab === 'groups' ? (
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (discoverGroupsOpen) {
-                      setDiscoverGroupsOpen(false)
-                    } else {
-                      openGroupDiscovery()
-                    }
-                  }}
-                  title="Discover public NIP-29 groups"
-                  className={`px-2 py-1 rounded-lg border text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer ${
-                    discoverGroupsOpen
-                      ? 'bg-fw-primary/20 border-fw-primary text-fw-accent-text'
-                      : 'bg-fw-surface-1 hover:bg-fw-surface-2 border-fw-outline-variant text-fw-text'
-                  }`}
-                >
-                  <Compass className="w-3.5 h-3.5 text-fw-accent-text" />
-                  <span>Discover</span>
-                </button>
+        <div className="border-b border-fw-outline-variant shrink-0">
+          <div className="px-3.5 pt-3 pb-2 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <h1 className="font-bold text-base truncate">Chat</h1>
+              <span
+                className="px-1.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-semibold text-fw-success-text inline-flex items-center gap-1 shrink-0"
+                title="NIP-17 NIP-44 gift-wrapped direct messages with strict seal verification"
+              >
+                <ShieldCheck className="w-3 h-3" />
+                NIP-17
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {activeTab === 'groups' ? (
                 <button
                   type="button"
                   onClick={() => {
@@ -2223,32 +2351,7 @@ export function MessagesPage() {
                   {joinGroupOpen ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
                   <span>{joinGroupOpen ? 'Close' : 'Join'}</span>
                 </button>
-              </div>
-            ) : (
-              <div className="flex items-center gap-1.5 shrink-0">
-                <Link
-                  to="/settings?section=relays"
-                  title="Manage DM inbox relays (kind: 10050)"
-                  aria-label="Manage DM inbox relays"
-                  className="px-2 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-[11px] font-medium text-fw-text-secondary hover:text-fw-text inline-flex items-center gap-1 transition"
-                >
-                  <Radio className="w-3.5 h-3.5 text-fw-accent-text" />
-                  {userDmRelays.length > 0 && (
-                    <span className="tabular-nums">{userDmRelays.length}</span>
-                  )}
-                </Link>
-                {totalUnreadCount > 0 && (
-                  <button
-                    type="button"
-                    onClick={handleMarkAllRead}
-                    title="Mark all conversations read"
-                    aria-label="Mark all conversations read"
-                    className="px-2 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-[11px] font-medium text-fw-text-secondary hover:text-fw-text inline-flex items-center gap-1 transition cursor-pointer"
-                  >
-                    <CheckCheck className="w-3.5 h-3.5 text-fw-success-text" />
-                    <span>Mark read</span>
-                  </button>
-                )}
+              ) : (
                 <button
                   type="button"
                   onClick={() => {
@@ -2264,22 +2367,89 @@ export function MessagesPage() {
                   {newChatOpen ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
                   <span>{newChatOpen ? 'Close' : 'New'}</span>
                 </button>
-              </div>
-            )}
+              )}
+              <button
+                type="button"
+                onClick={toggleContactsRail}
+                aria-pressed={contactsRailOpen}
+                aria-label={contactsRailOpen ? 'Hide contacts rail' : 'Show contacts rail'}
+                title={contactsRailOpen ? 'Hide contacts rail' : 'Show contacts rail'}
+                className={`hidden lg:inline-flex p-1.5 rounded-lg border transition cursor-pointer ${
+                  contactsRailOpen
+                    ? 'bg-fw-primary/15 border-fw-primary/40 text-fw-accent-text'
+                    : 'bg-fw-surface-1 hover:bg-fw-surface-2 border-fw-outline-variant text-fw-muted hover:text-fw-text'
+                }`}
+              >
+                {contactsRailOpen ? (
+                  <PanelRightClose className="w-3.5 h-3.5" />
+                ) : (
+                  <PanelRightOpen className="w-3.5 h-3.5" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setContactsDrawerOpen((o) => !o)}
+                aria-pressed={contactsDrawerOpen}
+                aria-label={contactsDrawerOpen ? 'Hide contacts' : 'Show contacts'}
+                title="Contacts"
+                className={`inline-flex lg:hidden p-1.5 rounded-lg border transition cursor-pointer ${
+                  contactsDrawerOpen
+                    ? 'bg-fw-primary/15 border-fw-primary/40 text-fw-accent-text'
+                    : 'bg-fw-surface-1 hover:bg-fw-surface-2 border-fw-outline-variant text-fw-muted hover:text-fw-text'
+                }`}
+              >
+                {contactsDrawerOpen ? (
+                  <PanelRightClose className="w-3.5 h-3.5" />
+                ) : (
+                  <PanelRightOpen className="w-3.5 h-3.5" />
+                )}
+              </button>
+            </div>
+          </div>
+          <div className="px-3 pb-2 flex flex-wrap items-center gap-1.5">
             <button
               type="button"
-              onClick={toggleContactsRail}
-              aria-pressed={contactsRailOpen}
-              aria-label={contactsRailOpen ? 'Hide contacts rail' : 'Show contacts rail'}
-              title={contactsRailOpen ? 'Hide contacts rail' : 'Show contacts rail'}
-              className="hidden xl:inline-flex p-1.5 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-fw-muted hover:text-fw-text transition cursor-pointer"
+              onClick={() => {
+                if (discoverGroupsOpen) {
+                  setDiscoverGroupsOpen(false)
+                } else {
+                  openGroupDiscovery()
+                }
+              }}
+              title="Discover public NIP-29 groups"
+              className={`px-2 py-1 rounded-lg border text-[11px] font-medium inline-flex items-center gap-1 transition cursor-pointer ${
+                discoverGroupsOpen
+                  ? 'bg-fw-primary/20 border-fw-primary text-fw-accent-text'
+                  : 'bg-fw-surface-1 hover:bg-fw-surface-2 border-fw-outline-variant text-fw-text-secondary hover:text-fw-text'
+              }`}
             >
-              {contactsRailOpen ? (
-                <PanelRightClose className="w-3.5 h-3.5" />
-              ) : (
-                <PanelRightOpen className="w-3.5 h-3.5" />
-              )}
+              <Compass className="w-3.5 h-3.5 text-fw-accent-text" />
+              <span>Discover</span>
             </button>
+            <Link
+              to="/settings?section=relays"
+              title="Manage DM inbox relays (kind: 10050)"
+              aria-label="Manage DM inbox relays"
+              className="px-2 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-[11px] font-medium text-fw-text-secondary hover:text-fw-text inline-flex items-center gap-1 transition"
+            >
+              <Radio className="w-3.5 h-3.5 text-fw-accent-text" />
+              <span>DM Relays</span>
+              {userDmRelays.length > 0 && (
+                <span className="tabular-nums opacity-80">({userDmRelays.length})</span>
+              )}
+            </Link>
+            {activeTab !== 'groups' && totalUnreadCount > 0 && (
+              <button
+                type="button"
+                onClick={handleMarkAllRead}
+                title="Mark all conversations read"
+                aria-label="Mark all conversations read"
+                className="ml-auto px-2 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-[11px] font-medium text-fw-text-secondary hover:text-fw-text inline-flex items-center gap-1 transition cursor-pointer"
+              >
+                <CheckCheck className="w-3.5 h-3.5 text-fw-success-text" />
+                <span>Mark read</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -3953,131 +4123,31 @@ export function MessagesPage() {
         )}
       </section>
 
-      {/* Right pane (desktop xl+): collapsible Favorites -> Following contacts rail */}
+      {/* Right pane (desktop lg+): collapsible Favorites -> Following contacts rail */}
       {contactsRailOpen && (
         <aside
           aria-label="Chat contacts"
-          className="hidden xl:flex flex-col w-64 shrink-0 border-l border-fw-outline-variant bg-fw-surface-0 min-h-0"
+          className="hidden lg:flex flex-col w-56 xl:w-64 shrink-0 border-l border-fw-outline-variant bg-fw-surface-0 min-h-0"
         >
-        <div className="px-3.5 py-3 border-b border-fw-outline-variant space-y-2 shrink-0">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-fw-text">Contacts</h2>
-            <span className="text-[11px] text-fw-muted tabular-nums">
-              {sortedContacts.length.toLocaleString()}
-            </span>
-          </div>
-          <div className="relative">
-            <Search className="w-3.5 h-3.5 text-fw-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={contactsFilter}
-              onChange={(e) => setContactsFilter(e.target.value)}
-              placeholder="Filter contacts…"
-              className="w-full pl-8 pr-7 py-1.5 rounded-lg bg-fw-surface-1 border border-fw-outline-variant focus:border-fw-primary text-xs text-fw-text focus:outline-none"
-            />
-            {contactsFilter && (
-              <button
-                type="button"
-                onClick={() => setContactsFilter('')}
-                aria-label="Clear contacts filter"
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-fw-muted hover:text-fw-text cursor-pointer"
-              >
-                <X className="w-3 h-3" />
-              </button>
-            )}
-          </div>
-        </div>
-        <div className="flex-1 overflow-y-auto divide-y divide-fw-outline-variant/50 min-h-0">
-          {sortedContacts.length === 0 ? (
-            <div className="p-6 text-center text-xs text-fw-muted">
-              {contactsFilter.trim()
-                ? 'No matching contacts.'
-                : 'Follow accounts or star Fire Wisp Favorites to quick-start chats here.'}
-            </div>
-          ) : (
-            sortedContacts.map((contact, idx) => {
-              const prev = sortedContacts[idx - 1]
-              const showFavHeader = contact.isFavorite && idx === 0
-              const showFollowHeader =
-                !contact.isFavorite && (idx === 0 || Boolean(prev?.isFavorite))
-              const cProfile = profiles[contact.pubkey]
-              const cLabel = formatPeerLabel(contact.pubkey, cProfile)
-              const isSelected = activePeer === contact.pubkey && !activeGroup
-              return (
-                <div key={contact.pubkey}>
-                  {showFavHeader && (
-                    <div className="px-3 py-1.5 bg-fw-surface-1 text-[10px] font-semibold uppercase tracking-wider text-rose-300 flex items-center gap-1 border-b border-fw-outline-variant/60">
-                      <Heart className="w-3 h-3 text-rose-400 fill-current" />
-                      <span>Fire Wisp Favorites</span>
-                    </div>
-                  )}
-                  {showFollowHeader && (
-                    <div className="px-3 py-1.5 bg-fw-surface-1 text-[10px] font-semibold uppercase tracking-wider text-fw-muted border-b border-fw-outline-variant/60">
-                      Following
-                    </div>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveGroupKey(null)
-                      navigate(`/chat/${contact.pubkey}`)
-                    }}
-                    className={`w-full px-3 py-2 flex items-center gap-2.5 text-left transition cursor-pointer ${
-                      isSelected
-                        ? 'bg-fw-primary/12 border-l-2 border-l-fw-primary'
-                        : 'hover:bg-fw-surface-2/60'
-                    }`}
-                  >
-                    <Avatar
-                      src={cProfile?.picture}
-                      pubkey={contact.pubkey}
-                      name={cLabel}
-                      size="sm"
-                      disableHoverPreview
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-1.5">
-                        <div className="flex items-center gap-1 min-w-0">
-                          <span className="text-xs font-medium text-fw-text truncate">
-                            <EmoteText
-                              text={cLabel}
-                              emojiMap={buildEmojiMapFromRecord(cProfile?.emojis)}
-                            />
-                          </span>
-                          {contact.isFavorite && (
-                            <Heart className="w-2.5 h-2.5 text-rose-400 fill-current shrink-0" />
-                          )}
-                        </div>
-                        {(contact.lastContactAt > 0 || contact.lastActiveAt > 0) && (
-                          <span
-                            title={
-                              contact.lastContactAt > 0
-                                ? `Last messaged ${formatRelativeTime(contact.lastContactAt, { underMinuteLabel: 'now' })}`
-                                : `Last active on Nostr ${formatRelativeTime(contact.lastActiveAt, { underMinuteLabel: 'now' })}`
-                            }
-                            className={`text-[10px] tabular-nums shrink-0 ${
-                              contact.lastContactAt > 0 ? 'text-fw-accent-text' : 'text-fw-muted'
-                            }`}
-                          >
-                            {formatRelativeTime(contact.lastContactAt || contact.lastActiveAt, {
-                              underMinuteLabel: 'now',
-                            })}
-                          </span>
-                        )}
-                      </div>
-                      {cProfile?.nip05 && (
-                        <div className="text-[10px] text-fw-muted truncate">
-                          {cProfile.nip05.replace(/^_@/, '')}
-                        </div>
-                      )}
-                    </div>
-                  </button>
-                </div>
-              )
-            })
-          )}
-        </div>
+          {contactsAsideBody}
         </aside>
+      )}
+
+      {/* Slide-over contacts drawer on narrower viewports (< lg) */}
+      {contactsDrawerOpen && (
+        <>
+          <div
+            className="fixed inset-0 z-30 bg-black/50 lg:hidden"
+            onClick={() => setContactsDrawerOpen(false)}
+            aria-hidden="true"
+          />
+          <aside
+            aria-label="Chat contacts"
+            className="fixed inset-y-0 right-0 z-40 flex lg:hidden flex-col w-72 max-w-[85vw] border-l border-fw-outline-variant bg-fw-surface-0 shadow-2xl min-h-0"
+          >
+            {contactsAsideBody}
+          </aside>
+        </>
       )}
 
       <EmotePicker
