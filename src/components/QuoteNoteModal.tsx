@@ -28,6 +28,7 @@ import {
   blobItemToUploadResult,
   buildImetaTag,
   formatBlossomHost,
+  formatBlossomUploadToast,
   uploadToBlossom,
   type BlossomUploadResult,
 } from '../lib/nostr/blossom'
@@ -175,7 +176,7 @@ export function QuoteNoteModal({ target, onClose, onPublished }: QuoteNoteModalP
             ? prev
             : [...prev, { upload: res, alt: '' }],
         )
-        useNostrStore.getState().setToast(`Uploaded to ${formatBlossomHost(res.server)}`)
+        useNostrStore.getState().setToast(formatBlossomUploadToast(res))
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))

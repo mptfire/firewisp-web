@@ -6,10 +6,15 @@ import {
   ArrowDown,
   ArrowLeft,
   Ban,
+  Bell,
+  BellOff,
   Check,
   CheckCheck,
+  ChevronDown,
+  ChevronUp,
   Cloud,
   CornerUpLeft,
+  FileText,
   Film,
   Heart,
   ImagePlus,
@@ -19,12 +24,17 @@ import {
   MessageSquare,
   MessageSquarePlus,
   Minimize2,
+  Paperclip,
+  Pencil,
+  Pin,
+  PinOff,
   Plus,
   Radio,
   Search,
   Send,
   ShieldCheck,
   Smile,
+  Unlock,
   Users,
   VolumeX,
   X,
@@ -35,6 +45,7 @@ import { formatChatTime, formatRelativeTime } from '../lib/format'
 import type { MediaAttachment } from '../lib/nostr/content'
 import {
   aggregateChatReactions,
+  findMatchingMessageIds,
   formatReplyPreviewText,
   isGroupedWithPrevious,
   type AggregatedReaction,
@@ -43,21 +54,35 @@ import {
   classifyDmConversation,
   countUnreadMessages,
   formatChatDayLabel,
+  formatDmLastMessagePreview,
+  formatGroupDmTitle,
   groupDmConversations,
   loadChatMeta,
+  loadChatPrefs,
+  parseDmConversationRoute,
   parseDmPeerInput,
   saveChatMeta,
+  saveChatPrefs,
   sortChatContacts,
   type ChatMetaState,
+  type ChatPrefsState,
   type DmConversation,
   type DmTrustBucket,
 } from '../lib/nostr/dmView'
 import { FAVORITES_LIST_DTAG } from '../lib/nostr/followSets'
-import type { DecryptedDm } from '../lib/nostr/nip17'
+import {
+  KIND_DM_FILE,
+  makeDmRoomKey,
+  MAX_DM_GROUP_PARTICIPANTS,
+  parseDmRoomKey,
+  type DecryptedDm,
+  type Nip17EncryptedFileMeta,
+} from '../lib/nostr/nip17'
+import { classifySafeEncryptedPreview, encryptFileForNip17 } from '../lib/nostr/nip17File'
 import { makeGroupKey, parseGroupInput, type Nip29GroupMessage } from '../lib/nostr/nip29'
 import { containsNsecSecret, NSEC_BLOCK_MESSAGE } from '../lib/nostr/nsecGuard'
 import { matchProfilesLocally } from '../lib/nostr/profileSearch'
-import { formatBlossomHost, uploadToBlossom } from '../lib/nostr/blossom'
+import { formatBlossomHost, formatBlossomUploadToast, uploadToBlossom } from '../lib/nostr/blossom'
 import { sanitizePublicHttpsUrl } from '../lib/sanitize'
 import { useAuthStore } from '../lib/store/useAuthStore'
 import { useGroupsStore } from '../lib/store/useGroupsStore'
@@ -74,6 +99,7 @@ import {
   ReplyQuoteBanner,
 } from '../components/chat/ChatMessageActions'
 import { ChatMessageContent } from '../components/chat/ChatMessageContent'
+import { EncryptedChatFileCard } from '../components/chat/EncryptedChatFileCard'
 import { EmotePicker } from '../components/emotes/EmotePicker'
 import { EmoteText } from '../components/emotes/EmoteText'
 import { MediaLightbox } from '../components/MediaLightbox'
@@ -115,7 +141,10 @@ function DayDivider({ timestampSec }: { timestampSec: number }) {
   )
 }
 
-export function extractPastedMediaFiles(dt: DataTransfer | null | undefined): File[] {
+export function extractPastedMediaFiles(
+  dt: DataTransfer | null | undefined,
+  allowAnyFiles = false,
+): File[] {
   if (!dt) return []
   const files: File[] = []
   if (dt.files && dt.files.length > 0) {
@@ -128,6 +157,7 @@ export function extractPastedMediaFiles(dt: DataTransfer | null | undefined): Fi
       }
     }
   }
+  if (allowAnyFiles) return files
   return files.filter((f) => f.type.startsWith('image/') || f.type.startsWith('video/'))
 }
 
@@ -143,10 +173,155 @@ function UnreadDivider() {
   )
 }
 
+function ThreadHeaderControls({
+  searchOpen,
+  onToggleSearch,
+  isPinned,
+  onTogglePin,
+  isMuted,
+  onToggleMute,
+}: {
+  searchOpen: boolean
+  onToggleSearch: () => void
+  isPinned: boolean
+  onTogglePin: () => void
+  isMuted: boolean
+  onToggleMute: () => void
+}) {
+  return (
+    <div className="flex items-center gap-1 shrink-0">
+      <button
+        type="button"
+        onClick={onToggleSearch}
+        aria-pressed={searchOpen}
+        aria-label="Search in conversation"
+        title="Search in conversation"
+        className={`p-1.5 rounded-lg border transition cursor-pointer ${
+          searchOpen
+            ? 'bg-fw-primary/20 border-fw-primary text-fw-accent-text'
+            : 'bg-fw-surface-1 hover:bg-fw-surface-2 border-fw-outline-variant text-fw-muted hover:text-fw-text'
+        }`}
+      >
+        <Search className="w-3.5 h-3.5" />
+      </button>
+      <button
+        type="button"
+        onClick={onTogglePin}
+        aria-pressed={isPinned}
+        aria-label={isPinned ? 'Unpin conversation' : 'Pin conversation'}
+        title={isPinned ? 'Unpin conversation' : 'Pin conversation'}
+        className={`p-1.5 rounded-lg border transition cursor-pointer ${
+          isPinned
+            ? 'bg-fw-primary/20 border-fw-primary text-fw-accent-text'
+            : 'bg-fw-surface-1 hover:bg-fw-surface-2 border-fw-outline-variant text-fw-muted hover:text-fw-text'
+        }`}
+      >
+        {isPinned ? <PinOff className="w-3.5 h-3.5" /> : <Pin className="w-3.5 h-3.5" />}
+      </button>
+      <button
+        type="button"
+        onClick={onToggleMute}
+        aria-pressed={isMuted}
+        aria-label={isMuted ? 'Unmute notifications' : 'Mute notifications'}
+        title={isMuted ? 'Unmute notifications' : 'Mute notifications'}
+        className={`p-1.5 rounded-lg border transition cursor-pointer ${
+          isMuted
+            ? 'bg-amber-500/15 border-amber-500/40 text-fw-warning-text'
+            : 'bg-fw-surface-1 hover:bg-fw-surface-2 border-fw-outline-variant text-fw-muted hover:text-fw-text'
+        }`}
+      >
+        {isMuted ? <Bell className="w-3.5 h-3.5" /> : <BellOff className="w-3.5 h-3.5" />}
+      </button>
+    </div>
+  )
+}
+
+function ThreadSearchBar({
+  query,
+  onChangeQuery,
+  matchCount,
+  currentIndex,
+  onStep,
+  onClose,
+}: {
+  query: string
+  onChangeQuery: (value: string) => void
+  matchCount: number
+  currentIndex: number
+  onStep: (delta: number) => void
+  onClose: () => void
+}) {
+  return (
+    <div className="px-3.5 py-2 border-b border-fw-outline-variant bg-fw-surface-1 flex items-center gap-2 shrink-0">
+      <div className="relative flex-1 min-w-0">
+        <Search className="w-3.5 h-3.5 text-fw-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <input
+          type="text"
+          value={query}
+          onChange={(e) => onChangeQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault()
+              onClose()
+            } else if (e.key === 'Enter') {
+              e.preventDefault()
+              onStep(e.shiftKey ? -1 : 1)
+            }
+          }}
+          placeholder="Search messages or filenames in this thread…"
+          aria-label="Search messages in thread"
+          className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-fw-surface-0 border border-fw-outline-variant focus:border-fw-primary text-xs text-fw-text focus:outline-none"
+          autoFocus
+        />
+      </div>
+      <span className="text-[11px] text-fw-muted tabular-nums whitespace-nowrap shrink-0">
+        {!query.trim()
+          ? 'Type to search'
+          : matchCount === 0
+            ? '0 matches'
+            : `${Math.min(currentIndex + 1, matchCount)} / ${matchCount}`}
+      </span>
+      <div className="flex items-center gap-1 shrink-0">
+        <button
+          type="button"
+          disabled={matchCount === 0}
+          onClick={() => onStep(-1)}
+          aria-label="Previous match"
+          title="Previous match (Shift+Enter)"
+          className="p-1 rounded-lg bg-fw-surface-0 hover:bg-fw-surface-2 disabled:opacity-40 border border-fw-outline-variant text-fw-text cursor-pointer"
+        >
+          <ChevronUp className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          disabled={matchCount === 0}
+          onClick={() => onStep(1)}
+          aria-label="Next match"
+          title="Next match (Enter)"
+          className="p-1 rounded-lg bg-fw-surface-0 hover:bg-fw-surface-2 disabled:opacity-40 border border-fw-outline-variant text-fw-text cursor-pointer"
+        >
+          <ChevronDown className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close thread search"
+          className="p-1 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-2 cursor-pointer"
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
+      </div>
+    </div>
+  )
+}
+
 interface PendingChatAttachment {
   url: string
-  kind: 'image' | 'video'
+  kind: 'image' | 'video' | 'audio' | 'file'
   server: string
+  encryptedFile?: Nip17EncryptedFileMeta
+  previewUrl?: string
+  fileName?: string
 }
 
 interface ChatReplyTarget {
@@ -175,6 +350,9 @@ interface ChatComposerProps {
   sendAriaLabel: string
   expanded: boolean
   onToggleExpanded: () => void
+  isDm?: boolean
+  e2eFilesEnabled?: boolean
+  onToggleE2eFiles?: () => void
   textareaRef: React.RefObject<HTMLTextAreaElement | null>
   emoteBtnRef: React.RefObject<HTMLButtonElement | null>
 }
@@ -197,12 +375,16 @@ function ChatComposer({
   sendAriaLabel,
   expanded,
   onToggleExpanded,
+  isDm = false,
+  e2eFilesEnabled = false,
+  onToggleE2eFiles,
   textareaRef,
   emoteBtnRef,
 }: ChatComposerProps) {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [dragOver, setDragOver] = useState(false)
   const canSend = !sending && !uploading && (Boolean(value.trim()) || pendingAttachments.length > 0)
+  const allowAnyFiles = isDm && e2eFilesEnabled
 
   useEffect(() => {
     const el = textareaRef.current
@@ -227,7 +409,7 @@ function ChatComposer({
       onDragLeave={() => setDragOver(false)}
       onDrop={(e) => {
         setDragOver(false)
-        const files = extractPastedMediaFiles(e.dataTransfer)
+        const files = extractPastedMediaFiles(e.dataTransfer, allowAnyFiles)
         if (files.length > 0) {
           e.preventDefault()
           onUploadFiles(files)
@@ -238,7 +420,7 @@ function ChatComposer({
       <input
         ref={fileInputRef}
         type="file"
-        accept="image/*,video/*"
+        accept={allowAnyFiles ? '*/*' : 'image/*,video/*'}
         multiple
         className="hidden"
         onChange={(e) => {
@@ -255,7 +437,9 @@ function ChatComposer({
       >
         {dragOver && (
           <div className="px-4 py-2 border-b border-fw-primary/30 bg-fw-primary/10 text-xs font-medium text-fw-accent-text rounded-t-2xl">
-            Drop image or video to upload via Blossom (EXIF stripped)
+            {allowAnyFiles
+              ? 'Drop file, image, or video to AES-GCM encrypt & upload via Blossom'
+              : 'Drop image or video to upload via Blossom (EXIF stripped)'}
           </div>
         )}
 
@@ -289,24 +473,39 @@ function ChatComposer({
             {pendingAttachments.map((att) => {
               const safeUrl = sanitizePublicHttpsUrl(att.url)
               if (!safeUrl) return null
+              const thumbSrc = att.previewUrl || (att.kind === 'image' && !att.encryptedFile ? safeUrl : null)
               return (
                 <div
                   key={att.url}
                   className="relative group/att flex items-center gap-1.5 pr-1.5 rounded-xl bg-fw-surface-0 border border-fw-outline-variant overflow-hidden text-[11px]"
                 >
-                  {att.kind === 'image' ? (
+                  {thumbSrc ? (
                     <img
-                      src={safeUrl}
-                      alt="Pending upload"
+                      src={thumbSrc}
+                      alt={att.fileName || 'Pending upload'}
                       className="w-11 h-11 object-cover shrink-0"
                       referrerPolicy="no-referrer"
                     />
                   ) : (
                     <div className="w-11 h-11 bg-fw-surface-2 flex items-center justify-center shrink-0 text-fw-accent-text">
-                      <Film className="w-4 h-4" />
+                      {att.kind === 'video' ? (
+                        <Film className="w-4 h-4" />
+                      ) : (
+                        <FileText className="w-4 h-4" />
+                      )}
                     </div>
                   )}
-                  <span className="max-w-[110px] truncate text-fw-muted">{att.server}</span>
+                  <div className="min-w-0 flex items-center gap-1">
+                    {att.encryptedFile && (
+                      <Lock
+                        className="w-3 h-3 text-fw-success-text shrink-0"
+                        aria-label="End-to-end encrypted"
+                      />
+                    )}
+                    <span className="max-w-[120px] truncate text-fw-muted">
+                      {att.fileName || att.server}
+                    </span>
+                  </div>
                   <button
                     type="button"
                     onClick={() => onRemoveAttachment(att.url)}
@@ -349,7 +548,7 @@ function ChatComposer({
               return
             }
             if (sending || uploading) return
-            const mediaFiles = extractPastedMediaFiles(dt)
+            const mediaFiles = extractPastedMediaFiles(dt, allowAnyFiles)
             if (mediaFiles.length > 0) {
               e.preventDefault()
               onUploadFiles(mediaFiles)
@@ -367,13 +566,49 @@ function ChatComposer({
               type="button"
               disabled={sending || uploading}
               onClick={() => fileInputRef.current?.click()}
-              title="Upload image or video via Blossom (EXIF stripped)"
-              aria-label="Upload media"
+              title={
+                allowAnyFiles
+                  ? 'Encrypt file (AES-GCM, EXIF stripped) & upload via Blossom'
+                  : 'Upload image or video via Blossom (EXIF stripped)'
+              }
+              aria-label={allowAnyFiles ? 'Attach encrypted file' : 'Upload media'}
               className="px-2 py-1.5 rounded-xl text-fw-muted hover:text-fw-accent-text hover:bg-fw-surface-3 disabled:opacity-40 inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer shrink-0 transition"
             >
-              {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ImagePlus className="w-4 h-4" />}
-              <span className="hidden sm:inline">{uploading ? 'Uploading…' : 'Media'}</span>
+              {uploading ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : allowAnyFiles ? (
+                <Paperclip className="w-4 h-4" />
+              ) : (
+                <ImagePlus className="w-4 h-4" />
+              )}
+              <span className="hidden sm:inline">
+                {uploading ? 'Uploading…' : allowAnyFiles ? 'File' : 'Media'}
+              </span>
             </button>
+            {isDm && onToggleE2eFiles && (
+              <button
+                type="button"
+                aria-pressed={e2eFilesEnabled}
+                onClick={onToggleE2eFiles}
+                title={
+                  e2eFilesEnabled
+                    ? 'Attachments are AES-GCM encrypted (kind: 15) before Blossom upload — click to switch to plain Blossom URLs'
+                    : 'Plain Blossom image/video URLs — click to enable AES-GCM E2E file encryption (kind: 15)'
+                }
+                className={`px-2 py-1 rounded-xl border text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0 transition ${
+                  e2eFilesEnabled
+                    ? 'bg-emerald-500/15 border-emerald-500/40 text-fw-success-text'
+                    : 'bg-fw-surface-2 border-fw-outline-variant text-fw-muted hover:text-fw-text'
+                }`}
+              >
+                {e2eFilesEnabled ? (
+                  <Lock className="w-3 h-3" />
+                ) : (
+                  <Unlock className="w-3 h-3" />
+                )}
+                <span>{e2eFilesEnabled ? 'E2E' : 'Plain'}</span>
+              </button>
+            )}
             <button
               type="button"
               disabled={sending || uploading}
@@ -441,6 +676,9 @@ function DmBubble({
   dm,
   isMine,
   groupedWithPrev,
+  showSenderHeader = false,
+  senderLabel,
+  senderProfile,
   replyParent,
   reactions,
   highlighted,
@@ -456,6 +694,9 @@ function DmBubble({
   dm: DecryptedDm
   isMine: boolean
   groupedWithPrev: boolean
+  showSenderHeader?: boolean
+  senderLabel?: string
+  senderProfile?: NostrProfile
   replyParent?: { id: string; authorLabel: string; content: string }
   reactions: readonly AggregatedReaction[]
   highlighted: boolean
@@ -469,6 +710,7 @@ function DmBubble({
   onJumpToMessage: (messageId: string) => void
 }) {
   const profiles = useNostrStore((s) => s.profiles)
+  const effectiveLabel = senderLabel || formatPeerLabel(dm.senderPubkey, senderProfile)
 
   return (
     <div
@@ -487,6 +729,22 @@ function DmBubble({
               : 'bg-fw-surface-1 border-fw-outline-variant text-fw-text rounded-bl-sm'
           } ${highlighted ? 'ring-2 ring-fw-primary shadow-md' : ''}`}
         >
+          {showSenderHeader && !isMine && !groupedWithPrev && (
+            <Link
+              to={`/p/${dm.senderPubkey}`}
+              className="flex items-center gap-1.5 text-[11px] font-semibold text-fw-accent-text hover:underline"
+            >
+              <Avatar
+                src={senderProfile?.picture}
+                pubkey={dm.senderPubkey}
+                name={effectiveLabel}
+                size="sm"
+                disableHoverPreview
+              />
+              <span className="truncate">{effectiveLabel}</span>
+            </Link>
+          )}
+
           {replyParent && (
             <ReplyQuoteBanner
               replyToId={replyParent.id}
@@ -497,16 +755,26 @@ function DmBubble({
             />
           )}
 
-          <ChatMessageContent
-            content={dm.content}
-            tags={dm.tags}
-            profiles={profiles}
-            autoLoadMedia={dmAutoLoadMedia}
-            revealedMediaUrls={revealedMediaUrls}
-            onRevealMedia={onRevealMedia}
-            onOpenLightbox={onOpenLightbox}
-            mediaGateLabel="external"
-          />
+          {dm.kind === KIND_DM_FILE && dm.encryptedFile ? (
+            <EncryptedChatFileCard
+              file={dm.encryptedFile}
+              autoLoadMedia={dmAutoLoadMedia}
+              revealedMediaUrls={revealedMediaUrls}
+              onRevealMedia={onRevealMedia}
+              onOpenLightbox={onOpenLightbox}
+            />
+          ) : (
+            <ChatMessageContent
+              content={dm.content}
+              tags={dm.tags}
+              profiles={profiles}
+              autoLoadMedia={dmAutoLoadMedia}
+              revealedMediaUrls={revealedMediaUrls}
+              onRevealMedia={onRevealMedia}
+              onOpenLightbox={onOpenLightbox}
+              mediaGateLabel="external"
+            />
+          )}
 
           {!groupedWithPrev || !dm.content ? (
             <div className="flex items-center justify-end gap-1.5 text-[10px] text-fw-muted">
@@ -524,7 +792,7 @@ function DmBubble({
         </div>
 
         <MessageActionBar
-          content={dm.content}
+          content={dm.kind === KIND_DM_FILE && dm.encryptedFile ? dm.encryptedFile.fileName || dm.content : dm.content}
           alignRight={isMine}
           onReply={onReply}
           onQuickReact={(emoji) => onReact(emoji)}
@@ -672,6 +940,7 @@ export function MessagesPage() {
   const dmReactions = useNostrStore((s) => s.dmReactions)
   const subscribeDms = useNostrStore((s) => s.subscribeDms)
   const sendDm = useNostrStore((s) => s.sendDm)
+  const sendDmFile = useNostrStore((s) => s.sendDmFile)
   const sendDmReaction = useNostrStore((s) => s.sendDmReaction)
   const publishDmRelayList = useNostrStore((s) => s.publishDmRelayList)
   const blockPubkey = useNostrStore((s) => s.blockPubkey)
@@ -705,14 +974,26 @@ export function MessagesPage() {
   const wotCollectiveMuteThreshold = useSettingsStore((s) => s.wotCollectiveMuteThreshold)
 
   const activePeer = useMemo(
-    () => (rawPeer ? parseDmPeerInput(rawPeer) : null),
+    () => (rawPeer ? parseDmConversationRoute(rawPeer) : null),
     [rawPeer],
   )
+  const activeRoomParticipants = useMemo(
+    () => (activePeer ? parseDmRoomKey(activePeer) : null),
+    [activePeer],
+  )
+  const isActiveGroupDm = Boolean(activeRoomParticipants)
 
   const [activeTab, setActiveTab] = useState<ChatTab>('inbox')
   const [activeGroupKey, setActiveGroupKey] = useState<string | null>(null)
   const [listFilterQuery, setListFilterQuery] = useState('')
   const [newChatOpen, setNewChatOpen] = useState(false)
+  const [newChatMode, setNewChatMode] = useState<'dm' | 'group'>('dm')
+  const [selectedGroupPeers, setSelectedGroupPeers] = useState<string[]>([])
+  const [groupDmSubjectDraft, setGroupDmSubjectDraft] = useState('')
+  const [pendingSubjectByRoom, setPendingSubjectByRoom] = useState<Record<string, string>>({})
+  const [editingRoomSubject, setEditingRoomSubject] = useState(false)
+  const [roomSubjectInput, setRoomSubjectInput] = useState('')
+  const [showGroupParticipants, setShowGroupParticipants] = useState(false)
   const [peerQuery, setPeerQuery] = useState('')
   const [joinGroupOpen, setJoinGroupOpen] = useState(false)
   const [groupInput, setGroupInput] = useState('')
@@ -722,6 +1003,7 @@ export function MessagesPage() {
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
   const [mediaUploading, setMediaUploading] = useState(false)
+  const [e2eFilesEnabled, setE2eFilesEnabled] = useState(true)
   const [publishingDmRelays, setPublishingDmRelays] = useState(false)
   const [sendError, setSendError] = useState<string | null>(null)
   const [blossomGalleryOpen, setBlossomGalleryOpen] = useState(false)
@@ -735,6 +1017,9 @@ export function MessagesPage() {
   const [replyTarget, setReplyTarget] = useState<ChatReplyTarget | null>(null)
   const [pendingAttachments, setPendingAttachments] = useState<PendingChatAttachment[]>([])
   const [highlightedMsgId, setHighlightedMsgId] = useState<string | null>(null)
+  const [threadSearchOpen, setThreadSearchOpen] = useState(false)
+  const [threadSearchQuery, setThreadSearchQuery] = useState('')
+  const [threadSearchIdx, setThreadSearchIdx] = useState(0)
   const [isNearBottom, setIsNearBottom] = useState(true)
   const [unseenBelowCount, setUnseenBelowCount] = useState(0)
   const [entryReadCutoff, setEntryReadCutoff] = useState<{ peer: string; cutoff: number } | null>(
@@ -744,6 +1029,9 @@ export function MessagesPage() {
   const [lightboxMedia, setLightboxMedia] = useState<MediaAttachment | null>(null)
   const [chatMeta, setChatMeta] = useState<ChatMetaState>(() =>
     pubkey ? loadChatMeta(pubkey) : { lastReadByPeer: {}, acceptedPeers: [] },
+  )
+  const [chatPrefs, setChatPrefs] = useState<ChatPrefsState>(() =>
+    pubkey ? loadChatPrefs(pubkey) : { pinnedThreads: [], mutedThreads: [] },
   )
 
   const scrollViewportRef = useRef<HTMLDivElement>(null)
@@ -755,24 +1043,53 @@ export function MessagesPage() {
   const prevMsgCountRef = useRef(0)
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
+  const revokeAttachmentPreview = (att: PendingChatAttachment) => {
+    if (att.previewUrl) {
+      URL.revokeObjectURL(att.previewUrl)
+    }
+  }
+
   useEffect(() => {
     setDraft('')
     setGroupDraft('')
     setActiveGroupKey(null)
     setReplyTarget(null)
-    setPendingAttachments([])
+    setPendingAttachments((prev) => {
+      prev.forEach(revokeAttachmentPreview)
+      return []
+    })
     setHighlightedMsgId(null)
+    setThreadSearchOpen(false)
+    setThreadSearchQuery('')
+    setThreadSearchIdx(0)
+    setSelectedGroupPeers([])
+    setGroupDmSubjectDraft('')
+    setPendingSubjectByRoom({})
+    setEditingRoomSubject(false)
+    setShowGroupParticipants(false)
     setEntryReadCutoff(null)
     setSendError(null)
     setGroupError(null)
     setRevealedMediaUrls(new Set())
     if (pubkey) {
       setChatMeta(loadChatMeta(pubkey))
+      setChatPrefs(loadChatPrefs(pubkey))
       void fetchSubscribedGroups(pubkey)
     } else {
       setChatMeta({ lastReadByPeer: {}, acceptedPeers: [] })
+      setChatPrefs({ pinnedThreads: [], mutedThreads: [] })
     }
   }, [pubkey, fetchSubscribedGroups])
+
+  useEffect(() => {
+    if (!pubkey || typeof window === 'undefined') return
+    const syncMeta = () => {
+      setChatMeta(loadChatMeta(pubkey))
+      setChatPrefs(loadChatPrefs(pubkey))
+    }
+    window.addEventListener('fw-chat-meta-updated', syncMeta)
+    return () => window.removeEventListener('fw-chat-meta-updated', syncMeta)
+  }, [pubkey])
 
   useEffect(() => {
     if (!signer?.canEncrypt) return
@@ -780,9 +1097,13 @@ export function MessagesPage() {
   }, [signer, subscribeDms])
 
   useEffect(() => {
-    if (!activePeer || profiles[activePeer]) return
-    void fetchProfiles([activePeer])
-  }, [activePeer, profiles, fetchProfiles])
+    if (!activePeer) return
+    const targets = activeRoomParticipants ?? [activePeer]
+    const missing = targets.filter((pk) => !profiles[pk])
+    if (missing.length > 0) {
+      void fetchProfiles(missing)
+    }
+  }, [activePeer, activeRoomParticipants, profiles, fetchProfiles])
 
   useEffect(() => {
     if (activePeer) {
@@ -816,6 +1137,8 @@ export function MessagesPage() {
     [lists],
   )
   const acceptedSet = useMemo(() => new Set(chatMeta.acceptedPeers), [chatMeta.acceptedPeers])
+  const pinnedThreadSet = useMemo(() => new Set(chatPrefs.pinnedThreads), [chatPrefs.pinnedThreads])
+  const mutedThreadSet = useMemo(() => new Set(chatPrefs.mutedThreads), [chatPrefs.mutedThreads])
 
   const conversations = useMemo(
     () => groupDmConversations(dms, mutedSet),
@@ -854,7 +1177,9 @@ export function MessagesPage() {
         chatMeta.lastReadByPeer[conv.peerPubkey] ?? 0,
       )
       out[bucket].push({ conv, unread })
-      unreadByBucket[bucket] += unread
+      if (!mutedThreadSet.has(conv.peerPubkey)) {
+        unreadByBucket[bucket] += unread
+      }
     }
     return { byBucket: out, unreadByBucket }
   }, [
@@ -869,6 +1194,7 @@ export function MessagesPage() {
     wotCollectiveMuteDownrank,
     wotCollectiveMuteThreshold,
     chatMeta.lastReadByPeer,
+    mutedThreadSet,
   ])
 
   const totalUnreadCount =
@@ -969,12 +1295,18 @@ export function MessagesPage() {
         collectiveMuteThreshold: wotCollectiveMuteThreshold,
       })
     }
-    if (favoritesSet.has(activePeer) || followSet.has(activePeer) || acceptedSet.has(activePeer)) {
+    if (
+      activeRoomParticipants
+        ? activeRoomParticipants.some((pk) => favoritesSet.has(pk) || followSet.has(pk)) ||
+          acceptedSet.has(activePeer)
+        : favoritesSet.has(activePeer) || followSet.has(activePeer) || acceptedSet.has(activePeer)
+    ) {
       return 'inbox'
     }
     return null
   }, [
     activePeer,
+    activeRoomParticipants,
     pubkey,
     activeConversation,
     favoritesSet,
@@ -1055,6 +1387,11 @@ export function MessagesPage() {
   useEffect(() => {
     setSendError(null)
     setEmotePickerMode(null)
+    setThreadSearchOpen(false)
+    setThreadSearchQuery('')
+    setThreadSearchIdx(0)
+    setEditingRoomSubject(false)
+    setShowGroupParticipants(false)
     if (activePeer || activeGroupKey) {
       setNewChatOpen(false)
       requestAnimationFrame(() => inputRef.current?.focus())
@@ -1138,27 +1475,68 @@ export function MessagesPage() {
     if (activeTab === 'groups') return []
     const list = bucketed.byBucket[activeTab]
     const needle = listFilterQuery.trim().toLowerCase()
-    if (!needle) return list
-    return list.filter(({ conv }) => {
-      const label = formatPeerLabel(conv.peerPubkey, profiles[conv.peerPubkey]).toLowerCase()
-      return (
-        label.includes(needle) ||
-        conv.peerPubkey.includes(needle) ||
-        conv.lastMessage.content.toLowerCase().includes(needle)
-      )
+    const matched = !needle
+      ? list
+      : list.filter(({ conv }) => {
+          const title =
+            conv.isGroup && conv.participants?.length
+              ? formatGroupDmTitle(conv.participants, profiles, conv.subject).toLowerCase()
+              : formatPeerLabel(conv.peerPubkey, profiles[conv.peerPubkey]).toLowerCase()
+          const preview = formatDmLastMessagePreview(conv.lastMessage).toLowerCase()
+          return (
+            title.includes(needle) ||
+            conv.peerPubkey.includes(needle) ||
+            conv.lastMessage.content.toLowerCase().includes(needle) ||
+            preview.includes(needle)
+          )
+        })
+    return [...matched].sort((a, b) => {
+      const aPinned = pinnedThreadSet.has(a.conv.peerPubkey) ? 1 : 0
+      const bPinned = pinnedThreadSet.has(b.conv.peerPubkey) ? 1 : 0
+      if (bPinned !== aPinned) return bPinned - aPinned
+      return b.conv.latestAt - a.conv.latestAt
     })
-  }, [activeTab, bucketed.byBucket, listFilterQuery, profiles])
+  }, [activeTab, bucketed.byBucket, listFilterQuery, profiles, pinnedThreadSet])
 
   const filteredGroups = useMemo(() => {
     const needle = listFilterQuery.trim().toLowerCase()
-    if (!needle) return groups
-    return groups.filter((g) => {
-      const key = makeGroupKey(g.relay, g.id)
-      const meta = groupMetadataByKey[key]
-      const title = (meta?.name || g.name || g.id).toLowerCase()
-      return title.includes(needle) || g.relay.toLowerCase().includes(needle) || g.id.toLowerCase().includes(needle)
+    const matched = !needle
+      ? groups
+      : groups.filter((g) => {
+          const key = makeGroupKey(g.relay, g.id)
+          const meta = groupMetadataByKey[key]
+          const title = (meta?.name || g.name || g.id).toLowerCase()
+          return (
+            title.includes(needle) ||
+            g.relay.toLowerCase().includes(needle) ||
+            g.id.toLowerCase().includes(needle)
+          )
+        })
+    return [...matched].sort((a, b) => {
+      const aPinned = pinnedThreadSet.has(`group:${makeGroupKey(a.relay, a.id)}`) ? 1 : 0
+      const bPinned = pinnedThreadSet.has(`group:${makeGroupKey(b.relay, b.id)}`) ? 1 : 0
+      return bPinned - aPinned
     })
-  }, [groups, groupMetadataByKey, listFilterQuery])
+  }, [groups, groupMetadataByKey, listFilterQuery, pinnedThreadSet])
+
+  const threadSearchMatches = useMemo(() => {
+    if (!threadSearchOpen || !threadSearchQuery.trim()) return []
+    if (activeGroupKey) {
+      return findMatchingMessageIds(activeGroupMessages, threadSearchQuery)
+    }
+    return findMatchingMessageIds(
+      activeMessages.map((dm) => ({
+        id: dm.id,
+        content: dm.kind === KIND_DM_FILE ? '' : dm.content,
+        fileName: dm.encryptedFile?.fileName,
+      })),
+      threadSearchQuery,
+    )
+  }, [threadSearchOpen, threadSearchQuery, activeGroupKey, activeGroupMessages, activeMessages])
+
+  useEffect(() => {
+    setThreadSearchIdx(0)
+  }, [threadSearchQuery, currentThreadKey])
 
   if (!pubkey) {
     return (
@@ -1199,13 +1577,62 @@ export function MessagesPage() {
     )
   }
 
-  const activeProfile = activePeer ? profiles[activePeer] : undefined
-  const activePeerName = activePeer ? formatPeerLabel(activePeer, activeProfile) : ''
+  const activeProfile = activePeer && !isActiveGroupDm ? profiles[activePeer] : undefined
+  const activeGroupDmSubject =
+    activePeer && isActiveGroupDm
+      ? (pendingSubjectByRoom[activePeer] ?? activeConversation?.subject ?? '')
+      : ''
+  const activePeerName = activePeer
+    ? isActiveGroupDm && activeRoomParticipants
+      ? formatGroupDmTitle(activeRoomParticipants, profiles, activeGroupDmSubject)
+      : formatPeerLabel(activePeer, activeProfile)
+    : ''
   const isThreadSelected = Boolean(activePeer || activeGroup)
   const scopedReplyTarget =
     replyTarget && currentThreadKey && replyTarget.threadKey === currentThreadKey
       ? replyTarget
       : null
+
+  const togglePinThread = (threadPrefKey: string) => {
+    if (!pubkey) return
+    const exists = pinnedThreadSet.has(threadPrefKey)
+    const nextPinned = exists
+      ? chatPrefs.pinnedThreads.filter((k) => k !== threadPrefKey)
+      : [threadPrefKey, ...chatPrefs.pinnedThreads]
+    const nextPrefs: ChatPrefsState = { ...chatPrefs, pinnedThreads: nextPinned }
+    setChatPrefs(nextPrefs)
+    saveChatPrefs(pubkey, nextPrefs)
+    useNostrStore.getState().setToast(exists ? 'Conversation unpinned' : 'Conversation pinned')
+  }
+
+  const toggleMuteThread = (threadPrefKey: string) => {
+    if (!pubkey) return
+    const exists = mutedThreadSet.has(threadPrefKey)
+    const nextMuted = exists
+      ? chatPrefs.mutedThreads.filter((k) => k !== threadPrefKey)
+      : [threadPrefKey, ...chatPrefs.mutedThreads]
+    const nextPrefs: ChatPrefsState = { ...chatPrefs, mutedThreads: nextMuted }
+    setChatPrefs(nextPrefs)
+    saveChatPrefs(pubkey, nextPrefs)
+    useNostrStore.getState().setToast(exists ? 'Notifications unmuted' : 'Conversation muted')
+  }
+
+  const stepThreadSearch = (delta: number) => {
+    if (threadSearchMatches.length === 0) return
+    const nextIdx =
+      (threadSearchIdx + delta + threadSearchMatches.length) % threadSearchMatches.length
+    setThreadSearchIdx(nextIdx)
+    const targetId = threadSearchMatches[nextIdx]
+    if (targetId) jumpToMessage(targetId)
+  }
+
+  const removePendingAttachment = (url: string) => {
+    setPendingAttachments((prev) => {
+      const removed = prev.find((p) => p.url === url)
+      if (removed) revokeAttachmentPreview(removed)
+      return prev.filter((p) => p.url !== url)
+    })
+  }
 
   const handleThreadScroll = () => {
     const el = scrollViewportRef.current
@@ -1237,22 +1664,49 @@ export function MessagesPage() {
 
   const handleSend = async () => {
     if (!activePeer || sending) return
+    const encryptedFiles = pendingAttachments.filter((a) => Boolean(a.encryptedFile))
+    const plainUrls = pendingAttachments.filter((a) => !a.encryptedFile).map((a) => a.url)
     const textPart = draft.trim()
-    const attachmentPart = pendingAttachments.map((a) => a.url).join('\n')
-    const combined = [textPart, attachmentPart].filter(Boolean).join('\n').trim()
-    if (!combined) return
-    if (containsNsecSecret(combined)) {
+    const combined = [textPart, ...plainUrls].filter(Boolean).join('\n').trim()
+    if (!combined && encryptedFiles.length === 0) return
+    if (combined && containsNsecSecret(combined)) {
       setSendError(NSEC_BLOCK_MESSAGE)
       return
     }
+    const pendingSubject =
+      isActiveGroupDm && pendingSubjectByRoom[activePeer]
+        ? pendingSubjectByRoom[activePeer].trim()
+        : undefined
     setSendError(null)
     setSending(true)
     try {
-      await sendDm(activePeer, combined, {
-        replyToId: scopedReplyTarget?.id,
-      })
+      let usedReplyId = scopedReplyTarget?.id
+      for (const att of encryptedFiles) {
+        if (!att.encryptedFile) continue
+        await sendDmFile(activePeer, att.encryptedFile, {
+          replyToId: usedReplyId,
+          ...(pendingSubject ? { subject: pendingSubject } : {}),
+        })
+        usedReplyId = undefined
+      }
+      if (combined) {
+        await sendDm(activePeer, combined, {
+          replyToId: usedReplyId,
+          ...(pendingSubject ? { subject: pendingSubject } : {}),
+        })
+      }
+      if (pendingSubject && activePeer) {
+        setPendingSubjectByRoom((prev) => {
+          const next = { ...prev }
+          delete next[activePeer]
+          return next
+        })
+      }
       setDraft('')
-      setPendingAttachments([])
+      setPendingAttachments((prev) => {
+        prev.forEach(revokeAttachmentPreview)
+        return []
+      })
       if (scopedReplyTarget) setReplyTarget(null)
       requestAnimationFrame(() => inputRef.current?.focus())
     } catch (err) {
@@ -1280,7 +1734,10 @@ export function MessagesPage() {
         scopedReplyTarget ? { replyTo: { id: scopedReplyTarget.id, pubkey: scopedReplyTarget.pubkey } } : undefined,
       )
       setGroupDraft('')
-      setPendingAttachments([])
+      setPendingAttachments((prev) => {
+        prev.forEach(revokeAttachmentPreview)
+        return []
+      })
       if (scopedReplyTarget) setReplyTarget(null)
       requestAnimationFrame(() => inputRef.current?.focus())
     } catch (err) {
@@ -1304,12 +1761,18 @@ export function MessagesPage() {
     useNostrStore.getState().setToast('Marked all conversations read')
   }
 
-  const appendPendingAttachment = (url: string, kind: 'image' | 'video', serverLabel: string) => {
-    const cleanUrl = sanitizePublicHttpsUrl(url)
-    if (!cleanUrl) return
+  const appendPendingAttachment = (att: PendingChatAttachment) => {
+    const cleanUrl = sanitizePublicHttpsUrl(att.url)
+    if (!cleanUrl) {
+      revokeAttachmentPreview(att)
+      return
+    }
     setPendingAttachments((prev) => {
-      if (prev.some((p) => p.url === cleanUrl) || prev.length >= 4) return prev
-      return [...prev, { url: cleanUrl, kind, server: serverLabel }]
+      if (prev.some((p) => p.url === cleanUrl) || prev.length >= 4) {
+        revokeAttachmentPreview(att)
+        return prev
+      }
+      return [...prev, { ...att, url: cleanUrl }]
     })
   }
 
@@ -1319,9 +1782,12 @@ export function MessagesPage() {
       openAuthModal()
       return
     }
-    const list = Array.from(files).filter(
-      (f) => f.type.startsWith('image/') || f.type.startsWith('video/'),
-    )
+    const useEncryptedDmFile = Boolean(activePeer) && !activeGroup && e2eFilesEnabled
+    const list = useEncryptedDmFile
+      ? Array.from(files)
+      : Array.from(files).filter(
+          (f) => f.type.startsWith('image/') || f.type.startsWith('video/'),
+        )
     if (list.length === 0) {
       useNostrStore.getState().setToast('Pick an image or video to upload via Blossom')
       return
@@ -1330,20 +1796,44 @@ export function MessagesPage() {
     setMediaUploading(true)
     try {
       for (const file of list.slice(0, 3)) {
-        const res = await uploadToBlossom(
-          file,
-          file.type || 'application/octet-stream',
-          signer,
-          blossomServers,
-          fetch,
-        )
-        const hostLabel = formatBlossomHost(res.server)
-        appendPendingAttachment(
-          res.url,
-          file.type.startsWith('video/') ? 'video' : 'image',
-          hostLabel,
-        )
-        useNostrStore.getState().setToast(`Uploaded to ${hostLabel}`)
+        if (useEncryptedDmFile) {
+          const encrypted = await encryptFileForNip17(file, file.type, file.name)
+          const res = await uploadToBlossom(
+            encrypted.ciphertextBlob,
+            'application/octet-stream',
+            signer,
+            blossomServers,
+            fetch,
+          )
+          const hostLabel = formatBlossomHost(res.server)
+          const previewKind = classifySafeEncryptedPreview(encrypted.meta.mimeType)
+          const previewUrl =
+            previewKind === 'image' ? URL.createObjectURL(encrypted.plaintextBlob) : undefined
+          appendPendingAttachment({
+            url: res.url,
+            kind: previewKind,
+            server: hostLabel,
+            encryptedFile: { ...encrypted.meta, url: res.url },
+            previewUrl,
+            fileName: encrypted.meta.fileName || file.name,
+          })
+          useNostrStore.getState().setToast(formatBlossomUploadToast(res, 'Encrypted & uploaded'))
+        } else {
+          const res = await uploadToBlossom(
+            file,
+            file.type || 'application/octet-stream',
+            signer,
+            blossomServers,
+            fetch,
+          )
+          const hostLabel = formatBlossomHost(res.server)
+          appendPendingAttachment({
+            url: res.url,
+            kind: file.type.startsWith('video/') ? 'video' : 'image',
+            server: hostLabel,
+          })
+          useNostrStore.getState().setToast(formatBlossomUploadToast(res))
+        }
       }
       requestAnimationFrame(() => inputRef.current?.focus())
     } catch (err) {
@@ -1621,6 +2111,70 @@ export function MessagesPage() {
 
         {newChatOpen && activeTab !== 'groups' && (
           <div className="border-b border-fw-outline-variant bg-fw-surface-1 p-2.5 space-y-2 shrink-0">
+            <div className="grid grid-cols-2 gap-1 p-0.5 rounded-lg bg-fw-surface-0 border border-fw-outline-variant text-[11px]">
+              <button
+                type="button"
+                onClick={() => setNewChatMode('dm')}
+                className={`py-1 rounded-md font-semibold transition cursor-pointer ${
+                  newChatMode === 'dm'
+                    ? 'bg-fw-primary text-fw-on-primary'
+                    : 'text-fw-muted hover:text-fw-text'
+                }`}
+              >
+                Direct (1:1)
+              </button>
+              <button
+                type="button"
+                onClick={() => setNewChatMode('group')}
+                className={`py-1 rounded-md font-semibold transition cursor-pointer ${
+                  newChatMode === 'group'
+                    ? 'bg-fw-primary text-fw-on-primary'
+                    : 'text-fw-muted hover:text-fw-text'
+                }`}
+              >
+                Group DM
+              </button>
+            </div>
+
+            {newChatMode === 'group' && (
+              <div className="space-y-1.5">
+                <input
+                  type="text"
+                  value={groupDmSubjectDraft}
+                  onChange={(e) => setGroupDmSubjectDraft(e.target.value)}
+                  maxLength={120}
+                  placeholder="Room title (optional)…"
+                  aria-label="Encrypted group DM title"
+                  className="w-full px-2.5 py-1.5 rounded-lg bg-fw-surface-0 border border-fw-outline-variant focus:border-fw-primary text-xs text-fw-text focus:outline-none"
+                />
+                {selectedGroupPeers.length > 0 && (
+                  <div className="flex flex-wrap gap-1">
+                    {selectedGroupPeers.map((pk) => {
+                      const label = formatPeerLabel(pk, profiles[pk])
+                      return (
+                        <span
+                          key={pk}
+                          className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-full bg-fw-primary/15 border border-fw-primary/35 text-[10px] font-medium text-fw-accent-text"
+                        >
+                          <span className="max-w-[95px] truncate">{label}</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSelectedGroupPeers((prev) => prev.filter((p) => p !== pk))
+                            }
+                            aria-label={`Remove ${label}`}
+                            className="p-0.5 rounded-full hover:bg-fw-primary/25 cursor-pointer"
+                          >
+                            <X className="w-2.5 h-2.5" />
+                          </button>
+                        </span>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-fw-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
@@ -1629,31 +2183,54 @@ export function MessagesPage() {
                 onChange={(e) => setPeerQuery(e.target.value)}
                 autoComplete="off"
                 spellCheck={false}
-                placeholder="Search follow or paste npub / hex…"
+                placeholder={
+                  newChatMode === 'group'
+                    ? 'Add 2+ members (search or paste npub/hex)…'
+                    : 'Search follow or paste npub / hex…'
+                }
                 className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-fw-surface-0 border border-fw-outline-variant focus:border-fw-primary text-xs text-fw-text focus:outline-none"
                 autoFocus
               />
             </div>
-            <div className="max-h-56 overflow-y-auto divide-y divide-fw-outline-variant rounded-lg border border-fw-outline-variant bg-fw-surface-0">
+
+            <div className="max-h-52 overflow-y-auto divide-y divide-fw-outline-variant rounded-lg border border-fw-outline-variant bg-fw-surface-0">
               {pickerCandidates.length === 0 ? (
                 <div className="p-3 text-[11px] text-fw-muted text-center">
                   Paste a valid <span className="font-mono">npub1…</span>,{' '}
-                  <span className="font-mono">nprofile1…</span>, or 64-hex pubkey to start a chat.
+                  <span className="font-mono">nprofile1…</span>, or 64-hex pubkey to{' '}
+                  {newChatMode === 'group' ? 'add a member.' : 'start a chat.'}
                 </div>
               ) : (
                 pickerCandidates.map((hit) => {
                   const label = hit.display_name || hit.name || `${hit.pubkey.slice(0, 12)}…`
+                  const cleanPk = hit.pubkey.toLowerCase()
+                  const isPicked = selectedGroupPeers.includes(cleanPk)
                   return (
                     <button
                       key={hit.pubkey}
                       type="button"
                       onClick={() => {
+                        if (newChatMode === 'group') {
+                          if (cleanPk === pubkey.toLowerCase()) return
+                          setSelectedGroupPeers((prev) => {
+                            if (prev.includes(cleanPk)) {
+                              return prev.filter((p) => p !== cleanPk)
+                            }
+                            if (prev.length >= MAX_DM_GROUP_PARTICIPANTS) return prev
+                            return [...prev, cleanPk]
+                          })
+                          return
+                        }
                         setNewChatOpen(false)
                         setPeerQuery('')
                         setActiveGroupKey(null)
-                        navigate(`/chat/${hit.pubkey}`)
+                        navigate(`/chat/${encodeURIComponent(cleanPk)}`)
                       }}
-                      className="w-full px-2.5 py-2 flex items-center gap-2 hover:bg-fw-surface-2/60 text-left transition cursor-pointer"
+                      className={`w-full px-2.5 py-2 flex items-center gap-2 text-left transition cursor-pointer ${
+                        newChatMode === 'group' && isPicked
+                          ? 'bg-fw-primary/15'
+                          : 'hover:bg-fw-surface-2/60'
+                      }`}
                     >
                       <Avatar
                         src={hit.picture}
@@ -1670,11 +2247,38 @@ export function MessagesPage() {
                           </div>
                         )}
                       </div>
+                      {newChatMode === 'group' && isPicked && (
+                        <Check className="w-3.5 h-3.5 text-fw-accent-text shrink-0" />
+                      )}
                     </button>
                   )
                 })
               )}
             </div>
+
+            {newChatMode === 'group' && (
+              <button
+                type="button"
+                disabled={selectedGroupPeers.length < 2}
+                onClick={() => {
+                  const roomKey = makeDmRoomKey(selectedGroupPeers, pubkey)
+                  if (!roomKey) return
+                  const cleanSubj = groupDmSubjectDraft.replace(/\s+/g, ' ').trim().slice(0, 120)
+                  if (cleanSubj) {
+                    setPendingSubjectByRoom((prev) => ({ ...prev, [roomKey]: cleanSubj }))
+                  }
+                  setNewChatOpen(false)
+                  setPeerQuery('')
+                  setSelectedGroupPeers([])
+                  setGroupDmSubjectDraft('')
+                  setActiveGroupKey(null)
+                  navigate(`/chat/${encodeURIComponent(roomKey)}`)
+                }}
+                className="w-full py-1.5 rounded-lg bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-45 text-fw-on-primary text-xs font-semibold cursor-pointer"
+              >
+                Start encrypted group ({selectedGroupPeers.length})
+              </button>
+            )}
           </div>
         )}
 
@@ -1744,6 +2348,9 @@ export function MessagesPage() {
             ) : (
               filteredGroups.map((g) => {
                 const key = makeGroupKey(g.relay, g.id)
+                const prefKey = `group:${key}`
+                const isPinned = pinnedThreadSet.has(prefKey)
+                const isMuted = mutedThreadSet.has(prefKey)
                 const meta = groupMetadataByKey[key]
                 const title = meta?.name || g.name || g.id
                 const isSelected = activeGroupKey === key && !activePeer
@@ -1773,11 +2380,15 @@ export function MessagesPage() {
                       </div>
                     )}
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center justify-between gap-1.5">
                         <span className="text-sm font-semibold text-fw-text truncate">{title}</span>
-                        {meta?.isPrivate && (
-                          <Lock className="w-3 h-3 text-fw-warning-text shrink-0" />
-                        )}
+                        <div className="flex items-center gap-1 shrink-0">
+                          {isPinned && <Pin className="w-3 h-3 text-fw-accent-text" />}
+                          {isMuted && <BellOff className="w-3 h-3 text-fw-muted" />}
+                          {meta?.isPrivate && (
+                            <Lock className="w-3 h-3 text-fw-warning-text" />
+                          )}
+                        </div>
                       </div>
                       <p className="text-[11px] text-fw-muted truncate mt-0.5">
                         {getHostname(g.relay)} · #{g.id}
@@ -1809,18 +2420,31 @@ export function MessagesPage() {
             </div>
           ) : (
             filteredConvs.map(({ conv, unread }) => {
-              const peerProfile = profiles[conv.peerPubkey]
-              const peerName = formatPeerLabel(conv.peerPubkey, peerProfile)
+              const isGroupConv = Boolean(conv.isGroup && conv.participants?.length)
+              const participants = conv.participants ?? []
+              const firstParticipant = isGroupConv ? participants[0] : conv.peerPubkey
+              const secondParticipant = isGroupConv ? participants[1] : undefined
+              const peerProfile = profiles[firstParticipant]
+              const peerName = isGroupConv
+                ? formatGroupDmTitle(participants, profiles, conv.subject)
+                : formatPeerLabel(conv.peerPubkey, peerProfile)
               const isSelected = activePeer === conv.peerPubkey
+              const isPinned = pinnedThreadSet.has(conv.peerPubkey)
+              const isMuted = mutedThreadSet.has(conv.peerPubkey)
               const prefix =
-                conv.lastMessage.senderPubkey === pubkey.toLowerCase() ? 'You: ' : ''
+                conv.lastMessage.senderPubkey === pubkey.toLowerCase()
+                  ? 'You: '
+                  : isGroupConv
+                    ? `${formatPeerLabel(conv.lastMessage.senderPubkey, profiles[conv.lastMessage.senderPubkey]).split(' ')[0]}: `
+                    : ''
+              const lastPreview = formatDmLastMessagePreview(conv.lastMessage)
               return (
                 <button
                   key={conv.peerPubkey}
                   type="button"
                   onClick={() => {
                     setActiveGroupKey(null)
-                    navigate(`/chat/${conv.peerPubkey}`)
+                    navigate(`/chat/${encodeURIComponent(conv.peerPubkey)}`)
                   }}
                   className={`w-full px-3.5 py-3 flex items-center gap-2.5 text-left transition cursor-pointer ${
                     isSelected
@@ -1828,24 +2452,60 @@ export function MessagesPage() {
                       : 'hover:bg-fw-surface-2/60'
                   }`}
                 >
-                  <Avatar
-                    src={peerProfile?.picture}
-                    pubkey={conv.peerPubkey}
-                    name={peerName}
-                    size="md"
-                    disableHoverPreview
-                  />
+                  {isGroupConv && secondParticipant ? (
+                    <div className="relative w-10 h-10 shrink-0">
+                      <div className="absolute top-0 left-0">
+                        <Avatar
+                          src={profiles[firstParticipant]?.picture}
+                          pubkey={firstParticipant}
+                          name={formatPeerLabel(firstParticipant, profiles[firstParticipant])}
+                          size="sm"
+                          disableHoverPreview
+                        />
+                      </div>
+                      <div className="absolute bottom-0 right-0 ring-2 ring-fw-surface-0 rounded-full">
+                        <Avatar
+                          src={profiles[secondParticipant]?.picture}
+                          pubkey={secondParticipant}
+                          name={formatPeerLabel(secondParticipant, profiles[secondParticipant])}
+                          size="sm"
+                          disableHoverPreview
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <Avatar
+                      src={peerProfile?.picture}
+                      pubkey={firstParticipant}
+                      name={peerName}
+                      size="md"
+                      disableHoverPreview
+                    />
+                  )}
                   <div className="min-w-0 flex-1">
                     <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-sm font-semibold text-fw-text truncate">
-                        <EmoteText
-                          text={peerName}
-                          emojiMap={buildEmojiMapFromRecord(peerProfile?.emojis)}
-                        />
-                      </span>
-                      <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center gap-1 min-w-0">
+                        {isGroupConv && (
+                          <Users className="w-3 h-3 text-fw-accent-text shrink-0" />
+                        )}
+                        <span className="text-sm font-semibold text-fw-text truncate">
+                          <EmoteText
+                            text={peerName}
+                            emojiMap={buildEmojiMapFromRecord(peerProfile?.emojis)}
+                          />
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        {isPinned && <Pin className="w-3 h-3 text-fw-accent-text" />}
+                        {isMuted && <BellOff className="w-3 h-3 text-fw-muted" />}
                         {unread > 0 && (
-                          <span className="px-1.5 py-0.5 rounded-full bg-fw-primary text-fw-on-primary text-[10px] font-bold tabular-nums">
+                          <span
+                            className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${
+                              isMuted
+                                ? 'bg-fw-surface-3 text-fw-muted'
+                                : 'bg-fw-primary text-fw-on-primary'
+                            }`}
+                          >
                             {unread}
                           </span>
                         )}
@@ -1856,7 +2516,7 @@ export function MessagesPage() {
                     </div>
                     <p className="text-xs text-fw-muted truncate mt-0.5">
                       {prefix}
-                      {conv.lastMessage.content}
+                      {lastPreview}
                     </p>
                   </div>
                 </button>
@@ -1876,78 +2536,104 @@ export function MessagesPage() {
           <>
             {(() => {
               const gKey = makeGroupKey(activeGroup.relay, activeGroup.id)
+              const prefKey = `group:${gKey}`
               const meta = groupMetadataByKey[gKey]
               const title = meta?.name || activeGroup.name || activeGroup.id
               return (
-                <header className="px-3.5 py-2.5 border-b border-fw-outline-variant flex items-center justify-between gap-2 bg-fw-surface-0 shrink-0">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <button
-                      type="button"
-                      onClick={() => setActiveGroupKey(null)}
-                      aria-label="Back to groups"
-                      className="md:hidden p-1.5 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-3 cursor-pointer"
-                    >
-                      <ArrowLeft className="w-4 h-4" />
-                    </button>
-                    {meta?.picture ? (
-                      <img
-                        src={meta.picture}
-                        alt={title}
-                        className="w-8 h-8 rounded-full object-cover border border-fw-outline-variant shrink-0"
-                      />
-                    ) : (
-                      <div className="w-8 h-8 rounded-full bg-fw-surface-2 border border-fw-outline-variant flex items-center justify-center shrink-0">
-                        <Users className="w-4 h-4 text-fw-accent-text" />
-                      </div>
-                    )}
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <div className="text-sm font-semibold text-fw-text truncate">{title}</div>
-                        <span
-                          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-medium shrink-0 ${
-                            activeGroupConn?.status === 'connected'
-                              ? 'bg-emerald-500/15 text-emerald-300'
-                              : activeGroupConn?.status === 'error'
-                                ? 'bg-red-500/15 text-fw-error-text'
-                                : 'bg-amber-500/15 text-amber-300'
-                          }`}
-                        >
+                <>
+                  <header className="px-3.5 py-2.5 border-b border-fw-outline-variant flex items-center justify-between gap-2 bg-fw-surface-0 shrink-0">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => setActiveGroupKey(null)}
+                        aria-label="Back to groups"
+                        className="md:hidden p-1.5 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-3 cursor-pointer"
+                      >
+                        <ArrowLeft className="w-4 h-4" />
+                      </button>
+                      {meta?.picture ? (
+                        <img
+                          src={meta.picture}
+                          alt={title}
+                          className="w-8 h-8 rounded-full object-cover border border-fw-outline-variant shrink-0"
+                        />
+                      ) : (
+                        <div className="w-8 h-8 rounded-full bg-fw-surface-2 border border-fw-outline-variant flex items-center justify-center shrink-0">
+                          <Users className="w-4 h-4 text-fw-accent-text" />
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <div className="text-sm font-semibold text-fw-text truncate">{title}</div>
                           <span
-                            className={`w-1.5 h-1.5 rounded-full ${
+                            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-medium shrink-0 ${
                               activeGroupConn?.status === 'connected'
-                                ? 'bg-emerald-400'
+                                ? 'bg-emerald-500/15 text-emerald-300'
                                 : activeGroupConn?.status === 'error'
-                                  ? 'bg-red-400'
-                                  : 'bg-amber-400 animate-pulse'
+                                  ? 'bg-red-500/15 text-fw-error-text'
+                                  : 'bg-amber-500/15 text-amber-300'
                             }`}
-                          />
-                          {activeGroupConn?.status === 'connected'
-                            ? 'Connected'
-                            : activeGroupConn?.status === 'error'
-                              ? 'Unreachable'
-                              : 'Connecting…'}
-                        </span>
-                      </div>
-                      <div className="text-[10px] text-fw-muted truncate">
-                        {getHostname(activeGroup.relay)} · #{activeGroup.id}
-                        {meta?.about ? ` · ${meta.about}` : ''}
+                          >
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                activeGroupConn?.status === 'connected'
+                                  ? 'bg-emerald-400'
+                                  : activeGroupConn?.status === 'error'
+                                    ? 'bg-red-400'
+                                    : 'bg-amber-400 animate-pulse'
+                              }`}
+                            />
+                            {activeGroupConn?.status === 'connected'
+                              ? 'Connected'
+                              : activeGroupConn?.status === 'error'
+                                ? 'Unreachable'
+                                : 'Connecting…'}
+                          </span>
+                        </div>
+                        <div className="text-[10px] text-fw-muted truncate">
+                          {getHostname(activeGroup.relay)} · #{activeGroup.id}
+                          {meta?.about ? ` · ${meta.about}` : ''}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const ok = await removeGroup(gKey)
-                      if (ok) {
-                        setActiveGroupKey(null)
-                        useNostrStore.getState().setToast(`Removed ${title} from your groups`)
-                      }
-                    }}
-                    className="px-2.5 py-1 rounded-lg bg-fw-surface-1 hover:bg-red-500/20 border border-fw-outline-variant hover:border-red-500/40 text-xs text-fw-error-text cursor-pointer shrink-0"
-                  >
-                    Leave
-                  </button>
-                </header>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <ThreadHeaderControls
+                        searchOpen={threadSearchOpen}
+                        onToggleSearch={() => setThreadSearchOpen((o) => !o)}
+                        isPinned={pinnedThreadSet.has(prefKey)}
+                        onTogglePin={() => togglePinThread(prefKey)}
+                        isMuted={mutedThreadSet.has(prefKey)}
+                        onToggleMute={() => toggleMuteThread(prefKey)}
+                      />
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const ok = await removeGroup(gKey)
+                          if (ok) {
+                            setActiveGroupKey(null)
+                            useNostrStore.getState().setToast(`Removed ${title} from your groups`)
+                          }
+                        }}
+                        className="px-2.5 py-1 rounded-lg bg-fw-surface-1 hover:bg-red-500/20 border border-fw-outline-variant hover:border-red-500/40 text-xs text-fw-error-text cursor-pointer shrink-0"
+                      >
+                        Leave
+                      </button>
+                    </div>
+                  </header>
+                  {threadSearchOpen && (
+                    <ThreadSearchBar
+                      query={threadSearchQuery}
+                      onChangeQuery={setThreadSearchQuery}
+                      matchCount={threadSearchMatches.length}
+                      currentIndex={threadSearchIdx}
+                      onStep={stepThreadSearch}
+                      onClose={() => {
+                        setThreadSearchOpen(false)
+                        setThreadSearchQuery('')
+                      }}
+                    />
+                  )}
+                </>
               )
             })()}
 
@@ -2119,9 +2805,7 @@ export function MessagesPage() {
                 void handleUploadFiles(files)
               }}
               pendingAttachments={pendingAttachments}
-              onRemoveAttachment={(url) =>
-                setPendingAttachments((prev) => prev.filter((p) => p.url !== url))
-              }
+              onRemoveAttachment={removePendingAttachment}
               replyTarget={scopedReplyTarget}
               onCancelReply={() => setReplyTarget(null)}
               onOpenCloud={() => setBlossomGalleryOpen(true)}
@@ -2173,39 +2857,184 @@ export function MessagesPage() {
                 >
                   <ArrowLeft className="w-4 h-4" />
                 </button>
-                <Link to={`/p/${activePeer}`} className="shrink-0">
-                  <Avatar
-                    src={activeProfile?.picture}
-                    pubkey={activePeer}
-                    name={activePeerName}
-                    size="sm"
-                  />
-                </Link>
-                <div className="min-w-0">
-                  <Link
-                    to={`/p/${activePeer}`}
-                    className="block text-sm font-semibold text-fw-text hover:underline truncate"
-                  >
-                    <EmoteText
-                      text={activePeerName}
-                      emojiMap={buildEmojiMapFromRecord(activeProfile?.emojis)}
+                {isActiveGroupDm && activeRoomParticipants && activeRoomParticipants.length >= 2 ? (
+                  <div className="relative w-8 h-8 shrink-0">
+                    <div className="absolute top-0 left-0">
+                      <Avatar
+                        src={profiles[activeRoomParticipants[0]]?.picture}
+                        pubkey={activeRoomParticipants[0]}
+                        name={formatPeerLabel(
+                          activeRoomParticipants[0],
+                          profiles[activeRoomParticipants[0]],
+                        )}
+                        size="sm"
+                        disableHoverPreview
+                      />
+                    </div>
+                    <div className="absolute bottom-0 right-0 ring-2 ring-fw-surface-0 rounded-full">
+                      <Avatar
+                        src={profiles[activeRoomParticipants[1]]?.picture}
+                        pubkey={activeRoomParticipants[1]}
+                        name={formatPeerLabel(
+                          activeRoomParticipants[1],
+                          profiles[activeRoomParticipants[1]],
+                        )}
+                        size="sm"
+                        disableHoverPreview
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <Link to={`/p/${activePeer}`} className="shrink-0">
+                    <Avatar
+                      src={activeProfile?.picture}
+                      pubkey={activePeer}
+                      name={activePeerName}
+                      size="sm"
                     />
                   </Link>
-                  {activeProfile?.nip05 && (
-                    <span className="block text-[10px] text-fw-muted truncate">
-                      {activeProfile.nip05.replace(/^_@/, '')}
-                    </span>
+                )}
+                <div className="min-w-0">
+                  {isActiveGroupDm && activeRoomParticipants ? (
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-sm font-semibold text-fw-text truncate">
+                        {activePeerName}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRoomSubjectInput(activeGroupDmSubject)
+                          setEditingRoomSubject((o) => !o)
+                        }}
+                        title="Rename room on next message"
+                        aria-label="Edit room title"
+                        className="p-1 rounded-md text-fw-muted hover:text-fw-accent-text hover:bg-fw-surface-2 cursor-pointer shrink-0"
+                      >
+                        <Pencil className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ) : (
+                    <Link
+                      to={`/p/${activePeer}`}
+                      className="block text-sm font-semibold text-fw-text hover:underline truncate"
+                    >
+                      <EmoteText
+                        text={activePeerName}
+                        emojiMap={buildEmojiMapFromRecord(activeProfile?.emojis)}
+                      />
+                    </Link>
+                  )}
+                  {isActiveGroupDm && activeRoomParticipants ? (
+                    <button
+                      type="button"
+                      onClick={() => setShowGroupParticipants((o) => !o)}
+                      className="text-[10px] text-fw-muted hover:text-fw-accent-text inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Users className="w-3 h-3" />
+                      <span>{activeRoomParticipants.length + 1} members</span>
+                    </button>
+                  ) : (
+                    activeProfile?.nip05 && (
+                      <span className="block text-[10px] text-fw-muted truncate">
+                        {activeProfile.nip05.replace(/^_@/, '')}
+                      </span>
+                    )
                   )}
                 </div>
               </div>
-              <span
-                className="px-2 py-0.5 rounded-full bg-emerald-500/12 border border-emerald-500/30 text-[10px] font-medium text-fw-success-text inline-flex items-center gap-1 shrink-0"
-                title="Messages are verified against the authenticated NIP-17 seal pubkey"
-              >
-                <ShieldCheck className="w-3 h-3" />
-                <span>Seal verified</span>
-              </span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <ThreadHeaderControls
+                  searchOpen={threadSearchOpen}
+                  onToggleSearch={() => setThreadSearchOpen((o) => !o)}
+                  isPinned={pinnedThreadSet.has(activePeer)}
+                  onTogglePin={() => togglePinThread(activePeer)}
+                  isMuted={mutedThreadSet.has(activePeer)}
+                  onToggleMute={() => toggleMuteThread(activePeer)}
+                />
+                <span
+                  className="hidden sm:inline-flex px-2 py-0.5 rounded-full bg-emerald-500/12 border border-emerald-500/30 text-[10px] font-medium text-fw-success-text items-center gap-1 shrink-0"
+                  title="Messages are verified against the authenticated NIP-17 seal pubkey"
+                >
+                  <ShieldCheck className="w-3 h-3" />
+                  <span>Seal verified</span>
+                </span>
+              </div>
             </header>
+
+            {isActiveGroupDm && editingRoomSubject && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault()
+                  const clean = roomSubjectInput.replace(/\s+/g, ' ').trim().slice(0, 120)
+                  setPendingSubjectByRoom((prev) => ({ ...prev, [activePeer]: clean }))
+                  setEditingRoomSubject(false)
+                  useNostrStore
+                    .getState()
+                    .setToast(
+                      clean
+                        ? 'Room title queued — included on your next message'
+                        : 'Room title cleared',
+                    )
+                }}
+                className="px-3.5 py-2 border-b border-fw-outline-variant bg-fw-surface-1 flex items-center gap-2 shrink-0 text-xs"
+              >
+                <input
+                  type="text"
+                  value={roomSubjectInput}
+                  onChange={(e) => setRoomSubjectInput(e.target.value)}
+                  maxLength={120}
+                  placeholder="Room title (sent as NIP-17 subject)…"
+                  className="flex-1 min-w-0 px-2.5 py-1 rounded-lg bg-fw-surface-0 border border-fw-outline-variant focus:border-fw-primary text-xs text-fw-text focus:outline-none"
+                  autoFocus
+                />
+                <button
+                  type="submit"
+                  className="px-2.5 py-1 rounded-lg bg-fw-primary text-fw-on-primary text-xs font-semibold cursor-pointer"
+                >
+                  Apply
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditingRoomSubject(false)}
+                  className="p-1 text-fw-muted hover:text-fw-text cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </form>
+            )}
+
+            {isActiveGroupDm && showGroupParticipants && activeRoomParticipants && (
+              <div className="px-3.5 py-2 border-b border-fw-outline-variant bg-fw-surface-1 flex flex-wrap items-center gap-1.5 shrink-0">
+                {activeRoomParticipants.map((pk) => {
+                  const prof = profiles[pk]
+                  const label = formatPeerLabel(pk, prof)
+                  return (
+                    <Link
+                      key={pk}
+                      to={`/p/${pk}`}
+                      className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-fw-surface-0 hover:bg-fw-surface-2 border border-fw-outline-variant text-[11px] text-fw-text transition"
+                    >
+                      <Avatar src={prof?.picture} pubkey={pk} name={label} size="sm" disableHoverPreview />
+                      <span className="max-w-[120px] truncate">{label}</span>
+                    </Link>
+                  )
+                })}
+              </div>
+            )}
+
+            {threadSearchOpen && (
+              <ThreadSearchBar
+                query={threadSearchQuery}
+                onChangeQuery={setThreadSearchQuery}
+                matchCount={threadSearchMatches.length}
+                currentIndex={threadSearchIdx}
+                onStep={stepThreadSearch}
+                onClose={() => {
+                  setThreadSearchOpen(false)
+                  setThreadSearchQuery('')
+                }}
+              />
+            )}
 
             {activePeerBucket && activePeerBucket !== 'inbox' && (
               <div className="px-3.5 py-2 border-b border-fw-outline-variant bg-fw-surface-1 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
@@ -2274,14 +3103,29 @@ export function MessagesPage() {
                         !showDay && !showUnread,
                       )
                       const rawParent = dm.replyToId ? dmById[dm.replyToId] : undefined
+                      const senderProfile = profiles[dm.senderPubkey]
+                      const senderLabel =
+                        dm.senderPubkey.toLowerCase() === pubkey.toLowerCase()
+                          ? 'You'
+                          : isActiveGroupDm
+                            ? formatPeerLabel(dm.senderPubkey, senderProfile)
+                            : activePeerName
                       const replyParent = rawParent
                         ? {
                             id: rawParent.id,
                             authorLabel:
                               rawParent.senderPubkey.toLowerCase() === pubkey.toLowerCase()
                                 ? 'You'
-                                : activePeerName,
-                            content: rawParent.content,
+                                : isActiveGroupDm
+                                  ? formatPeerLabel(
+                                      rawParent.senderPubkey,
+                                      profiles[rawParent.senderPubkey],
+                                    )
+                                  : activePeerName,
+                            content:
+                              rawParent.kind === KIND_DM_FILE
+                                ? formatDmLastMessagePreview(rawParent)
+                                : rawParent.content,
                           }
                         : undefined
                       const reactions = aggregateChatReactions(
@@ -2308,6 +3152,9 @@ export function MessagesPage() {
                             dm={dm}
                             isMine={dm.senderPubkey.toLowerCase() === pubkey.toLowerCase()}
                             groupedWithPrev={groupedWithPrev}
+                            showSenderHeader={isActiveGroupDm}
+                            senderLabel={senderLabel}
+                            senderProfile={senderProfile}
                             replyParent={replyParent}
                             reactions={reactions}
                             highlighted={highlightedMsgId === dm.id}
@@ -2327,11 +3174,11 @@ export function MessagesPage() {
                               setReplyTarget({
                                 id: dm.id,
                                 pubkey: dm.senderPubkey,
-                                authorLabel:
-                                  dm.senderPubkey.toLowerCase() === pubkey.toLowerCase()
-                                    ? 'You'
-                                    : activePeerName,
-                                content: dm.content,
+                                authorLabel: senderLabel,
+                                content:
+                                  dm.kind === KIND_DM_FILE
+                                    ? formatDmLastMessagePreview(dm)
+                                    : dm.content,
                                 threadKey: currentThreadKey,
                               })
                               requestAnimationFrame(() => inputRef.current?.focus())
@@ -2397,9 +3244,7 @@ export function MessagesPage() {
                 void handleUploadFiles(files)
               }}
               pendingAttachments={pendingAttachments}
-              onRemoveAttachment={(url) =>
-                setPendingAttachments((prev) => prev.filter((p) => p.url !== url))
-              }
+              onRemoveAttachment={removePendingAttachment}
               replyTarget={scopedReplyTarget}
               onCancelReply={() => setReplyTarget(null)}
               onOpenCloud={() => setBlossomGalleryOpen(true)}
@@ -2410,10 +3255,17 @@ export function MessagesPage() {
               onNsecBlocked={() => setSendError(NSEC_BLOCK_MESSAGE)}
               sending={sending}
               uploading={mediaUploading}
-              placeholder="Write an encrypted message…"
+              placeholder={
+                isActiveGroupDm
+                  ? `Message ${activePeerName}…`
+                  : 'Write an encrypted message…'
+              }
               sendAriaLabel="Send encrypted message"
               expanded={composerExpanded}
               onToggleExpanded={() => setComposerExpanded((prev) => !prev)}
+              isDm
+              e2eFilesEnabled={e2eFilesEnabled}
+              onToggleE2eFiles={() => setE2eFilesEnabled((prev) => !prev)}
               textareaRef={inputRef}
               emoteBtnRef={emoteBtnRef}
             />
@@ -2560,7 +3412,11 @@ export function MessagesPage() {
         onClose={() => setBlossomGalleryOpen(false)}
         onInsertBlob={(blob) => {
           const isVideo = blob.mimeType?.toLowerCase().startsWith('video/')
-          appendPendingAttachment(blob.url, isVideo ? 'video' : 'image', formatBlossomHost(blob.server))
+          appendPendingAttachment({
+            url: blob.url,
+            kind: isVideo ? 'video' : 'image',
+            server: formatBlossomHost(blob.server),
+          })
           if (sendError) setSendError(null)
           requestAnimationFrame(() => inputRef.current?.focus())
         }}

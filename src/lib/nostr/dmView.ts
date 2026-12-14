@@ -1,7 +1,14 @@
 import * as nip19 from 'nostr-tools/nip19'
 import { verifyEvent, type Event } from 'nostr-tools/pure'
 import { isValidHex64, sanitizePublicRelayUrl } from '../sanitize'
-import { KIND_DM_RELAYS, type DecryptedDm } from './nip17'
+import {
+  isValidDmConversationKey,
+  KIND_DM_FILE,
+  KIND_DM_RELAYS,
+  parseDmRoomKey,
+  type DecryptedDm,
+} from './nip17'
+import { classifySafeEncryptedPreview } from './nip17File'
 import { evaluateWotStatus, type WotEntry } from './wot'
 
 export type DmTrustBucket = 'inbox' | 'wot' | 'requests'
@@ -11,20 +18,32 @@ export interface ChatMetaState {
   acceptedPeers: string[]
 }
 
+export interface ChatPrefsState {
+  pinnedThreads: string[]
+  mutedThreads: string[]
+}
+
 const CHAT_META_KEY_PREFIX = 'firewisp_chat_meta_v1:'
+const CHAT_PREFS_KEY_PREFIX = 'firewisp_chat_prefs_v1:'
 const MAX_ACCEPTED_PEERS = 500
 const MAX_TRACKED_READ_PEERS = 500
+const MAX_PINNED_THREADS = 200
+const MAX_MUTED_THREADS = 500
 
 export interface DmConversation {
   peerPubkey: string
   messages: DecryptedDm[]
   lastMessage: DecryptedDm
   latestAt: number
+  isGroup?: boolean
+  participants?: string[]
+  subject?: string
 }
 
 /**
- * Groups decrypted NIP-17 DMs by peer pubkey, skipping muted peers,
- * sorting messages chronologically within each thread and conversations newest-first.
+ * Groups decrypted NIP-17 DMs by conversation key (64-hex peer or canonical `room:...` group),
+ * skipping muted peers/senders, sorting messages chronologically within each thread and
+ * conversations newest-first.
  */
 export function groupDmConversations(
   dms: readonly DecryptedDm[],
@@ -37,13 +56,18 @@ export function groupDmConversations(
 
   const byPeer = new Map<string, DecryptedDm[]>()
   for (const dm of dms) {
-    const peer = dm.peerPubkey.toLowerCase()
-    if (!isValidHex64(peer) || normalizedMuted.has(peer)) continue
-    const list = byPeer.get(peer)
+    const rawPeer = dm.peerPubkey.trim().toLowerCase()
+    const roomParts = parseDmRoomKey(rawPeer)
+    const cleanPeer = roomParts ? `room:${roomParts.join(',')}` : rawPeer
+    if (!isValidDmConversationKey(cleanPeer)) continue
+    if (!roomParts && normalizedMuted.has(cleanPeer)) continue
+    if (roomParts && normalizedMuted.has(dm.senderPubkey.toLowerCase())) continue
+
+    const list = byPeer.get(cleanPeer)
     if (list) {
       list.push(dm)
     } else {
-      byPeer.set(peer, [dm])
+      byPeer.set(cleanPeer, [dm])
     }
   }
 
@@ -53,11 +77,28 @@ export function groupDmConversations(
       (a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id),
     )
     const lastMessage = sorted[sorted.length - 1]
+    const roomParts = parseDmRoomKey(peerPubkey)
+    let subject: string | undefined
+    if (roomParts) {
+      for (let i = sorted.length - 1; i >= 0; i--) {
+        if (sorted[i].subject?.trim()) {
+          subject = sorted[i].subject!.trim()
+          break
+        }
+      }
+    }
     conversations.push({
       peerPubkey,
       messages: sorted,
       lastMessage,
       latestAt: lastMessage.createdAt,
+      ...(roomParts
+        ? {
+            isGroup: true,
+            participants: roomParts,
+            ...(subject ? { subject } : {}),
+          }
+        : {}),
     })
   }
 
@@ -90,6 +131,18 @@ export function parseDmPeerInput(raw: string): string | null {
     }
   }
   return null
+}
+
+/**
+ * Parses either a canonical NIP-17 group DM route (`room:<pk1>,<pk2>,...`)
+ * or a 1-to-1 peer route (`npub1...`, `nprofile1...`, or 64-hex).
+ */
+export function parseDmConversationRoute(raw: string): string | null {
+  const clean = raw.trim()
+  if (!clean) return null
+  const roomParts = parseDmRoomKey(clean)
+  if (roomParts) return `room:${roomParts.join(',')}`
+  return parseDmPeerInput(clean)
 }
 
 /**
@@ -137,6 +190,33 @@ export function classifyDmConversation(params: {
 }): DmTrustBucket {
   const peer = params.conv.peerPubkey.toLowerCase()
   const cleanMe = params.myPubkey.trim().toLowerCase()
+
+  if (params.conv.isGroup && params.conv.participants && params.conv.participants.length > 0) {
+    if (
+      params.acceptedPeers.has(peer) ||
+      params.conv.messages.some((m) => m.senderPubkey.toLowerCase() === cleanMe) ||
+      params.conv.participants.some(
+        (pk) => params.favoritesSet.has(pk) || params.followsSet.has(pk),
+      )
+    ) {
+      return 'inbox'
+    }
+    const anyTrusted = params.conv.participants.some((pk) => {
+      const wot = evaluateWotStatus({
+        targetPubkey: pk,
+        myPubkey: cleanMe,
+        followsSet: params.followsSet,
+        favoritesSet: params.favoritesSet,
+        entries: params.wotEntries,
+        muteCounts: params.muteCounts,
+        minVouches: params.wotMinVouches,
+        collectiveMuteDownrank: params.collectiveMuteDownrank,
+        collectiveMuteThreshold: params.collectiveMuteThreshold,
+      })
+      return wot.trusted
+    })
+    return anyTrusted ? 'wot' : 'requests'
+  }
 
   if (
     params.favoritesSet.has(peer) ||
@@ -204,6 +284,13 @@ function chatMetaStorageKey(pubkey: string): string {
   return `${CHAT_META_KEY_PREFIX}${pubkey.trim().toLowerCase()}`
 }
 
+function normalizeChatMetaKey(raw: string): string | null {
+  const clean = raw.trim().toLowerCase()
+  const roomParts = parseDmRoomKey(clean)
+  if (roomParts) return `room:${roomParts.join(',')}`
+  return isValidHex64(clean) ? clean : null
+}
+
 export function loadChatMeta(pubkey: string): ChatMetaState {
   const cleanPk = pubkey.trim().toLowerCase()
   const empty: ChatMetaState = { lastReadByPeer: {}, acceptedPeers: [] }
@@ -218,8 +305,8 @@ export function loadChatMeta(pubkey: string): ChatMetaState {
     if (parsed.lastReadByPeer && typeof parsed.lastReadByPeer === 'object') {
       const entries = Object.entries(parsed.lastReadByPeer).slice(-MAX_TRACKED_READ_PEERS)
       for (const [peer, ts] of entries) {
-        const cleanPeer = peer.trim().toLowerCase()
-        if (isValidHex64(cleanPeer) && typeof ts === 'number' && Number.isFinite(ts) && ts > 0) {
+        const cleanPeer = normalizeChatMetaKey(peer)
+        if (cleanPeer && typeof ts === 'number' && Number.isFinite(ts) && ts > 0) {
           lastReadByPeer[cleanPeer] = Math.floor(ts)
         }
       }
@@ -230,8 +317,8 @@ export function loadChatMeta(pubkey: string): ChatMetaState {
           ...new Set(
             parsed.acceptedPeers
               .filter((p): p is string => typeof p === 'string')
-              .map((p) => p.trim().toLowerCase())
-              .filter((p) => isValidHex64(p)),
+              .map((p) => normalizeChatMetaKey(p))
+              .filter((p): p is string => Boolean(p)),
           ),
         ].slice(0, MAX_ACCEPTED_PEERS)
       : []
@@ -248,16 +335,16 @@ export function saveChatMeta(pubkey: string, meta: ChatMetaState): void {
   try {
     const cleanRead: Record<string, number> = {}
     for (const [peer, ts] of Object.entries(meta.lastReadByPeer).slice(-MAX_TRACKED_READ_PEERS)) {
-      const cleanPeer = peer.trim().toLowerCase()
-      if (isValidHex64(cleanPeer) && Number.isFinite(ts) && ts > 0) {
+      const cleanPeer = normalizeChatMetaKey(peer)
+      if (cleanPeer && Number.isFinite(ts) && ts > 0) {
         cleanRead[cleanPeer] = Math.floor(ts)
       }
     }
     const cleanAccepted = [
       ...new Set(
         meta.acceptedPeers
-          .map((p) => p.trim().toLowerCase())
-          .filter((p) => isValidHex64(p)),
+          .map((p) => normalizeChatMetaKey(p))
+          .filter((p): p is string => Boolean(p)),
       ),
     ].slice(0, MAX_ACCEPTED_PEERS)
     localStorage.setItem(
@@ -272,11 +359,92 @@ export function saveChatMeta(pubkey: string, meta: ChatMetaState): void {
   }
 }
 
+function chatPrefsStorageKey(pubkey: string): string {
+  return `${CHAT_PREFS_KEY_PREFIX}${pubkey.trim().toLowerCase()}`
+}
+
+export function normalizeThreadPrefKey(raw: string): string | null {
+  const clean = raw.trim()
+  if (!clean || clean.length > 2_000) return null
+  const lower = clean.toLowerCase()
+  const roomParts = parseDmRoomKey(lower)
+  if (roomParts) return `room:${roomParts.join(',')}`
+  if (isValidHex64(lower)) return lower
+  if (clean.startsWith('group:') && clean.length > 6 && clean.length <= 256) {
+    return clean
+  }
+  return null
+}
+
+function sanitizeThreadPrefList(raw: unknown, maxLen: number): string[] {
+  if (!Array.isArray(raw)) return []
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const item of raw) {
+    if (typeof item !== 'string') continue
+    const clean = normalizeThreadPrefKey(item)
+    if (!clean || seen.has(clean)) continue
+    seen.add(clean)
+    out.push(clean)
+    if (out.length >= maxLen) break
+  }
+  return out
+}
+
+export function loadChatPrefs(pubkey: string): ChatPrefsState {
+  const cleanPk = pubkey.trim().toLowerCase()
+  const empty: ChatPrefsState = { pinnedThreads: [], mutedThreads: [] }
+  if (!isValidHex64(cleanPk) || typeof localStorage === 'undefined') return empty
+  try {
+    const raw = localStorage.getItem(chatPrefsStorageKey(cleanPk))
+    if (!raw) return empty
+    const parsed = JSON.parse(raw) as Partial<ChatPrefsState> | null
+    if (!parsed || typeof parsed !== 'object') return empty
+    return {
+      pinnedThreads: sanitizeThreadPrefList(parsed.pinnedThreads, MAX_PINNED_THREADS),
+      mutedThreads: sanitizeThreadPrefList(parsed.mutedThreads, MAX_MUTED_THREADS),
+    }
+  } catch {
+    return empty
+  }
+}
+
+export function saveChatPrefs(pubkey: string, prefs: ChatPrefsState): void {
+  const cleanPk = pubkey.trim().toLowerCase()
+  if (!isValidHex64(cleanPk) || typeof localStorage === 'undefined') return
+  try {
+    const cleanPrefs: ChatPrefsState = {
+      pinnedThreads: sanitizeThreadPrefList(prefs.pinnedThreads, MAX_PINNED_THREADS),
+      mutedThreads: sanitizeThreadPrefList(prefs.mutedThreads, MAX_MUTED_THREADS),
+    }
+    localStorage.setItem(chatPrefsStorageKey(cleanPk), JSON.stringify(cleanPrefs))
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('fw-chat-meta-updated'))
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function clearChatPrefs(pubkey: string): void {
+  const cleanPk = pubkey.trim().toLowerCase()
+  if (!isValidHex64(cleanPk) || typeof localStorage === 'undefined') return
+  try {
+    localStorage.removeItem(chatPrefsStorageKey(cleanPk))
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('fw-chat-meta-updated'))
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function clearChatMeta(pubkey: string): void {
   const cleanPk = pubkey.trim().toLowerCase()
   if (!isValidHex64(cleanPk) || typeof localStorage === 'undefined') return
   try {
     localStorage.removeItem(chatMetaStorageKey(cleanPk))
+    localStorage.removeItem(chatPrefsStorageKey(cleanPk))
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('fw-chat-meta-updated'))
     }
@@ -290,7 +458,9 @@ export function clearAllChatMeta(): void {
   try {
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const k = localStorage.key(i)
-      if (k && k.startsWith(CHAT_META_KEY_PREFIX)) localStorage.removeItem(k)
+      if (k && (k.startsWith(CHAT_META_KEY_PREFIX) || k.startsWith(CHAT_PREFS_KEY_PREFIX))) {
+        localStorage.removeItem(k)
+      }
     }
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('fw-chat-meta-updated'))
@@ -298,6 +468,33 @@ export function clearAllChatMeta(): void {
   } catch {
     // ignore storage errors
   }
+}
+
+export function formatDmLastMessagePreview(dm: DecryptedDm): string {
+  if (dm.kind === KIND_DM_FILE && dm.encryptedFile) {
+    const kind = classifySafeEncryptedPreview(dm.encryptedFile.mimeType)
+    if (kind === 'image') return '🔒 Encrypted image'
+    if (kind === 'video') return '🔒 Encrypted video'
+    if (kind === 'audio') return '🔒 Encrypted audio'
+    return dm.encryptedFile.fileName ? `🔒 ${dm.encryptedFile.fileName}` : '🔒 Encrypted file'
+  }
+  return dm.content
+}
+
+export function formatGroupDmTitle(
+  participants: readonly string[],
+  profiles: Readonly<Record<string, { name?: string; display_name?: string } | undefined>>,
+  subject?: string,
+): string {
+  const cleanSubject = subject?.trim()
+  if (cleanSubject) return cleanSubject
+  const names = participants.slice(0, 3).map((pk) => {
+    const prof = profiles[pk.toLowerCase()]
+    return prof?.display_name?.trim() || prof?.name?.trim() || pk.slice(0, 8)
+  })
+  const overflow = participants.length - names.length
+  if (overflow > 0) return `${names.join(', ')} +${overflow}`
+  return names.join(', ') || 'Encrypted Group'
 }
 
 export interface ChatContactItem {

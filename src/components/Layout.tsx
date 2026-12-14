@@ -34,7 +34,12 @@ import {
 } from '../lib/constants'
 import { isIosDevice } from '../lib/mediaAudio'
 import { useT } from '../lib/i18n'
-import { countUnreadMessages, groupDmConversations, loadChatMeta } from '../lib/nostr/dmView'
+import {
+  countUnreadMessages,
+  groupDmConversations,
+  loadChatMeta,
+  loadChatPrefs,
+} from '../lib/nostr/dmView'
 import { FAVORITES_LIST_DTAG } from '../lib/nostr/followSets'
 import { filterActiveLiveStreams } from '../lib/nostr/nip53'
 import { isUserStatusActive } from '../lib/nostr/nip38'
@@ -450,9 +455,12 @@ export function Layout({ children }: { children: ReactNode }) {
     void chatMetaTick
     const muted = new Set([...mutedPubkeys, ...privateMutedPubkeys].map((p) => p.toLowerCase()))
     const meta = loadChatMeta(pubkey)
+    const prefs = loadChatPrefs(pubkey)
+    const mutedThreads = new Set(prefs.mutedThreads)
     const convs = groupDmConversations(dms, muted)
     let total = 0
     for (const c of convs) {
+      if (mutedThreads.has(c.peerPubkey)) continue
       total += countUnreadMessages(c, pubkey, meta.lastReadByPeer[c.peerPubkey] ?? 0)
     }
     return total

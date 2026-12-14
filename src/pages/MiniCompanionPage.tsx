@@ -24,10 +24,14 @@ import { formatChatTime, formatCompactCount, formatRelativeTime } from '../lib/f
 import { extractReplyRefs } from '../lib/nostr/content'
 import {
   countUnreadMessages,
+  formatDmLastMessagePreview,
+  formatGroupDmTitle,
   groupDmConversations,
   loadChatMeta,
+  loadChatPrefs,
   saveChatMeta,
   type ChatMetaState,
+  type ChatPrefsState,
 } from '../lib/nostr/dmView'
 import {
   encodeLiveNaddr,
@@ -100,6 +104,9 @@ export function MiniCompanionPage() {
   const [chatMeta, setChatMeta] = useState<ChatMetaState>(() =>
     pubkey ? loadChatMeta(pubkey) : { lastReadByPeer: {}, acceptedPeers: [] },
   )
+  const [chatPrefs, setChatPrefs] = useState<ChatPrefsState>(() =>
+    pubkey ? loadChatPrefs(pubkey) : { pinnedThreads: [], mutedThreads: [] },
+  )
   const dmEndRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -109,10 +116,22 @@ export function MiniCompanionPage() {
     setComposeOpen(false)
     if (pubkey) {
       setChatMeta(loadChatMeta(pubkey))
+      setChatPrefs(loadChatPrefs(pubkey))
     } else {
       setChatMeta({ lastReadByPeer: {}, acceptedPeers: [] })
+      setChatPrefs({ pinnedThreads: [], mutedThreads: [] })
       setFeedSource('trending')
     }
+  }, [pubkey])
+
+  useEffect(() => {
+    if (!pubkey || typeof window === 'undefined') return
+    const syncPrefs = () => {
+      setChatMeta(loadChatMeta(pubkey))
+      setChatPrefs(loadChatPrefs(pubkey))
+    }
+    window.addEventListener('fw-chat-meta-updated', syncPrefs)
+    return () => window.removeEventListener('fw-chat-meta-updated', syncPrefs)
   }, [pubkey])
 
   const followSet = useMemo(() => new Set(follows.map((f) => f.toLowerCase())), [follows])
@@ -182,12 +201,14 @@ export function MiniCompanionPage() {
 
   const unreadDmCount = useMemo(() => {
     if (!pubkey) return 0
+    const mutedThreads = new Set(chatPrefs.mutedThreads)
     let total = 0
     for (const conv of conversations) {
+      if (mutedThreads.has(conv.peerPubkey)) continue
       total += countUnreadMessages(conv, pubkey, chatMeta.lastReadByPeer[conv.peerPubkey] ?? 0)
     }
     return total
-  }, [pubkey, conversations, chatMeta.lastReadByPeer])
+  }, [pubkey, conversations, chatMeta.lastReadByPeer, chatPrefs.mutedThreads])
 
   const activeConversation = useMemo(
     () =>
@@ -556,8 +577,19 @@ export function MiniCompanionPage() {
             ) : activeChatPeer ? (
               <>
                 {(() => {
-                  const prof = profiles[activeChatPeer]
-                  const label = prof?.display_name || prof?.name || `${activeChatPeer.slice(0, 12)}…`
+                  const firstParticipant =
+                    activeConversation?.isGroup && activeConversation.participants?.[0]
+                      ? activeConversation.participants[0]
+                      : activeChatPeer
+                  const prof = profiles[firstParticipant]
+                  const label =
+                    activeConversation?.isGroup && activeConversation.participants?.length
+                      ? formatGroupDmTitle(
+                          activeConversation.participants,
+                          profiles,
+                          activeConversation.subject,
+                        )
+                      : prof?.display_name || prof?.name || `${activeChatPeer.slice(0, 12)}…`
                   return (
                     <div className="px-3 py-2 border-b border-fw-outline-variant bg-fw-surface-1 flex items-center justify-between gap-2 shrink-0">
                       <button
@@ -572,10 +604,10 @@ export function MiniCompanionPage() {
                         <ArrowLeft className="w-4 h-4" />
                       </button>
                       <Link
-                        to={`/chat/${activeChatPeer}`}
+                        to={`/chat/${encodeURIComponent(activeChatPeer)}`}
                         className="flex items-center gap-2 min-w-0 flex-1 hover:underline"
                       >
-                        <Avatar src={prof?.picture} pubkey={activeChatPeer} name={label} size="sm" disableHoverPreview />
+                        <Avatar src={prof?.picture} pubkey={firstParticipant} name={label} size="sm" disableHoverPreview />
                         <span className="text-xs font-semibold truncate">{label}</span>
                       </Link>
                     </div>
@@ -584,6 +616,7 @@ export function MiniCompanionPage() {
                 <div className="flex-1 overflow-y-auto p-3 space-y-2 min-h-0">
                   {(activeConversation?.messages ?? []).map((dm) => {
                     const isMine = dm.senderPubkey.toLowerCase() === pubkey.toLowerCase()
+                    const displayBody = formatDmLastMessagePreview(dm)
                     return (
                       <div key={dm.id} className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}>
                         <div
@@ -595,7 +628,7 @@ export function MiniCompanionPage() {
                         >
                           <div className="whitespace-pre-wrap break-words leading-relaxed">
                             <EmoteText
-                              text={dm.content}
+                              text={displayBody}
                               emojiMap={buildEmojiMapFromRecord(profiles[dm.senderPubkey]?.emojis)}
                             />
                           </div>
@@ -650,8 +683,14 @@ export function MiniCompanionPage() {
             ) : (
               <div className="divide-y divide-fw-outline-variant">
                 {conversations.map((conv) => {
-                  const prof = profiles[conv.peerPubkey]
-                  const label = prof?.display_name || prof?.name || `${conv.peerPubkey.slice(0, 12)}…`
+                  const firstParticipant =
+                    conv.isGroup && conv.participants?.[0] ? conv.participants[0] : conv.peerPubkey
+                  const prof = profiles[firstParticipant]
+                  const label =
+                    conv.isGroup && conv.participants?.length
+                      ? formatGroupDmTitle(conv.participants, profiles, conv.subject)
+                      : prof?.display_name || prof?.name || `${conv.peerPubkey.slice(0, 12)}…`
+                  const isMuted = chatPrefs.mutedThreads.includes(conv.peerPubkey)
                   const unread = countUnreadMessages(
                     conv,
                     pubkey,
@@ -664,17 +703,25 @@ export function MiniCompanionPage() {
                       onClick={() => setActiveChatPeer(conv.peerPubkey)}
                       className="w-full px-3.5 py-2.5 flex items-center gap-2.5 text-left hover:bg-fw-surface-1 transition cursor-pointer"
                     >
-                      <Avatar src={prof?.picture} pubkey={conv.peerPubkey} name={label} size="sm" disableHoverPreview />
+                      <Avatar src={prof?.picture} pubkey={firstParticipant} name={label} size="sm" disableHoverPreview />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2 text-xs">
                           <span className="font-semibold text-fw-text truncate">{label}</span>
                           {unread > 0 && (
-                            <span className="px-1.5 py-0.5 rounded-full bg-fw-primary text-fw-on-primary text-[9px] font-bold tabular-nums">
+                            <span
+                              className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold tabular-nums ${
+                                isMuted
+                                  ? 'bg-fw-surface-3 text-fw-muted'
+                                  : 'bg-fw-primary text-fw-on-primary'
+                              }`}
+                            >
                               {unread}
                             </span>
                           )}
                         </div>
-                        <p className="text-[11px] text-fw-muted truncate">{conv.lastMessage.content}</p>
+                        <p className="text-[11px] text-fw-muted truncate">
+                          {formatDmLastMessagePreview(conv.lastMessage)}
+                        </p>
                       </div>
                     </button>
                   )

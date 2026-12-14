@@ -16,6 +16,19 @@ export interface BlossomUploadResult {
   size: number
   type: string
   server: string
+  fallbackFrom?: {
+    server: string
+    host: string
+    reason: string
+  }
+}
+
+export function formatBlossomUploadToast(res: BlossomUploadResult, verb = 'Uploaded'): string {
+  const host = formatBlossomHost(res.server)
+  if (res.fallbackFrom) {
+    return `${res.fallbackFrom.host} failed (${res.fallbackFrom.reason}) — ${verb.toLowerCase()} to ${host}`
+  }
+  return `${verb} to ${host}`
 }
 
 export interface BlossomUploadProgress {
@@ -209,10 +222,19 @@ export async function uploadToBlossom(
   const hash = await sha256Hex(buffer)
   const candidates = buildCandidateServers(userServers)
   const isMediaEndpointEligible = effectiveMime.startsWith('image/') || effectiveMime.startsWith('video/')
+  const primaryServer = candidates[0]
+  let primaryError: string | null = null
 
   let lastError: Error = new Error('No Blossom servers available')
   // Cache BUD-11 auth headers per action across fallback servers (avoids repeated NIP-07/Bunker prompts)
   const authHeaderCache = new Map<'media' | 'upload', string>()
+
+  const recordFailure = (server: string, reason: string) => {
+    lastError = new Error(reason)
+    if (server === primaryServer) {
+      primaryError = reason.startsWith(server) ? reason.slice(server.length) : reason
+    }
+  }
 
   for (const server of candidates) {
     // Try BUD-05 /media first for images/videos, then fall back to BUD-02 /upload.
@@ -248,7 +270,7 @@ export async function uploadToBlossom(
         })
         if (!resp.ok) {
           const reason = resp.headers.get('X-Reason') || resp.statusText || `HTTP ${resp.status}`
-          lastError = new Error(`${server}${ep.path}: ${reason}`)
+          recordFailure(server, `${server}${ep.path}: ${reason}`)
           continue
         }
 
@@ -260,7 +282,7 @@ export async function uploadToBlossom(
         }
         const safeUrl = sanitizePublicHttpsUrl(data.url)
         if (!safeUrl) {
-          lastError = new Error(`${server} returned an unsafe, cleartext, or private URL`)
+          recordFailure(server, `${server} returned an unsafe, cleartext, or private URL`)
           continue
         }
 
@@ -268,11 +290,11 @@ export async function uploadToBlossom(
         // For /media (server-side EXIF stripping / transcoding), validate 64-hex if returned.
         const returnedHash = (data.sha256 || '').trim().toLowerCase()
         if (returnedHash && !isValidHex64(returnedHash)) {
-          lastError = new Error(`${server} returned invalid SHA-256 descriptor`)
+          recordFailure(server, `${server} returned invalid SHA-256 descriptor`)
           continue
         }
         if (ep.path === '/upload' && returnedHash && returnedHash !== hash) {
-          lastError = new Error(`${server} returned mismatched SHA-256 descriptor`)
+          recordFailure(server, `${server} returned mismatched SHA-256 descriptor`)
           continue
         }
 
@@ -282,9 +304,20 @@ export async function uploadToBlossom(
           size: typeof data.size === 'number' ? data.size : effectiveBlob.size,
           type: data.type || effectiveMime || 'application/octet-stream',
           server,
+          ...(primaryServer && server !== primaryServer
+            ? {
+                fallbackFrom: {
+                  server: primaryServer,
+                  host: formatBlossomHost(primaryServer),
+                  reason: primaryError || 'upload failed',
+                },
+              }
+            : {}),
         }
       } catch (err) {
-        lastError = err instanceof Error ? err : new Error(String(err))
+        const msg = err instanceof Error ? err.message : String(err)
+        recordFailure(server, `${ep.path}: ${msg}`)
+        lastError = err instanceof Error ? err : new Error(msg)
       }
     }
   }

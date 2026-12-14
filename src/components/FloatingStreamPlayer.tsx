@@ -28,6 +28,7 @@ import {
   buildCandidateServers,
   buildImetaTag,
   formatBlossomHost,
+  formatBlossomUploadToast,
   uploadToBlossom,
   type BlossomUploadResult,
 } from '../lib/nostr/blossom'
@@ -953,7 +954,7 @@ function FloatingMiniWindow({
           ({ host }) => setUploadingHost(host),
         )
         setAttachments((prev) => [...prev, res])
-        useNostrStore.getState().setToast(`Uploaded to ${formatBlossomHost(res.server)}`)
+        useNostrStore.getState().setToast(formatBlossomUploadToast(res))
       }
     } catch (err) {
       useNostrStore

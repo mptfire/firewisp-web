@@ -113,11 +113,16 @@ import {
 import { fetchGlobalTrendingEvents, mergeTrendingNotes } from '../nostr/trending'
 import {
   createGiftWrappedDm,
+  createGiftWrappedDmFile,
   createGiftWrappedDmReaction,
+  createGiftWrappedGroupDm,
+  createGiftWrappedGroupDmReaction,
   KIND_DM_RELAYS,
+  parseDmRoomKey,
   unwrapGiftWrapPayload,
   type DecryptedDm,
   type DecryptedDmReaction,
+  type Nip17EncryptedFileMeta,
 } from '../nostr/nip17'
 import { createScopedRelayAuthHandler } from '../nostr/nip42'
 import { extractDmRelayUrls } from '../nostr/dmView'
@@ -436,12 +441,17 @@ export interface NostrState {
     publishedCount: number
   }>
   sendDm: (
-    recipientPubkey: string,
+    recipientPubkeyOrRoom: string,
     plaintext: string,
-    opts?: { replyToId?: string },
+    opts?: { replyToId?: string; subject?: string },
+  ) => Promise<DecryptedDm>
+  sendDmFile: (
+    recipientPubkeyOrRoom: string,
+    fileMeta: Nip17EncryptedFileMeta,
+    opts?: { replyToId?: string; subject?: string },
   ) => Promise<DecryptedDm>
   sendDmReaction: (
-    recipientPubkey: string,
+    recipientPubkeyOrRoom: string,
     targetMessageId: string,
     emoji: string,
     emojiUrl?: string,
@@ -975,28 +985,45 @@ function filterAllFeedSlices(
   return patch
 }
 
-async function resolveDmPublishTargets(params: {
-  cleanRecipient: string
+function resolveDmTargetPubkeys(targetKey: string): string[] {
+  const roomParts = parseDmRoomKey(targetKey)
+  if (roomParts) return roomParts
+  if (isValidHex64(targetKey)) return [targetKey.toLowerCase()]
+  throw new Error('Invalid recipient pubkey')
+}
+
+async function resolveDmPublishTargetsForRecipients(params: {
+  cleanRecipients: readonly string[]
   myPubkey: string
   userWriteRelays: string[]
   userReadRelays: string[]
   userDmRelays: string[]
   relayLists: Record<string, CachedRelayList>
   setUserDmRelays: (relays: string[]) => void
-}): Promise<{ recipientRelays: string[]; selfTargets: string[]; ownDmRelays: string[] }> {
+}): Promise<{
+  relaysByRecipient: Record<string, string[]>
+  selfTargets: string[]
+  ownDmRelays: string[]
+  writeRelays: string[]
+}> {
   const settings = useSettingsStore.getState()
   const writeRelays = [...new Set([...settings.getWriteRelays(), ...params.userWriteRelays])]
   const readRelays = [...new Set([...settings.getReadRelays(), ...params.userReadRelays])].slice(0, 6)
-
-  let recipientRelays: string[] = []
+  const recipients = [...new Set(params.cleanRecipients.map((p) => p.toLowerCase()))]
+  const relaysByRecipient: Record<string, string[]> = {}
   let ownDmRelays = params.userDmRelays
-  if (!settings.strictRelayOnly) {
+
+  if (!settings.strictRelayOnly && recipients.length > 0) {
     try {
       const [recipientEvents, selfEvents] = await Promise.all([
         nostrPool
           .query(
             readRelays,
-            { kinds: [KIND_DM_RELAYS], authors: [params.cleanRecipient], limit: 2 },
+            {
+              kinds: [KIND_DM_RELAYS],
+              authors: recipients,
+              limit: Math.max(2, recipients.length * 2),
+            },
             2500,
           )
           .catch(() => [] as Event[]),
@@ -1006,34 +1033,64 @@ async function resolveDmPublishTargets(params: {
               .query(readRelays, { kinds: [KIND_DM_RELAYS], authors: [params.myPubkey], limit: 2 }, 2500)
               .catch(() => [] as Event[]),
       ])
-      const resolvedRecipient = extractDmRelayUrls(recipientEvents)
-      if (resolvedRecipient.length > 0) {
-        recipientRelays = resolvedRecipient
-      } else {
-        let nip65: CachedRelayList | null = params.relayLists[params.cleanRecipient] ?? null
-        if (!nip65) {
-          const nip65Events = await nostrPool
-            .query(readRelays, { kinds: [10002], authors: [params.cleanRecipient], limit: 2 }, 2500)
-            .catch(() => [] as Event[])
-          const latestNip65 = pickLatestReplaceable(
-            nip65Events.filter(
-              (ev) => ev.kind === 10002 && ev.pubkey.toLowerCase() === params.cleanRecipient,
-            ),
-          )
-          if (latestNip65) {
-            nip65 = parseNip65RelayListEvent(latestNip65)
-          }
+
+      const eventsByAuthor: Record<string, Event[]> = {}
+      for (const ev of recipientEvents) {
+        const pk = ev.pubkey.toLowerCase()
+        if (!eventsByAuthor[pk]) eventsByAuthor[pk] = []
+        eventsByAuthor[pk].push(ev)
+      }
+
+      const missingNip65Authors: string[] = []
+      for (const pk of recipients) {
+        const resolved = extractDmRelayUrls(eventsByAuthor[pk] ?? [])
+        if (resolved.length > 0) {
+          relaysByRecipient[pk] = resolved
+          continue
         }
-        if (nip65) {
-          const candidates = [...nip65.read, ...nip65.write]
+        const cached = params.relayLists[pk]
+        if (cached) {
+          const candidates = [...cached.read, ...cached.write]
             .map((u) => sanitizePublicRelayUrl(u))
             .filter((u): u is string => Boolean(u))
           const deduped = [...new Set(candidates)].slice(0, 6)
           if (deduped.length > 0) {
-            recipientRelays = deduped
+            relaysByRecipient[pk] = deduped
+            continue
+          }
+        }
+        missingNip65Authors.push(pk)
+      }
+
+      if (missingNip65Authors.length > 0) {
+        const nip65Events = await nostrPool
+          .query(
+            readRelays,
+            {
+              kinds: [10002],
+              authors: missingNip65Authors,
+              limit: Math.max(2, missingNip65Authors.length * 2),
+            },
+            2500,
+          )
+          .catch(() => [] as Event[])
+        for (const pk of missingNip65Authors) {
+          const latestNip65 = pickLatestReplaceable(
+            nip65Events.filter((ev) => ev.kind === 10002 && ev.pubkey.toLowerCase() === pk),
+          )
+          if (!latestNip65) continue
+          const parsed = parseNip65RelayListEvent(latestNip65)
+          if (!parsed) continue
+          const candidates = [...parsed.read, ...parsed.write]
+            .map((u) => sanitizePublicRelayUrl(u))
+            .filter((u): u is string => Boolean(u))
+          const deduped = [...new Set(candidates)].slice(0, 6)
+          if (deduped.length > 0) {
+            relaysByRecipient[pk] = deduped
           }
         }
       }
+
       if (ownDmRelays.length === 0 && selfEvents.length > 0) {
         const resolvedOwn = extractDmRelayUrls(selfEvents)
         if (resolvedOwn.length > 0) {
@@ -1045,14 +1102,59 @@ async function resolveDmPublishTargets(params: {
       // Fallback cleanly to writeRelays
     }
   }
-  if (recipientRelays.length === 0) {
-    recipientRelays = writeRelays
+
+  for (const pk of recipients) {
+    if (!relaysByRecipient[pk] || relaysByRecipient[pk].length === 0) {
+      relaysByRecipient[pk] = writeRelays
+    }
   }
   const selfTargets = settings.strictRelayOnly
     ? [...new Set(writeRelays)].slice(0, 10)
     : [...new Set([...writeRelays, ...ownDmRelays])].slice(0, 10)
 
-  return { recipientRelays, selfTargets, ownDmRelays }
+  return { relaysByRecipient, selfTargets, ownDmRelays, writeRelays }
+}
+
+async function publishWrappedDmEvents(params: {
+  recipientWraps: ReadonlyArray<{ pubkey: string; wrap: Event }>
+  selfWrap: Event
+  relaysByRecipient: Record<string, string[]>
+  writeRelays: string[]
+  selfTargets: string[]
+  ownDmRelays: string[]
+  signer: Parameters<typeof createScopedRelayAuthHandler>[0]['signer']
+  fast?: boolean
+  errorMessage: string
+}): Promise<void> {
+  const selfDmOnAuth =
+    params.ownDmRelays.length > 0
+      ? createScopedRelayAuthHandler({
+          allowedRelays: params.ownDmRelays,
+          signer: params.signer,
+          getActivePubkey: () => useAuthStore.getState().pubkey,
+        })
+      : undefined
+  const recipientOpts = params.fast ? { fast: true } : undefined
+  const selfOpts =
+    params.fast && selfDmOnAuth
+      ? { fast: true, onauth: selfDmOnAuth }
+      : selfDmOnAuth
+        ? { onauth: selfDmOnAuth }
+        : params.fast
+          ? { fast: true }
+          : undefined
+
+  // Never send NIP-42 AUTH (onauth) to recipient DM relays; selfTargets receives scoped auth only for ownDmRelays.
+  const recipientPromises = params.recipientWraps.map(({ pubkey, wrap }) =>
+    nostrPool.publish(params.relaysByRecipient[pubkey] ?? params.writeRelays, wrap, recipientOpts),
+  )
+  const [recipientResults] = await Promise.all([
+    Promise.all(recipientPromises),
+    nostrPool.publish(params.selfTargets, params.selfWrap, selfOpts),
+  ])
+  if (!recipientResults.some((batch) => batch.some((r) => r.ok))) {
+    throw new Error(params.errorMessage)
+  }
 }
 
 export const useNostrStore = create<NostrState>((set, get) => ({
@@ -5780,14 +5882,12 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     return { okCount, totalRelays: targets.length, publishedCount: cleanServers.length }
   },
 
-  sendDm: async (recipientPubkey, plaintext, opts) => {
+  sendDm: async (recipientPubkeyOrRoom, plaintext, opts) => {
     const signer = useAuthStore.getState().signer
     if (!signer?.canEncrypt) {
       throw new Error('Your sign-in method does not support NIP-44 encrypted DMs')
     }
-    if (!isValidHex64(recipientPubkey)) {
-      throw new Error('Invalid recipient pubkey')
-    }
+    const cleanRecipients = resolveDmTargetPubkeys(recipientPubkeyOrRoom)
     const cleanText = plaintext.trim()
     if (!cleanText) {
       throw new Error('Message cannot be empty')
@@ -5795,47 +5895,53 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     if (containsNsecSecret(cleanText)) {
       throw new Error(NSEC_BLOCK_MESSAGE)
     }
-    const cleanRecipient = recipientPubkey.toLowerCase()
     const myPubkey = signer.pubkey.toLowerCase()
     const emojiTags: string[][] = []
     appendNip30EmojiTags(cleanText, emojiTags, get().userEmojiLookup)
-    const { recipientWrap, selfWrap, dm } = await createGiftWrappedDm(
-      signer,
-      cleanRecipient,
-      cleanText,
-      {
+
+    let recipientWraps: Array<{ pubkey: string; wrap: Event }>
+    let selfWrap: Event
+    let dm: DecryptedDm
+    if (cleanRecipients.length >= 2) {
+      const wrapped = await createGiftWrappedGroupDm(signer, cleanRecipients, cleanText, {
         replyToId: opts?.replyToId,
+        subject: opts?.subject,
         extraTags: emojiTags,
-      },
-    )
-    const { recipientRelays, selfTargets, ownDmRelays } = await resolveDmPublishTargets({
-      cleanRecipient,
-      myPubkey,
-      userWriteRelays: get().userWriteRelays,
-      userReadRelays: get().userReadRelays,
-      userDmRelays: get().userDmRelays,
-      relayLists: get().relayLists,
-      setUserDmRelays: (relays) => set({ userDmRelays: relays }),
-    })
-    const selfDmOnAuth =
-      ownDmRelays.length > 0
-        ? createScopedRelayAuthHandler({
-            allowedRelays: ownDmRelays,
-            signer,
-            getActivePubkey: () => useAuthStore.getState().pubkey,
-          })
-        : undefined
-    const [recipientResults] = await Promise.all([
-      nostrPool.publish(recipientRelays, recipientWrap),
-      nostrPool.publish(
-        selfTargets,
-        selfWrap,
-        selfDmOnAuth ? { onauth: selfDmOnAuth } : undefined,
-      ),
-    ])
-    if (!recipientResults.some((r) => r.ok)) {
-      throw new Error('Could not deliver encrypted message to any relay')
+      })
+      recipientWraps = wrapped.recipientWraps
+      selfWrap = wrapped.selfWrap
+      dm = wrapped.dm
+    } else {
+      const wrapped = await createGiftWrappedDm(signer, cleanRecipients[0], cleanText, {
+        replyToId: opts?.replyToId,
+        subject: opts?.subject,
+        extraTags: emojiTags,
+      })
+      recipientWraps = [{ pubkey: cleanRecipients[0], wrap: wrapped.recipientWrap }]
+      selfWrap = wrapped.selfWrap
+      dm = wrapped.dm
     }
+
+    const { relaysByRecipient, selfTargets, ownDmRelays, writeRelays } =
+      await resolveDmPublishTargetsForRecipients({
+        cleanRecipients,
+        myPubkey,
+        userWriteRelays: get().userWriteRelays,
+        userReadRelays: get().userReadRelays,
+        userDmRelays: get().userDmRelays,
+        relayLists: get().relayLists,
+        setUserDmRelays: (relays) => set({ userDmRelays: relays }),
+      })
+    await publishWrappedDmEvents({
+      recipientWraps,
+      selfWrap,
+      relaysByRecipient,
+      writeRelays,
+      selfTargets,
+      ownDmRelays,
+      signer,
+      errorMessage: 'Could not deliver encrypted message to any relay',
+    })
     seenDmWraps.add(selfWrap.id)
     set((s) => {
       if (s.dms.some((existing) => existing.id === dm.id)) return s
@@ -5846,51 +5952,108 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     return dm
   },
 
-  sendDmReaction: async (recipientPubkey, targetMessageId, emoji, emojiUrl) => {
+  sendDmFile: async (recipientPubkeyOrRoom, fileMeta, opts) => {
+    const signer = useAuthStore.getState().signer
+    if (!signer?.canEncrypt || !signer.canSign) {
+      throw new Error('Your sign-in method does not support NIP-44 encrypted files')
+    }
+    const cleanRecipients = resolveDmTargetPubkeys(recipientPubkeyOrRoom)
+    const myPubkey = signer.pubkey.toLowerCase()
+    const { recipientWraps, selfWrap, dm } = await createGiftWrappedDmFile(
+      signer,
+      cleanRecipients,
+      fileMeta,
+      {
+        replyToId: opts?.replyToId,
+        subject: opts?.subject,
+      },
+    )
+    const { relaysByRecipient, selfTargets, ownDmRelays, writeRelays } =
+      await resolveDmPublishTargetsForRecipients({
+        cleanRecipients,
+        myPubkey,
+        userWriteRelays: get().userWriteRelays,
+        userReadRelays: get().userReadRelays,
+        userDmRelays: get().userDmRelays,
+        relayLists: get().relayLists,
+        setUserDmRelays: (relays) => set({ userDmRelays: relays }),
+      })
+    await publishWrappedDmEvents({
+      recipientWraps,
+      selfWrap,
+      relaysByRecipient,
+      writeRelays,
+      selfTargets,
+      ownDmRelays,
+      signer,
+      errorMessage: 'Could not deliver encrypted file message to any relay',
+    })
+    seenDmWraps.add(selfWrap.id)
+    set((s) => {
+      if (s.dms.some((existing) => existing.id === dm.id)) return s
+      return {
+        dms: [...s.dms, dm].sort((a, b) => a.createdAt - b.createdAt),
+      }
+    })
+    return dm
+  },
+
+  sendDmReaction: async (recipientPubkeyOrRoom, targetMessageId, emoji, emojiUrl) => {
     const signer = useAuthStore.getState().signer
     if (!signer?.canEncrypt || !signer.canSign) {
       throw new Error('Your sign-in method does not support NIP-44 encrypted DM reactions')
     }
-    if (!isValidHex64(recipientPubkey)) {
-      throw new Error('Invalid recipient pubkey')
-    }
-    const cleanRecipient = recipientPubkey.toLowerCase()
+    const cleanRecipients = resolveDmTargetPubkeys(recipientPubkeyOrRoom)
     const myPubkey = signer.pubkey.toLowerCase()
-    const { recipientWrap, selfWrap, reaction } = await createGiftWrappedDmReaction(
-      signer,
-      cleanRecipient,
-      targetMessageId,
-      emoji,
-      { emojiUrl },
-    )
-    const { recipientRelays, selfTargets, ownDmRelays } = await resolveDmPublishTargets({
-      cleanRecipient,
-      myPubkey,
-      userWriteRelays: get().userWriteRelays,
-      userReadRelays: get().userReadRelays,
-      userDmRelays: get().userDmRelays,
-      relayLists: get().relayLists,
-      setUserDmRelays: (relays) => set({ userDmRelays: relays }),
-    })
-    const selfDmOnAuth =
-      ownDmRelays.length > 0
-        ? createScopedRelayAuthHandler({
-            allowedRelays: ownDmRelays,
-            signer,
-            getActivePubkey: () => useAuthStore.getState().pubkey,
-          })
-        : undefined
-    const [recipientResults] = await Promise.all([
-      nostrPool.publish(recipientRelays, recipientWrap, { fast: true }),
-      nostrPool.publish(
-        selfTargets,
-        selfWrap,
-        selfDmOnAuth ? { fast: true, onauth: selfDmOnAuth } : { fast: true },
-      ),
-    ])
-    if (!recipientResults.some((r) => r.ok)) {
-      throw new Error('Could not deliver encrypted reaction to any relay')
+
+    let recipientWraps: Array<{ pubkey: string; wrap: Event }>
+    let selfWrap: Event
+    let reaction: DecryptedDmReaction
+    if (cleanRecipients.length >= 2) {
+      const wrapped = await createGiftWrappedGroupDmReaction(
+        signer,
+        cleanRecipients,
+        targetMessageId,
+        emoji,
+        { emojiUrl },
+      )
+      recipientWraps = wrapped.recipientWraps
+      selfWrap = wrapped.selfWrap
+      reaction = wrapped.reaction
+    } else {
+      const wrapped = await createGiftWrappedDmReaction(
+        signer,
+        cleanRecipients[0],
+        targetMessageId,
+        emoji,
+        { emojiUrl },
+      )
+      recipientWraps = [{ pubkey: cleanRecipients[0], wrap: wrapped.recipientWrap }]
+      selfWrap = wrapped.selfWrap
+      reaction = wrapped.reaction
     }
+
+    const { relaysByRecipient, selfTargets, ownDmRelays, writeRelays } =
+      await resolveDmPublishTargetsForRecipients({
+        cleanRecipients,
+        myPubkey,
+        userWriteRelays: get().userWriteRelays,
+        userReadRelays: get().userReadRelays,
+        userDmRelays: get().userDmRelays,
+        relayLists: get().relayLists,
+        setUserDmRelays: (relays) => set({ userDmRelays: relays }),
+      })
+    await publishWrappedDmEvents({
+      recipientWraps,
+      selfWrap,
+      relaysByRecipient,
+      writeRelays,
+      selfTargets,
+      ownDmRelays,
+      signer,
+      fast: true,
+      errorMessage: 'Could not deliver encrypted reaction to any relay',
+    })
     seenDmWraps.add(selfWrap.id)
     set((s) => {
       const existing = s.dmReactions[reaction.targetMessageId] ?? []

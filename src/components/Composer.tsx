@@ -31,6 +31,7 @@ import {
   blobItemToUploadResult,
   buildImetaTag,
   formatBlossomHost,
+  formatBlossomUploadToast,
   uploadToBlossom,
   type BlossomUploadResult,
 } from '../lib/nostr/blossom'
@@ -532,7 +533,7 @@ export function Composer({
             : a,
         ),
       )
-      useNostrStore.getState().setToast(`Uploaded to ${formatBlossomHost(res.server)}`)
+      useNostrStore.getState().setToast(formatBlossomUploadToast(res))
       return { ok: true, result: res }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err)

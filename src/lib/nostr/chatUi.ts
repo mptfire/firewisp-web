@@ -69,3 +69,20 @@ export function formatReplyPreviewText(content: string, maxLen = 110): string {
   if (collapsed.length <= maxLen) return collapsed
   return `${collapsed.slice(0, Math.max(1, maxLen - 1)).trimEnd()}…`
 }
+
+export function findMatchingMessageIds(
+  messages: ReadonlyArray<{ id: string; content: string; fileName?: string }>,
+  query: string,
+): string[] {
+  const needle = query.trim().toLowerCase()
+  if (!needle) return []
+  const matches: string[] = []
+  for (const m of messages) {
+    const textMatch = m.content.toLowerCase().includes(needle)
+    const fileMatch = Boolean(m.fileName && m.fileName.toLowerCase().includes(needle))
+    if (textMatch || fileMatch) {
+      matches.push(m.id)
+    }
+  }
+  return matches
+}

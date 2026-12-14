@@ -11,10 +11,25 @@ import { isValidHex64, sanitizePublicHttpsUrl } from '../sanitize'
 import type { FireWispSigner } from './signer'
 
 export const KIND_DM_RUMOR = 14
+export const KIND_DM_FILE = 15
 export const KIND_DM_REACTION = 7
 export const KIND_SEAL = 13
 export const KIND_GIFT_WRAP = 1059
 export const KIND_DM_RELAYS = 10050
+export const MAX_DM_GROUP_PARTICIPANTS = 24
+
+export interface Nip17EncryptedFileMeta {
+  url: string
+  mimeType: string
+  encryptionAlgorithm: 'aes-gcm'
+  decryptionKey: string
+  decryptionNonce: string
+  encryptedSha256?: string
+  originalSha256?: string
+  size?: number
+  dim?: string
+  fileName?: string
+}
 
 export interface DecryptedDm {
   id: string
@@ -22,6 +37,11 @@ export interface DecryptedDm {
   senderPubkey: string
   recipientPubkey: string
   peerPubkey: string
+  participants?: string[]
+  isGroupDm?: boolean
+  subject?: string
+  kind?: 14 | 15
+  encryptedFile?: Nip17EncryptedFileMeta
   content: string
   createdAt: number
   replyToId?: string
@@ -65,6 +85,189 @@ function extractFirstValidHexTag(tags: readonly string[][] | undefined, name: st
   return undefined
 }
 
+function extractValidHexTags(tags: readonly string[][] | undefined, name: string): string[] {
+  if (!Array.isArray(tags)) return []
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const tag of tags) {
+    if (!Array.isArray(tag) || tag[0] !== name || typeof tag[1] !== 'string') continue
+    const candidate = tag[1].trim().toLowerCase()
+    if (!isValidHex64(candidate) || seen.has(candidate)) continue
+    seen.add(candidate)
+    out.push(candidate)
+  }
+  return out
+}
+
+function extractFirstTagValue(tags: readonly string[][] | undefined, name: string): string | undefined {
+  if (!Array.isArray(tags)) return undefined
+  for (const tag of tags) {
+    if (!Array.isArray(tag) || tag[0] !== name || typeof tag[1] !== 'string') continue
+    const val = tag[1].trim()
+    if (val) return val
+  }
+  return undefined
+}
+
+function extractSubjectTag(tags: readonly string[][] | undefined): string | undefined {
+  const raw = extractFirstTagValue(tags, 'subject')
+  if (!raw) return undefined
+  const collapsed = raw.replace(/\s+/g, ' ').trim().slice(0, 120)
+  return collapsed || undefined
+}
+
+export function decodeKeyOrNonceBytes(raw: string): Uint8Array | null {
+  const clean = raw.trim()
+  if (!clean) return null
+  if (/^[0-9a-f]+$/i.test(clean) && clean.length % 2 === 0) {
+    const out = new Uint8Array(clean.length / 2)
+    for (let i = 0; i < out.length; i++) {
+      out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16)
+    }
+    return out
+  }
+  try {
+    const normalized = clean.replace(/-/g, '+').replace(/_/g, '/')
+    const padded =
+      normalized.length % 4 === 0
+        ? normalized
+        : `${normalized}${'='.repeat(4 - (normalized.length % 4))}`
+    const binary = atob(padded)
+    const out = new Uint8Array(binary.length)
+    for (let i = 0; i < binary.length; i++) {
+      out[i] = binary.charCodeAt(i)
+    }
+    return out
+  } catch {
+    return null
+  }
+}
+
+export function makeDmRoomKey(otherPubkeys: readonly string[], myPubkey?: string): string {
+  const me = myPubkey?.trim().toLowerCase()
+  const unique = new Set<string>()
+  for (const pk of otherPubkeys) {
+    const clean = pk.trim().toLowerCase()
+    if (!isValidHex64(clean)) continue
+    if (me && clean === me) continue
+    unique.add(clean)
+  }
+  const sorted = [...unique].sort().slice(0, MAX_DM_GROUP_PARTICIPANTS)
+  if (sorted.length === 0) {
+    return me && isValidHex64(me) ? me : ''
+  }
+  if (sorted.length === 1) return sorted[0]
+  return `room:${sorted.join(',')}`
+}
+
+export function parseDmRoomKey(raw: string): string[] | null {
+  const clean = raw.trim().toLowerCase()
+  if (!clean.startsWith('room:')) return null
+  const body = clean.slice(5)
+  if (!body) return null
+  const parts = body.split(',').map((s) => s.trim())
+  const unique = new Set<string>()
+  for (const part of parts) {
+    if (!isValidHex64(part)) return null
+    unique.add(part)
+  }
+  if (unique.size < 2 || unique.size > MAX_DM_GROUP_PARTICIPANTS) return null
+  return [...unique].sort()
+}
+
+export function isValidDmConversationKey(raw: string): boolean {
+  return isValidHex64(raw) || parseDmRoomKey(raw) !== null
+}
+
+export function computeDmConversationId(
+  myPubkey: string,
+  allParticipantPubkeys: readonly string[],
+): { conversationId: string; otherParticipants: string[]; isGroup: boolean } {
+  const me = myPubkey.trim().toLowerCase()
+  const uniqueOthers = new Set<string>()
+  for (const pk of allParticipantPubkeys) {
+    const clean = pk.trim().toLowerCase()
+    if (!isValidHex64(clean) || clean === me) continue
+    uniqueOthers.add(clean)
+  }
+  const otherParticipants = [...uniqueOthers].sort().slice(0, MAX_DM_GROUP_PARTICIPANTS)
+  if (otherParticipants.length === 0) {
+    return {
+      conversationId: me,
+      otherParticipants: isValidHex64(me) ? [me] : [],
+      isGroup: false,
+    }
+  }
+  if (otherParticipants.length === 1) {
+    return {
+      conversationId: otherParticipants[0],
+      otherParticipants,
+      isGroup: false,
+    }
+  }
+  return {
+    conversationId: `room:${otherParticipants.join(',')}`,
+    otherParticipants,
+    isGroup: true,
+  }
+}
+
+function sanitizeEncryptedFileName(raw: string | undefined): string | undefined {
+  if (!raw) return undefined
+  // eslint-disable-next-line no-control-regex
+  const stripped = raw.replace(/[/\\]/g, '_').replace(/[\u0000-\u001f\u007f]/g, '').trim()
+  return stripped ? stripped.slice(0, 120) : undefined
+}
+
+export function parseNip17FileMeta(
+  content: string,
+  tags: readonly string[][] | undefined,
+): Nip17EncryptedFileMeta | null {
+  const url = sanitizePublicHttpsUrl((content || '').trim())
+  if (!url || !Array.isArray(tags)) return null
+
+  const algo = extractFirstTagValue(tags, 'encryption-algorithm')?.toLowerCase()
+  if (algo !== 'aes-gcm') return null
+
+  const decryptionKey = extractFirstTagValue(tags, 'decryption-key')
+  const decryptionNonce = extractFirstTagValue(tags, 'decryption-nonce')
+  if (!decryptionKey || !decryptionNonce) return null
+
+  const keyBytes = decodeKeyOrNonceBytes(decryptionKey)
+  const nonceBytes = decodeKeyOrNonceBytes(decryptionNonce)
+  if (!keyBytes || (keyBytes.length !== 16 && keyBytes.length !== 32)) return null
+  if (!nonceBytes || nonceBytes.length < 12 || nonceBytes.length > 16) return null
+
+  const rawMime = extractFirstTagValue(tags, 'file-type') || 'application/octet-stream'
+  const mimeType = rawMime.split(';')[0].trim().toLowerCase().slice(0, 120) || 'application/octet-stream'
+  const encryptedSha256 = extractFirstValidHexTag(tags, 'x')
+  const originalSha256 = extractFirstValidHexTag(tags, 'ox')
+
+  const rawSize = extractFirstTagValue(tags, 'size')
+  let size: number | undefined
+  if (rawSize && /^\d+$/.test(rawSize)) {
+    const parsedSize = Number(rawSize)
+    if (Number.isSafeInteger(parsedSize) && parsedSize > 0) size = parsedSize
+  }
+
+  const rawDim = extractFirstTagValue(tags, 'dim')
+  const dim = rawDim && /^\d{1,5}x\d{1,5}$/.test(rawDim) ? rawDim : undefined
+  const fileName = sanitizeEncryptedFileName(extractFirstTagValue(tags, 'alt'))
+
+  return {
+    url,
+    mimeType,
+    encryptionAlgorithm: 'aes-gcm',
+    decryptionKey,
+    decryptionNonce,
+    ...(encryptedSha256 ? { encryptedSha256 } : {}),
+    ...(originalSha256 ? { originalSha256 } : {}),
+    ...(size !== undefined ? { size } : {}),
+    ...(dim ? { dim } : {}),
+    ...(fileName ? { fileName } : {}),
+  }
+}
+
 function extractReactionEmojiUrl(
   emoji: string,
   tags: readonly string[][] | undefined,
@@ -84,13 +287,29 @@ function extractReactionEmojiUrl(
   return undefined
 }
 
-async function wrapRumorForPair(
+async function wrapRumorForRecipients(
   signer: FireWispSigner,
-  recipientPubkey: string,
+  recipientPubkeys: readonly string[],
   rumor: UnsignedEvent,
-): Promise<{ rumorId: string; recipientWrap: Event; selfWrap: Event }> {
+): Promise<{
+  rumorId: string
+  recipientWraps: Array<{ pubkey: string; wrap: Event }>
+  selfWrap: Event
+}> {
   const sender = signer.pubkey.toLowerCase()
-  const recipient = recipientPubkey.toLowerCase()
+  const uniqueRecipients: string[] = []
+  const seen = new Set<string>()
+  for (const raw of recipientPubkeys) {
+    const clean = raw.trim().toLowerCase()
+    if (!isValidHex64(clean) || clean === sender || seen.has(clean)) continue
+    seen.add(clean)
+    uniqueRecipients.push(clean)
+    if (uniqueRecipients.length >= MAX_DM_GROUP_PARTICIPANTS) break
+  }
+  if (uniqueRecipients.length === 0) {
+    uniqueRecipients.push(sender)
+  }
+
   const rumorId = getEventHash(rumor)
   const rumorStr = JSON.stringify({ ...rumor, id: rumorId })
 
@@ -121,14 +340,20 @@ async function wrapRumorForPair(
     }
   }
 
-  const recipientWrap = await makeWrapFor(recipient)
+  const recipientWraps: Array<{ pubkey: string; wrap: Event }> = []
+  for (const target of uniqueRecipients) {
+    recipientWraps.push({
+      pubkey: target,
+      wrap: await makeWrapFor(target),
+    })
+  }
   const selfWrap = await makeWrapFor(sender)
-  return { rumorId, recipientWrap, selfWrap }
+  return { rumorId, recipientWraps, selfWrap }
 }
 
 /**
- * Unwraps a NIP-59/NIP-17 gift wrap (kind 1059) into either a kind-14 DM rumor or a kind-7 reaction
- * with STRICT seal authentication:
+ * Unwraps a NIP-59/NIP-17 gift wrap (kind 1059) into a kind-14 DM rumor, kind-15 file rumor,
+ * or kind-7 reaction with STRICT seal authentication:
  * 1. Verifies gift-wrap signature.
  * 2. Decrypts seal (kind 13) and verifies seal signature & kind === 13.
  * 3. Decrypts rumor and REQUIRES `rumor.pubkey === seal.pubkey` (prevents author spoofing,
@@ -161,7 +386,13 @@ export async function unwrapGiftWrapPayload(
     return null
   }
 
-  if (rumor.kind !== KIND_DM_RUMOR && rumor.kind !== KIND_DM_REACTION) return null
+  if (
+    rumor.kind !== KIND_DM_RUMOR &&
+    rumor.kind !== KIND_DM_FILE &&
+    rumor.kind !== KIND_DM_REACTION
+  ) {
+    return null
+  }
 
   // Reject rumors carrying a non-empty signature
   if (rumor.sig !== undefined && (typeof rumor.sig !== 'string' || rumor.sig.length > 0)) {
@@ -183,18 +414,20 @@ export async function unwrapGiftWrapPayload(
     return null
   }
 
-  const pTag = extractFirstValidHexTag(rumor.tags, 'p')
-  if (!pTag) return null
+  const allPTags = extractValidHexTags(rumor.tags, 'p')
+  if (allPTags.length === 0) return null
 
   const myPubkey = signer.pubkey.toLowerCase()
   const sender = seal.pubkey.toLowerCase()
-  if (
-    sender !== myPubkey &&
-    !rumor.tags?.some((t) => t[0] === 'p' && t[1]?.toLowerCase() === myPubkey)
-  ) {
+  if (sender !== myPubkey && !allPTags.includes(myPubkey)) {
     return null
   }
-  const peerPubkey = sender === myPubkey ? pTag : sender
+
+  const { conversationId, otherParticipants, isGroup } = computeDmConversationId(myPubkey, [
+    sender,
+    ...allPTags,
+  ])
+  if (!conversationId) return null
 
   if (rumor.kind === KIND_DM_REACTION) {
     const targetMessageId = extractFirstValidHexTag(rumor.tags, 'e')
@@ -208,7 +441,7 @@ export async function unwrapGiftWrapPayload(
         wrapId: wrap.id,
         targetMessageId,
         senderPubkey: sender,
-        peerPubkey,
+        peerPubkey: conversationId,
         emoji,
         ...(emojiUrl ? { emojiUrl } : {}),
         createdAt: rumor.created_at,
@@ -218,9 +451,35 @@ export async function unwrapGiftWrapPayload(
   }
 
   const replyToId = extractFirstValidHexTag(rumor.tags, 'e')
+  const subject = extractSubjectTag(rumor.tags)
   const clonedTags = Array.isArray(rumor.tags)
     ? rumor.tags.map((row) => (Array.isArray(row) ? [...row] : []))
     : undefined
+
+  if (rumor.kind === KIND_DM_FILE) {
+    const encryptedFile = parseNip17FileMeta(rumor.content || '', rumor.tags)
+    if (!encryptedFile) return null
+    return {
+      type: 'dm',
+      dm: {
+        id: computedId,
+        wrapId: wrap.id,
+        senderPubkey: sender,
+        recipientPubkey: allPTags[0],
+        peerPubkey: conversationId,
+        participants: otherParticipants,
+        ...(isGroup ? { isGroupDm: true } : {}),
+        ...(subject ? { subject } : {}),
+        kind: KIND_DM_FILE,
+        encryptedFile,
+        content: encryptedFile.url,
+        createdAt: rumor.created_at,
+        ...(replyToId ? { replyToId } : {}),
+        ...(clonedTags ? { tags: clonedTags } : {}),
+        sealVerified: true,
+      },
+    }
+  }
 
   return {
     type: 'dm',
@@ -228,8 +487,12 @@ export async function unwrapGiftWrapPayload(
       id: computedId,
       wrapId: wrap.id,
       senderPubkey: sender,
-      recipientPubkey: pTag,
-      peerPubkey,
+      recipientPubkey: allPTags[0],
+      peerPubkey: conversationId,
+      participants: otherParticipants,
+      ...(isGroup ? { isGroupDm: true } : {}),
+      ...(subject ? { subject } : {}),
+      kind: KIND_DM_RUMOR,
       content: rumor.content || '',
       createdAt: rumor.created_at,
       ...(replyToId ? { replyToId } : {}),
@@ -240,7 +503,7 @@ export async function unwrapGiftWrapPayload(
 }
 
 /**
- * Unwraps a NIP-59/NIP-17 gift wrap (kind 1059) into a decrypted kind-14 DM rumor.
+ * Unwraps a NIP-59/NIP-17 gift wrap (kind 1059) into a decrypted kind-14 DM or kind-15 file rumor.
  */
 export async function unwrapGiftWrap(
   wrap: Event,
@@ -250,28 +513,53 @@ export async function unwrapGiftWrap(
   return payload?.type === 'dm' ? payload.dm : null
 }
 
+function buildGroupDmParticipants(
+  sender: string,
+  recipientPubkeys: readonly string[],
+): string[] {
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const raw of recipientPubkeys) {
+    const clean = raw.trim().toLowerCase()
+    if (!isValidHex64(clean) || clean === sender || seen.has(clean)) continue
+    seen.add(clean)
+    out.push(clean)
+    if (out.length >= MAX_DM_GROUP_PARTICIPANTS) break
+  }
+  return out.length > 0 ? out : [sender]
+}
+
 /**
- * Wraps a NIP-17 DM rumor into two kind-1059 gift wraps:
- * one addressed to the recipient, and a self-copy addressed to the sender so sent DMs sync across devices.
+ * Wraps a multi-recipient NIP-17 DM rumor (kind 14) for one or more recipients plus a self-copy.
  */
-export async function createGiftWrappedDm(
+export async function createGiftWrappedGroupDm(
   signer: FireWispSigner,
-  recipientPubkey: string,
+  recipientPubkeys: readonly string[],
   plaintext: string,
-  opts?: { replyToId?: string; extraTags?: string[][] },
-): Promise<{ recipientWrap: Event; selfWrap: Event; dm: DecryptedDm }> {
+  opts?: { replyToId?: string; subject?: string; extraTags?: string[][] },
+): Promise<{
+  recipientWraps: Array<{ pubkey: string; wrap: Event }>
+  selfWrap: Event
+  dm: DecryptedDm
+}> {
   const now = Math.floor(Date.now() / 1000)
   const sender = signer.pubkey.toLowerCase()
-  const recipient = recipientPubkey.toLowerCase()
+  const recipients = buildGroupDmParticipants(sender, recipientPubkeys)
 
-  const tags: string[][] = [['p', recipient]]
+  const tags: string[][] = recipients.map((pk) => ['p', pk])
   const cleanReplyId = opts?.replyToId?.trim().toLowerCase()
   if (cleanReplyId && isValidHex64(cleanReplyId)) {
     tags.push(['e', cleanReplyId])
   }
+  const cleanSubject = opts?.subject?.replace(/\s+/g, ' ').trim().slice(0, 120)
+  if (cleanSubject) {
+    tags.push(['subject', cleanSubject])
+  }
   if (opts?.extraTags) {
     for (const row of opts.extraTags) {
-      if (!Array.isArray(row) || row.length === 0 || row[0] === 'p') continue
+      if (!Array.isArray(row) || row.length === 0 || row[0] === 'p' || row[0] === 'subject') {
+        continue
+      }
       tags.push([...row])
     }
   }
@@ -283,17 +571,29 @@ export async function createGiftWrappedDm(
     tags,
     content: plaintext,
   }
-  const { rumorId, recipientWrap, selfWrap } = await wrapRumorForPair(signer, recipient, rumor)
+  const { rumorId, recipientWraps, selfWrap } = await wrapRumorForRecipients(
+    signer,
+    recipients,
+    rumor,
+  )
+  const { conversationId, otherParticipants, isGroup } = computeDmConversationId(
+    sender,
+    recipients,
+  )
 
   return {
-    recipientWrap,
+    recipientWraps,
     selfWrap,
     dm: {
       id: rumorId,
       wrapId: selfWrap.id,
       senderPubkey: sender,
-      recipientPubkey: recipient,
-      peerPubkey: recipient,
+      recipientPubkey: recipients[0],
+      peerPubkey: conversationId,
+      participants: otherParticipants,
+      ...(isGroup ? { isGroupDm: true } : {}),
+      ...(cleanSubject ? { subject: cleanSubject } : {}),
+      kind: KIND_DM_RUMOR,
       content: plaintext,
       createdAt: now,
       ...(cleanReplyId && isValidHex64(cleanReplyId) ? { replyToId: cleanReplyId } : {}),
@@ -304,26 +604,53 @@ export async function createGiftWrappedDm(
 }
 
 /**
- * Wraps a NIP-17 kind-7 reaction rumor into two kind-1059 gift wraps (recipient + self).
+ * Wraps a NIP-17 DM rumor into two kind-1059 gift wraps:
+ * one addressed to the recipient, and a self-copy addressed to the sender so sent DMs sync across devices.
  */
-export async function createGiftWrappedDmReaction(
+export async function createGiftWrappedDm(
   signer: FireWispSigner,
   recipientPubkey: string,
+  plaintext: string,
+  opts?: { replyToId?: string; subject?: string; extraTags?: string[][] },
+): Promise<{ recipientWrap: Event; selfWrap: Event; dm: DecryptedDm }> {
+  const { recipientWraps, selfWrap, dm } = await createGiftWrappedGroupDm(
+    signer,
+    [recipientPubkey],
+    plaintext,
+    opts,
+  )
+  return {
+    recipientWrap: recipientWraps[0].wrap,
+    selfWrap,
+    dm,
+  }
+}
+
+/**
+ * Wraps a NIP-17 kind-7 reaction rumor for one or more recipients plus self.
+ */
+export async function createGiftWrappedGroupDmReaction(
+  signer: FireWispSigner,
+  recipientPubkeys: readonly string[],
   targetMessageId: string,
   emoji: string,
   opts?: { emojiUrl?: string },
-): Promise<{ recipientWrap: Event; selfWrap: Event; reaction: DecryptedDmReaction }> {
+): Promise<{
+  recipientWraps: Array<{ pubkey: string; wrap: Event }>
+  selfWrap: Event
+  reaction: DecryptedDmReaction
+}> {
   const cleanTargetId = targetMessageId.trim().toLowerCase()
   if (!isValidHex64(cleanTargetId)) {
     throw new Error('Invalid target message ID for reaction')
   }
   const now = Math.floor(Date.now() / 1000)
   const sender = signer.pubkey.toLowerCase()
-  const recipient = recipientPubkey.toLowerCase()
+  const recipients = buildGroupDmParticipants(sender, recipientPubkeys)
   const cleanEmoji = emoji.trim().slice(0, 64) || '👍'
 
   const tags: string[][] = [
-    ['p', recipient],
+    ...recipients.map((pk) => ['p', pk]),
     ['e', cleanTargetId],
   ]
   const cleanEmojiUrl = opts?.emojiUrl ? sanitizePublicHttpsUrl(opts.emojiUrl) : null
@@ -343,20 +670,171 @@ export async function createGiftWrappedDmReaction(
     tags,
     content: cleanEmoji,
   }
-  const { rumorId, recipientWrap, selfWrap } = await wrapRumorForPair(signer, recipient, rumor)
+  const { rumorId, recipientWraps, selfWrap } = await wrapRumorForRecipients(
+    signer,
+    recipients,
+    rumor,
+  )
+  const { conversationId } = computeDmConversationId(sender, recipients)
 
   return {
-    recipientWrap,
+    recipientWraps,
     selfWrap,
     reaction: {
       id: rumorId,
       wrapId: selfWrap.id,
       targetMessageId: cleanTargetId,
       senderPubkey: sender,
-      peerPubkey: recipient,
+      peerPubkey: conversationId,
       emoji: cleanEmoji,
       ...(cleanEmojiUrl ? { emojiUrl: cleanEmojiUrl } : {}),
       createdAt: now,
+      sealVerified: true,
+    },
+  }
+}
+
+/**
+ * Wraps a NIP-17 kind-7 reaction rumor into two kind-1059 gift wraps (recipient + self).
+ */
+export async function createGiftWrappedDmReaction(
+  signer: FireWispSigner,
+  recipientPubkey: string,
+  targetMessageId: string,
+  emoji: string,
+  opts?: { emojiUrl?: string },
+): Promise<{ recipientWrap: Event; selfWrap: Event; reaction: DecryptedDmReaction }> {
+  const { recipientWraps, selfWrap, reaction } = await createGiftWrappedGroupDmReaction(
+    signer,
+    [recipientPubkey],
+    targetMessageId,
+    emoji,
+    opts,
+  )
+  return {
+    recipientWrap: recipientWraps[0].wrap,
+    selfWrap,
+    reaction,
+  }
+}
+
+/**
+ * Wraps a NIP-17 kind-15 AES-GCM encrypted file rumor for one or more recipients plus self.
+ */
+export async function createGiftWrappedDmFile(
+  signer: FireWispSigner,
+  recipientPubkeys: readonly string[],
+  fileMeta: Nip17EncryptedFileMeta,
+  opts?: { replyToId?: string; subject?: string },
+): Promise<{
+  recipientWraps: Array<{ pubkey: string; wrap: Event }>
+  selfWrap: Event
+  dm: DecryptedDm
+}> {
+  const cleanUrl = sanitizePublicHttpsUrl(fileMeta.url)
+  if (!cleanUrl) {
+    throw new Error('Encrypted file URL must be a valid public HTTPS URL')
+  }
+  const cleanKeyBytes = decodeKeyOrNonceBytes(fileMeta.decryptionKey)
+  const cleanNonceBytes = decodeKeyOrNonceBytes(fileMeta.decryptionNonce)
+  if (!cleanKeyBytes || (cleanKeyBytes.length !== 16 && cleanKeyBytes.length !== 32)) {
+    throw new Error('Invalid AES-GCM decryption key length')
+  }
+  if (!cleanNonceBytes || cleanNonceBytes.length < 12 || cleanNonceBytes.length > 16) {
+    throw new Error('Invalid AES-GCM decryption nonce length')
+  }
+
+  const now = Math.floor(Date.now() / 1000)
+  const sender = signer.pubkey.toLowerCase()
+  const recipients = buildGroupDmParticipants(sender, recipientPubkeys)
+
+  const tags: string[][] = recipients.map((pk) => ['p', pk])
+  const cleanReplyId = opts?.replyToId?.trim().toLowerCase()
+  if (cleanReplyId && isValidHex64(cleanReplyId)) {
+    tags.push(['e', cleanReplyId])
+  }
+  const cleanSubject = opts?.subject?.replace(/\s+/g, ' ').trim().slice(0, 120)
+  if (cleanSubject) {
+    tags.push(['subject', cleanSubject])
+  }
+
+  const cleanMime =
+    fileMeta.mimeType.split(';')[0].trim().toLowerCase().slice(0, 120) || 'application/octet-stream'
+  tags.push(['file-type', cleanMime])
+  tags.push(['encryption-algorithm', 'aes-gcm'])
+  tags.push(['decryption-key', fileMeta.decryptionKey.trim()])
+  tags.push(['decryption-nonce', fileMeta.decryptionNonce.trim()])
+  if (fileMeta.encryptedSha256 && isValidHex64(fileMeta.encryptedSha256)) {
+    tags.push(['x', fileMeta.encryptedSha256.toLowerCase()])
+  }
+  if (fileMeta.originalSha256 && isValidHex64(fileMeta.originalSha256)) {
+    tags.push(['ox', fileMeta.originalSha256.toLowerCase()])
+  }
+  if (fileMeta.size !== undefined && Number.isSafeInteger(fileMeta.size) && fileMeta.size > 0) {
+    tags.push(['size', String(fileMeta.size)])
+  }
+  if (fileMeta.dim && /^\d{1,5}x\d{1,5}$/.test(fileMeta.dim)) {
+    tags.push(['dim', fileMeta.dim])
+  }
+  const cleanFileName = sanitizeEncryptedFileName(fileMeta.fileName)
+  if (cleanFileName) {
+    tags.push(['alt', cleanFileName])
+  }
+
+  const normalizedMeta: Nip17EncryptedFileMeta = {
+    url: cleanUrl,
+    mimeType: cleanMime,
+    encryptionAlgorithm: 'aes-gcm',
+    decryptionKey: fileMeta.decryptionKey.trim(),
+    decryptionNonce: fileMeta.decryptionNonce.trim(),
+    ...(fileMeta.encryptedSha256 && isValidHex64(fileMeta.encryptedSha256)
+      ? { encryptedSha256: fileMeta.encryptedSha256.toLowerCase() }
+      : {}),
+    ...(fileMeta.originalSha256 && isValidHex64(fileMeta.originalSha256)
+      ? { originalSha256: fileMeta.originalSha256.toLowerCase() }
+      : {}),
+    ...(fileMeta.size !== undefined && Number.isSafeInteger(fileMeta.size) && fileMeta.size > 0
+      ? { size: fileMeta.size }
+      : {}),
+    ...(fileMeta.dim && /^\d{1,5}x\d{1,5}$/.test(fileMeta.dim) ? { dim: fileMeta.dim } : {}),
+    ...(cleanFileName ? { fileName: cleanFileName } : {}),
+  }
+
+  const rumor: UnsignedEvent = {
+    kind: KIND_DM_FILE,
+    pubkey: sender,
+    created_at: now,
+    tags,
+    content: cleanUrl,
+  }
+  const { rumorId, recipientWraps, selfWrap } = await wrapRumorForRecipients(
+    signer,
+    recipients,
+    rumor,
+  )
+  const { conversationId, otherParticipants, isGroup } = computeDmConversationId(
+    sender,
+    recipients,
+  )
+
+  return {
+    recipientWraps,
+    selfWrap,
+    dm: {
+      id: rumorId,
+      wrapId: selfWrap.id,
+      senderPubkey: sender,
+      recipientPubkey: recipients[0],
+      peerPubkey: conversationId,
+      participants: otherParticipants,
+      ...(isGroup ? { isGroupDm: true } : {}),
+      ...(cleanSubject ? { subject: cleanSubject } : {}),
+      kind: KIND_DM_FILE,
+      encryptedFile: normalizedMeta,
+      content: cleanUrl,
+      createdAt: now,
+      ...(cleanReplyId && isValidHex64(cleanReplyId) ? { replyToId: cleanReplyId } : {}),
+      tags: tags.map((r) => [...r]),
       sealVerified: true,
     },
   }
