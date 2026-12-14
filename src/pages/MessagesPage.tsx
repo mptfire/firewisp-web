@@ -998,6 +998,7 @@ export function MessagesPage() {
   const userDmRelays = useNostrStore((s) => s.userDmRelays)
   const dmReactions = useNostrStore((s) => s.dmReactions)
   const subscribeDms = useNostrStore((s) => s.subscribeDms)
+  const refreshDms = useNostrStore((s) => s.refreshDms)
   const sendDm = useNostrStore((s) => s.sendDm)
   const sendDmFile = useNostrStore((s) => s.sendDmFile)
   const sendDmReaction = useNostrStore((s) => s.sendDmReaction)
@@ -1050,6 +1051,8 @@ export function MessagesPage() {
   const isActiveGroupDm = Boolean(activeRoomParticipants)
 
   const [activeTab, setActiveTab] = useState<ChatTab>('inbox')
+  const [lastDmTab, setLastDmTab] = useState<DmTrustBucket>('inbox')
+  const isGroupsSection = activeTab === 'groups'
   const [activeGroupKey, setActiveGroupKey] = useState<string | null>(null)
   const [listFilterQuery, setListFilterQuery] = useState('')
   const [newChatOpen, setNewChatOpen] = useState(false)
@@ -1068,6 +1071,7 @@ export function MessagesPage() {
   const [groupDraft, setGroupDraft] = useState('')
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
+  const [refreshingDms, setRefreshingDms] = useState(false)
   const [mediaUploading, setMediaUploading] = useState(false)
   const [e2eFilesEnabled, setE2eFilesEnabled] = useState(true)
   const [publishingDmRelays, setPublishingDmRelays] = useState(false)
@@ -1221,8 +1225,8 @@ export function MessagesPage() {
   const mutedThreadSet = useMemo(() => new Set(chatPrefs.mutedThreads), [chatPrefs.mutedThreads])
 
   const conversations = useMemo(
-    () => groupDmConversations(dms, mutedSet),
-    [dms, mutedSet],
+    () => groupDmConversations(dms, mutedSet, chatMeta.hiddenBeforeByPeer),
+    [dms, mutedSet, chatMeta.hiddenBeforeByPeer],
   )
 
   const bucketed = useMemo(() => {
@@ -2018,6 +2022,50 @@ export function MessagesPage() {
     useNostrStore.getState().setToast('Marked all conversations read')
   }
 
+  const handleRefreshDms = async () => {
+    if (refreshingDms) return
+    setRefreshingDms(true)
+    try {
+      const { foundCount, relayCount } = await refreshDms()
+      useNostrStore
+        .getState()
+        .setToast(
+          foundCount > 0
+            ? `Checked ${relayCount} relays — ${foundCount} new ${foundCount === 1 ? 'message' : 'messages'}`
+            : `Inbox up to date (${relayCount} relays checked)`,
+        )
+    } catch (err) {
+      useNostrStore
+        .getState()
+        .setToast(err instanceof Error ? err.message : 'Failed to refresh inbox')
+    } finally {
+      setRefreshingDms(false)
+    }
+  }
+
+  const handleDeleteConversation = (peerKey: string, latestAt: number, peerName: string) => {
+    if (!pubkey) return
+    const cleanPeer = peerKey.toLowerCase()
+    const cutoff = Math.max(latestAt, Math.floor(Date.now() / 1000))
+    const nextMeta: ChatMetaState = {
+      ...chatMeta,
+      lastReadByPeer: {
+        ...chatMeta.lastReadByPeer,
+        [cleanPeer]: Math.max(chatMeta.lastReadByPeer[cleanPeer] ?? 0, cutoff),
+      },
+      hiddenBeforeByPeer: {
+        ...(chatMeta.hiddenBeforeByPeer ?? {}),
+        [cleanPeer]: latestAt,
+      },
+    }
+    setChatMeta(nextMeta)
+    saveChatMeta(pubkey, nextMeta)
+    if (activePeer === cleanPeer) {
+      navigate('/chat')
+    }
+    useNostrStore.getState().setToast(`Removed ${peerName} from chat list`)
+  }
+
   const appendPendingAttachment = (att: PendingChatAttachment) => {
     const cleanUrl = sanitizePublicHttpsUrl(att.url)
     if (!cleanUrl) {
@@ -2172,32 +2220,10 @@ export function MessagesPage() {
     <>
       <div className="px-3.5 py-3 border-b border-fw-outline-variant space-y-2 shrink-0">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-fw-text">Contacts</h2>
-            <span className="text-[11px] text-fw-muted tabular-nums">
-              {sortedContacts.length.toLocaleString()}
-            </span>
-          </div>
-          <div className="flex items-center gap-1 shrink-0">
-            <button
-              type="button"
-              onClick={toggleContactsRail}
-              aria-label="Hide contacts rail"
-              title="Hide contacts rail"
-              className="hidden lg:inline-flex p-1 rounded-md text-fw-muted hover:text-fw-text hover:bg-fw-surface-2 transition cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setContactsDrawerOpen(false)}
-              aria-label="Close contacts drawer"
-              title="Close contacts"
-              className="inline-flex lg:hidden p-1 rounded-md text-fw-muted hover:text-fw-text hover:bg-fw-surface-2 transition cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
+          <h2 className="text-xs font-bold uppercase tracking-wider text-fw-text">Contacts</h2>
+          <span className="text-[11px] text-fw-muted tabular-nums">
+            {sortedContacts.length.toLocaleString()}
+          </span>
         </div>
         <div className="relative">
           <Search className="w-3.5 h-3.5 text-fw-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -2205,7 +2231,7 @@ export function MessagesPage() {
             type="text"
             value={contactsFilter}
             onChange={(e) => setContactsFilter(e.target.value)}
-            placeholder="Filter contacts…"
+            placeholder="Quick search contacts…"
             className="w-full pl-8 pr-7 py-1.5 rounded-lg bg-fw-surface-1 border border-fw-outline-variant focus:border-fw-primary text-xs text-fw-text focus:outline-none"
           />
           {contactsFilter && (
@@ -2326,16 +2352,26 @@ export function MessagesPage() {
           <div className="px-3.5 pt-3 pb-2 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <h1 className="font-bold text-base truncate">Chat</h1>
-              <span
-                className="px-1.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-semibold text-fw-success-text inline-flex items-center gap-1 shrink-0"
-                title="NIP-17 NIP-44 gift-wrapped direct messages with strict seal verification"
-              >
-                <ShieldCheck className="w-3 h-3" />
-                NIP-17
-              </span>
+              {!isGroupsSection ? (
+                <span
+                  className="px-1.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-semibold text-fw-success-text inline-flex items-center gap-1 shrink-0"
+                  title="NIP-17 / NIP-44 gift-wrapped direct messages with strict seal verification"
+                >
+                  <ShieldCheck className="w-3 h-3" />
+                  <span>NIP-17 · NIP-44</span>
+                </span>
+              ) : (
+                <span
+                  className="px-1.5 py-0.5 rounded-md bg-fw-surface-2 border border-fw-outline-variant text-[10px] font-semibold text-fw-accent-text inline-flex items-center gap-1 shrink-0"
+                  title="NIP-29 relay-hosted group chats"
+                >
+                  <Users className="w-3 h-3" />
+                  <span>NIP-29</span>
+                </span>
+              )}
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
-              {activeTab === 'groups' ? (
+              {isGroupsSection ? (
                 <button
                   type="button"
                   onClick={() => {
@@ -2368,153 +2404,234 @@ export function MessagesPage() {
                   <span>{newChatOpen ? 'Close' : 'New'}</span>
                 </button>
               )}
-              <button
-                type="button"
-                onClick={toggleContactsRail}
-                aria-pressed={contactsRailOpen}
-                aria-label={contactsRailOpen ? 'Hide contacts rail' : 'Show contacts rail'}
-                title={contactsRailOpen ? 'Hide contacts rail' : 'Show contacts rail'}
-                className={`hidden lg:inline-flex p-1.5 rounded-lg border transition cursor-pointer ${
-                  contactsRailOpen
-                    ? 'bg-fw-primary/15 border-fw-primary/40 text-fw-accent-text'
-                    : 'bg-fw-surface-1 hover:bg-fw-surface-2 border-fw-outline-variant text-fw-muted hover:text-fw-text'
-                }`}
-              >
-                {contactsRailOpen ? (
-                  <PanelRightClose className="w-3.5 h-3.5" />
-                ) : (
-                  <PanelRightOpen className="w-3.5 h-3.5" />
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={() => setContactsDrawerOpen((o) => !o)}
-                aria-pressed={contactsDrawerOpen}
-                aria-label={contactsDrawerOpen ? 'Hide contacts' : 'Show contacts'}
-                title="Contacts"
-                className={`inline-flex lg:hidden p-1.5 rounded-lg border transition cursor-pointer ${
-                  contactsDrawerOpen
-                    ? 'bg-fw-primary/15 border-fw-primary/40 text-fw-accent-text'
-                    : 'bg-fw-surface-1 hover:bg-fw-surface-2 border-fw-outline-variant text-fw-muted hover:text-fw-text'
-                }`}
-              >
-                {contactsDrawerOpen ? (
-                  <PanelRightClose className="w-3.5 h-3.5" />
-                ) : (
-                  <PanelRightOpen className="w-3.5 h-3.5" />
-                )}
-              </button>
             </div>
           </div>
-          <div className="px-3 pb-2 flex flex-wrap items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => {
-                if (discoverGroupsOpen) {
-                  setDiscoverGroupsOpen(false)
-                } else {
-                  openGroupDiscovery()
-                }
-              }}
-              title="Discover public NIP-29 groups"
-              className={`px-2 py-1 rounded-lg border text-[11px] font-medium inline-flex items-center gap-1 transition cursor-pointer ${
-                discoverGroupsOpen
-                  ? 'bg-fw-primary/20 border-fw-primary text-fw-accent-text'
-                  : 'bg-fw-surface-1 hover:bg-fw-surface-2 border-fw-outline-variant text-fw-text-secondary hover:text-fw-text'
-              }`}
-            >
-              <Compass className="w-3.5 h-3.5 text-fw-accent-text" />
-              <span>Discover</span>
-            </button>
-            <Link
-              to="/settings?section=relays"
-              title="Manage DM inbox relays (kind: 10050)"
-              aria-label="Manage DM inbox relays"
-              className="px-2 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-[11px] font-medium text-fw-text-secondary hover:text-fw-text inline-flex items-center gap-1 transition"
-            >
-              <Radio className="w-3.5 h-3.5 text-fw-accent-text" />
-              <span>DM Relays</span>
-              {userDmRelays.length > 0 && (
-                <span className="tabular-nums opacity-80">({userDmRelays.length})</span>
-              )}
-            </Link>
-            {activeTab !== 'groups' && totalUnreadCount > 0 && (
-              <button
-                type="button"
-                onClick={handleMarkAllRead}
-                title="Mark all conversations read"
-                aria-label="Mark all conversations read"
-                className="ml-auto px-2 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-[11px] font-medium text-fw-text-secondary hover:text-fw-text inline-flex items-center gap-1 transition cursor-pointer"
-              >
-                <CheckCheck className="w-3.5 h-3.5 text-fw-success-text" />
-                <span>Mark read</span>
-              </button>
-            )}
-          </div>
-        </div>
 
-        {/* 4 Tabs: Inbox | WoT | Requests | Groups */}
-        <div
-          role="tablist"
-          aria-label="Chat categories"
-          className="px-2 py-1.5 border-b border-fw-outline-variant bg-fw-surface-1 grid grid-cols-4 gap-1 shrink-0 text-[11px]"
-        >
-          {(
-            [
-              {
-                id: 'inbox',
-                label: 'Inbox',
-                count: bucketed.unreadByBucket.inbox,
-              },
-              {
-                id: 'wot',
-                label: 'WoT',
-                count: bucketed.unreadByBucket.wot || bucketed.byBucket.wot.length,
-              },
-              {
-                id: 'requests',
-                label: 'Requests',
-                count: bucketed.byBucket.requests.length,
-              },
-              {
-                id: 'groups',
-                label: 'Groups',
-                count: groups.length,
-              },
-            ] as const
-          ).map((t) => (
+          {/* Primary section switch: Chats | Groups */}
+          <div className="px-2.5 pb-2 grid grid-cols-2 gap-1 text-xs">
             <button
-              key={t.id}
               type="button"
-              role="tab"
-              aria-selected={activeTab === t.id}
+              aria-pressed={!isGroupsSection}
               onClick={() => {
-                setActiveTab(t.id)
-                if (t.id !== 'groups') {
-                  setJoinGroupOpen(false)
-                }
+                setActiveTab(lastDmTab)
+                setJoinGroupOpen(false)
+                setDiscoverGroupsOpen(false)
+                setActiveGroupKey(null)
               }}
-              className={`px-1.5 py-1.5 rounded-lg font-semibold inline-flex items-center justify-center gap-1 transition cursor-pointer ${
-                activeTab === t.id
-                  ? 'bg-fw-primary text-fw-on-primary'
-                  : 'text-fw-muted hover:text-fw-text hover:bg-fw-surface-2'
+              className={`py-1.5 px-2 rounded-lg font-semibold inline-flex items-center justify-center gap-1.5 border transition cursor-pointer ${
+                !isGroupsSection
+                  ? 'bg-fw-primary text-fw-on-primary border-fw-primary'
+                  : 'bg-fw-surface-1 text-fw-muted hover:text-fw-text border-fw-outline-variant'
               }`}
             >
-              <span className="truncate">{t.label}</span>
-              {t.count > 0 && (
+              <MessageSquare className="w-3.5 h-3.5" />
+              <span>Chats</span>
+              {totalUnreadCount > 0 && (
                 <span
-                  className={`px-1 rounded-full text-[9px] tabular-nums ${
-                    activeTab === t.id
+                  className={`px-1.5 rounded-full text-[10px] tabular-nums ${
+                    !isGroupsSection
                       ? 'bg-black/20 text-fw-on-primary'
                       : 'bg-fw-surface-3 text-fw-text-secondary'
                   }`}
                 >
-                  {t.count > 99 ? '99+' : t.count}
+                  {totalUnreadCount > 99 ? '99+' : totalUnreadCount}
                 </span>
               )}
             </button>
-          ))}
+            <button
+              type="button"
+              aria-pressed={isGroupsSection}
+              onClick={() => {
+                setActiveTab('groups')
+                setNewChatOpen(false)
+                setContactsDrawerOpen(false)
+              }}
+              className={`py-1.5 px-2 rounded-lg font-semibold inline-flex items-center justify-center gap-1.5 border transition cursor-pointer ${
+                isGroupsSection
+                  ? 'bg-fw-primary text-fw-on-primary border-fw-primary'
+                  : 'bg-fw-surface-1 text-fw-muted hover:text-fw-text border-fw-outline-variant'
+              }`}
+            >
+              <Users className="w-3.5 h-3.5" />
+              <span>Groups</span>
+              {groups.length > 0 && (
+                <span
+                  className={`px-1.5 rounded-full text-[10px] tabular-nums ${
+                    isGroupsSection
+                      ? 'bg-black/20 text-fw-on-primary'
+                      : 'bg-fw-surface-3 text-fw-text-secondary'
+                  }`}
+                >
+                  {groups.length > 99 ? '99+' : groups.length}
+                </span>
+              )}
+            </button>
+          </div>
+
+          {/* Section-specific utility bar */}
+          <div className="px-2.5 pb-2 flex flex-wrap items-center gap-1.5">
+            {isGroupsSection ? (
+              <button
+                type="button"
+                onClick={() => {
+                  if (discoverGroupsOpen) {
+                    setDiscoverGroupsOpen(false)
+                  } else {
+                    openGroupDiscovery()
+                  }
+                }}
+                title="Discover public NIP-29 groups"
+                className={`px-2.5 py-1 rounded-lg border text-[11px] font-medium inline-flex items-center gap-1 transition cursor-pointer ${
+                  discoverGroupsOpen
+                    ? 'bg-fw-primary/20 border-fw-primary text-fw-accent-text'
+                    : 'bg-fw-surface-1 hover:bg-fw-surface-2 border-fw-outline-variant text-fw-text-secondary hover:text-fw-text'
+                }`}
+              >
+                <Compass className="w-3.5 h-3.5 text-fw-accent-text" />
+                <span>Discover groups</span>
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => void handleRefreshDms()}
+                  disabled={refreshingDms}
+                  title="Recheck relays for new messages"
+                  aria-label="Refresh chat inbox"
+                  className="px-2 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 disabled:opacity-50 border border-fw-outline-variant text-[11px] font-medium text-fw-text-secondary hover:text-fw-text inline-flex items-center gap-1 transition cursor-pointer"
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 text-fw-accent-text ${
+                      refreshingDms ? 'animate-spin' : ''
+                    }`}
+                  />
+                  <span>Refresh</span>
+                </button>
+                <Link
+                  to="/settings?section=relays"
+                  title="Manage DM inbox relays (kind: 10050)"
+                  aria-label="Manage DM inbox relays"
+                  className="px-2 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-[11px] font-medium text-fw-text-secondary hover:text-fw-text inline-flex items-center gap-1 transition"
+                >
+                  <Radio className="w-3.5 h-3.5 text-fw-accent-text" />
+                  <span>Manage DM</span>
+                  {userDmRelays.length > 0 && (
+                    <span className="tabular-nums opacity-80">({userDmRelays.length})</span>
+                  )}
+                </Link>
+                <button
+                  type="button"
+                  onClick={toggleContactsRail}
+                  aria-pressed={contactsRailOpen}
+                  aria-label={contactsRailOpen ? 'Hide contacts rail' : 'Show contacts rail'}
+                  title={contactsRailOpen ? 'Hide contacts rail' : 'Show contacts rail'}
+                  className={`hidden lg:inline-flex px-2 py-1 rounded-lg border text-[11px] font-medium items-center gap-1 transition cursor-pointer ${
+                    contactsRailOpen
+                      ? 'bg-fw-primary/15 border-fw-primary/40 text-fw-accent-text'
+                      : 'bg-fw-surface-1 hover:bg-fw-surface-2 border-fw-outline-variant text-fw-text-secondary hover:text-fw-text'
+                  }`}
+                >
+                  {contactsRailOpen ? (
+                    <PanelRightClose className="w-3.5 h-3.5" />
+                  ) : (
+                    <PanelRightOpen className="w-3.5 h-3.5" />
+                  )}
+                  <span>Contacts</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setContactsDrawerOpen((o) => !o)}
+                  aria-pressed={contactsDrawerOpen}
+                  aria-label={contactsDrawerOpen ? 'Hide contacts' : 'Show contacts'}
+                  title={contactsDrawerOpen ? 'Hide contacts' : 'Show contacts'}
+                  className={`inline-flex lg:hidden px-2 py-1 rounded-lg border text-[11px] font-medium items-center gap-1 transition cursor-pointer ${
+                    contactsDrawerOpen
+                      ? 'bg-fw-primary/15 border-fw-primary/40 text-fw-accent-text'
+                      : 'bg-fw-surface-1 hover:bg-fw-surface-2 border-fw-outline-variant text-fw-text-secondary hover:text-fw-text'
+                  }`}
+                >
+                  {contactsDrawerOpen ? (
+                    <PanelRightClose className="w-3.5 h-3.5" />
+                  ) : (
+                    <PanelRightOpen className="w-3.5 h-3.5" />
+                  )}
+                  <span>Contacts</span>
+                </button>
+                {totalUnreadCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleMarkAllRead}
+                    title="Mark all conversations read"
+                    aria-label="Mark all conversations read"
+                    className="ml-auto px-2 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-[11px] font-medium text-fw-text-secondary hover:text-fw-text inline-flex items-center gap-1 transition cursor-pointer"
+                  >
+                    <CheckCheck className="w-3.5 h-3.5 text-fw-success-text" />
+                    <span>Mark read</span>
+                  </button>
+                )}
+              </>
+            )}
+          </div>
         </div>
+
+        {/* DM Trust Tabs (Chats section only): Inbox | WoT | Requests */}
+        {!isGroupsSection && (
+          <div
+            role="tablist"
+            aria-label="Chat categories"
+            className="px-2 py-1.5 border-b border-fw-outline-variant bg-fw-surface-1 grid grid-cols-3 gap-1 shrink-0 text-[11px]"
+          >
+            {(
+              [
+                {
+                  id: 'inbox',
+                  label: 'Inbox',
+                  count: bucketed.unreadByBucket.inbox,
+                },
+                {
+                  id: 'wot',
+                  label: 'WoT',
+                  count: bucketed.unreadByBucket.wot || bucketed.byBucket.wot.length,
+                },
+                {
+                  id: 'requests',
+                  label: 'Requests',
+                  count: bucketed.byBucket.requests.length,
+                },
+              ] as const
+            ).map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={activeTab === t.id}
+                onClick={() => {
+                  setActiveTab(t.id)
+                  setLastDmTab(t.id)
+                  setJoinGroupOpen(false)
+                }}
+                className={`px-1.5 py-1.5 rounded-lg font-semibold inline-flex items-center justify-center gap-1 transition cursor-pointer ${
+                  activeTab === t.id
+                    ? 'bg-fw-primary text-fw-on-primary'
+                    : 'text-fw-muted hover:text-fw-text hover:bg-fw-surface-2'
+                }`}
+              >
+                <span className="truncate">{t.label}</span>
+                {t.count > 0 && (
+                  <span
+                    className={`px-1 rounded-full text-[9px] tabular-nums ${
+                      activeTab === t.id
+                        ? 'bg-black/20 text-fw-on-primary'
+                        : 'bg-fw-surface-3 text-fw-text-secondary'
+                    }`}
+                  >
+                    {t.count > 99 ? '99+' : t.count}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+        )}
 
         {/* Search conversations / groups */}
         <div className="px-2.5 py-2 border-b border-fw-outline-variant shrink-0">
@@ -2913,87 +3030,100 @@ export function MessagesPage() {
                     : ''
               const lastPreview = formatDmLastMessagePreview(conv.lastMessage)
               return (
-                <button
+                <div
                   key={conv.peerPubkey}
-                  type="button"
-                  onClick={() => {
-                    setActiveGroupKey(null)
-                    navigate(`/chat/${encodeURIComponent(conv.peerPubkey)}`)
-                  }}
-                  className={`w-full px-3.5 py-3 flex items-center gap-2.5 text-left transition cursor-pointer ${
+                  className={`group/conv flex items-stretch transition ${
                     isSelected
                       ? 'bg-fw-primary/12 border-l-2 border-l-fw-primary'
                       : 'hover:bg-fw-surface-2/60'
                   }`}
                 >
-                  {isGroupConv && secondParticipant ? (
-                    <div className="relative w-10 h-10 shrink-0">
-                      <div className="absolute top-0 left-0">
-                        <Avatar
-                          src={profiles[firstParticipant]?.picture}
-                          pubkey={firstParticipant}
-                          name={formatPeerLabel(firstParticipant, profiles[firstParticipant])}
-                          size="sm"
-                          disableHoverPreview
-                        />
-                      </div>
-                      <div className="absolute bottom-0 right-0 ring-2 ring-fw-surface-0 rounded-full">
-                        <Avatar
-                          src={profiles[secondParticipant]?.picture}
-                          pubkey={secondParticipant}
-                          name={formatPeerLabel(secondParticipant, profiles[secondParticipant])}
-                          size="sm"
-                          disableHoverPreview
-                        />
-                      </div>
-                    </div>
-                  ) : (
-                    <Avatar
-                      src={peerProfile?.picture}
-                      pubkey={firstParticipant}
-                      name={peerName}
-                      size="md"
-                      disableHoverPreview
-                    />
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <div className="flex items-center gap-1 min-w-0">
-                        {isGroupConv && (
-                          <Users className="w-3 h-3 text-fw-accent-text shrink-0" />
-                        )}
-                        <span className="text-sm font-semibold text-fw-text truncate">
-                          <EmoteText
-                            text={peerName}
-                            emojiMap={buildEmojiMapFromRecord(peerProfile?.emojis)}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveGroupKey(null)
+                      navigate(`/chat/${encodeURIComponent(conv.peerPubkey)}`)
+                    }}
+                    className="flex-1 min-w-0 px-3.5 py-3 flex items-center gap-2.5 text-left cursor-pointer"
+                  >
+                    {isGroupConv && secondParticipant ? (
+                      <div className="relative w-10 h-10 shrink-0">
+                        <div className="absolute top-0 left-0">
+                          <Avatar
+                            src={profiles[firstParticipant]?.picture}
+                            pubkey={firstParticipant}
+                            name={formatPeerLabel(firstParticipant, profiles[firstParticipant])}
+                            size="sm"
+                            disableHoverPreview
                           />
-                        </span>
+                        </div>
+                        <div className="absolute bottom-0 right-0 ring-2 ring-fw-surface-0 rounded-full">
+                          <Avatar
+                            src={profiles[secondParticipant]?.picture}
+                            pubkey={secondParticipant}
+                            name={formatPeerLabel(secondParticipant, profiles[secondParticipant])}
+                            size="sm"
+                            disableHoverPreview
+                          />
+                        </div>
                       </div>
-                      <div className="flex items-center gap-1 shrink-0">
-                        {isPinned && <Pin className="w-3 h-3 text-fw-accent-text" />}
-                        {isMuted && <BellOff className="w-3 h-3 text-fw-muted" />}
-                        {unread > 0 && (
-                          <span
-                            className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${
-                              isMuted
-                                ? 'bg-fw-surface-3 text-fw-muted'
-                                : 'bg-fw-primary text-fw-on-primary'
-                            }`}
-                          >
-                            {unread}
+                    ) : (
+                      <Avatar
+                        src={peerProfile?.picture}
+                        pubkey={firstParticipant}
+                        name={peerName}
+                        size="md"
+                        disableHoverPreview
+                      />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <div className="flex items-center gap-1 min-w-0">
+                          {isGroupConv && (
+                            <Users className="w-3 h-3 text-fw-accent-text shrink-0" />
+                          )}
+                          <span className="text-sm font-semibold text-fw-text truncate">
+                            <EmoteText
+                              text={peerName}
+                              emojiMap={buildEmojiMapFromRecord(peerProfile?.emojis)}
+                            />
                           </span>
-                        )}
-                        <span className="text-[10px] text-fw-muted">
-                          {formatRelativeTime(conv.latestAt, { underMinuteLabel: 'now' })}
-                        </span>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          {isPinned && <Pin className="w-3 h-3 text-fw-accent-text" />}
+                          {isMuted && <BellOff className="w-3 h-3 text-fw-muted" />}
+                          {unread > 0 && (
+                            <span
+                              className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${
+                                isMuted
+                                  ? 'bg-fw-surface-3 text-fw-muted'
+                                  : 'bg-fw-primary text-fw-on-primary'
+                              }`}
+                            >
+                              {unread}
+                            </span>
+                          )}
+                          <span className="text-[10px] text-fw-muted">
+                            {formatRelativeTime(conv.latestAt, { underMinuteLabel: 'now' })}
+                          </span>
+                        </div>
                       </div>
+                      <p className="text-xs text-fw-muted truncate mt-0.5">
+                        {prefix}
+                        {lastPreview}
+                      </p>
                     </div>
-                    <p className="text-xs text-fw-muted truncate mt-0.5">
-                      {prefix}
-                      {lastPreview}
-                    </p>
-                  </div>
-                </button>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteConversation(conv.peerPubkey, conv.latestAt, peerName)}
+                    aria-label={`Remove conversation with ${peerName}`}
+                    title="Remove from inbox"
+                    className="px-2.5 flex items-center justify-center text-fw-muted opacity-65 sm:opacity-0 sm:group-hover/conv:opacity-100 focus:opacity-100 hover:text-fw-error-text hover:bg-red-500/10 transition cursor-pointer shrink-0"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               )
             })
           )}
@@ -3664,34 +3794,58 @@ export function MessagesPage() {
             </div>
           </div>
         ) : !activePeer ? (
-          <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-4">
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab('inbox')
-                setNewChatOpen(true)
-              }}
-              aria-label="Start new encrypted conversation"
-              className="w-24 h-24 rounded-full bg-red-600 hover:bg-red-500 active:scale-95 text-white shadow-lg shadow-red-600/30 ring-4 ring-red-500/20 flex flex-col items-center justify-center gap-1 transition hover:scale-105 cursor-pointer"
-            >
-              <MessageSquarePlus className="w-8 h-8" />
-              <span className="text-xs font-extrabold uppercase tracking-wider">New</span>
-            </button>
-            <div className="space-y-1">
-              <p className="text-sm font-semibold text-fw-text">Select a conversation or group</p>
-              <p className="text-xs text-fw-muted max-w-xs mx-auto">
-                Tap <strong>New</strong> or pick a contact on the right to start a NIP-17 encrypted chat.
-              </p>
+          isGroupsSection ? (
+            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-4">
+              <div className="w-16 h-16 rounded-full bg-fw-surface-1 border border-fw-outline-variant flex items-center justify-center">
+                <Users className="w-7 h-7 text-fw-accent-text" />
+              </div>
+              <div className="space-y-1">
+                <p className="text-sm font-semibold text-fw-text">Select a NIP-29 group</p>
+                <p className="text-xs text-fw-muted max-w-xs mx-auto">
+                  Pick a joined group on the left, join by relay ID, or discover public rooms.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={openGroupDiscovery}
+                  className="px-4 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition"
+                >
+                  <Compass className="w-3.5 h-3.5" />
+                  <span>Discover groups</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setJoinGroupOpen(true)}
+                  className="px-3.5 py-2 rounded-xl bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-xs font-semibold text-fw-text cursor-pointer transition"
+                >
+                  Join by ID
+                </button>
+              </div>
             </div>
-            <button
-              type="button"
-              onClick={openGroupDiscovery}
-              className="px-3.5 py-1.5 rounded-full bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-xs font-semibold text-fw-accent-text inline-flex items-center gap-1.5 cursor-pointer transition"
-            >
-              <Compass className="w-3.5 h-3.5" />
-              <span>Discover NIP-29 groups</span>
-            </button>
-          </div>
+          ) : (
+            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-4">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('inbox')
+                  setLastDmTab('inbox')
+                  setNewChatOpen(true)
+                }}
+                aria-label="Start new encrypted conversation"
+                className="w-24 h-24 rounded-full bg-red-600 hover:bg-red-500 active:scale-95 text-white shadow-lg shadow-red-600/30 ring-4 ring-red-500/20 flex flex-col items-center justify-center gap-1 transition hover:scale-105 cursor-pointer"
+              >
+                <MessageSquarePlus className="w-8 h-8" />
+                <span className="text-xs font-extrabold uppercase tracking-wider">New</span>
+              </button>
+              <div className="space-y-1">
+                <p className="text-sm font-semibold text-fw-text">Select a conversation</p>
+                <p className="text-xs text-fw-muted max-w-xs mx-auto">
+                  Tap <strong>New</strong> or pick a contact to start a NIP-17 / NIP-44 encrypted chat.
+                </p>
+              </div>
+            </div>
+          )
         ) : (
           <>
             <header className="px-3.5 py-2.5 border-b border-fw-outline-variant flex items-center justify-between gap-2 bg-fw-surface-0 shrink-0">
@@ -4123,8 +4277,8 @@ export function MessagesPage() {
         )}
       </section>
 
-      {/* Right pane (desktop lg+): collapsible Favorites -> Following contacts rail */}
-      {contactsRailOpen && (
+      {/* Right pane (desktop lg+, Chats section only): collapsible Favorites -> Following contacts rail */}
+      {!isGroupsSection && contactsRailOpen && (
         <aside
           aria-label="Chat contacts"
           className="hidden lg:flex flex-col w-56 xl:w-64 shrink-0 border-l border-fw-outline-variant bg-fw-surface-0 min-h-0"
@@ -4133,8 +4287,8 @@ export function MessagesPage() {
         </aside>
       )}
 
-      {/* Slide-over contacts drawer on narrower viewports (< lg) */}
-      {contactsDrawerOpen && (
+      {/* Slide-over contacts drawer on narrower viewports (< lg, Chats section only) */}
+      {!isGroupsSection && contactsDrawerOpen && (
         <>
           <div
             className="fixed inset-0 z-30 bg-black/50 lg:hidden"

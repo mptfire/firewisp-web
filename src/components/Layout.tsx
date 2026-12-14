@@ -457,7 +457,7 @@ export function Layout({ children }: { children: ReactNode }) {
     const meta = loadChatMeta(pubkey)
     const prefs = loadChatPrefs(pubkey)
     const mutedThreads = new Set(prefs.mutedThreads)
-    const convs = groupDmConversations(dms, muted)
+    const convs = groupDmConversations(dms, muted, meta.hiddenBeforeByPeer)
     let total = 0
     for (const c of convs) {
       if (mutedThreads.has(c.peerPubkey)) continue

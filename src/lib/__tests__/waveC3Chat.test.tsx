@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { finalizeEvent, generateSecretKey } from 'nostr-tools/pure'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   aggregateDiscoveredGroups,
   isDeletedGroupMetadata,
@@ -17,16 +17,31 @@ import {
   parseGroupMembersEvent,
 } from '../nostr/nip29'
 import { nostrPool } from '../nostr/pool'
+import { groupDmConversations, loadChatMeta, saveChatMeta } from '../nostr/dmView'
+import { createGiftWrappedDm, type DecryptedDm } from '../nostr/nip17'
 import { LocalKeySigner } from '../nostr/signer'
 import { useAuthStore } from '../store/useAuthStore'
 import { useGroupsStore } from '../store/useGroupsStore'
+import { useNostrStore } from '../store/useNostrStore'
 import { useSettingsStore } from '../store/useSettingsStore'
 
 describe('Wave C3 — NIP-29 Scoped AUTH, Roster, Moderation Delete & Group Discovery', () => {
+  beforeEach(() => {
+    vi.spyOn(useNostrStore.getState(), 'fetchProfiles').mockResolvedValue()
+  })
+
   afterEach(() => {
     vi.restoreAllMocks()
+    localStorage.clear()
     useAuthStore.setState({ signer: null, pubkey: null, method: null })
     useGroupsStore.getState().resetGroups()
+    useNostrStore.setState({
+      dms: [],
+      relayLists: {},
+      userReadRelays: [],
+      userWriteRelays: [],
+      userDmRelays: [],
+    })
   })
 
   it('parses kind:39001 admins, kind:39002 members, kind:9005 deletions, and aggregates discovery results', () => {
@@ -393,5 +408,162 @@ describe('Wave C3 — NIP-29 Scoped AUTH, Roster, Moderation Delete & Group Disc
       followerCount: 1,
       source: 'both',
     })
+  })
+
+  it('falls back to writeRelays without auth when recipient kind:10050 fails and reports reasons when all fail', async () => {
+    const senderSk = generateSecretKey()
+    const recipientSk = generateSecretKey()
+    const sender = new LocalKeySigner(senderSk)
+    const recipient = new LocalKeySigner(recipientSk)
+    const deadDmRelay = 'wss://dead-dm.example.com'
+    const fallbackWriteRelay = 'wss://fallback-write.example.com'
+
+    useAuthStore.setState({ signer: sender, pubkey: sender.pubkey, method: 'local' })
+    useSettingsStore.setState({ strictRelayOnly: false })
+    useNostrStore.setState({
+      userWriteRelays: [fallbackWriteRelay],
+      userReadRelays: [fallbackWriteRelay],
+      userDmRelays: ['wss://own-dm.example.com'],
+    })
+
+    const recipient10050 = finalizeEvent(
+      {
+        kind: 10050,
+        created_at: 2000,
+        tags: [['relay', deadDmRelay]],
+        content: '',
+      },
+      recipientSk,
+    )
+
+    vi.spyOn(nostrPool, 'query').mockImplementation(async (_relays, filter) => {
+      if (filter.kinds?.includes(10050)) return [recipient10050]
+      return []
+    })
+
+    const publishCalls: Array<{ relays: string[]; hasOnAuth: boolean; tags: string[][] }> = []
+    vi.spyOn(nostrPool, 'publish').mockImplementation(async (relays, ev, opts) => {
+      publishCalls.push({ relays, hasOnAuth: Boolean(opts?.onauth), tags: ev.tags })
+      if (relays.includes(deadDmRelay)) {
+        return relays.map((r) => ({ relay: r, ok: false, reason: 'auth-required' }))
+      }
+      return relays.map((r) => ({ relay: r, ok: true }))
+    })
+
+    const dm = await useNostrStore.getState().sendDm(recipient.pubkey, 'hello fallback')
+    expect(dm.content).toBe('hello fallback')
+
+    const recipientCalls = publishCalls.filter((c) => !c.hasOnAuth)
+    expect(recipientCalls.some((c) => c.relays.includes(deadDmRelay))).toBe(true)
+    expect(recipientCalls.some((c) => c.relays.includes(fallbackWriteRelay))).toBe(true)
+    // Ensure recipient relays never received NIP-42 onauth
+    expect(publishCalls.every((c) => !(c.relays.includes(deadDmRelay) && c.hasOnAuth))).toBe(true)
+
+    vi.spyOn(nostrPool, 'publish').mockImplementation(async (relays) =>
+      relays.map((r) => ({ relay: r, ok: false, reason: 'connection closed' })),
+    )
+
+    await expect(useNostrStore.getState().sendDm(recipient.pubkey, 'still broken')).rejects.toThrow(
+      /Could not deliver encrypted message to any relay \(dead-dm\.example\.com: connection closed/,
+    )
+  })
+
+  it('persists hiddenBeforeByPeer in ChatMetaState and hides older messages while showing newer ones', () => {
+    const me = 'a'.repeat(64)
+    const peer = 'b'.repeat(64)
+
+    saveChatMeta(me, {
+      lastReadByPeer: { [peer]: 200 },
+      acceptedPeers: [peer],
+      hiddenBeforeByPeer: { [peer]: 200 },
+    })
+
+    const loaded = loadChatMeta(me)
+    expect(loaded).toEqual({
+      lastReadByPeer: { [peer]: 200 },
+      acceptedPeers: [peer],
+      hiddenBeforeByPeer: { [peer]: 200 },
+    })
+
+    const dms: DecryptedDm[] = [
+      {
+        id: 'old-1',
+        wrapId: 'w-1',
+        senderPubkey: peer,
+        recipientPubkey: me,
+        peerPubkey: peer,
+        content: 'old message',
+        createdAt: 150,
+        sealVerified: true,
+      },
+      {
+        id: 'cutoff-2',
+        wrapId: 'w-2',
+        senderPubkey: peer,
+        recipientPubkey: me,
+        peerPubkey: peer,
+        content: 'cutoff message',
+        createdAt: 200,
+        sealVerified: true,
+      },
+    ]
+
+    expect(groupDmConversations(dms, new Set(), loaded.hiddenBeforeByPeer)).toEqual([])
+
+    const newerDm: DecryptedDm = {
+      id: 'new-3',
+      wrapId: 'w-3',
+      senderPubkey: peer,
+      recipientPubkey: me,
+      peerPubkey: peer,
+      content: 'fresh message',
+      createdAt: 201,
+      sealVerified: true,
+    }
+    const convs = groupDmConversations([...dms, newerDm], new Set(), loaded.hiddenBeforeByPeer)
+    expect(convs).toHaveLength(1)
+    expect(convs[0].messages.map((m) => m.id)).toEqual(['new-3'])
+  })
+
+  it('refreshDms clears cooldowns, queries DM relays with scoped onauth, and merges newly unwrapped DMs', async () => {
+    const senderSk = generateSecretKey()
+    const meSk = generateSecretKey()
+    const sender = new LocalKeySigner(senderSk)
+    const me = new LocalKeySigner(meSk)
+    const ownDmRelay = 'wss://own-dm.example.com'
+    const readRelay = 'wss://read-only.example.com'
+
+    useAuthStore.setState({ signer: me, pubkey: me.pubkey, method: 'local' })
+    useSettingsStore.setState({ strictRelayOnly: false })
+    useNostrStore.setState({
+      userReadRelays: [readRelay],
+      userDmRelays: [ownDmRelay],
+      dms: [],
+    })
+
+    const { recipientWrap } = await createGiftWrappedDm(sender, me.pubkey, 'missed while offline')
+
+    const clearSpy = vi.spyOn(nostrPool, 'clearRelayCooldown')
+    let onAuthOwn = false
+    let onAuthOther = true
+    vi.spyOn(nostrPool, 'subscribeVerified').mockImplementation((relays, _filters, handlers) => {
+      onAuthOwn = typeof handlers.onauth?.(ownDmRelay) === 'function'
+      onAuthOther = handlers.onauth?.(readRelay) !== undefined
+      expect(relays).toContain(ownDmRelay)
+      expect(relays).toContain(readRelay)
+      setTimeout(() => {
+        handlers.onevent(recipientWrap)
+        handlers.oneose?.()
+      }, 0)
+      return { close: () => {} }
+    })
+
+    const res = await useNostrStore.getState().refreshDms()
+    expect(clearSpy).toHaveBeenCalledWith(ownDmRelay)
+    expect(onAuthOwn).toBe(true)
+    expect(onAuthOther).toBe(false)
+    expect(res.foundCount).toBe(1)
+    expect(res.relayCount).toBeGreaterThanOrEqual(2)
+    expect(useNostrStore.getState().dms.map((d) => d.content)).toEqual(['missed while offline'])
   })
 })

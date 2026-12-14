@@ -16,6 +16,7 @@ export type DmTrustBucket = 'inbox' | 'wot' | 'requests'
 export interface ChatMetaState {
   lastReadByPeer: Record<string, number>
   acceptedPeers: string[]
+  hiddenBeforeByPeer?: Record<string, number>
 }
 
 export interface ChatPrefsState {
@@ -48,6 +49,7 @@ export interface DmConversation {
 export function groupDmConversations(
   dms: readonly DecryptedDm[],
   mutedPubkeys: ReadonlySet<string>,
+  hiddenBeforeByPeer?: Readonly<Record<string, number>>,
 ): DmConversation[] {
   const normalizedMuted = new Set<string>()
   for (const pk of mutedPubkeys) {
@@ -62,6 +64,8 @@ export function groupDmConversations(
     if (!isValidDmConversationKey(cleanPeer)) continue
     if (!roomParts && normalizedMuted.has(cleanPeer)) continue
     if (roomParts && normalizedMuted.has(dm.senderPubkey.toLowerCase())) continue
+    const hiddenBefore = hiddenBeforeByPeer?.[cleanPeer] ?? 0
+    if (hiddenBefore > 0 && dm.createdAt <= hiddenBefore) continue
 
     const list = byPeer.get(cleanPeer)
     if (list) {
@@ -323,7 +327,22 @@ export function loadChatMeta(pubkey: string): ChatMetaState {
         ].slice(0, MAX_ACCEPTED_PEERS)
       : []
 
-    return { lastReadByPeer, acceptedPeers }
+    const hiddenBeforeByPeer: Record<string, number> = {}
+    if (parsed.hiddenBeforeByPeer && typeof parsed.hiddenBeforeByPeer === 'object') {
+      const entries = Object.entries(parsed.hiddenBeforeByPeer).slice(-MAX_TRACKED_READ_PEERS)
+      for (const [peer, ts] of entries) {
+        const cleanPeer = normalizeChatMetaKey(peer)
+        if (cleanPeer && typeof ts === 'number' && Number.isFinite(ts) && ts > 0) {
+          hiddenBeforeByPeer[cleanPeer] = Math.floor(ts)
+        }
+      }
+    }
+
+    return {
+      lastReadByPeer,
+      acceptedPeers,
+      ...(Object.keys(hiddenBeforeByPeer).length > 0 ? { hiddenBeforeByPeer } : {}),
+    }
   } catch {
     return empty
   }
@@ -340,6 +359,15 @@ export function saveChatMeta(pubkey: string, meta: ChatMetaState): void {
         cleanRead[cleanPeer] = Math.floor(ts)
       }
     }
+    const cleanHidden: Record<string, number> = {}
+    if (meta.hiddenBeforeByPeer && typeof meta.hiddenBeforeByPeer === 'object') {
+      for (const [peer, ts] of Object.entries(meta.hiddenBeforeByPeer).slice(-MAX_TRACKED_READ_PEERS)) {
+        const cleanPeer = normalizeChatMetaKey(peer)
+        if (cleanPeer && Number.isFinite(ts) && ts > 0) {
+          cleanHidden[cleanPeer] = Math.floor(ts)
+        }
+      }
+    }
     const cleanAccepted = [
       ...new Set(
         meta.acceptedPeers
@@ -349,7 +377,11 @@ export function saveChatMeta(pubkey: string, meta: ChatMetaState): void {
     ].slice(0, MAX_ACCEPTED_PEERS)
     localStorage.setItem(
       chatMetaStorageKey(cleanPk),
-      JSON.stringify({ lastReadByPeer: cleanRead, acceptedPeers: cleanAccepted }),
+      JSON.stringify({
+        lastReadByPeer: cleanRead,
+        acceptedPeers: cleanAccepted,
+        ...(Object.keys(cleanHidden).length > 0 ? { hiddenBeforeByPeer: cleanHidden } : {}),
+      }),
     )
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('fw-chat-meta-updated'))

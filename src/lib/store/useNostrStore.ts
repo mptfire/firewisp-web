@@ -377,6 +377,7 @@ export interface NostrState {
   markNotificationRead: (pubkey: string, eventId: string) => void
   markNotificationsRead: (pubkey: string, latestSec?: number) => void
   subscribeDms: () => () => void
+  refreshDms: () => Promise<{ foundCount: number; relayCount: number }>
 
   publishNote: (params: {
     content: string
@@ -1002,6 +1003,7 @@ async function resolveDmPublishTargetsForRecipients(params: {
   setUserDmRelays: (relays: string[]) => void
 }): Promise<{
   relaysByRecipient: Record<string, string[]>
+  fallbackRelaysByRecipient: Record<string, string[]>
   selfTargets: string[]
   ownDmRelays: string[]
   writeRelays: string[]
@@ -1011,6 +1013,8 @@ async function resolveDmPublishTargetsForRecipients(params: {
   const readRelays = [...new Set([...settings.getReadRelays(), ...params.userReadRelays])].slice(0, 6)
   const recipients = [...new Set(params.cleanRecipients.map((p) => p.toLowerCase()))]
   const relaysByRecipient: Record<string, string[]> = {}
+  const nip65ByRecipient: Record<string, string[]> = {}
+  const fallbackRelaysByRecipient: Record<string, string[]> = {}
   let ownDmRelays = params.userDmRelays
 
   if (!settings.strictRelayOnly && recipients.length > 0) {
@@ -1043,11 +1047,6 @@ async function resolveDmPublishTargetsForRecipients(params: {
 
       const missingNip65Authors: string[] = []
       for (const pk of recipients) {
-        const resolved = extractDmRelayUrls(eventsByAuthor[pk] ?? [])
-        if (resolved.length > 0) {
-          relaysByRecipient[pk] = resolved
-          continue
-        }
         const cached = params.relayLists[pk]
         if (cached) {
           const candidates = [...cached.read, ...cached.write]
@@ -1055,9 +1054,17 @@ async function resolveDmPublishTargetsForRecipients(params: {
             .filter((u): u is string => Boolean(u))
           const deduped = [...new Set(candidates)].slice(0, 6)
           if (deduped.length > 0) {
-            relaysByRecipient[pk] = deduped
-            continue
+            nip65ByRecipient[pk] = deduped
           }
+        }
+        const resolved = extractDmRelayUrls(eventsByAuthor[pk] ?? [])
+        if (resolved.length > 0) {
+          relaysByRecipient[pk] = resolved
+          continue
+        }
+        if (nip65ByRecipient[pk]?.length) {
+          relaysByRecipient[pk] = nip65ByRecipient[pk]
+          continue
         }
         missingNip65Authors.push(pk)
       }
@@ -1086,6 +1093,7 @@ async function resolveDmPublishTargetsForRecipients(params: {
             .filter((u): u is string => Boolean(u))
           const deduped = [...new Set(candidates)].slice(0, 6)
           if (deduped.length > 0) {
+            nip65ByRecipient[pk] = deduped
             relaysByRecipient[pk] = deduped
           }
         }
@@ -1107,18 +1115,29 @@ async function resolveDmPublishTargetsForRecipients(params: {
     if (!relaysByRecipient[pk] || relaysByRecipient[pk].length === 0) {
       relaysByRecipient[pk] = writeRelays
     }
+    if (settings.strictRelayOnly) {
+      fallbackRelaysByRecipient[pk] = []
+      continue
+    }
+    const primarySet = new Set(relaysByRecipient[pk])
+    const fallbackCandidates = [...(nip65ByRecipient[pk] ?? []), ...writeRelays]
+      .map((u) => sanitizePublicRelayUrl(u))
+      .filter((u): u is string => Boolean(u))
+      .filter((u) => !primarySet.has(u))
+    fallbackRelaysByRecipient[pk] = [...new Set(fallbackCandidates)].slice(0, 6)
   }
   const selfTargets = settings.strictRelayOnly
     ? [...new Set(writeRelays)].slice(0, 10)
     : [...new Set([...writeRelays, ...ownDmRelays])].slice(0, 10)
 
-  return { relaysByRecipient, selfTargets, ownDmRelays, writeRelays }
+  return { relaysByRecipient, fallbackRelaysByRecipient, selfTargets, ownDmRelays, writeRelays }
 }
 
 async function publishWrappedDmEvents(params: {
   recipientWraps: ReadonlyArray<{ pubkey: string; wrap: Event }>
   selfWrap: Event
   relaysByRecipient: Record<string, string[]>
+  fallbackRelaysByRecipient?: Record<string, string[]>
   writeRelays: string[]
   selfTargets: string[]
   ownDmRelays: string[]
@@ -1152,8 +1171,41 @@ async function publishWrappedDmEvents(params: {
     Promise.all(recipientPromises),
     nostrPool.publish(params.selfTargets, params.selfWrap, selfOpts),
   ])
-  if (!recipientResults.some((batch) => batch.some((r) => r.ok))) {
-    throw new Error(params.errorMessage)
+
+  const fallbackPromises: Array<ReturnType<typeof nostrPool.publish>> = []
+  for (let i = 0; i < recipientResults.length; i++) {
+    if (recipientResults[i]?.some((r) => r.ok)) continue
+    const { pubkey, wrap } = params.recipientWraps[i]
+    const fallbackRelays = params.fallbackRelaysByRecipient?.[pubkey] ?? []
+    if (fallbackRelays.length > 0) {
+      fallbackPromises.push(nostrPool.publish(fallbackRelays, wrap, recipientOpts))
+    }
+  }
+  const fallbackResults = fallbackPromises.length > 0 ? await Promise.all(fallbackPromises) : []
+  const allBatches = [...recipientResults, ...fallbackResults]
+
+  if (!allBatches.some((batch) => batch.some((r) => r.ok))) {
+    const seenHosts = new Set<string>()
+    const failureNotes: string[] = []
+    for (const r of allBatches.flat()) {
+      if (r.ok) continue
+      let host = r.relay
+      try {
+        host = new URL(r.relay).host || r.relay
+      } catch {
+        // Keep raw relay URL when unparseable
+      }
+      if (seenHosts.has(host)) continue
+      seenHosts.add(host)
+      const reason = (r.reason || 'rejected').trim().slice(0, 60)
+      failureNotes.push(`${host}: ${reason}`)
+      if (failureNotes.length >= 3) break
+    }
+    throw new Error(
+      failureNotes.length > 0
+        ? `${params.errorMessage} (${failureNotes.join('; ')})`
+        : params.errorMessage,
+    )
   }
 }
 
@@ -4872,6 +4924,117 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     }
   },
 
+  refreshDms: async () => {
+    const signer = useAuthStore.getState().signer
+    if (!signer || !signer.canEncrypt) {
+      return { foundCount: 0, relayCount: 0 }
+    }
+    const myPubkey = signer.pubkey.toLowerCase()
+    const ownDmRelays = get().userDmRelays
+    const strictOnly = useSettingsStore.getState().strictRelayOnly
+    const baseRelays = [...useSettingsStore.getState().getReadRelays(), ...get().userReadRelays]
+      .map((u) => sanitizeRelayUrl(u))
+      .filter((u): u is string => Boolean(u))
+    const baseSet = new Set(baseRelays)
+    const eligibleOwn = ownDmRelays
+      .map((u) => sanitizeRelayUrl(u))
+      .filter((u): u is string => Boolean(u))
+      .filter((u) => !strictOnly || baseSet.has(u))
+    const targets = [...new Set([...baseRelays, ...eligibleOwn])].slice(0, 12)
+    if (targets.length === 0) {
+      return { foundCount: 0, relayCount: 0 }
+    }
+
+    for (const url of targets) {
+      nostrPool.clearRelayCooldown(url)
+    }
+    const onauth =
+      ownDmRelays.length > 0
+        ? createScopedRelayAuthHandler({
+            allowedRelays: ownDmRelays,
+            signer,
+            getActivePubkey: () => useAuthStore.getState().pubkey,
+          })
+        : undefined
+
+    const wraps: Event[] = []
+    let sub: { close: () => void } | null = null
+    try {
+      await new Promise<void>((resolve) => {
+        let settled = false
+        const finish = () => {
+          if (settled) return
+          settled = true
+          clearTimeout(timer)
+          resolve()
+        }
+        const timer = setTimeout(finish, 3500)
+        sub = nostrPool.subscribeVerified(targets, [{ kinds: [1059], '#p': [myPubkey], limit: 100 }], {
+          onevent: (ev) => {
+            wraps.push(ev as Event)
+          },
+          oneose: finish,
+          ...(onauth ? { onauth } : {}),
+        })
+        if (settled) {
+          (sub as { close: () => void }).close()
+        }
+      })
+    } finally {
+      try {
+        (sub as { close: () => void } | null)?.close()
+      } catch {
+        // ignore close error
+      }
+    }
+
+    let foundCount = 0
+    const peerPubkeys = new Set<string>()
+    for (const wrap of wraps) {
+      if (seenDmWraps.has(wrap.id)) continue
+      seenDmWraps.add(wrap.id)
+      try {
+        const payload = await unwrapGiftWrapPayload(wrap, signer)
+        if (!payload) continue
+        if (payload.type === 'dm') {
+          const dm = payload.dm
+          peerPubkeys.add(dm.peerPubkey)
+          set((s) => {
+            if (s.dms.some((existing) => existing.id === dm.id)) return s
+            foundCount += 1
+            return { dms: [...s.dms, dm].sort((a, b) => a.createdAt - b.createdAt) }
+          })
+        } else {
+          const reaction = payload.reaction
+          set((s) => {
+            const existing = s.dmReactions[reaction.targetMessageId] ?? []
+            if (
+              existing.some(
+                (r) =>
+                  r.id === reaction.id ||
+                  (r.senderPubkey === reaction.senderPubkey && r.emoji === reaction.emoji),
+              )
+            ) {
+              return s
+            }
+            return {
+              dmReactions: {
+                ...s.dmReactions,
+                [reaction.targetMessageId]: [...existing, reaction],
+              },
+            }
+          })
+        }
+      } catch {
+        // Ignore undecryptable or spoofed wraps fail-closed
+      }
+    }
+    if (peerPubkeys.size > 0) {
+      void get().fetchProfiles([...peerPubkeys])
+    }
+    return { foundCount, relayCount: targets.length }
+  },
+
   publishNote: async ({ content, extraTags = [], replyTo, kind = 1 }) => {
     const signer = useAuthStore.getState().signer
     if (!signer?.canSign) {
@@ -5922,7 +6085,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       dm = wrapped.dm
     }
 
-    const { relaysByRecipient, selfTargets, ownDmRelays, writeRelays } =
+    const { relaysByRecipient, fallbackRelaysByRecipient, selfTargets, ownDmRelays, writeRelays } =
       await resolveDmPublishTargetsForRecipients({
         cleanRecipients,
         myPubkey,
@@ -5936,6 +6099,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       recipientWraps,
       selfWrap,
       relaysByRecipient,
+      fallbackRelaysByRecipient,
       writeRelays,
       selfTargets,
       ownDmRelays,
@@ -5968,7 +6132,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         subject: opts?.subject,
       },
     )
-    const { relaysByRecipient, selfTargets, ownDmRelays, writeRelays } =
+    const { relaysByRecipient, fallbackRelaysByRecipient, selfTargets, ownDmRelays, writeRelays } =
       await resolveDmPublishTargetsForRecipients({
         cleanRecipients,
         myPubkey,
@@ -5982,6 +6146,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       recipientWraps,
       selfWrap,
       relaysByRecipient,
+      fallbackRelaysByRecipient,
       writeRelays,
       selfTargets,
       ownDmRelays,
@@ -6033,7 +6198,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       reaction = wrapped.reaction
     }
 
-    const { relaysByRecipient, selfTargets, ownDmRelays, writeRelays } =
+    const { relaysByRecipient, fallbackRelaysByRecipient, selfTargets, ownDmRelays, writeRelays } =
       await resolveDmPublishTargetsForRecipients({
         cleanRecipients,
         myPubkey,
@@ -6047,6 +6212,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       recipientWraps,
       selfWrap,
       relaysByRecipient,
+      fallbackRelaysByRecipient,
       writeRelays,
       selfTargets,
       ownDmRelays,
