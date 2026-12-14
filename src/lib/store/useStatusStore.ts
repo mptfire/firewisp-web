@@ -2,6 +2,7 @@ import type { Event } from 'nostr-tools/pure'
 import type { Filter } from 'nostr-tools/filter'
 import { create } from 'zustand'
 import { FIREWISP_RELAY } from '../constants'
+import { FAVORITES_LIST_DTAG } from '../nostr/followSets'
 import {
   buildUserStatusEventTemplate,
   KIND_USER_STATUS,
@@ -13,8 +14,10 @@ import { containsNsecSecret, NSEC_BLOCK_MESSAGE } from '../nostr/nsecGuard'
 import { nostrPool } from '../nostr/pool'
 import { isValidHex64 } from '../sanitize'
 import { useAuthStore } from './useAuthStore'
+import { useListsStore } from './useListsStore'
 import { useNostrStore } from './useNostrStore'
 import { useSettingsStore } from './useSettingsStore'
+import { useWotStore } from './useWotStore'
 
 const STATUS_COOLDOWN_MS = 60_000
 const MAX_STATUS_CACHE = 2_000
@@ -22,27 +25,77 @@ export const STATUS_SUB_CHUNK_SIZE = 200
 export const STATUS_SUB_MAX_AUTHORS = 1_200
 const lastFetchedAt = new Map<string, number>()
 
+export interface StatusAuthorPriorityOptions {
+  favoritePubkeys?: Iterable<string>
+  lastActivityByPubkey?: ReadonlyMap<string, number>
+  wotScoreByPubkey?: ReadonlyMap<string, number>
+}
+
 export function buildStatusSubscriptionFilters(
   myPubkey: string,
   followPubkeys: readonly string[],
   chunkSize = STATUS_SUB_CHUNK_SIZE,
   maxAuthors = STATUS_SUB_MAX_AUTHORS,
+  priority?: StatusAuthorPriorityOptions,
 ): Filter[] {
   const cleanMe = myPubkey.trim().toLowerCase()
   const authors: string[] = []
   const seen = new Set<string>()
-  const pushAuthor = (raw: string) => {
-    const pk = raw.trim().toLowerCase()
-    if (!isValidHex64(pk) || seen.has(pk)) return
-    seen.add(pk)
-    authors.push(pk)
+  if (isValidHex64(cleanMe)) {
+    seen.add(cleanMe)
+    authors.push(cleanMe)
   }
 
-  if (cleanMe) pushAuthor(cleanMe)
-  for (const raw of followPubkeys) {
-    if (authors.length >= maxAuthors) break
-    pushAuthor(raw)
+  if (priority) {
+    const candidates: string[] = []
+    const pushCandidate = (raw: string) => {
+      const pk = raw.trim().toLowerCase()
+      if (!isValidHex64(pk) || seen.has(pk)) return
+      seen.add(pk)
+      candidates.push(pk)
+    }
+    if (priority.favoritePubkeys) {
+      for (const raw of priority.favoritePubkeys) pushCandidate(raw)
+    }
+    for (const raw of followPubkeys) pushCandidate(raw)
+
+    const favSet = new Set<string>()
+    if (priority.favoritePubkeys) {
+      for (const raw of priority.favoritePubkeys) {
+        const pk = raw.trim().toLowerCase()
+        if (isValidHex64(pk)) favSet.add(pk)
+      }
+    }
+
+    const ranked = candidates.map((pk, index) => ({
+      pk,
+      isFav: favSet.has(pk),
+      lastAt: priority.lastActivityByPubkey?.get(pk) ?? 0,
+      wot: priority.wotScoreByPubkey?.get(pk) ?? 0,
+      index,
+    }))
+    ranked.sort(
+      (a, b) =>
+        (b.isFav ? 1 : 0) - (a.isFav ? 1 : 0) ||
+        b.lastAt - a.lastAt ||
+        b.wot - a.wot ||
+        a.index - b.index,
+    )
+
+    const remaining = Math.max(0, maxAuthors - authors.length)
+    for (const item of ranked.slice(0, remaining)) {
+      authors.push(item.pk)
+    }
+  } else {
+    for (const raw of followPubkeys) {
+      if (authors.length >= maxAuthors) break
+      const pk = raw.trim().toLowerCase()
+      if (!isValidHex64(pk) || seen.has(pk)) continue
+      seen.add(pk)
+      authors.push(pk)
+    }
   }
+
   if (authors.length === 0) return []
 
   const step = Math.max(1, chunkSize)
@@ -57,6 +110,46 @@ export function buildStatusSubscriptionFilters(
     })
   }
   return filters
+}
+
+function collectStatusPrioritySignals(statuses: Record<string, UserStatusRecord>): StatusAuthorPriorityOptions {
+  const favoritePubkeys = useListsStore.getState().lists[FAVORITES_LIST_DTAG]?.members ?? []
+  const lastActivityByPubkey = new Map<string, number>()
+  const bump = (rawPk: string | undefined, tsSec: number | undefined) => {
+    if (!rawPk || typeof tsSec !== 'number' || !Number.isFinite(tsSec) || tsSec <= 0) return
+    const pk = rawPk.toLowerCase()
+    const normalizedSec = tsSec > 1e12 ? Math.floor(tsSec / 1000) : Math.floor(tsSec)
+    const prev = lastActivityByPubkey.get(pk) ?? 0
+    if (normalizedSec > prev) lastActivityByPubkey.set(pk, normalizedSec)
+  }
+
+  const nostrState = useNostrStore.getState()
+  for (const ev of Object.values(nostrState.events)) {
+    bump(ev.pubkey, ev.created_at)
+  }
+  for (const dm of nostrState.dms) {
+    bump(dm.peerPubkey, dm.createdAt)
+  }
+  for (const [pk, profile] of Object.entries(nostrState.profiles)) {
+    bump(pk, profile?.updatedAt)
+  }
+  for (const [pk, rec] of Object.entries(statuses)) {
+    bump(pk, rec?.music?.createdAt)
+    bump(pk, rec?.general?.createdAt)
+  }
+
+  const wotScoreByPubkey = new Map<string, number>()
+  for (const [pk, entry] of Object.entries(useWotStore.getState().entries)) {
+    if (entry && typeof entry.vouches === 'number' && entry.vouches > 0) {
+      wotScoreByPubkey.set(pk.toLowerCase(), entry.vouches)
+    }
+  }
+
+  return {
+    favoritePubkeys,
+    lastActivityByPubkey,
+    wotScoreByPubkey,
+  }
 }
 
 export interface StatusState {
@@ -191,7 +284,13 @@ export const useStatusStore = create<StatusState>((set, get) => ({
   },
 
   subscribeStatuses: (myPubkey, followPubkeys) => {
-    const filters = buildStatusSubscriptionFilters(myPubkey, followPubkeys)
+    const filters = buildStatusSubscriptionFilters(
+      myPubkey,
+      followPubkeys,
+      STATUS_SUB_CHUNK_SIZE,
+      STATUS_SUB_MAX_AUTHORS,
+      collectStatusPrioritySignals(get().statuses),
+    )
     if (filters.length === 0) return () => {}
 
     const { readRelays } = getStatusRelays()

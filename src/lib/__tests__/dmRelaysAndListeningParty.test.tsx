@@ -443,4 +443,31 @@ describe('DM Relay Editor, Ostrify Listening Parties, and LiveNowRow Cleanup', (
     )
     expect(titledListeners).toEqual(['Alice', 'Bob', 'Carol', 'Dave'])
   })
+
+  it('prioritizes favorites, recent activity, and WoT ahead of dormant follows when follow list exceeds 1200', () => {
+    const mkHex = (n: number) => n.toString(16).padStart(64, '0')
+    const me = mkHex(999999)
+    const follows2000 = Array.from({ length: 2000 }, (_, i) => mkHex(i + 1))
+
+    const favTail = follows2000[1999]
+    const activeTail = follows2000[1850]
+    const wotTail = follows2000[1900]
+    const dormantHead = follows2000[0]
+
+    const filters = buildStatusSubscriptionFilters(me, follows2000, 200, 1200, {
+      favoritePubkeys: [favTail],
+      lastActivityByPubkey: new Map([[activeTail, 1_797_200_000]]),
+      wotScoreByPubkey: new Map([[wotTail, 450]]),
+    })
+
+    expect(filters).toHaveLength(6)
+    const allSubscribed = filters.flatMap((f) => f.authors ?? [])
+    expect(allSubscribed).toHaveLength(1200)
+    expect(allSubscribed[0]).toBe(me)
+    expect(allSubscribed[1]).toBe(favTail)
+    expect(allSubscribed[2]).toBe(activeTail)
+    expect(allSubscribed[3]).toBe(wotTail)
+    expect(allSubscribed[4]).toBe(dormantHead)
+    expect(allSubscribed).not.toContain(follows2000[1998])
+  })
 })

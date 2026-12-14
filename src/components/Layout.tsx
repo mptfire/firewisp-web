@@ -45,7 +45,7 @@ import { useListsStore } from '../lib/store/useListsStore'
 import { useLiveStore } from '../lib/store/useLiveStore'
 import { parseZapReceiptInfo, useNostrStore } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
-import { useStatusStore } from '../lib/store/useStatusStore'
+import { STATUS_SUB_MAX_AUTHORS, useStatusStore } from '../lib/store/useStatusStore'
 import { Avatar } from './Avatar'
 import { AccountSwitcher } from './AccountSwitcher'
 import { BlockClock } from './BlockClock'
@@ -314,7 +314,8 @@ export function Layout({ children }: { children: ReactNode }) {
 
   const favoriteMembers = lists[FAVORITES_LIST_DTAG]?.members ?? []
   const statusTargetsKey = useMemo(
-    () => `${favoriteMembers.join(',')}|${follows.slice(0, 200).join(',')}`,
+    () =>
+      `${favoriteMembers.join(',')}|${follows.length}|${follows.slice(0, STATUS_SUB_MAX_AUTHORS).join(',')}`,
     [favoriteMembers, follows],
   )
 
