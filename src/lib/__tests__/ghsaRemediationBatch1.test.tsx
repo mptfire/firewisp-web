@@ -6,7 +6,7 @@ import * as nip19 from 'nostr-tools/nip19'
 import * as nip04 from 'nostr-tools/nip04'
 import * as nip44 from 'nostr-tools/nip44'
 import { SimplePool } from 'nostr-tools/pool'
-import { finalizeEvent, generateSecretKey, getEventHash, getPublicKey, type Event } from 'nostr-tools/pure'
+import { finalizeEvent, generateSecretKey, getEventHash, getPublicKey, verifyEvent, type Event } from 'nostr-tools/pure'
 import { bytesToHex, hexToBytes } from 'nostr-tools/utils'
 import { sha256 } from '@noble/hashes/sha256'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -334,6 +334,77 @@ describe('GHSA-7628-949c-vp9q Batch 1 security & privacy remediations', () => {
     expect(useLiveStore.getState().streamZapTotal).toBe(0)
 
     signer.destroy()
+  })
+
+  it('#3 (NIP-57 SHOULD): accepts description-only (Minibits-style) receipts but keeps hash mismatch, rogue signer and bad signature rejected', () => {
+    const recipientSk = generateSecretKey()
+    const recipientPk = getPublicKey(recipientSk)
+    const providerSk = generateSecretKey()
+    const providerPk = getPublicKey(providerSk)
+    const rogueSk = generateSecretKey()
+    const zapReq = JSON.stringify({
+      id: '1'.repeat(64),
+      pubkey: getPublicKey(generateSecretKey()),
+      created_at: 1_750_000_000,
+      kind: 9734,
+      tags: [
+        ['relays', 'wss://relay.example'],
+        ['amount', '21000'],
+        ['p', recipientPk],
+      ],
+      content: '',
+      sig: '2'.repeat(128),
+    })
+    const goodHash = bytesToHex(sha256(new TextEncoder().encode(zapReq)))
+    const mkReceipt = (bolt11: string, sk: Uint8Array) =>
+      finalizeEvent(
+        {
+          kind: 9735,
+          created_at: 1_750_000_005,
+          tags: [
+            ['p', recipientPk],
+            ['bolt11', bolt11],
+            ['description', zapReq],
+          ],
+          content: '',
+        },
+        sk,
+      )
+    const opts = { expectedRecipientPubkey: recipientPk, authorizedReceiptPubkey: providerPk }
+
+    // Hash present + matches -> accepted
+    const withHash = mkReceipt(encodeBolt11ForTests({ amountMsats: 21_000, descriptionHash: goodHash }), providerSk)
+    expect(verifyZapReceiptEnvelope(withHash, opts)?.sats).toBe(21)
+
+    // Hash present + WRONG -> still rejected (commitment must be honoured when made)
+    const wrongHash = mkReceipt(encodeBolt11ForTests({ amountMsats: 21_000, descriptionHash: 'ab'.repeat(32) }), providerSk)
+    expect(verifyZapReceiptEnvelope(wrongHash, opts)).toBeNull()
+
+    // NO hash at all (Minibits: plain `d` tag) -> accepted, NIP-57 Appendix E says SHOULD
+    const descriptionOnly = mkReceipt(encodeBolt11ForTests({ amountMsats: 21_000, description: '' }), providerSk)
+    expect(verifyZapReceiptEnvelope(descriptionOnly, opts)?.sats).toBe(21)
+
+    // ...but the signer binding is NOT relaxed: a rogue signer's description-only receipt is rejected
+    const rogueDescriptionOnly = mkReceipt(encodeBolt11ForTests({ amountMsats: 21_000, description: '' }), rogueSk)
+    expect(verifyZapReceiptEnvelope(rogueDescriptionOnly, opts)).toBeNull()
+
+    // ...nor the event signature. Build a FRESH object (no nostr-tools `verifiedSymbol` memo
+    // copied over by a spread), so the signature is actually re-verified.
+    const badSig: Event = {
+      id: descriptionOnly.id,
+      pubkey: descriptionOnly.pubkey,
+      created_at: descriptionOnly.created_at,
+      kind: descriptionOnly.kind,
+      tags: descriptionOnly.tags.map((t) => [...t]),
+      content: descriptionOnly.content,
+      sig: '0'.repeat(128),
+    }
+    expect(verifyEvent(badSig)).toBe(false)
+    expect(verifyZapReceiptEnvelope(badSig, opts)).toBeNull()
+
+    // ...nor the amount agreement between description and invoice
+    const amountLiar = mkReceipt(encodeBolt11ForTests({ amountMsats: 99_000, description: '' }), providerSk)
+    expect(verifyZapReceiptEnvelope(amountLiar, opts)).toBeNull()
   })
 
   it('L1 & L2: NWC tags request with expiration and rejects kind-23195 replies without matching #e or valid preimage', async () => {

@@ -457,7 +457,13 @@ export function verifyZapReceiptEnvelope(
   if (!desc) return null
 
   const expectedDescHash = bytesToHex(sha256(new TextEncoder().encode(desc)))
-  if (!decoded.descriptionHash || decoded.descriptionHash !== expectedDescHash) {
+  // NIP-57 Appendix E: "SHA256(description) SHOULD match the description hash in the
+  // bolt11 invoice" — SHOULD, not MUST. Providers such as Minibits issue plain
+  // `description` invoices (no `h` tag) and publish perfectly valid receipts for
+  // them. Keep the hard fail-closed match whenever the provider DID commit to a hash;
+  // when it did not, the signer binding (authorizedReceiptPubkey), recipient binding,
+  // amount agreement and event signature above remain the anti-forgery guarantees.
+  if (decoded.descriptionHash && decoded.descriptionHash !== expectedDescHash) {
     return null
   }
 
