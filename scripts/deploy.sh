@@ -2,8 +2,12 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SSH_KEY="${FIREWISP_SSH_KEY:-$HOME/.ssh/oracle_key}"
-REMOTE_TARGET="${FIREWISP_REMOTE:-billy@178.254.39.208:/srv/firewisp.rtard.de/}"
+if [[ -f "$REPO_ROOT/.deploy.env" ]]; then
+  # shellcheck disable=SC1091
+  source "$REPO_ROOT/.deploy.env"
+fi
+SSH_KEY="${FIREWISP_SSH_KEY:?Set FIREWISP_SSH_KEY (in env or gitignored .deploy.env)}"
+REMOTE_TARGET="${FIREWISP_REMOTE:?Set FIREWISP_REMOTE (in env or gitignored .deploy.env)}"
 SITE_URL="${FIREWISP_URL:-https://firewisp.de}"
 
 ALLOW_DIRTY=0
@@ -40,7 +44,7 @@ HEAD_COMMIT="$(git -C "$REPO_ROOT" rev-parse HEAD)"
 printf '%s\n' "$HEAD_COMMIT" > "$REPO_ROOT/dist/build-commit.txt"
 
 # --exclude='advent/': the Advent calendar is a SEPARATE live app served from
-# /srv/firewisp.rtard.de/advent (Caddy handle_path /advent/*). It is not part of
+# the /advent/ subpath (Caddy handle_path /advent/*). It is not part of
 # this build, so --delete would otherwise destroy it.
 # --delay-updates: stage transfers then move into place at the end, so index.html
 # and its hashed chunks land together (no window pointing at missing assets).
