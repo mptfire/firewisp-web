@@ -17,11 +17,13 @@
  */
 import { createHash } from 'node:crypto';
 import { createReadStream, existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const REGISTRY_URL =
   'https://storage.googleapis.com/moz-fx-translations-data--303e-prod-translations-data/db/models.json';
-const MIRROR = process.env.FIREWISP_MODELS_DIR ?? '/home/mynameissteve/.zcode/workspace/default/firewisp-models';
+const MIRROR = process.env.FIREWISP_MODELS_DIR ?? resolve(REPO_ROOT, '../firewisp-models');
 const OUT_MANIFEST = join(MIRROR, 'manifest.json');
 const OUT_PROVENANCE = join(MIRROR, 'PROVENANCE-european-2026-12-12.json');
 const DRY = process.argv.includes('--dry-run');

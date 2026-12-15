@@ -148,7 +148,7 @@ describe('GHSA-7628-949c-vp9q Batch 2 defense-in-depth hardening', () => {
 
   it('#12 & #13: identifies local/private relays without blocking LAN use and sets redirect: error on probes & HLS fetchSetup', async () => {
     expect(isPrivateOrLocalRelayUrl('wss://127.0.0.1:8443')).toBe(true)
-    expect(isPrivateOrLocalRelayUrl('wss://192.168.8.179:4848')).toBe(true)
+    expect(isPrivateOrLocalRelayUrl('wss://192.168.1.50:4848')).toBe(true)
     expect(isPrivateOrLocalRelayUrl('ws://localhost:7777')).toBe(true)
     expect(isPrivateOrLocalRelayUrl('wss://relay.firewisp.de')).toBe(false)
 
