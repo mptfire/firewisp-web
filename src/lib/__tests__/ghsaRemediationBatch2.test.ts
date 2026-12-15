@@ -53,6 +53,18 @@ describe('GHSA-7628-949c-vp9q Batch 2 defense-in-depth hardening', () => {
       ),
     ).toBe(false)
     expect(
+      isCompatibleBlossomDescriptorOrigin(
+        'https://npub1test.blossom.band/abc.png',
+        'https://blossom.nostr.build',
+      ),
+    ).toBe(true)
+    expect(
+      isCompatibleBlossomDescriptorOrigin(
+        'https://evil.org/abc.png',
+        'https://blossom.nostr.build',
+      ),
+    ).toBe(false)
+    expect(
       isCompatibleBlossomDescriptorOrigin('https://evil.org/abc.png', 'https://blossom.firewisp.de'),
     ).toBe(false)
 

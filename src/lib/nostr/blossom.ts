@@ -150,10 +150,14 @@ function extractRegistrableDomain(hostname: string): string {
   return lastTwo
 }
 
+const COMPATIBLE_OPERATOR_DOMAIN_PAIRS: ReadonlyArray<readonly [string, string]> = [
+  ['nostr.build', 'blossom.band'],
+]
+
 /**
  * Verifies a Blossom descriptor URL matches the issuing server origin or shares its
- * registrable parent domain (supporting legitimate CDN subdomains like `cdn.host.tld`
- * while rejecting unrelated third-party hosts).
+ * registrable parent domain (or known same-operator alias such as `blossom.nostr.build`
+ * serving via `*.blossom.band`), while rejecting unrelated third-party hosts.
  */
 export function isCompatibleBlossomDescriptorOrigin(
   descriptorUrl: string,
@@ -166,7 +170,12 @@ export function isCompatibleBlossomDescriptorOrigin(
     const descHost = new URL(cleanDescriptor).hostname.toLowerCase()
     const srvHost = new URL(cleanServer).hostname.toLowerCase()
     if (descHost === srvHost) return true
-    return extractRegistrableDomain(descHost) === extractRegistrableDomain(srvHost)
+    const descDomain = extractRegistrableDomain(descHost)
+    const srvDomain = extractRegistrableDomain(srvHost)
+    if (descDomain === srvDomain) return true
+    return COMPATIBLE_OPERATOR_DOMAIN_PAIRS.some(
+      ([a, b]) => (descDomain === a && srvDomain === b) || (descDomain === b && srvDomain === a),
+    )
   } catch {
     return false
   }
