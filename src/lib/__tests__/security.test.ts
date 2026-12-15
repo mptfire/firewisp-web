@@ -756,6 +756,66 @@ describe('NIP-53 live streaming parser & security guards', () => {
     signer.destroy()
   })
 
+  it('serialises zap requests in NIP-01 field order and keeps the hash check fail-closed, but accepts description-only (Minibits-style) invoices', async () => {
+    const signer = new LocalKeySigner(hexToBytes('44'.repeat(32)))
+    let capturedZapReq = ''
+    let invoiceMode: 'hash' | 'wrong-hash' | 'description-only' = 'hash'
+    const mockFetch: typeof fetch = async (input) => {
+      const u = new URL(String(input))
+      if (u.pathname.includes('.well-known/lnurlp')) {
+        return new Response(
+          JSON.stringify({
+            callback: 'https://ln.example/cb',
+            minSendable: 1000,
+            maxSendable: 1_000_000_000,
+            allowsNostr: true,
+          }),
+          { status: 200 },
+        )
+      }
+      capturedZapReq = u.searchParams.get('nostr') || ''
+      const pr =
+        invoiceMode === 'description-only'
+          ? // Minibits: plain `d` tag, NO `h` tag (NIP-57 Appendix E: SHA256(description) SHOULD match)
+            encodeBolt11ForTests({ amountMsats: 21_000, description: '' })
+          : encodeBolt11ForTests({
+              amountMsats: 21_000,
+              descriptionHash:
+                invoiceMode === 'wrong-hash' ? 'ab'.repeat(32) : bytesToHex(sha256(new TextEncoder().encode(capturedZapReq))),
+            })
+      return new Response(JSON.stringify({ pr }), { status: 200 })
+    }
+    const base = {
+      lud16: 'host@ln.example',
+      amountSats: 21,
+      recipientPubkey: 'a'.repeat(64),
+      relays: ['wss://firewisp.relay.rtard.de'],
+      signer,
+      fetchImpl: mockFetch,
+    }
+
+    // 1) Wire format is NIP-01 field order (providers hash this order, not nostr-tools' insertion order)
+    await requestZapInvoice(base)
+    expect(Object.keys(JSON.parse(capturedZapReq))).toEqual([
+      'id',
+      'pubkey',
+      'created_at',
+      'kind',
+      'tags',
+      'content',
+      'sig',
+    ])
+
+    // 2) Hash present + wrong -> still rejected (invoice-swap defence intact)
+    invoiceMode = 'wrong-hash'
+    await expect(requestZapInvoice(base)).rejects.toThrow(/description hash does not match/)
+
+    // 3) No hash at all (Minibits) -> accepted, as every other NIP-57 client does
+    invoiceMode = 'description-only'
+    await expect(requestZapInvoice(base)).resolves.toMatch(/^lnbc/)
+    signer.destroy()
+  })
+
   it('orders live streams by follow list first, then by highest follower count', () => {
     const pkFollowedSmall = '1'.repeat(64)
     const pkFollowedBig = '2'.repeat(64)

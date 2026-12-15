@@ -234,7 +234,13 @@ export async function requestZapInvoice(params: {
   }
   if (signedZapRequestJson !== null) {
     const expectedDescHash = bytesToHex(sha256(new TextEncoder().encode(signedZapRequestJson)))
-    if (decoded.descriptionHash !== expectedDescHash) {
+    // NIP-57 Appendix E: "SHA256(description) SHOULD match the description hash in the
+    // bolt11 invoice" — SHOULD, not MUST. Providers such as Minibits issue plain
+    // `description` invoices (no `h` tag) for perfectly valid zaps that every other
+    // client pays. When the provider DOES commit to a hash, keep the hard fail-closed
+    // match (this is the real invoice-swap defence). When it commits to nothing, the
+    // amount and expiry checks above are the payer's protection, per the NIP.
+    if (decoded.descriptionHash && decoded.descriptionHash !== expectedDescHash) {
       throw new Error('Invoice description hash does not match zap request')
     }
   }
