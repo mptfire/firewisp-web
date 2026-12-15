@@ -202,7 +202,7 @@ export async function requestZapInvoice(params: {
       content: params.comment?.trim() || '',
       tags,
     })
-    signedZapRequestJson = JSON.stringify(zapRequest)
+    signedZapRequestJson = serializeZapRequest(zapRequest)
     cbUrl.searchParams.set('nostr', signedZapRequestJson)
   } else if (params.comment?.trim()) {
     cbUrl.searchParams.set('comment', params.comment.trim().slice(0, 200))
@@ -239,6 +239,25 @@ export async function requestZapInvoice(params: {
     }
   }
   return invoice
+}
+
+/**
+ * NIP-01 field-order serialisation of a signed zap request (kind 9734).
+ * LNURL providers hash `description` as the NIP-01-ordered JSON
+ * (`id, pubkey, created_at, kind, tags, content, sig`), whereas nostr-tools
+ * emits keys in a different insertion order. Hashing the nostr-tools order made
+ * the pre-pay `description_hash` check fail against every compliant provider.
+ */
+export function serializeZapRequest(ev: Event): string {
+  return JSON.stringify({
+    id: ev.id,
+    pubkey: ev.pubkey,
+    created_at: ev.created_at,
+    kind: ev.kind,
+    tags: ev.tags,
+    content: ev.content,
+    sig: ev.sig,
+  })
 }
 
 export async function payInvoiceWithWebln(invoice: string): Promise<string> {
