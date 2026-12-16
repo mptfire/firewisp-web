@@ -273,6 +273,60 @@ describe('ScrupleQrModal — rail-cross-firing fix (Lightning-only NWC must not 
     expect(closeSpy).toHaveBeenCalledTimes(1)
   })
 
+  it('uses the dedicated swcUri for Scraps while a Lightning-only nwcUri stays saved for zaps', async () => {
+    seedNwcInspectionCacheForTests(LIGHTNING_URI, { supportsScrupleL1: false, supportsLightning: true })
+    seedNwcInspectionCacheForTests(SCRUPLE_URI, { supportsScrupleL1: true, supportsLightning: false })
+    const winScruple = makeWindowScruple()
+    ;(window as { scruple?: unknown }).scruple = winScruple
+    useSettingsStore.setState({
+      nwcUri: LIGHTNING_URI,
+      nwcRememberDevice: true,
+      swcUri: SCRUPLE_URI,
+      swcRememberDevice: true,
+    })
+    const closeSpy = vi.fn()
+    await act(async () => {
+      root = createRoot(container!)
+      root.render(
+        <ScrupleQrModal
+          recipientName="Alice"
+          scrupleAddress={ADDRESS}
+          onClose={() => {}}
+          createSwcClient={() => ({ getInfo: vi.fn(), getBalance: vi.fn(), getBudget: vi.fn(), payScruple: vi.fn(), lookupPayment: vi.fn(), close: closeSpy })}
+        />,
+      )
+    })
+    await act(async () => { await new Promise((r) => setTimeout(r, 25)) })
+    expect(document.body.textContent).toContain('SWC URI')
+    expect(winScruple.payScruple).not.toHaveBeenCalled()
+    // The Lightning NWC URI is still saved for zaps — the two rails coexist.
+    expect(useSettingsStore.getState().nwcUri).toBe(LIGHTNING_URI)
+    expect(useSettingsStore.getState().swcUri).toBe(SCRUPLE_URI)
+    await act(async () => { root?.unmount(); root = null; })
+    expect(closeSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('falls back to window.scruple when the dedicated swcUri is not a scruple_l1 wallet', async () => {
+    seedNwcInspectionCacheForTests(LIGHTNING_URI, { supportsScrupleL1: false, supportsLightning: true })
+    const winScruple = makeWindowScruple()
+    ;(window as { scruple?: unknown }).scruple = winScruple
+    useSettingsStore.setState({
+      nwcUri: '',
+      nwcRememberDevice: false,
+      swcUri: LIGHTNING_URI,
+      swcRememberDevice: true,
+    })
+    await act(async () => {
+      root = createRoot(container!)
+      root.render(
+        <ScrupleQrModal recipientName="Alice" scrupleAddress={ADDRESS} onClose={() => {}} />,
+      )
+    })
+    await act(async () => { await new Promise((r) => setTimeout(r, 25)) })
+    expect(document.body.textContent).toContain('window.scruple')
+    expect(document.body.textContent).not.toContain('SWC URI')
+  })
+
   it('resumes an unsure Scrap for the recipient on mount and settles after reconciliation', { timeout: 20_000 }, async () => {
     const pending: PendingScrapRecord = {
       idempotencyKey: 'resume-1',

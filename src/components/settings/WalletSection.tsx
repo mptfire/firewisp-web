@@ -39,6 +39,10 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
   const setNwcUri = useSettingsStore((s) => s.setNwcUri)
   const nwcRememberDevice = useSettingsStore((s) => s.nwcRememberDevice)
   const setNwcRememberDevice = useSettingsStore((s) => s.setNwcRememberDevice)
+  const swcUri = useSettingsStore((s) => s.swcUri)
+  const setSwcUri = useSettingsStore((s) => s.setSwcUri)
+  const swcRememberDevice = useSettingsStore((s) => s.swcRememberDevice)
+  const setSwcRememberDevice = useSettingsStore((s) => s.setSwcRememberDevice)
   const externalZapWallet = useSettingsStore((s) => s.externalZapWallet)
   const setExternalZapWallet = useSettingsStore((s) => s.setExternalZapWallet)
   const preferredZapMethod = useSettingsStore((s) => s.preferredZapMethod)
@@ -51,6 +55,8 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
 
   const [nwcInput, setNwcInput] = useState(nwcUri)
   const [nwcStatus, setNwcStatus] = useState<string | null>(null)
+  const [swcInput, setSwcInput] = useState(swcUri)
+  const [swcStatus, setSwcStatus] = useState<string | null>(null)
   const [backupBusy, setBackupBusy] = useState<'publish' | 'restore' | null>(null)
   const [foundBackup, setFoundBackup] = useState<RestoredNwcBackup | null>(null)
   const [scrupleInput, setScrupleInput] = useState('')
@@ -65,11 +71,21 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
     lightning?: boolean
     message?: string
   } | null>(null)
+  const [nwcCapabilities, setNwcCapabilities] = useState<{
+    state: 'checking' | 'ok' | 'error'
+    scrupleL1?: boolean
+    lightning?: boolean
+    message?: string
+  } | null>(null)
   const [windowScrupleDetected, setWindowScrupleDetected] = useState(false)
 
   useEffect(() => {
     setNwcInput(nwcUri)
   }, [nwcUri])
+
+  useEffect(() => {
+    setSwcInput(swcUri)
+  }, [swcUri])
 
   // Detect an installed SWC browser extension exposing window.scruple.
   useEffect(() => {
@@ -77,15 +93,43 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
     setWindowScrupleDetected(Boolean(window.scruple))
   }, [isOpen, nwcUri])
 
-  // Inspect the paired wallet's kind:13194 info event to learn which rail(s) it speaks.
+  // Inspect each saved URI's kind:13194 info event to learn which rail(s) it speaks.
   useEffect(() => {
     if (!nwcUri) {
+      setNwcCapabilities(null)
+      return
+    }
+    let active = true
+    setNwcCapabilities({ state: 'checking' })
+    void inspectNwcConnectionCached(nwcUri, { timeoutMs: 6000, graceMs: 400 })
+      .then((res) => {
+        if (!active) return
+        setNwcCapabilities({
+          state: 'ok',
+          scrupleL1: res.supportsScrupleL1,
+          lightning: res.supportsLightning,
+        })
+      })
+      .catch((err: unknown) => {
+        if (!active) return
+        setNwcCapabilities({
+          state: 'error',
+          message: err instanceof Error ? err.message : String(err),
+        })
+      })
+    return () => {
+      active = false
+    }
+  }, [nwcUri])
+
+  useEffect(() => {
+    if (!swcUri) {
       setSwcCapabilities(null)
       return
     }
     let active = true
     setSwcCapabilities({ state: 'checking' })
-    void inspectNwcConnectionCached(nwcUri, { timeoutMs: 6000, graceMs: 400 })
+    void inspectNwcConnectionCached(swcUri, { timeoutMs: 6000, graceMs: 400 })
       .then((res) => {
         if (!active) return
         setSwcCapabilities({
@@ -104,7 +148,7 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
     return () => {
       active = false
     }
-  }, [nwcUri])
+  }, [swcUri])
 
   useEffect(() => {
     if (!isOpen || !pubkey) return
@@ -154,11 +198,16 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
       icon={Wallet}
       accent="network"
       badge={
-        nwcUri || savedScruple ? (
+        nwcUri || swcUri || savedScruple ? (
           <div className="flex items-center gap-1.5">
             {nwcUri && (
               <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-semibold text-fw-success-text">
                 NWC Connected
+              </span>
+            )}
+            {swcUri && (
+              <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-semibold text-fw-success-text">
+                SWC Connected
               </span>
             )}
             {savedScruple && (
@@ -176,12 +225,15 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
     >
       <h3 className="text-xs font-semibold text-fw-text">Lightning / Scruple Wallet (NWC / SWC — NIP-47)</h3>
       <p className="text-xs text-fw-muted">
-        Connect Alby, Primal, CoinOS, or Zeus for one-click zaps, or a Scruple Wallet Connect
-        (SWC) wallet for one-click L1 Scraps — one URI, routed by the wallet&apos;s advertised
-        capabilities. Best practice: use a spending-capped budget URI.
+        Use both fields together: connect Alby, Primal, CoinOS, or Zeus in the&nbsp;Lightning NWC
+        field for one-click zaps, and a Scruple Wallet Connect (SWC) wallet (e.g. Scrapper Wallet)
+        in the&nbsp;SWC field for one-click L1 Scraps. Each URI is routed by its advertised
+        capabilities, so the two rails never cross-fire. Best practice: use spending-capped budget
+        URIs.
       </p>
       <div className="flex gap-2">
         <input
+          data-testid="nwc-uri-input"
           type="password"
           value={nwcInput}
           onChange={(e) => {
@@ -194,6 +246,7 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
           className="flex-1 px-3 py-2 rounded-xl bg-fw-surface-1 border border-fw-outline-variant text-xs font-mono focus:outline-none focus:border-fw-primary"
         />
         <button
+          data-testid="nwc-uri-save"
           type="button"
           onClick={() => {
             if (!nwcInput.trim()) {
@@ -258,6 +311,89 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
           URI, or uncheck &quot;Remember NWC wallet on this device&quot; to limit it to this tab session.
         </div>
       )}
+
+      <h3 className="text-xs font-semibold text-fw-text">Scruple Wallet Connect URI (Scruple L1 — <code>scruple_l1</code>)</h3>
+      <p className="text-xs text-fw-muted">
+        Optional, separate from the Lightning NWC URI above. Lightning zaps keep using the NWC
+        field; Scraps use this SWC URI first, then <code>window.scruple</code> (if the extension is
+        loaded), then the recipient&apos;s static QR. Best practice: use a spending-capped budget URI.
+      </p>
+      <div className="flex gap-2">
+        <input
+          data-testid="swc-uri-input"
+          type="password"
+          value={swcInput}
+          onChange={(e) => {
+            setSwcInput(e.target.value)
+            setSwcStatus(null)
+          }}
+          autoComplete="off"
+          spellCheck={false}
+          placeholder="nostr+walletconnect://… (Scruple L1 SWC)"
+          className="flex-1 px-3 py-2 rounded-xl bg-fw-surface-1 border border-fw-outline-variant text-xs font-mono focus:outline-none focus:border-fw-primary"
+        />
+        <button
+          data-testid="swc-uri-save"
+          type="button"
+          onClick={() => {
+            if (!swcInput.trim()) {
+              setSwcUri('')
+              setSwcStatus('Cleared SWC connection')
+              return
+            }
+            if (!parseNwcUri(swcInput)) {
+              setSwcStatus('Invalid nostr+walletconnect:// URI')
+              return
+            }
+            setSwcUri(swcInput, swcRememberDevice)
+            setSwcStatus(
+              swcRememberDevice
+                ? 'SWC wallet saved on this device until you remove it'
+                : 'SWC wallet saved for this browser tab session',
+            )
+          }}
+          className="px-3.5 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-xs font-semibold cursor-pointer"
+        >
+          Save
+        </button>
+        {swcUri && (
+          <button
+            data-testid="swc-uri-remove"
+            type="button"
+            onClick={() => {
+              setSwcUri('')
+              setSwcInput('')
+              setSwcStatus('Removed SWC wallet')
+            }}
+            className="px-3 py-2 rounded-xl bg-fw-surface-2 hover:bg-red-500/20 border border-fw-outline-variant hover:border-red-500/40 text-xs text-fw-error-text cursor-pointer"
+          >
+            Remove
+          </button>
+        )}
+      </div>
+      <label className="flex items-center justify-between text-xs p-2.5 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
+        <div>
+          <div className="font-medium text-fw-text">Remember SWC wallet on this device</div>
+          <div className="text-fw-muted">
+            {swcRememberDevice
+              ? 'Stays saved across refreshes, restarts, and sign-outs until you click Remove.'
+              : 'Tab session only — survives page refreshes and sign-outs, clears when you close the tab or click Remove.'}
+          </div>
+        </div>
+        <input
+          type="checkbox"
+          checked={swcRememberDevice}
+          onChange={(e) => setSwcRememberDevice(e.target.checked)}
+          className="accent-fw-primary"
+        />
+      </label>
+      {swcUri && swcRememberDevice && (
+        <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-fw-warning-text">
+          SWC URI is stored persistently in this browser&apos;s storage. Use a spending-capped budget
+          URI, or uncheck &quot;Remember SWC wallet on this device&quot; to limit it to this tab session.
+        </div>
+      )}
+      {swcStatus && <p className="text-xs text-fw-accent-text">{swcStatus}</p>}
       {canEncryptBackup && (
         <div className="p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant space-y-2.5 text-xs">
           <div className="flex items-start gap-2">
@@ -372,46 +508,56 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
       )}
       {nwcStatus && <p className="text-xs text-fw-accent-text">{nwcStatus}</p>}
 
-      {(windowScrupleDetected || swcCapabilities) && (
-        <div
-          className="flex flex-wrap items-center gap-2 text-[11px]"
-          data-testid="scruple-swc-capabilities"
-        >
-          {windowScrupleDetected && (
-            <span className="px-2 py-0.5 rounded-full bg-fw-surface-2 border border-fw-outline-variant text-fw-accent-text">
-              window.scruple extension detected
-            </span>
-          )}
-          {swcCapabilities?.state === 'checking' && (
-            <span className="text-fw-muted">Checking wallet capabilities (NIP-47 kind:13194)…</span>
-          )}
-          {swcCapabilities?.state === 'ok' && (
-            <>
+      {(windowScrupleDetected || nwcUri || swcUri) && (() => {
+        // Scruple capability comes from the dedicated SWC URI when set, else the legacy NWC field;
+        // Lightning capability comes from the NWC URI when set, else the SWC field (legacy single-URI).
+        const scrupleCap = swcUri ? swcCapabilities : nwcUri ? nwcCapabilities : null
+        const lightningCap = nwcUri ? nwcCapabilities : swcUri ? swcCapabilities : null
+        const checking =
+          (Boolean(swcUri) && swcCapabilities?.state === 'checking') ||
+          (Boolean(nwcUri) && nwcCapabilities?.state === 'checking')
+        const errorText =
+          (scrupleCap?.state === 'error' ? scrupleCap.message : null) ||
+          (lightningCap?.state === 'error' ? lightningCap.message : null)
+        return (
+          <div
+            className="flex flex-wrap items-center gap-2 text-[11px]"
+            data-testid="scruple-swc-capabilities"
+          >
+            {windowScrupleDetected && (
+              <span className="px-2 py-0.5 rounded-full bg-fw-surface-2 border border-fw-outline-variant text-fw-accent-text">
+                window.scruple extension detected
+              </span>
+            )}
+            {checking && (
+              <span className="text-fw-muted">Checking wallet capabilities (NIP-47 kind:13194)…</span>
+            )}
+            {scrupleCap?.state === 'ok' && (
               <span
                 className={
-                  swcCapabilities.scrupleL1
+                  scrupleCap.scrupleL1
                     ? 'px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-fw-success-text'
                     : 'px-2 py-0.5 rounded-full bg-fw-surface-2 border border-fw-outline-variant text-fw-muted'
                 }
               >
-                {swcCapabilities.scrupleL1 ? 'Scruple L1 ✓ (scruple_l1)' : 'Scruple L1 —'}
+                {scrupleCap.scrupleL1 ? 'Scruple L1 ✓ (scruple_l1)' : 'Scruple L1 —'}
               </span>
+            )}
+            {lightningCap?.state === 'ok' && (
               <span
                 className={
-                  swcCapabilities.lightning
+                  lightningCap.lightning
                     ? 'px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-fw-success-text'
                     : 'px-2 py-0.5 rounded-full bg-fw-surface-2 border border-fw-outline-variant text-fw-muted'
                 }
               >
-                {swcCapabilities.lightning ? 'Lightning ✓ (pay_invoice)' : 'Lightning —'}
+                {lightningCap.lightning ? 'Lightning ✓ (pay_invoice)' : 'Lightning —'}
               </span>
-            </>
-          )}
-          {swcCapabilities?.state === 'error' && (
-            <span className="text-fw-muted">Capability check: {swcCapabilities.message}</span>
-          )}
-        </div>
-      )}
+            )}
+            {errorText && <span className="text-fw-muted">Capability check: {errorText}</span>}
+          </div>
+        )
+      })()}
 
       <div className="p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant space-y-3 text-xs">
         <div className="flex items-start gap-2">

@@ -42,7 +42,11 @@ export function ScrupleQrModal({
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const nwcUri = useSettingsStore((s) => s.nwcUri)
-  // Rail-cross-firing fix: the saved NWC URI is routed to the SWC provider ONLY when a cached
+  const swcUriSetting = useSettingsStore((s) => s.swcUri)
+  // Dedicated SWC URI first; legacy single-field users keep working because the NWC field is
+  // still inspected (only routed to Scraps when its kind:13194 advertises scruple_l1).
+  const candidateUri = swcUriSetting || nwcUri
+  // Rail-cross-firing fix: the saved URI is routed to the SWC provider ONLY when a cached
   // kind:13194 inspection confirms it speaks `scruple_l1`. A Lightning-only NWC wallet
   // (Alby/Primal/CoinOS/Zeus) never receives `pay_scruple` and never shadows `window.scruple`:
   // getSwcUri returns null so the provider falls back to `window.scruple` or the static QR.
@@ -99,7 +103,10 @@ export function ScrupleQrModal({
     () =>
       provider ??
       new FirewispScrupleProvider({
-        getSwcUri: () => (swcAllowedRef.current ? useSettingsStore.getState().nwcUri : null),
+        getSwcUri: () =>
+          swcAllowedRef.current
+            ? useSettingsStore.getState().swcUri || useSettingsStore.getState().nwcUri
+            : null,
         ...(createSwcClient ? { createClient: createSwcClient } : {}),
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -110,9 +117,9 @@ export function ScrupleQrModal({
   useEffect(() => {
     swcAllowedRef.current = false
     setSwcAllowed(false)
-    if (!nwcUri) return
+    if (!candidateUri) return
     let active = true
-    void inspectNwcConnectionCached(nwcUri)
+    void inspectNwcConnectionCached(candidateUri)
       .then((res) => {
         if (!active) return
         swcAllowedRef.current = res.ok && res.supportsScrupleL1
@@ -126,7 +133,7 @@ export function ScrupleQrModal({
     return () => {
       active = false
     }
-  }, [nwcUri])
+  }, [candidateUri])
 
   // Provider routing priority: paired SWC URI (scruple_l1 only) -> window.scruple -> static-QR only.
   useEffect(() => {
@@ -136,7 +143,7 @@ export function ScrupleQrModal({
     } catch {
       setBackendKind(null)
     }
-  }, [providerInstance, nwcUri, swcAllowed])
+  }, [providerInstance, candidateUri, swcAllowed])
 
   // Unmount cleanup: closing the modal always closes SWC relay sockets and zeroes the
   // SWC client secret (only for provider instances the modal owns).

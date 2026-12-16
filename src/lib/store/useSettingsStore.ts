@@ -44,6 +44,7 @@ import {
 
 const STORAGE_KEY = 'firewisp_settings_v1'
 const NWC_STORAGE_KEY = 'firewisp_nwc_v1'
+const SWC_STORAGE_KEY = 'firewisp_swc_v1'
 const ACCOUNT_RELAYS_KEY = 'firewisp_account_relays_v1'
 const ACCOUNT_ARCHIVAL_RELAY_KEY = 'firewisp_account_archival_relays_v1'
 const ACCOUNT_MUTES_KEY = 'firewisp_account_mutes_v1'
@@ -136,40 +137,40 @@ export function isListShownInFeedDropdown(
   return !isLikelyMuteList(dTag, name)
 }
 
-function nwcStorageKey(pubkey?: string | null): string {
+function scopedUriStorageKey(baseKey: string, pubkey?: string | null): string {
   const clean = pubkey?.trim().toLowerCase()
-  return clean && isValidHex64(clean) ? `${NWC_STORAGE_KEY}:${clean}` : NWC_STORAGE_KEY
+  return clean && isValidHex64(clean) ? `${baseKey}:${clean}` : baseKey
 }
 
-function loadStoredNwc(pubkey?: string | null): { nwcUri: string; remember: boolean } {
-  const scopedKey = nwcStorageKey(pubkey)
+function loadStoredUri(baseKey: string, pubkey?: string | null): { uri: string; remember: boolean } {
+  const scopedKey = scopedUriStorageKey(baseKey, pubkey)
   try {
     if (typeof localStorage !== 'undefined') {
       const persisted = localStorage.getItem(scopedKey)?.trim()
-      if (persisted) return { nwcUri: persisted, remember: true }
+      if (persisted) return { uri: persisted, remember: true }
     }
     if (typeof sessionStorage !== 'undefined') {
       const session = sessionStorage.getItem(scopedKey)?.trim()
-      if (session) return { nwcUri: session, remember: false }
+      if (session) return { uri: session, remember: false }
     }
-    // One-time migration from unscoped legacy key for the first authenticated account
-    if (scopedKey !== NWC_STORAGE_KEY) {
-      const legacy = loadStoredNwc(null)
-      if (legacy.nwcUri) {
-        saveStoredNwc(legacy.nwcUri, legacy.remember, pubkey)
-        saveStoredNwc('', legacy.remember, null)
+    // One-time migration from an unscoped legacy key for the first authenticated account
+    if (scopedKey !== baseKey) {
+      const legacy = loadStoredUri(baseKey, null)
+      if (legacy.uri) {
+        saveStoredUri(baseKey, legacy.uri, legacy.remember, pubkey)
+        saveStoredUri(baseKey, '', legacy.remember, null)
         return legacy
       }
     }
   } catch {
     // ignore storage access errors
   }
-  return { nwcUri: '', remember: false }
+  return { uri: '', remember: false }
 }
 
-function saveStoredNwc(uri: string, remember: boolean, pubkey?: string | null) {
+function saveStoredUri(baseKey: string, uri: string, remember: boolean, pubkey?: string | null) {
   const clean = uri.trim()
-  const scopedKey = nwcStorageKey(pubkey)
+  const scopedKey = scopedUriStorageKey(baseKey, pubkey)
   try {
     if (!clean) {
       if (typeof localStorage !== 'undefined') localStorage.removeItem(scopedKey)
@@ -186,6 +187,25 @@ function saveStoredNwc(uri: string, remember: boolean, pubkey?: string | null) {
   } catch {
     // ignore quota/private-mode errors
   }
+}
+
+function loadStoredNwc(pubkey?: string | null): { nwcUri: string; remember: boolean } {
+  const stored = loadStoredUri(NWC_STORAGE_KEY, pubkey)
+  return { nwcUri: stored.uri, remember: stored.remember }
+}
+
+function saveStoredNwc(uri: string, remember: boolean, pubkey?: string | null) {
+  saveStoredUri(NWC_STORAGE_KEY, uri, remember, pubkey)
+}
+
+/** Separate Scruple Wallet Connect (SWC) URI — lets Lightning NWC and Scruple L1 live side by side. */
+function loadStoredSwc(pubkey?: string | null): { swcUri: string; remember: boolean } {
+  const stored = loadStoredUri(SWC_STORAGE_KEY, pubkey)
+  return { swcUri: stored.uri, remember: stored.remember }
+}
+
+function saveStoredSwc(uri: string, remember: boolean, pubkey?: string | null) {
+  saveStoredUri(SWC_STORAGE_KEY, uri, remember, pubkey)
 }
 
 function loadAllAccountRelays(): Record<string, RelayEntry[]> {
@@ -444,6 +464,9 @@ export interface SettingsState {
   nip85MinRank: number
   nwcUri: string
   nwcRememberDevice: boolean
+  /** Dedicated Scruple Wallet Connect URI (scruple_l1); independent of the Lightning NWC URI. */
+  swcUri: string
+  swcRememberDevice: boolean
   activeAccountPubkey: string | null
   themeId: ThemeId
   themeMode: ThemeMode
@@ -461,6 +484,7 @@ export interface SettingsState {
 
   switchSettingsAccount: (nextPubkey: string | null) => void
   clearAccountNwc: (pubkey?: string | null) => void
+  clearAccountSwc: (pubkey?: string | null) => void
   removeAccountSettings: (pubkey: string) => void
   clearAllAccountSettings: () => void
 
@@ -565,6 +589,8 @@ export interface SettingsState {
   setNip85MinRank: (rank: number) => void
   setNwcUri: (uri: string, remember?: boolean) => void
   setNwcRememberDevice: (remember: boolean) => void
+  setSwcUri: (uri: string, remember?: boolean) => void
+  setSwcRememberDevice: (remember: boolean) => void
 
   getReadRelays: () => string[]
   getWriteRelays: () => string[]
@@ -669,14 +695,19 @@ function normalizeProviderPubkey(raw: string): string | null {
 function loadInitial(): PersistedSettings & {
   nwcUri: string
   nwcRememberDevice: boolean
+  swcUri: string
+  swcRememberDevice: boolean
   privateMutedPubkeys: string[]
   privateMutedHashtags: string[]
   privateMutedWords: string[]
 } {
   const storedNwc = loadStoredNwc()
+  const storedSwc = loadStoredSwc()
   const defaults: PersistedSettings & {
     nwcUri: string
     nwcRememberDevice: boolean
+    swcUri: string
+    swcRememberDevice: boolean
     privateMutedPubkeys: string[]
     privateMutedHashtags: string[]
     privateMutedWords: string[]
@@ -761,6 +792,8 @@ function loadInitial(): PersistedSettings & {
     nip85MinRank: 20,
     nwcUri: storedNwc.nwcUri,
     nwcRememberDevice: storedNwc.remember,
+    swcUri: storedSwc.swcUri,
+    swcRememberDevice: storedSwc.remember,
   }
   if (typeof localStorage === 'undefined') return defaults
   try {
@@ -1052,6 +1085,8 @@ function loadInitial(): PersistedSettings & {
       privateMutedWords: [],
       nwcUri: storedNwc.nwcUri,
       nwcRememberDevice: storedNwc.remember,
+      swcUri: storedSwc.swcUri,
+      swcRememberDevice: storedSwc.remember,
     }
     if (hadLegacyNwc) {
       const {
@@ -1319,6 +1354,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       })
     }
     const nextNwc = loadStoredNwc(targetPk)
+    const nextSwc = loadStoredSwc(targetPk)
     let nextRelays: RelayEntry[] = DEFAULT_RELAYS.map((r) => ({ ...r }))
     if (targetPk) {
       const saved = sanitizeStoredRelayEntries(loadAllAccountRelays()[targetPk])
@@ -1337,6 +1373,8 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       privateMutedWords: [],
       nwcUri: nextNwc.nwcUri,
       nwcRememberDevice: nextNwc.remember,
+      swcUri: nextSwc.swcUri,
+      swcRememberDevice: nextSwc.remember,
       relays: nextRelays,
       archivalRelay: nextArchivalRelay,
     })
@@ -1349,6 +1387,13 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     set({ nwcUri: '' })
   },
 
+  clearAccountSwc: (pubkey) => {
+    const targetPk = pubkey !== undefined ? pubkey : get().activeAccountPubkey
+    saveStoredSwc('', true, targetPk)
+    if (targetPk) saveStoredSwc('', true, null)
+    set({ swcUri: '' })
+  },
+
   removeAccountSettings: (pubkey) => {
     const cleanPk = pubkey.trim().toLowerCase()
     if (!isValidHex64(cleanPk)) return
@@ -1356,26 +1401,30 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     deleteAccountArchivalRelay(cleanPk)
     deleteAccountMutes(cleanPk)
     get().clearAccountNwc(cleanPk)
+    get().clearAccountSwc(cleanPk)
   },
 
   clearAllAccountSettings: () => {
     const prefix = `${NWC_STORAGE_KEY}:`
+    const swcPrefix = `${SWC_STORAGE_KEY}:`
     try {
       if (typeof localStorage !== 'undefined') {
         localStorage.removeItem(ACCOUNT_RELAYS_KEY)
         localStorage.removeItem(ACCOUNT_ARCHIVAL_RELAY_KEY)
         localStorage.removeItem(ACCOUNT_MUTES_KEY)
         localStorage.removeItem(NWC_STORAGE_KEY)
+        localStorage.removeItem(SWC_STORAGE_KEY)
         for (let i = localStorage.length - 1; i >= 0; i--) {
           const k = localStorage.key(i)
-          if (k && k.startsWith(prefix)) localStorage.removeItem(k)
+          if (k && (k.startsWith(prefix) || k.startsWith(swcPrefix))) localStorage.removeItem(k)
         }
       }
       if (typeof sessionStorage !== 'undefined') {
         sessionStorage.removeItem(NWC_STORAGE_KEY)
+        sessionStorage.removeItem(SWC_STORAGE_KEY)
         for (let i = sessionStorage.length - 1; i >= 0; i--) {
           const k = sessionStorage.key(i)
-          if (k && k.startsWith(prefix)) sessionStorage.removeItem(k)
+          if (k && (k.startsWith(prefix) || k.startsWith(swcPrefix))) sessionStorage.removeItem(k)
         }
       }
     } catch {
@@ -1399,6 +1448,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       nip85ProviderPubkey: '',
       nip85RelayUrl: '',
       nwcUri: '',
+      swcUri: '',
       archivalRelay: '',
     })
     persist(get())
@@ -2051,6 +2101,19 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       saveStoredNwc(currentUri, remember, get().activeAccountPubkey)
     }
     set({ nwcRememberDevice: remember })
+  },
+  setSwcUri: (swcUri, remember) => {
+    const clean = swcUri.trim()
+    const shouldRemember = remember !== undefined ? remember : get().swcRememberDevice
+    saveStoredSwc(clean, shouldRemember, get().activeAccountPubkey)
+    set({ swcUri: clean, swcRememberDevice: shouldRemember })
+  },
+  setSwcRememberDevice: (remember) => {
+    const currentUri = get().swcUri
+    if (currentUri) {
+      saveStoredSwc(currentUri, remember, get().activeAccountPubkey)
+    }
+    set({ swcRememberDevice: remember })
   },
 
   getReadRelays: () => get().relays.filter((r) => r.read).map((r) => r.url),
