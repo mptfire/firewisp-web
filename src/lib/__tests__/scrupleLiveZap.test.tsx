@@ -153,6 +153,45 @@ describe('Scruple NIP-A3 payment targets & Live Stream LNQR/SQR bar', () => {
     expect(container.textContent).toContain('Copy Address')
   })
 
+  it('StreamZapBar renders the ℈ Scrap button when scrupleAddress + onScrap are provided and calls onScrap', async () => {
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+    const onScrap = vi.fn()
+    await act(async () => {
+      root?.render(
+        <StreamZapBar
+          recipientPubkey={'b'.repeat(64)}
+          recipientName="HostAlice"
+          lud16="alice@getalby.com"
+          scrupleAddress={VALID_MAINNET_P}
+          onScrap={onScrap}
+        />,
+      )
+    })
+    const scrapBtn = container.querySelector<HTMLButtonElement>('[data-testid="stream-scrap-button"]')
+    expect(scrapBtn).not.toBeNull()
+    expect(scrapBtn!.textContent).toContain('℈')
+    expect(scrapBtn!.getAttribute('aria-label')).toBe('Scrap HostAlice with Scruple')
+    await act(async () => {
+      scrapBtn!.click()
+    })
+    expect(onScrap).toHaveBeenCalledTimes(1)
+
+    // without onScrap there is no ℈ button
+    await act(async () => {
+      root?.render(
+        <StreamZapBar
+          recipientPubkey={'b'.repeat(64)}
+          recipientName="HostBob"
+          lud16="bob@getalby.com"
+          scrupleAddress={VALID_MAINNET_P}
+        />,
+      )
+    })
+    expect(container.querySelector('[data-testid="stream-scrap-button"]')).toBeNull()
+  })
+
   it('StreamZapBar renders SQR without Lightning controls for Scruple-only stream hosts', async () => {
     container = document.createElement('div')
     document.body.appendChild(container)

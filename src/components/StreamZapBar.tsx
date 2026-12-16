@@ -26,6 +26,8 @@ interface StreamZapBarProps {
   scrupleAddress?: string
   eventId?: string
   eventATag?: string
+  /** Opens the Scrap dialog (℈, SWC/window.scruple) for the stream host. */
+  onScrap?: () => void
 }
 
 const STREAM_ZAP_PRESETS = [21, 58, 69, 121]
@@ -37,6 +39,7 @@ export function StreamZapBar({
   scrupleAddress,
   eventId,
   eventATag,
+  onScrap,
 }: StreamZapBarProps) {
   const signer = useAuthStore((s) => s.signer)
   const nwcUri = useSettingsStore((s) => s.nwcUri)
@@ -297,6 +300,24 @@ export function StreamZapBar({
     setScrupleQrOpen((prev) => !prev)
   }
 
+  // ℈ Scrap button — opens the Scrap dialog (SWC URI / window.scruple) for the stream host.
+  const scrapButton =
+    scrupleAddress && onScrap ? (
+      <button
+        type="button"
+        onClick={() => {
+          setScrupleQrOpen(false)
+          onScrap()
+        }}
+        className="px-2 py-1.5 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant text-xs font-semibold text-fw-text hover:text-fw-accent-text flex items-center gap-1 transition cursor-pointer whitespace-nowrap"
+        title={`Scrap ${recipientName} with Scruple (XSL)`}
+        aria-label={`Scrap ${recipientName} with Scruple`}
+        data-testid="stream-scrap-button"
+      >
+        <span aria-hidden="true" className="text-base leading-none font-semibold">℈</span>
+      </button>
+    ) : null
+
   if (!lud16 && !scrupleAddress) return null
 
   const selectedWalletDef = getExternalWalletDef(externalZapWallet)
@@ -490,6 +511,8 @@ export function StreamZapBar({
               )}
             </div>
 
+            {scrapButton}
+
             {lastPaidSats !== null && (
               <span className="px-2 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/40 text-fw-success-text text-[11px] font-semibold flex items-center gap-1 whitespace-nowrap">
                 <Check className="w-3 h-3" />
@@ -514,6 +537,7 @@ export function StreamZapBar({
             <QrCode className="w-3.5 h-3.5 text-fw-accent-text" />
             <span>SQR</span>
           </button>
+          {scrapButton}
         </div>
       )}
 

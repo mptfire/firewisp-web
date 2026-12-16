@@ -56,6 +56,8 @@ import {
   fetchPaymentTargetsEvent,
 } from '../lib/nostr/scruple'
 import { sanitizePublicHttpsUrl } from '../lib/sanitize'
+import { nostrPool } from '../lib/nostr/pool'
+import { publishScrapReceipt } from '../lib/nostr/scrupleReceipts'
 import { useAuthStore } from '../lib/store/useAuthStore'
 import { filterUnmutedStreamZappers, useLiveStore, type LiveChatMessage } from '../lib/store/useLiveStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
@@ -82,6 +84,9 @@ const WatchWithModal = lazy(() =>
 )
 const ZapModal = lazy(() =>
   import('../components/ZapModal').then((m) => ({ default: m.ZapModal })),
+)
+const ScrupleQrModal = lazy(() =>
+  import('../components/ScrupleQrModal').then((m) => ({ default: m.ScrupleQrModal })),
 )
 
 interface ChatZapTarget {
@@ -591,6 +596,7 @@ export function LiveStreamPage() {
   const [sending, setSending] = useState(false)
   const [replyTarget, setReplyTarget] = useState<LiveChatMessage | null>(null)
   const [shareOpen, setShareOpen] = useState(false)
+  const [scrupleScrapOpen, setScrupleScrapOpen] = useState(false)
   const [showMutedChat, setShowMutedChat] = useState(false)
   const [showOtherStreams, setShowOtherStreams] = useState(false)
   const [lightboxMedia, setLightboxMedia] = useState<MediaAttachment | null>(null)
@@ -1816,6 +1822,7 @@ export function LiveStreamPage() {
                 scrupleAddress={hostScrupleAddress}
                 eventId={focusedActivity?.eventId}
                 eventATag={focusedATag}
+                onScrap={() => setScrupleScrapOpen(true)}
               />
             )}
 
@@ -1979,6 +1986,45 @@ export function LiveStreamPage() {
             lud16={chatZapTarget.lud16}
             eventId={chatZapTarget.eventId}
             onClose={() => setChatZapTarget(null)}
+          />
+        </Suspense>
+      )}
+      {scrupleScrapOpen && hostScrupleAddress && hostPubkey && (
+        <Suspense fallback={null}>
+          <ScrupleQrModal
+            mode="scrap"
+            recipientName={hostName}
+            scrupleAddress={hostScrupleAddress}
+            recipientPubkey={hostPubkey}
+            onScrapSettled={async (info) => {
+              const activeSigner = useAuthStore.getState().signer
+              if (!activeSigner?.canSign) return
+              const settingsNow = useSettingsStore.getState()
+              const writeRelays = [
+                ...new Set([
+                  ...settingsNow.relays.filter((r) => r.write).map((r) => r.url),
+                  ...useNostrStore.getState().userWriteRelays,
+                ]),
+              ]
+              await publishScrapReceipt(
+                activeSigner,
+                async (signed) => {
+                  const results = await nostrPool.publish(writeRelays, signed)
+                  if (!results.some((r) => r.ok)) {
+                    throw new Error('Relays did not accept the Scrap receipt.')
+                  }
+                },
+                {
+                  recipientPubkey: hostPubkey,
+                  address: hostScrupleAddress,
+                  txid: info.txid,
+                  vout: info.vout,
+                  amountGrains: info.amountGrains,
+                  ...(focusedATag ? { eventCoordinate: focusedATag } : {}),
+                },
+              )
+            }}
+            onClose={() => setScrupleScrapOpen(false)}
           />
         </Suspense>
       )}

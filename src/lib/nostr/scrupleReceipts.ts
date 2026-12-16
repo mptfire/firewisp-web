@@ -38,6 +38,8 @@ export interface PublishScrapReceiptParams {
   vout: number
   amountGrains: string
   noteId?: string
+  /** Addressable event coordinate ("kind:pubkey:d") for live-stream / addressable Scraps. */
+  eventCoordinate?: string
   relayHint?: string
   comment?: string
 }
