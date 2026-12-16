@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { CloudDownload, CloudUpload, ExternalLink, Loader2, QrCode, Shield, Wallet } from 'lucide-react'
 import { FIREWISP_RELAY } from '../../lib/constants'
 import { formatRelativeTime } from '../../lib/format'
@@ -9,6 +9,7 @@ import {
   type PreferredZapMethod,
 } from '../../lib/nostr/externalWallets'
 import { parseNwcUri } from '../../lib/nostr/nip57'
+import { hexToBytes, parseSWCUri, pubkeyHex } from '../../lib/nostr/swc-core'
 import {
   fetchNwcBackup,
   publishNwcBackup,
@@ -85,6 +86,18 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
 
   useEffect(() => {
     setSwcInput(swcUri)
+  }, [swcUri])
+
+  // Client pubkey derived from the saved SWC URI's secret — lets the user match this URI to a
+  // connection row in Scrapper Wallet (Connections tab shows the same 8-char prefix).
+  const swcClientPubkey = useMemo(() => {
+    if (!swcUri) return null
+    try {
+      const parsed = parseSWCUri(swcUri)
+      return pubkeyHex(hexToBytes(parsed.secretHex))
+    } catch {
+      return null
+    }
   }, [swcUri])
 
   // Detect an installed SWC browser extension exposing window.scruple.
@@ -387,6 +400,16 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
           className="accent-fw-primary"
         />
       </label>
+      {swcUri && swcClientPubkey && (
+        <div
+          className="p-2.5 rounded-xl bg-fw-surface-1 border border-fw-outline-variant text-[11px] text-fw-muted"
+          data-testid="swc-client-pubkey"
+        >
+          Client <code className="font-mono text-fw-text">{swcClientPubkey.slice(0, 8)}…</code> — must
+          match an <span className="font-semibold">active</span> row in Scrapper Wallet →
+          Connections. Revoked or deleted pairings get no reply (the send will time out).
+        </div>
+      )}
       {swcUri && swcRememberDevice && (
         <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-fw-warning-text">
           SWC URI is stored persistently in this browser&apos;s storage. Use a spending-capped budget

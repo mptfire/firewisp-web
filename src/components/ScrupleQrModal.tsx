@@ -254,6 +254,7 @@ export function ScrupleQrModal({
       return
     }
     setPayState('paying')
+    setPayMessage('Waiting for your wallet… (Scrapper Wallet must be unlocked and the SWC URI must match an active pairing)')
     try {
       const rec = await providerInstance.sendScrap({
         recipientPubkey,
@@ -290,13 +291,15 @@ export function ScrupleQrModal({
       }
     } catch (e) {
       const code = (e as { code?: string } | null)?.code
+      const raw = e instanceof Error ? e.message : String(e)
+      const timedOut = /timed out/i.test(raw)
       setPayState('error')
       setPayMessage(
-        code
-          ? `${code}: ${e instanceof Error ? e.message : String(e)}`
-          : e instanceof Error
-            ? e.message
-            : String(e),
+        timedOut
+          ? 'No reply from your wallet (timed out). Check that Scrapper Wallet is unlocked, and that the SWC URI in Settings → Wallets & Payment Addresses matches an ACTIVE pairing in the wallet (revoked/deleted pairings are silently ignored) — then try again.'
+          : code
+            ? `${code}: ${raw}`
+            : raw,
       )
     }
   }

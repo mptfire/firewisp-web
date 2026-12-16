@@ -134,7 +134,11 @@ export class FirewispScrupleProvider {
   /** Pair using an already-inspected SWC URI (never log the URI or secret). */
   connectSWC(swcUri: string): void {
     this.disconnectSWC()
-    const create = this.opts.createClient ?? ((uri: string) => new SWCClient(uri))
+    // Shorter waits than the SWC defaults (45s/90s): a locked wallet or a revoked pairing gets
+    // dropped silently (anti-oracle), so the user should see the timeout hint sooner.
+    const create =
+      this.opts.createClient ??
+      ((uri: string) => new SWCClient(uri, { defaultTimeoutMs: 20_000, payTimeoutMs: 35_000 }))
     this.swcClient = create(swcUri)
     this.swcUri = swcUri
   }

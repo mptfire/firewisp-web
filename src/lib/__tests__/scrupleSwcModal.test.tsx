@@ -240,6 +240,40 @@ describe('ScrupleQrModal — SWC Scrap section', () => {
     expect(onScrapSettled).not.toHaveBeenCalled()
   })
 
+  it('explains a silent SWC timeout (locked wallet / revoked pairing) instead of a bare error', async () => {
+    ;(window as { scruple?: unknown }).scruple = makeWindowScruple()
+    const provider = new FirewispScrupleProvider({
+      getSwcUri: () => null,
+      win: window,
+      storage: window.sessionStorage,
+    })
+    // Simulate the real timeout the SWC client raises when the wallet drops the request.
+    const sendSpy = vi
+      .spyOn(provider, 'sendScrap')
+      .mockRejectedValue(new Error('SWC pay_scruple timed out'))
+    await act(async () => {
+      root = createRoot(container!)
+      root.render(
+        <ScrupleQrModal
+          recipientName="Alice"
+          scrupleAddress={ADDRESS}
+          provider={provider}
+          onClose={() => {}}
+        />,
+      )
+    })
+    await act(async () => { await new Promise((r) => setTimeout(r, 25)) })
+    const amountInput = document.querySelector<HTMLInputElement>('input[aria-label="Scrap amount in grains"]')!
+    await act(async () => { setInputValue(amountInput, '5000') })
+    const sendBtn = [...document.querySelectorAll('button')].find((b) =>
+      (b.textContent ?? '').includes('Send Scrap'),
+    )!
+    await act(async () => { sendBtn.click(); await new Promise((r) => setTimeout(r, 15)) })
+    expect(sendSpy).toHaveBeenCalledTimes(1)
+    expect(document.body.textContent).toContain('No reply from your wallet (timed out)')
+    expect(document.body.textContent).toContain('ACTIVE pairing')
+  })
+
   it('hides the SWC pay section when no wallet provider is active (static-QR fallback intact)', async () => {
     const provider = new FirewispScrupleProvider({
       getSwcUri: () => null,
