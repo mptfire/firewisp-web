@@ -15,10 +15,14 @@ const DEBOUNCE_MS = 250
 const BATCH_SIZE = 40
 const QUERY_TIMEOUT_MS = 3_000
 const MAX_ENTRIES = 2_000
+/** Session-scoped persistence for optimistic receipts (public data: txid/vout/amount/keys). */
+const OPTIMISTIC_KEY = 'fw_scrap_optimistic_v1'
 
 const fetchedAtByNote = new Map<string, number>()
+const fetchedAtByCoord = new Map<string, number>()
 const inFlightNotes = new Set<string>()
 const pendingQueue = new Set<string>()
+const pendingCoordQueue = new Set<string>()
 let batchTimer: ReturnType<typeof setTimeout> | null = null
 
 export interface ScrapReceipt {
@@ -44,9 +48,16 @@ export interface ScrapNoteSummary {
 
 interface ScrapStoreState {
   byNote: Record<string, ScrapNoteSummary>
+  /** Addressable ("a"-tag) targets — live-stream / kind:3xxxxx coordinate Scraps. */
+  byCoordinate: Record<string, ScrapNoteSummary>
   queueScrapLookup: (noteId: string) => void
+  queueScrapLookupForCoordinate: (coordinate: string) => void
   addReceipts: (noteId: string, receipts: ScrapReceipt[], minePubkey?: string | null) => void
   optimisticAdd: (noteId: string, r: { txid: string; vout: number; amountGrains: string; pubkey?: string | null }) => void
+  optimisticAddCoordinate: (
+    coordinate: string,
+    r: { txid: string; vout: number; amountGrains: string; pubkey?: string | null },
+  ) => void
   resetForTests: () => void
 }
 
@@ -86,79 +97,59 @@ function targetNotes(ev: Event): string[] {
   return ev.tags.filter((t) => t[0] === 'e' && typeof t[1] === 'string').map((t) => t[1]!.toLowerCase())
 }
 
-async function flushBatch(): Promise<void> {
-  batchTimer = null
-  const batch = [...pendingQueue].slice(0, BATCH_SIZE)
-  for (const id of batch) pendingQueue.delete(id)
-  if (pendingQueue.size > 0 && !batchTimer) {
-    batchTimer = setTimeout(() => void flushBatch(), 150)
-  }
-  if (batch.length === 0) return
+function targetCoordinates(ev: Event): string[] {
+  return ev.tags.filter((t) => t[0] === 'a' && typeof t[1] === 'string').map((t) => t[1]!.trim().toLowerCase())
+}
 
-  const settings = useSettingsStore.getState()
-  const settingsRead = settings.getReadRelays()
-  const userRead = useNostrStore.getState().userReadRelays
-  const relays = [
-    ...new Set(
-      [...(settings.strictRelayOnly ? [] : [FIREWISP_RELAY]), ...settingsRead, ...userRead]
-        .map((r) => sanitizePublicRelayUrl(r))
-        .filter((r): r is string => Boolean(r)),
-    ),
-  ].slice(0, 10)
-  if (relays.length === 0) return
+/** NIP-33 addressable coordinate: "kind:pubkey" or "kind:pubkey:d". */
+function isValidCoordinate(coord: string): boolean {
+  return /^\d+:[0-9a-f]{64}(:[^:\s]*)?$/i.test(coord.trim())
+}
 
-  const startedAt = Date.now()
-  for (const id of batch) inFlightNotes.add(id)
+// ---------------------------------------------------------------------------
+// Optimistic receipts: visible immediately after a settled L1 Scrap, kept in
+// sessionStorage so a refresh keeps the ℈ lit until the relay fetch confirms
+// (relay receipts dedupe by the same `${txid}:${vout}` key). Receipts are
+// public social data — no secrets in this storage.
+// ---------------------------------------------------------------------------
+const optimisticByNote = new Map<string, ScrapReceipt[]>()
+const optimisticByCoord = new Map<string, ScrapReceipt[]>()
+
+function loadOptimistic(): void {
   try {
-    const evs = await nostrPool.query(
-      relays,
-      { kinds: [KIND_SCRAP_RECEIPT], '#e': batch, limit: batch.length * 4 },
-      QUERY_TIMEOUT_MS,
-    )
-    const byNote = new Map<string, ScrapReceipt[]>()
-    for (const ev of evs) {
-      const receipt = parseScrapReceipt(ev)
-      if (!receipt) continue
-      for (const noteId of targetNotes(ev)) {
-        const list = byNote.get(noteId) ?? []
-        list.push(receipt)
-        byNote.set(noteId, list)
-      }
+    const raw = sessionStorage.getItem(OPTIMISTIC_KEY)
+    if (!raw) return
+    const parsed = JSON.parse(raw) as { notes?: [string, ScrapReceipt[]][]; coords?: [string, ScrapReceipt[]][] }
+    if (!parsed || typeof parsed !== 'object') return
+    for (const [id, list] of parsed.notes ?? []) {
+      if (isValidHex64(id) && Array.isArray(list)) optimisticByNote.set(id.toLowerCase(), list)
     }
-    const now = Date.now()
-    for (const id of batch) {
-      const updatedAt = fetchedAtByNote.get(id)
-      if (updatedAt === undefined || updatedAt < startedAt) fetchedAtByNote.set(id, now)
+    for (const [coord, list] of parsed.coords ?? []) {
+      if (isValidCoordinate(coord) && Array.isArray(list)) optimisticByCoord.set(coord.trim().toLowerCase(), list)
     }
-    useScrapStore.setState((state) => {
-      const next = { ...state.byNote }
-      let changed = false
-      for (const id of batch) {
-        const receipts = byNote.get(id) ?? []
-        const summary = summarise(receipts)
-        const prev = next[id]
-        if (!prev || prev.count !== summary.count || prev.totalGrains !== summary.totalGrains || prev.mine !== summary.mine) {
-          next[id] = summary
-          changed = true
-        }
-      }
-      if (!changed) return state
-      const keys = Object.keys(next)
-      if (keys.length > MAX_ENTRIES) {
-        for (let i = 0; i < keys.length - MAX_ENTRIES; i++) {
-          const oldKey = keys[i]
-          if (oldKey) {
-            delete next[oldKey]
-            fetchedAtByNote.delete(oldKey)
-          }
-        }
-      }
-      return { byNote: next }
-    })
   } catch {
-    // transient relay failure: keep previous cached summary
-  } finally {
-    for (const id of batch) inFlightNotes.delete(id)
+    /* private browsing / corrupt entry: start clean */
+  }
+}
+
+function saveOptimistic(): void {
+  try {
+    const notes = [...optimisticByNote.entries()].slice(-200)
+    const coords = [...optimisticByCoord.entries()].slice(-200)
+    sessionStorage.setItem(OPTIMISTIC_KEY, JSON.stringify({ notes, coords }))
+  } catch {
+    /* ignore quota errors */
+  }
+}
+
+function optimisticReceipt(r: { txid: string; vout: number; amountGrains: string; pubkey?: string | null }): ScrapReceipt {
+  return {
+    id: `optimistic:${r.txid.toLowerCase()}:${r.vout}`,
+    pubkey: (r.pubkey ?? '').toLowerCase(),
+    txid: r.txid.toLowerCase(),
+    vout: r.vout,
+    amountGrains: r.amountGrains,
+    createdAt: Math.floor(Date.now() / 1000),
   }
 }
 
@@ -177,8 +168,201 @@ function summarise(receipts: ScrapReceipt[]): ScrapNoteSummary {
   return { count: keys.length, totalGrains: total.toString(10), mine: mineFlag, keys }
 }
 
+// Last fetched relay receipts per target (needed to rebuild merged views after optimistic adds).
+const relayNoteReceipts = new Map<string, ScrapReceipt[]>()
+const relayCoordReceipts = new Map<string, ScrapReceipt[]>()
+
+/** Relay receipts merged with session-persisted optimistic receipts (dedupe by txid:vout). */
+function mergedNoteSummary(noteId: string): ScrapNoteSummary {
+  return summarise([...(relayNoteReceipts.get(noteId) ?? []), ...(optimisticByNote.get(noteId) ?? [])])
+}
+
+function mergedCoordSummary(coord: string): ScrapNoteSummary {
+  return summarise([...(relayCoordReceipts.get(coord) ?? []), ...(optimisticByCoord.get(coord) ?? [])])
+}
+
+function writeMergedNote(noteId: string, summary: ScrapNoteSummary): void {
+  useScrapStore.setState((state) => ({ byNote: { ...state.byNote, [noteId]: summary } }))
+}
+
+function writeMergedCoord(coord: string, summary: ScrapNoteSummary): void {
+  useScrapStore.setState((state) => ({ byCoordinate: { ...state.byCoordinate, [coord]: summary } }))
+}
+
+async function flushBatch(): Promise<void> {
+  batchTimer = null
+  const batch = [...pendingQueue].slice(0, BATCH_SIZE)
+  for (const id of batch) pendingQueue.delete(id)
+  const coordBatch = [...pendingCoordQueue].slice(0, BATCH_SIZE)
+  for (const c of coordBatch) pendingCoordQueue.delete(c)
+  if (pendingQueue.size > 0 || pendingCoordQueue.size > 0) {
+    if (!batchTimer) batchTimer = setTimeout(() => void flushBatch(), 150)
+  }
+  if (batch.length === 0 && coordBatch.length === 0) return
+
+  const settings = useSettingsStore.getState()
+  const settingsRead = settings.getReadRelays()
+  const userRead = useNostrStore.getState().userReadRelays
+  const relays = [
+    ...new Set(
+      [...(settings.strictRelayOnly ? [] : [FIREWISP_RELAY]), ...settingsRead, ...userRead]
+        .map((r) => sanitizePublicRelayUrl(r))
+        .filter((r): r is string => Boolean(r)),
+    ),
+  ].slice(0, 10)
+  if (relays.length === 0) return
+
+  const startedAt = Date.now()
+  for (const id of batch) inFlightNotes.add(id)
+  try {
+    const [noteEvs, coordEvs] = await Promise.all([
+      batch.length > 0
+        ? nostrPool.query(relays, { kinds: [KIND_SCRAP_RECEIPT], '#e': batch, limit: batch.length * 4 }, QUERY_TIMEOUT_MS)
+        : Promise.resolve([] as Event[]),
+      coordBatch.length > 0
+        ? nostrPool.query(
+            relays,
+            { kinds: [KIND_SCRAP_RECEIPT], '#a': coordBatch, limit: coordBatch.length * 4 },
+            QUERY_TIMEOUT_MS,
+          )
+        : Promise.resolve([] as Event[]),
+    ])
+
+    const byNote = new Map<string, ScrapReceipt[]>()
+    for (const ev of noteEvs) {
+      const receipt = parseScrapReceipt(ev)
+      if (!receipt) continue
+      for (const noteId of targetNotes(ev)) {
+        const list = byNote.get(noteId) ?? []
+        list.push(receipt)
+        byNote.set(noteId, list)
+      }
+    }
+    const byCoord = new Map<string, ScrapReceipt[]>()
+    for (const ev of coordEvs) {
+      const receipt = parseScrapReceipt(ev)
+      if (!receipt) continue
+      for (const coord of targetCoordinates(ev)) {
+        const list = byCoord.get(coord) ?? []
+        list.push(receipt)
+        byCoord.set(coord, list)
+      }
+    }
+
+    const now = Date.now()
+    for (const id of batch) {
+      const updatedAt = fetchedAtByNote.get(id)
+      if (updatedAt === undefined || updatedAt < startedAt) fetchedAtByNote.set(id, now)
+    }
+    for (const c of coordBatch) {
+      const updatedAt = fetchedAtByCoord.get(c)
+      if (updatedAt === undefined || updatedAt < startedAt) fetchedAtByCoord.set(c, now)
+    }
+
+    useScrapStore.setState((state) => {
+      const next = { ...state.byNote }
+      let changed = false
+      for (const id of batch) {
+        // Merge with optimistic receipts so a slow/failed relay fetch never un-lights ℈;
+        // once the relay receipt arrives it dedupes against the optimistic entry by key.
+        const relay = byNote.get(id) ?? []
+        relayNoteReceipts.set(id, relay)
+        const summary = mergedNoteSummary(id)
+        const prev = next[id]
+        if (!prev || prev.count !== summary.count || prev.totalGrains !== summary.totalGrains || prev.mine !== summary.mine) {
+          next[id] = summary
+          changed = true
+        }
+      }
+      const nextCoords = { ...state.byCoordinate }
+      let changedCoords = false
+      for (const c of coordBatch) {
+        const relay = byCoord.get(c) ?? []
+        relayCoordReceipts.set(c, relay)
+        const summary = mergedCoordSummary(c)
+        const prev = nextCoords[c]
+        if (
+          !prev ||
+          prev.count !== summary.count ||
+          prev.totalGrains !== summary.totalGrains ||
+          prev.mine !== summary.mine
+        ) {
+          nextCoords[c] = summary
+          changedCoords = true
+        }
+      }
+      if (!changed && !changedCoords) return state
+      if (changed) {
+        const keys = Object.keys(next)
+        if (keys.length > MAX_ENTRIES) {
+          for (let i = 0; i < keys.length - MAX_ENTRIES; i++) {
+            const oldKey = keys[i]
+            if (oldKey) {
+              delete next[oldKey]
+              fetchedAtByNote.delete(oldKey)
+            }
+          }
+        }
+      }
+      return changedCoords ? { byNote: next, byCoordinate: nextCoords } : { byNote: next }
+    })
+  } catch {
+    // transient relay failure: keep previous cached summaries
+  } finally {
+    for (const id of batch) inFlightNotes.delete(id)
+  }
+}
+
+function optimisticInto(
+  map: Map<string, ScrapReceipt[]>,
+  key: string,
+  viewOf: (id: string) => ScrapNoteSummary | undefined,
+  write: (id: string, s: ScrapNoteSummary) => void,
+  relayMap: Map<string, ScrapReceipt[]>,
+  mergedOf: (id: string) => ScrapNoteSummary,
+  r: { txid: string; vout: number; amountGrains: string; pubkey?: string | null },
+): void {
+  const receipt = optimisticReceipt(r)
+  const key0 = `${receipt.txid}:${receipt.vout}`
+  // Caller-supplied pubkey = the user's own receipt (optimistic receipts are self-authored).
+  const selfAuthored = Boolean(myPubkey(receipt.pubkey))
+  // Already visible in the current view (relay echo or duplicate)? Keep the stored optimistic
+  // entry (so a refresh keeps the light) but never double-count.
+  const list = map.get(key) ?? []
+  if (!list.some((x) => `${x.txid}:${x.vout}` === key0)) {
+    list.push(receipt)
+    map.set(key, list)
+    saveOptimistic()
+  }
+  const prev = viewOf(key)
+  if (!prev) {
+    write(key, { ...mergedOf(key), mine: mergedOf(key).mine || selfAuthored })
+    return
+  }
+  if (prev.keys.includes(key0)) return
+  relayMap.set(key, relayMap.get(key) ?? [])
+  const merged = { ...mergedOf(key), mine: mergedOf(key).mine || selfAuthored }
+  // If the current view holds receipts the maps have never seen (externally seeded state),
+  // merge additively onto it instead of rebuilding from the maps alone.
+  const baseKeys = new Set(merged.keys)
+  const external = prev.keys.filter((k) => !baseKeys.has(k))
+  if (external.length === 0) {
+    write(key, merged)
+    return
+  }
+  write(key, {
+    count: prev.count + 1,
+    totalGrains: (BigInt(prev.totalGrains || '0') + BigInt(receipt.amountGrains || '0')).toString(10),
+    mine: prev.mine || selfAuthored,
+    keys: [...prev.keys, key0],
+  })
+}
+
+loadOptimistic()
+// Re-light immediately after a page refresh (relay fetches catch up afterwards).
 export const useScrapStore = create<ScrapStoreState>(() => ({
   byNote: {},
+  byCoordinate: {},
 
   queueScrapLookup: (noteId: string) => {
     const id = noteId.trim().toLowerCase()
@@ -187,6 +371,16 @@ export const useScrapStore = create<ScrapStoreState>(() => ({
     const fetchedAt = fetchedAtByNote.get(id)
     if (fetchedAt !== undefined && Date.now() - fetchedAt < TTL_MS) return
     pendingQueue.add(id)
+    if (!batchTimer) batchTimer = setTimeout(() => void flushBatch(), DEBOUNCE_MS)
+  },
+
+  queueScrapLookupForCoordinate: (coordinate: string) => {
+    const coord = coordinate.trim().toLowerCase()
+    if (!isValidCoordinate(coord)) return
+    if (pendingCoordQueue.has(coord)) return
+    const fetchedAt = fetchedAtByCoord.get(coord)
+    if (fetchedAt !== undefined && Date.now() - fetchedAt < TTL_MS) return
+    pendingCoordQueue.add(coord)
     if (!batchTimer) batchTimer = setTimeout(() => void flushBatch(), DEBOUNCE_MS)
   },
 
@@ -210,28 +404,33 @@ export const useScrapStore = create<ScrapStoreState>(() => ({
     })
   },
 
-  /** Instant visual confirmation when onScrapSettled publishes a receipt (before relay fetch catches up). */
+  /** Instant visual confirmation on the ℈ icon — fires the moment the L1 payment settles. */
   optimisticAdd: (noteId, r) => {
     const id = noteId.trim().toLowerCase()
     if (!isValidHex64(id)) return
-    const mine = myPubkey(r.pubkey)
-    useScrapStore.setState((state) => {
-      const prev = state.byNote[id] ?? emptySummary()
-      const key = `${r.txid.toLowerCase()}:${r.vout}`
-      if (prev.keys.includes(key)) return state
-      const total = BigInt(prev.totalGrains || '0') + BigInt(r.amountGrains || '0')
-      return {
-        byNote: {
-          ...state.byNote,
-          [id]: {
-            count: prev.count + 1,
-            totalGrains: total.toString(10),
-            mine: prev.mine || Boolean(mine),
-            keys: [...prev.keys, key],
-          },
-        },
-      }
-    })
+    optimisticInto(
+      optimisticByNote,
+      id,
+      (k) => useScrapStore.getState().byNote[k],
+      writeMergedNote,
+      relayNoteReceipts,
+      mergedNoteSummary,
+      r,
+    )
+  },
+
+  optimisticAddCoordinate: (coordinate, r) => {
+    const coord = coordinate.trim().toLowerCase()
+    if (!isValidCoordinate(coord)) return
+    optimisticInto(
+      optimisticByCoord,
+      coord,
+      (k) => useScrapStore.getState().byCoordinate[k],
+      writeMergedCoord,
+      relayCoordReceipts,
+      mergedCoordSummary,
+      r,
+    )
   },
 
   resetForTests: () => {
@@ -240,8 +439,30 @@ export const useScrapStore = create<ScrapStoreState>(() => ({
       batchTimer = null
     }
     pendingQueue.clear()
+    pendingCoordQueue.clear()
     inFlightNotes.clear()
     fetchedAtByNote.clear()
-    useScrapStore.setState({ byNote: {} })
+    fetchedAtByCoord.clear()
+    optimisticByNote.clear()
+    optimisticByCoord.clear()
+    relayNoteReceipts.clear()
+    relayCoordReceipts.clear()
+    try {
+      sessionStorage.removeItem(OPTIMISTIC_KEY)
+    } catch {
+      /* ignore */
+    }
+    useScrapStore.setState({ byNote: {}, byCoordinate: {} })
   },
 }))
+
+// Re-light immediately after a page refresh (relay fetches catch up afterwards).
+// Runs after store creation — these merges call useScrapStore.setState().
+for (const id of optimisticByNote.keys()) {
+  relayNoteReceipts.set(id, relayNoteReceipts.get(id) ?? [])
+  writeMergedNote(id, mergedNoteSummary(id))
+}
+for (const coord of optimisticByCoord.keys()) {
+  relayCoordReceipts.set(coord, relayCoordReceipts.get(coord) ?? [])
+  writeMergedCoord(coord, mergedCoordSummary(coord))
+}

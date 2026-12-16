@@ -28,6 +28,10 @@ interface StreamZapBarProps {
   eventATag?: string
   /** Opens the Scrap dialog (℈, SWC/window.scruple) for the stream host. */
   onScrap?: () => void
+  /** kind:9323 receipt count on the host's addressable coordinate (lights the ℈). */
+  scrapCount?: number
+  /** True when one of the receipts is authored by the signed-in user. */
+  scrapMine?: boolean
 }
 
 const STREAM_ZAP_PRESETS = [21, 58, 69, 121]
@@ -40,6 +44,8 @@ export function StreamZapBar({
   eventId,
   eventATag,
   onScrap,
+  scrapCount = 0,
+  scrapMine = false,
 }: StreamZapBarProps) {
   const signer = useAuthStore((s) => s.signer)
   const nwcUri = useSettingsStore((s) => s.nwcUri)
@@ -309,12 +315,26 @@ export function StreamZapBar({
           setScrupleQrOpen(false)
           onScrap()
         }}
-        className="px-2 py-1.5 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant text-xs font-semibold text-fw-text hover:text-fw-accent-text flex items-center gap-1 transition cursor-pointer whitespace-nowrap"
-        title={`Scrap ${recipientName} with Scruple (XSL)`}
+        className={`px-2 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1 transition cursor-pointer whitespace-nowrap ${
+          scrapMine
+            ? 'bg-fw-surface-3 border-fw-accent-text/40 text-fw-accent-text ring-1 ring-fw-accent-text/40'
+            : 'bg-fw-surface-2 hover:bg-fw-surface-3 border-fw-outline-variant text-fw-text hover:text-fw-accent-text'
+        }`}
+        title={
+          scrapCount > 0
+            ? `Scrap ${recipientName} with Scruple (XSL) · ${scrapCount} receipt${scrapCount === 1 ? '' : 's'}${scrapMine ? ' · yours' : ''}`
+            : `Scrap ${recipientName} with Scruple (XSL)`
+        }
         aria-label={`Scrap ${recipientName} with Scruple`}
         data-testid="stream-scrap-button"
+        data-scrap-mine={scrapMine ? 'true' : undefined}
       >
         <span aria-hidden="true" className="text-base leading-none font-semibold">℈</span>
+        {scrapCount > 0 && (
+          <span className="tabular-nums text-[11px] font-semibold" data-testid="stream-scrap-count">
+            {scrapCount}
+          </span>
+        )}
       </button>
     ) : null
 

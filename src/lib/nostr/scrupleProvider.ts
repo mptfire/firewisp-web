@@ -1,10 +1,12 @@
 /**
  * FirewispScrupleProvider — one Scrap UI backed by a single provider interface.
  *
- * Routing priority (swc-spec Part III):
- *   1. Paired SWC URI (`nostr+walletconnect://` -> SWCClient over nip44_v2 relays)
- *   2. `window.scruple` (SWC browser extension installed)
- *   3. null -> caller falls back to the existing ScrupleQrModal static-QR flow
+ * Routing (swc-spec Part III):
+ *   - 'auto' (default): 1. Paired SWC URI (`nostr+walletconnect://` -> SWCClient over nip44_v2
+ *     relays) -> 2. `window.scruple` (SWC browser extension installed) -> 3. null (caller falls
+ *     back to the existing ScrupleQrModal static-QR flow)
+ *   - 'local': force `window.scruple` even when an SWC URI is saved (zero-relay local extension)
+ *   - 'swc': force the saved SWC URI and NEVER silently fall back to `window.scruple`
  *
  * `"unsure"` payments are persisted in sessionStorage under their `idempotency_key` so a page
  * reload reconciles via `lookup_payment` instead of double-spending. A `kind:9323` receipt MUST
@@ -21,6 +23,13 @@ import {
   type PayScrupleParams,
   type PayScrupleResult,
 } from './swc-core/index'
+
+/** User-selected Scrap rail ('auto' = SWC URI → window.scruple → QR, per swc-spec waterfall). */
+export type PreferredScrapMethod = 'auto' | 'local' | 'swc'
+
+export function isValidPreferredScrapMethod(raw: unknown): raw is PreferredScrapMethod {
+  return raw === 'auto' || raw === 'local' || raw === 'swc'
+}
 
 export interface ScrupleProviderBackend {
   readonly kind: 'swc' | 'window'
@@ -200,31 +209,38 @@ export class FirewispScrupleProvider {
     }
   }
 
-  /** Priority: 1. Paired SWC URI -> 2. window.scruple -> 3. null (static-QR fallback). */
-  getActiveBackend(): ScrupleProviderBackend | null {
+  /**
+   * Active backend honouring the user's preferred Scrap rail:
+   *   - 'auto': 1. paired SWC URI -> 2. window.scruple -> 3. null (static-QR fallback)
+   *   - 'local': window.scruple only (never SWC, even when a URI is saved)
+   *   - 'swc': paired SWC URI only (null when none — callers must NOT silently fall back)
+   */
+  getActiveBackend(preferred: PreferredScrapMethod = 'auto'): ScrupleProviderBackend | null {
+    const swcBackend = (swc: SwcClientLike): ScrupleProviderBackend => ({
+      kind: 'swc',
+      getInfo: () => swc.getInfo(),
+      getBalance: () => swc.getBalance(),
+      getBudget: () => swc.getBudget(),
+      payScruple: (p) => swc.payScruple(p),
+      lookupPayment: (p) => swc.lookupPayment(p),
+    })
+    const windowBackend = (ws: WindowScrupleApi): ScrupleProviderBackend => ({
+      kind: 'window',
+      getInfo: () => ws.getInfo(),
+      getBalance: () => ws.getBalance(),
+      getBudget: () => ws.getBudget(),
+      payScruple: (p) => ws.payScruple(p),
+      lookupPayment: (p) => ws.lookupPayment(p),
+    })
+    if (preferred === 'local') {
+      const w = this.win()
+      return w && w.scruple ? windowBackend(w.scruple) : null
+    }
     const swc = this.ensureSwc()
-    if (swc) {
-      return {
-        kind: 'swc',
-        getInfo: () => swc.getInfo(),
-        getBalance: () => swc.getBalance(),
-        getBudget: () => swc.getBudget(),
-        payScruple: (p) => swc.payScruple(p),
-        lookupPayment: (p) => swc.lookupPayment(p),
-      }
-    }
+    if (swc) return swcBackend(swc)
+    if (preferred === 'swc') return null
     const w = this.win()
-    if (w && w.scruple) {
-      const ws = w.scruple
-      return {
-        kind: 'window',
-        getInfo: () => ws.getInfo(),
-        getBalance: () => ws.getBalance(),
-        getBudget: () => ws.getBudget(),
-        payScruple: (p) => ws.payScruple(p),
-        lookupPayment: (p) => ws.lookupPayment(p),
-      }
-    }
+    if (w && w.scruple) return windowBackend(w.scruple)
     return null
   }
 
@@ -241,10 +257,18 @@ export class FirewispScrupleProvider {
     noteId?: string
     memo?: string
     idempotencyKey?: string
+    preferred?: PreferredScrapMethod
   }): Promise<PendingScrapRecord> {
-    const backend = this.getActiveBackend()
+    const backend = this.getActiveBackend(params.preferred ?? 'auto')
     if (!backend) {
-      throw new SWCRpcError('NOT_IMPLEMENTED', 'No SWC or window.scruple provider active')
+      throw new SWCRpcError(
+        'NOT_IMPLEMENTED',
+        params.preferred === 'swc'
+          ? 'No SWC URI configured — Scrap method is set to Scruple Wallet Connect (SWC), which never falls back to window.scruple. Check Settings → Wallets & Payment Addresses.'
+          : params.preferred === 'local'
+            ? 'No local Scrapper Wallet extension detected (window.scruple unavailable).'
+            : 'No SWC or window.scruple provider active',
+      )
     }
     // Fast-fail preflight: one short getInfo over the SWC client. get_info works while a
     // 0.1.4+ wallet is locked, so this catches stale/revoked pairings (Client xxxx… mismatch),
@@ -283,8 +307,8 @@ export class FirewispScrupleProvider {
   }
 
   /** Look up / reconcile a payment via the active provider. */
-  async lookupPayment(params: LookupPaymentParams): Promise<LookupPaymentResult> {
-    const backend = this.getActiveBackend()
+  async lookupPayment(params: LookupPaymentParams, preferred?: PreferredScrapMethod): Promise<LookupPaymentResult> {
+    const backend = this.getActiveBackend(preferred ?? 'auto')
     if (!backend) {
       throw new SWCRpcError('NOT_IMPLEMENTED', 'No SWC or window.scruple provider active')
     }
@@ -295,9 +319,13 @@ export class FirewispScrupleProvider {
   async reconcileUnsure(
     idempotencyKey: string,
     onUpdate: (rec: LookupPaymentResult) => void,
-    { intervalMs = 4_000, maxAttempts = 15 }: { intervalMs?: number; maxAttempts?: number } = {},
+    {
+      intervalMs = 4_000,
+      maxAttempts = 15,
+      preferred,
+    }: { intervalMs?: number; maxAttempts?: number; preferred?: PreferredScrapMethod } = {},
   ): Promise<LookupPaymentResult | null> {
-    const backend = this.getActiveBackend()
+    const backend = this.getActiveBackend(preferred ?? 'auto')
     if (!backend) return null
     for (let i = 0; i < maxAttempts; i++) {
       let res: LookupPaymentResult

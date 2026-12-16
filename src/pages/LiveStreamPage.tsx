@@ -61,6 +61,7 @@ import { publishScrapReceipt } from '../lib/nostr/scrupleReceipts'
 import { useAuthStore } from '../lib/store/useAuthStore'
 import { filterUnmutedStreamZappers, useLiveStore, type LiveChatMessage } from '../lib/store/useLiveStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
+import { useScrapStore } from '../lib/store/useScrapStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { AddToListButton } from '../components/AddToListButton'
 import { Avatar } from '../components/Avatar'
@@ -917,6 +918,16 @@ export function LiveStreamPage() {
 
   const hostScrupleAddress =
     hostScrupleFromNipA3 || extractScrupleAddressFromText(hostProfile?.about) || undefined
+
+  // kind:9323 Scrap receipts on the focused stream's addressable coordinate (a-tag) — lights
+  // the StreamZapBar ℈ the same way NoteCard's ℈ lights for note Scraps.
+  const hostScrapSummary = useScrapStore((s) =>
+    focusedATag ? s.byCoordinate[focusedATag.trim().toLowerCase()] : undefined,
+  )
+  useEffect(() => {
+    if (!focusedATag || !hostScrupleAddress) return
+    useScrapStore.getState().queueScrapLookupForCoordinate(focusedATag)
+  }, [focusedATag, hostScrupleAddress])
 
   const handlePopOutMiniPlayer = () => {
     const useCompanion = activeAudioSlot === 'companion' && Boolean(companionPlayableUrl && companion)
@@ -1823,6 +1834,8 @@ export function LiveStreamPage() {
                 eventId={focusedActivity?.eventId}
                 eventATag={focusedATag}
                 onScrap={() => setScrupleScrapOpen(true)}
+                scrapCount={hostScrapSummary?.count}
+                scrapMine={hostScrapSummary?.mine}
               />
             )}
 
@@ -1997,11 +2010,22 @@ export function LiveStreamPage() {
             scrupleAddress={hostScrupleAddress}
             recipientPubkey={hostPubkey}
             onScrapSettled={async (info) => {
+              // Optimistic receipt FIRST (see NoteCard) — the L1 payment is settled; the
+              // kind:9323 publish below is best-effort and must not gate the lit ℈.
+              if (focusedATag) {
+                useScrapStore.getState().optimisticAddCoordinate(focusedATag, {
+                  txid: info.txid,
+                  vout: info.vout,
+                  amountGrains: info.amountGrains,
+                  pubkey: useAuthStore.getState().pubkey,
+                })
+              }
               const activeSigner = useAuthStore.getState().signer
               if (!activeSigner?.canSign) return
               const settingsNow = useSettingsStore.getState()
               const writeRelays = [
                 ...new Set([
+                  ...(settingsNow.strictRelayOnly ? [] : [FIREWISP_RELAY]),
                   ...settingsNow.relays.filter((r) => r.write).map((r) => r.url),
                   ...useNostrStore.getState().userWriteRelays,
                 ]),

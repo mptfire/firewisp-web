@@ -72,6 +72,7 @@ import { useLiveStore } from '../lib/store/useLiveStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
 import { useScrupleStore } from '../lib/store/useScrupleStore'
 import { useScrapStore } from '../lib/store/useScrapStore'
+import { FIREWISP_RELAY } from '../lib/constants'
 import { formatXsl } from '../lib/nostr/swc-core/index'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { extractScrupleAddressFromText } from '../lib/nostr/scruple'
@@ -2288,7 +2289,9 @@ export const NoteCard = memo(function NoteCard({
                     setScrupleQrOpen(true)
                   }}
                   className={`flex items-center gap-1 text-xs transition p-1.5 rounded-lg cursor-pointer ${
-                    scrapSummary?.mine ? 'text-fw-accent-text' : 'hover:text-fw-accent-text'
+                    scrapSummary?.mine
+                      ? 'text-fw-accent-text bg-fw-surface-3 ring-1 ring-fw-accent-text/40'
+                      : 'hover:text-fw-accent-text'
                   }`}
                   title={
                     scrapSummary && scrapSummary.count > 0
@@ -2312,7 +2315,7 @@ export const NoteCard = memo(function NoteCard({
                   {scrapSummary && scrapSummary.count > 0 && (
                     <span
                       className={`tabular-nums text-[11px] font-semibold ${
-                        scrapSummary.mine ? 'text-fw-accent-text' : ''
+                        scrapSummary.mine ? 'text-fw-accent-text' : 'text-fw-muted'
                       }`}
                       data-testid="scrap-count"
                     >
@@ -2360,11 +2363,22 @@ export const NoteCard = memo(function NoteCard({
             noteId={event.id}
             mode={scrupleModalMode}
             onScrapSettled={async (info) => {
+              // Optimistic receipt FIRST: the L1 payment is settled (mempool or better), and the
+              // kind:9323 publish is best-effort social proof. The ℈ must light immediately and
+              // survive refresh (sessionStorage) regardless of relay/signer outcomes.
+              useScrapStore.getState().optimisticAdd(event.id, {
+                txid: info.txid,
+                vout: info.vout,
+                amountGrains: info.amountGrains,
+                pubkey: useAuthStore.getState().pubkey,
+              })
               const activeSigner = useAuthStore.getState().signer
               if (!activeSigner?.canSign) return
               const settingsNow = useSettingsStore.getState()
               const writeRelays = [
                 ...new Set([
+                  // Site relay carries receipts so other users' read queries find them.
+                  ...(settingsNow.strictRelayOnly ? [] : [FIREWISP_RELAY]),
                   ...settingsNow.relays.filter((r) => r.write).map((r) => r.url),
                   ...useNostrStore.getState().userWriteRelays,
                 ]),
@@ -2386,13 +2400,6 @@ export const NoteCard = memo(function NoteCard({
                   noteId: event.id,
                 },
               )
-              // Instant visual confirmation on the ℈ icon (before the relay fetch catches up).
-              useScrapStore.getState().optimisticAdd(event.id, {
-                txid: info.txid,
-                vout: info.vout,
-                amountGrains: info.amountGrains,
-                pubkey: useAuthStore.getState().pubkey,
-              })
             }}
             onClose={() => setScrupleQrOpen(false)}
           />

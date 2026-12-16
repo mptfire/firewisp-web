@@ -8,6 +8,7 @@ import {
   type ExternalZapWalletId,
   type PreferredZapMethod,
 } from '../../lib/nostr/externalWallets'
+import type { PreferredScrapMethod } from '../../lib/nostr/scrupleProvider'
 import { parseNwcUri } from '../../lib/nostr/nip57'
 import { hexToBytes, parseSWCUri, pubkeyHex } from '../../lib/nostr/swc-core'
 import {
@@ -48,6 +49,8 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
   const setExternalZapWallet = useSettingsStore((s) => s.setExternalZapWallet)
   const preferredZapMethod = useSettingsStore((s) => s.preferredZapMethod)
   const setPreferredZapMethod = useSettingsStore((s) => s.setPreferredZapMethod)
+  const preferredScrapMethod = useSettingsStore((s) => s.preferredScrapMethod)
+  const setPreferredScrapMethod = useSettingsStore((s) => s.setPreferredScrapMethod)
   const relays = useSettingsStore((s) => s.relays)
   const userReadRelays = useNostrStore((s) => s.userReadRelays)
   const userWriteRelays = useNostrStore((s) => s.userWriteRelays)
@@ -624,6 +627,29 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
               <option value="external">External Lightning Wallet App</option>
               <option value="qr">Show Invoice QR</option>
             </select>
+          </label>
+
+          <label className="space-y-1">
+            <span className="block text-[11px] font-medium text-fw-text-secondary">
+              Preferred Scrap Method (Scruple ℈)
+            </span>
+            <select
+              id="fw-setting-preferred-scrap-method"
+              value={preferredScrapMethod}
+              onChange={(e) => setPreferredScrapMethod(e.target.value as PreferredScrapMethod)}
+              className="w-full px-2.5 py-2 rounded-lg bg-fw-surface-0 border border-fw-outline-variant text-xs text-fw-text focus:outline-none focus:border-fw-primary cursor-pointer"
+            >
+              <option value="auto">Auto (SWC URI → Local Extension → QR)</option>
+              <option value="local">Local Extension (window.scruple)</option>
+              <option value="swc">Scruple Wallet Connect (SWC URI)</option>
+            </select>
+            <span className="block text-[11px] text-fw-muted">
+              {preferredScrapMethod === 'swc'
+                ? 'Scraps always use the saved SWC URI — never falls back to the local extension.'
+                : preferredScrapMethod === 'local'
+                  ? 'Scraps always use the local Scrapper Wallet extension, even when an SWC URI is saved.'
+                  : 'SWC URI first, then the local extension, then the address QR.'}
+            </span>
           </label>
 
           <label className="space-y-1">

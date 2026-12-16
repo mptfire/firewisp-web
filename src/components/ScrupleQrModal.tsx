@@ -57,6 +57,7 @@ export function ScrupleQrModal({
 
   const nwcUri = useSettingsStore((s) => s.nwcUri)
   const swcUriSetting = useSettingsStore((s) => s.swcUri)
+  const preferredScrapMethod = useSettingsStore((s) => s.preferredScrapMethod)
   // Dedicated SWC URI first; legacy single-field users keep working because the NWC field is
   // still inspected (only routed to Scraps when its kind:13194 advertises scruple_l1).
   const candidateUri = swcUriSetting || nwcUri
@@ -152,12 +153,12 @@ export function ScrupleQrModal({
   // Provider routing priority: paired SWC URI (scruple_l1 only) -> window.scruple -> static-QR only.
   useEffect(() => {
     try {
-      const backend = providerInstance.getActiveBackend()
+      const backend = providerInstance.getActiveBackend(preferredScrapMethod)
       setBackendKind(backend ? backend.kind : null)
     } catch {
       setBackendKind(null)
     }
-  }, [providerInstance, candidateUri, swcAllowed])
+  }, [providerInstance, candidateUri, swcAllowed, preferredScrapMethod])
 
   // Unmount cleanup: closing the modal always closes SWC relay sockets and zeroes the
   // SWC client secret (only for provider instances the modal owns).
@@ -180,7 +181,7 @@ export function ScrupleQrModal({
     setPayMessage('On its way (reconciling…)')
     let active = true
     void providerInstance
-      .reconcileUnsure(pending.idempotencyKey, () => {}, { intervalMs: 3_000, maxAttempts: 20 })
+      .reconcileUnsure(pending.idempotencyKey, () => {}, { intervalMs: 3_000, maxAttempts: 20, preferred: preferredScrapMethod })
       .then((final) => {
         if (!active) return
         if (final && (final.status === 'mempool' || final.status === 'confirmed')) {
@@ -262,6 +263,7 @@ export function ScrupleQrModal({
         amountGrains: grains.toString(10),
         memo: memo.trim() || undefined,
         noteId,
+        preferred: preferredScrapMethod,
       })
       if (rec.status === 'mempool') {
         await settle(rec.txid ?? '', rec.vout ?? 0, rec.amountGrains)
@@ -465,9 +467,19 @@ export function ScrupleQrModal({
             className="rounded-xl bg-fw-surface-0 border border-fw-outline-variant p-3 text-[11px] text-fw-muted leading-relaxed"
             data-testid="scruple-no-wallet"
           >
-            No Scruple wallet connected yet. Open the Scrapper Wallet extension (unlocked) for
-            <code className="mx-1">window.scruple</code>, or paste a Scruple Wallet Connect (SWC)
-            URI in Settings → Wallets &amp; Payment Addresses.
+            {preferredScrapMethod === 'swc' ? (
+              <>
+                Scrap method is set to <strong className="text-fw-text">Scruple Wallet Connect (SWC)</strong>, but no
+                SWC URI is configured. Paste one in Settings → Wallets &amp; Payment Addresses — this mode never falls
+                back to the local extension.
+              </>
+            ) : (
+              <>
+                No Scruple wallet connected yet. Open the Scrapper Wallet extension (unlocked) for
+                <code className="mx-1">window.scruple</code>, or paste a Scruple Wallet Connect (SWC) URI in Settings
+                → Wallets &amp; Payment Addresses.
+              </>
+            )}
           </div>
         )}
 

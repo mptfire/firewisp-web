@@ -24,6 +24,10 @@ import {
   MAX_REPLY_BOT_SECONDS,
 } from '../nostr/spamFilter'
 import {
+  isValidPreferredScrapMethod,
+  type PreferredScrapMethod,
+} from '../nostr/scrupleProvider'
+import {
   isValidExternalZapWalletId,
   isValidPreferredZapMethod,
   type ExternalZapWalletId,
@@ -407,6 +411,7 @@ export interface SettingsState {
   composerSize: ComposerSize
   externalZapWallet: ExternalZapWalletId
   preferredZapMethod: PreferredZapMethod
+  preferredScrapMethod: PreferredScrapMethod
   clientTagEnabled: boolean
   blockHeightTagEnabled: boolean
   outboxRoutingEnabled: boolean
@@ -527,6 +532,7 @@ export interface SettingsState {
   setComposerSize: (size: ComposerSize) => void
   setExternalZapWallet: (wallet: ExternalZapWalletId) => void
   setPreferredZapMethod: (method: PreferredZapMethod) => void
+  setPreferredScrapMethod: (method: PreferredScrapMethod) => void
   setClientTagEnabled: (enabled: boolean) => void
   setBlockHeightTagEnabled: (enabled: boolean) => void
   setOutboxRoutingEnabled: (enabled: boolean) => void
@@ -617,6 +623,7 @@ interface PersistedSettings {
   composerSize: ComposerSize
   externalZapWallet: ExternalZapWalletId
   preferredZapMethod: PreferredZapMethod
+  preferredScrapMethod: PreferredScrapMethod
   clientTagEnabled: boolean
   blockHeightTagEnabled: boolean
   outboxRoutingEnabled: boolean
@@ -735,6 +742,7 @@ function loadInitial(): PersistedSettings & {
     composerSize: 'default',
     externalZapWallet: 'default',
     preferredZapMethod: 'auto',
+    preferredScrapMethod: 'auto',
     clientTagEnabled: true,
     blockHeightTagEnabled: true,
     outboxRoutingEnabled: true,
@@ -906,6 +914,9 @@ function loadInitial(): PersistedSettings & {
     const preferredZapMethod = isValidPreferredZapMethod(parsed.preferredZapMethod)
       ? parsed.preferredZapMethod
       : defaults.preferredZapMethod
+    const preferredScrapMethod = isValidPreferredScrapMethod(parsed.preferredScrapMethod)
+      ? parsed.preferredScrapMethod
+      : defaults.preferredScrapMethod
     const blockHeightTagEnabled =
       typeof parsed.blockHeightTagEnabled === 'boolean'
         ? parsed.blockHeightTagEnabled
@@ -1056,6 +1067,7 @@ function loadInitial(): PersistedSettings & {
       composerSize,
       externalZapWallet,
       preferredZapMethod,
+      preferredScrapMethod,
       blockHeightTagEnabled,
       forYouIncludeFollows,
       forYouIncludeExtended,
@@ -1136,6 +1148,7 @@ function persist(state: SettingsState) {
     composerSize: state.composerSize,
     externalZapWallet: state.externalZapWallet,
     preferredZapMethod: state.preferredZapMethod,
+    preferredScrapMethod: state.preferredScrapMethod,
     clientTagEnabled: state.clientTagEnabled,
     blockHeightTagEnabled: state.blockHeightTagEnabled,
     outboxRoutingEnabled: state.outboxRoutingEnabled,
@@ -1797,6 +1810,11 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   setPreferredZapMethod: (preferredZapMethod) => {
     if (!isValidPreferredZapMethod(preferredZapMethod)) return
     set({ preferredZapMethod })
+    persist(get())
+  },
+  setPreferredScrapMethod: (preferredScrapMethod) => {
+    if (!isValidPreferredScrapMethod(preferredScrapMethod)) return
+    set({ preferredScrapMethod })
     persist(get())
   },
   setClientTagEnabled: (clientTagEnabled) => {
