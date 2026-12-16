@@ -4,7 +4,7 @@ import QRCode from 'qrcode'
 import { Check, Copy, QrCode, Send, X } from 'lucide-react'
 import { FirewispScrupleProvider, type SwcClientLike } from '../lib/nostr/scrupleProvider'
 import { inspectNwcConnectionCached } from '../lib/nostr/scrupleSwc'
-import { parseXsl } from '../lib/nostr/swc-core/index'
+import { formatXsl } from '../lib/nostr/swc-core/index'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 
 interface ScrupleQrModalProps {
@@ -19,7 +19,18 @@ interface ScrupleQrModalProps {
   provider?: FirewispScrupleProvider
   /** Injected for tests; the factory used when the modal builds its own provider. */
   createSwcClient?: (uri: string) => SwcClientLike
+  /**
+   * 'qr'    — address QR / copy-address only (the "give" dialog)
+   * 'scrap' — send XSL to this recipient only (the "send" dialog)
+   * 'both'  — legacy combined dialog (kept as the default for existing callers/tests)
+   */
+  mode?: 'both' | 'qr' | 'scrap'
 }
+
+/** Preset grain amounts for the Scrap form (5000 grains is the dust relay floor = 0.00005 XSL). */
+const GRAIN_PRESETS = [5000, 10000, 15000, 20000, 25000] as const
+const MIN_SCRAP_GRAINS = 5000n
+const MAX_SAFE_GRAINS = BigInt(Number.MAX_SAFE_INTEGER)
 
 type PayState = 'idle' | 'paying' | 'unsure' | 'settled' | 'error'
 
@@ -34,7 +45,10 @@ export function ScrupleQrModal({
   onClose,
   provider,
   createSwcClient,
+  mode = 'both',
 }: ScrupleQrModalProps) {
+  const showQr = mode !== 'scrap'
+  const showScrap = mode !== 'qr'
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null)
   const [qrError, setQrError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
@@ -53,7 +67,7 @@ export function ScrupleQrModal({
   const swcAllowedRef = useRef(false)
   const [swcAllowed, setSwcAllowed] = useState(false)
   const [backendKind, setBackendKind] = useState<'swc' | 'window' | null>(null)
-  const [amountXsl, setAmountXsl] = useState('')
+  const [amountGrains, setAmountGrains] = useState('')
   const [memo, setMemo] = useState('')
   const [payState, setPayState] = useState<PayState>('idle')
   const [payMessage, setPayMessage] = useState<string | null>(null)
@@ -217,18 +231,26 @@ export function ScrupleQrModal({
   const payWithWallet = async () => {
     setPayMessage(null)
     setPaidTxid(null)
-    let grains: bigint
-    try {
-      const cleaned = amountXsl.trim()
-      if (!cleaned) {
-        setPayState('error')
-        setPayMessage('Enter an amount in XSL.')
-        return
-      }
-      grains = parseXsl(cleaned)
-    } catch {
+    const cleaned = amountGrains.trim()
+    if (!cleaned) {
       setPayState('error')
-      setPayMessage('Enter a valid XSL amount (e.g. 0.5).')
+      setPayMessage('Enter an amount in grains.')
+      return
+    }
+    if (!/^\d+$/.test(cleaned)) {
+      setPayState('error')
+      setPayMessage('Enter a whole number of grains.')
+      return
+    }
+    const grains = BigInt(cleaned)
+    if (grains < MIN_SCRAP_GRAINS) {
+      setPayState('error')
+      setPayMessage('Minimum is 5,000 grains (dust relay floor).')
+      return
+    }
+    if (grains > MAX_SAFE_GRAINS) {
+      setPayState('error')
+      setPayMessage('Amount is too large.')
       return
     }
     setPayState('paying')
@@ -290,15 +312,21 @@ export function ScrupleQrModal({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Scruple address QR"
+        aria-label={mode === 'scrap' ? 'Scrap with Scruple (XSL)' : 'Scruple address QR'}
         className="w-full max-w-sm rounded-2xl bg-fw-surface-1 border border-fw-outline-variant p-5 shadow-2xl space-y-4"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-2 min-w-0">
           <div className="flex items-center gap-2 min-w-0">
-            <QrCode className="w-5 h-5 text-fw-accent-text shrink-0" />
+            {showQr ? (
+              <QrCode className="w-5 h-5 text-fw-accent-text shrink-0" />
+            ) : (
+              <span aria-hidden="true" className="text-fw-accent-text text-lg leading-none shrink-0 font-semibold">
+                ℈
+              </span>
+            )}
             <h2 className="font-semibold text-sm text-fw-text truncate">
-              Scruple Address · {recipientName}
+              {mode === 'scrap' ? `Scrap · ${recipientName}` : `Scruple Address · ${recipientName}`}
             </h2>
           </div>
           <button
@@ -311,6 +339,7 @@ export function ScrupleQrModal({
           </button>
         </div>
 
+        {showQr && (
         <div className="flex flex-col items-center justify-center min-h-[14rem] rounded-xl bg-fw-surface-0 border border-fw-outline-variant p-3">
           {qrDataUrl ? (
             <img
@@ -324,6 +353,7 @@ export function ScrupleQrModal({
             <p className="text-xs text-fw-muted">Generating QR…</p>
           )}
         </div>
+        )}
 
         <code
           className="block w-full text-[11px] font-mono text-fw-text bg-fw-surface-0 px-2.5 py-2 rounded-lg border border-fw-outline-variant overflow-hidden text-ellipsis whitespace-nowrap select-all"
@@ -332,10 +362,10 @@ export function ScrupleQrModal({
           {scrupleAddress}
         </code>
 
-        {backendKind && (
+        {showScrap && backendKind && (
           <div
             className="rounded-xl bg-fw-surface-0 border border-fw-outline-variant p-3 space-y-2"
-            data-testid="scruple-swc-pay"
+            data-testid="scruple-scrap-pay"
           >
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-xs font-semibold text-fw-text">Scrap with connected wallet</h3>
@@ -343,14 +373,34 @@ export function ScrupleQrModal({
                 {backendKind === 'swc' ? 'SWC URI' : 'window.scruple'}
               </span>
             </div>
+            <div>
+              <div className="text-[10px] uppercase tracking-wide text-fw-muted mb-1">Amount (grains)</div>
+              <div className="flex flex-wrap gap-1.5" data-testid="scrap-grain-presets">
+                {GRAIN_PRESETS.map((g) => (
+                  <button
+                    key={g}
+                    type="button"
+                    aria-pressed={amountGrains === String(g)}
+                    onClick={() => setAmountGrains(String(g))}
+                    className={`px-2 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer tabular-nums ${
+                      amountGrains === String(g)
+                        ? 'bg-fw-primary/20 border-fw-primary text-fw-accent-text'
+                        : 'bg-fw-surface-2 border-fw-outline-variant text-fw-text hover:bg-fw-surface-3'
+                    }`}
+                  >
+                    {g === 5000 ? '5000 (min)' : String(g)}
+                  </button>
+                ))}
+              </div>
+            </div>
             <div className="flex gap-2">
               <input
                 type="text"
-                inputMode="decimal"
-                aria-label="Scrap amount in XSL"
-                placeholder="Amount (XSL)"
-                value={amountXsl}
-                onChange={(e) => setAmountXsl(e.target.value)}
+                inputMode="numeric"
+                aria-label="Scrap amount in grains"
+                placeholder="Grains"
+                value={amountGrains}
+                onChange={(e) => setAmountGrains(e.target.value.replace(/[^0-9]/g, ''))}
                 className="w-28 px-2.5 py-2 rounded-lg bg-fw-surface-1 border border-fw-outline-variant text-xs text-fw-text focus:outline-none focus:border-fw-primary"
               />
               <input
@@ -362,6 +412,14 @@ export function ScrupleQrModal({
                 className="flex-1 min-w-0 px-2.5 py-2 rounded-lg bg-fw-surface-1 border border-fw-outline-variant text-xs text-fw-text focus:outline-none focus:border-fw-primary"
               />
             </div>
+            {/^\d+$/.test(amountGrains) && amountGrains !== '' && (
+              <p className="text-[11px] text-fw-muted tabular-nums" data-testid="scrap-grains-xsl">
+                = {formatXsl(BigInt(amountGrains))} XSL · 1 XSL = 100,000,000 grains
+              </p>
+            )}
+            {amountGrains !== '' && !/^\d+$/.test(amountGrains) && (
+              <p className="text-[11px] text-fw-error-text">Grains must be a whole number.</p>
+            )}
             <button
               type="button"
               onClick={() => void payWithWallet()}
@@ -395,13 +453,27 @@ export function ScrupleQrModal({
           </div>
         )}
 
-        <p className="text-[11px] text-fw-muted leading-relaxed">
-          Scan with your Scruple wallet or copy the address to sign &amp; pay (unverified on-chain
-          send).
-        </p>
+        {showScrap && !backendKind && mode === 'scrap' && (
+          <div
+            className="rounded-xl bg-fw-surface-0 border border-fw-outline-variant p-3 text-[11px] text-fw-muted leading-relaxed"
+            data-testid="scruple-no-wallet"
+          >
+            No Scruple wallet connected yet. Open the Scrapper Wallet extension (unlocked) for
+            <code className="mx-1">window.scruple</code>, or paste a Scruple Wallet Connect (SWC)
+            URI in Settings → Wallets &amp; Payment Addresses.
+          </div>
+        )}
+
+        {showQr && (
+          <p className="text-[11px] text-fw-muted leading-relaxed">
+            Scan with your Scruple wallet or copy the address to sign &amp; pay (unverified
+            on-chain send).
+          </p>
+        )}
 
         {copyError && <p className="text-[11px] text-fw-error-text">{copyError}</p>}
 
+        {showQr && (
         <div className="flex items-center justify-end gap-2">
           <button
             type="button"
@@ -421,6 +493,7 @@ export function ScrupleQrModal({
             )}
           </button>
         </div>
+        )}
       </div>
     </div>
   )

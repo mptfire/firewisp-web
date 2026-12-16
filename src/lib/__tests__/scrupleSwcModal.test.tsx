@@ -55,6 +55,71 @@ describe('ScrupleQrModal — SWC Scrap section', () => {
     delete (window as { scruple?: unknown }).scruple
   })
 
+  it('scrap dialog: grains presets (5000 min .. 25000), XSL hint, dust-floor validation, no QR', async () => {
+    const payScruple = vi.fn(async (p: { idempotency_key: string }) => ({
+      idempotency_key: p.idempotency_key,
+      status: 'mempool' as const,
+      txid: TXID,
+      vout: 0,
+      amount_grains: '15000',
+      fee_grains: '12000',
+    }))
+    ;(window as { scruple?: unknown }).scruple = { ...makeWindowScruple(), payScruple }
+    const provider = new FirewispScrupleProvider({
+      getSwcUri: () => null,
+      win: window,
+      storage: window.sessionStorage,
+    })
+    await act(async () => {
+      root = createRoot(container!)
+      root.render(
+        <ScrupleQrModal
+          mode="scrap"
+          recipientName="Alice"
+          scrupleAddress={ADDRESS}
+          provider={provider}
+          onClose={() => {}}
+        />,
+      )
+    })
+    await act(async () => { await new Promise((r) => setTimeout(r, 25)) })
+    // Scrap-only dialog: no address QR, no Copy Address button.
+    expect(document.body.querySelector('img[alt="Scruple address QR"]')).toBeNull()
+    expect(document.body.textContent).not.toContain('Copy Address')
+    expect(document.body.querySelector('[aria-label="Scrap with Scruple (XSL)"]')).not.toBeNull()
+
+    const presetBtns = [...document.querySelectorAll<HTMLButtonElement>('[data-testid="scrap-grain-presets"] button')]
+    expect(presetBtns.map((b) => (b.textContent ?? '').trim())).toEqual([
+      '5000 (min)',
+      '10000',
+      '15000',
+      '20000',
+      '25000',
+    ])
+    // Clicking a preset fills the grains input and shows the XSL equivalent.
+    await act(async () => { presetBtns[2]!.click() })
+    let amount = document.querySelector<HTMLInputElement>('input[aria-label="Scrap amount in grains"]')!
+    expect(amount.value).toBe('15000')
+    expect(document.body.textContent).toContain('0.00015 XSL')
+
+    // Below the 5000-grain dust floor: rejected before any wallet call.
+    await act(async () => { setInputValue(amount, '4000') })
+    let sendBtn = [...document.querySelectorAll('button')].find((b) => (b.textContent ?? '').includes('Send Scrap'))!
+    await act(async () => { sendBtn.click(); await new Promise((r) => setTimeout(r, 10)) })
+    expect(document.body.textContent).toContain('Minimum is 5,000 grains')
+    expect(payScruple).not.toHaveBeenCalled()
+
+    // Valid grains amount sends the exact base-10 string to the provider.
+    amount = document.querySelector<HTMLInputElement>('input[aria-label="Scrap amount in grains"]')!
+    await act(async () => { setInputValue(amount, '15000') })
+    sendBtn = [...document.querySelectorAll('button')].find((b) => (b.textContent ?? '').includes('Send Scrap'))!
+    await act(async () => { sendBtn.click(); await new Promise((r) => setTimeout(r, 15)) })
+    expect(payScruple).toHaveBeenCalledTimes(1)
+    expect(payScruple).toHaveBeenCalledWith(
+      expect.objectContaining({ address: ADDRESS, amount_grains: '15000' }),
+    )
+  })
+
   it('pays via window.scruple, calls onScrapSettled (kind:9323 hook) and shows settlement', async () => {
     const payScruple = vi.fn(async (p: { idempotency_key: string }) => ({
       idempotency_key: p.idempotency_key,
@@ -96,11 +161,11 @@ describe('ScrupleQrModal — SWC Scrap section', () => {
     expect(document.body.textContent).toContain('window.scruple')
 
     const amountInput = document.querySelector<HTMLInputElement>(
-      'input[aria-label="Scrap amount in XSL"]',
+      'input[aria-label="Scrap amount in grains"]',
     )!
     const memoInput = document.querySelector<HTMLInputElement>('input[aria-label="Scrap memo"]')!
     await act(async () => {
-      setInputValue(amountInput, '0.5')
+      setInputValue(amountInput, '50000000')
       setInputValue(memoInput, 'Great post!')
     })
     const sendBtn = [...document.querySelectorAll('button')].find((b) =>
@@ -159,10 +224,10 @@ describe('ScrupleQrModal — SWC Scrap section', () => {
       )
     })
     const amountInput = document.querySelector<HTMLInputElement>(
-      'input[aria-label="Scrap amount in XSL"]',
+      'input[aria-label="Scrap amount in grains"]',
     )!
     await act(async () => {
-      setInputValue(amountInput, '1.5')
+      setInputValue(amountInput, '150000000')
     })
     const sendBtn = [...document.querySelectorAll('button')].find((b) =>
       (b.textContent ?? '').includes('Send Scrap'),
@@ -241,8 +306,8 @@ describe('ScrupleQrModal — rail-cross-firing fix (Lightning-only NWC must not 
     expect(document.body.textContent).toContain('window.scruple')
     expect(document.body.textContent).not.toContain('SWC URI')
     // Sending routes to window.scruple, never to a Lightning NWC wallet.
-    const amountInput = document.querySelector<HTMLInputElement>('input[aria-label="Scrap amount in XSL"]')!
-    await act(async () => { setInputValue(amountInput, '0.1') })
+    const amountInput = document.querySelector<HTMLInputElement>('input[aria-label="Scrap amount in grains"]')!
+    await act(async () => { setInputValue(amountInput, '10000000') })
     const sendBtn = [...document.querySelectorAll('button')].find((b) => (b.textContent ?? '').includes('Send Scrap'))!
     await act(async () => { sendBtn.click(); await new Promise((r) => setTimeout(r, 10)) })
     expect(winScruple.payScruple).toHaveBeenCalledTimes(1)

@@ -79,10 +79,10 @@ describe('ScrupleQrModal — unsure UI state (audit carried item #3, UI half)', 
       )
     })
     const amountInput = document.querySelector<HTMLInputElement>(
-      'input[aria-label="Scrap amount in XSL"]',
+      'input[aria-label="Scrap amount in grains"]',
     )!
     await act(async () => {
-      setInputValue(amountInput, '0.25')
+      setInputValue(amountInput, '25000000')
     })
     const sendBtn = [...document.querySelectorAll('button')].find((b) =>
       (b.textContent ?? '').includes('Send Scrap'),
@@ -147,10 +147,10 @@ describe('ScrupleQrModal — unsure UI state (audit carried item #3, UI half)', 
       )
     })
     const amountInput = document.querySelector<HTMLInputElement>(
-      'input[aria-label="Scrap amount in XSL"]',
+      'input[aria-label="Scrap amount in grains"]',
     )!
     await act(async () => {
-      setInputValue(amountInput, '0.25')
+      setInputValue(amountInput, '25000000')
     })
     const sendBtn = [...document.querySelectorAll('button')].find((b) =>
       (b.textContent ?? '').includes('Send Scrap'),

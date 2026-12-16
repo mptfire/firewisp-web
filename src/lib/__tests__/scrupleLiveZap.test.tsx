@@ -340,23 +340,48 @@ describe('Scruple NIP-A3 payment targets & Live Stream LNQR/SQR bar', () => {
       )
     })
 
-    const sqrBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+    const qrBtn = Array.from(container.querySelectorAll('button')).find((b) =>
       b.getAttribute('aria-label')?.startsWith('Show Scruple QR'),
     )
-    expect(sqrBtn).toBeDefined()
-    expect(sqrBtn?.textContent).toContain('SQR')
+    expect(qrBtn).toBeDefined()
+    const scrapBtn = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.getAttribute('aria-label')?.startsWith('Scrap ') && b.getAttribute('aria-label')?.includes('with Scruple'),
+    )
+    expect(scrapBtn).toBeDefined()
+    expect(scrapBtn?.textContent).toContain('℈')
+    // The two entry points are separate buttons (QR for the address, ℈ to send a Scrap).
+    expect(qrBtn).not.toBe(scrapBtn)
 
     await act(async () => {
-      sqrBtn?.click()
+      qrBtn?.click()
       await Promise.resolve()
       await new Promise((r) => setTimeout(r, 30))
     })
 
+    // QR ("give") dialog: address QR + copy address, and no Scrap form.
     const dialog = document.body.querySelector('[role="dialog"][aria-label="Scruple address QR"]')
     expect(dialog).not.toBeNull()
     expect(container.contains(dialog as Node)).toBe(false)
     expect(dialog?.querySelector('img[alt="Scruple address QR"]')).not.toBeNull()
     expect(dialog?.textContent).toContain(VALID_MAINNET_Z)
     expect(dialog?.textContent).toContain('Copy Address')
+    expect(dialog?.textContent).not.toContain('Send Scrap')
+
+    // Close QR dialog, then open the ℈ Scrap ("send") dialog: grains presets, no QR image.
+    await act(async () => {
+      ;(document.body.querySelector('[aria-label="Close"]') as HTMLButtonElement | null)?.click()
+      await new Promise((r) => setTimeout(r, 20))
+    })
+    await act(async () => {
+      scrapBtn?.click()
+      await Promise.resolve()
+      await new Promise((r) => setTimeout(r, 30))
+    })
+    const scrapDialog = document.body.querySelector('[role="dialog"][aria-label="Scrap with Scruple (XSL)"]')
+    expect(scrapDialog).not.toBeNull()
+    expect(scrapDialog?.querySelector('img[alt="Scruple address QR"]')).toBeNull()
+    expect(scrapDialog?.textContent).not.toContain('Copy Address')
+    // No wallet connected in this test: the Scrap dialog explains how to connect one.
+    expect(scrapDialog?.textContent).toContain('No Scruple wallet connected')
   })
 })

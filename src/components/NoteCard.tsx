@@ -945,6 +945,7 @@ export const NoteCard = memo(function NoteCard({
   const [altPreview, setAltPreview] = useState<string | null>(null)
   const [zapOpen, setZapOpen] = useState(false)
   const [scrupleQrOpen, setScrupleQrOpen] = useState(false)
+  const [scrupleModalMode, setScrupleModalMode] = useState<'qr' | 'scrap'>('qr')
   const [muteWordOpen, setMuteWordOpen] = useState(false)
   const [saveSetOpen, setSaveSetOpen] = useState(false)
   const [quoteOpen, setQuoteOpen] = useState(false)
@@ -2259,16 +2260,34 @@ export const NoteCard = memo(function NoteCard({
             </button>
 
             {noteScrupleAddress && (
-              <button
-                type="button"
-                onClick={() => setScrupleQrOpen(true)}
-                className="flex items-center gap-1 text-xs transition p-1.5 rounded-lg hover:text-fw-accent-text cursor-pointer"
-                title={`Scruple QR (${noteScrupleAddress})`}
-                aria-label={`Show Scruple QR for ${displayName}`}
-              >
-                <QrCode className="w-3.5 h-3.5" />
-                <span className="text-[11px] font-semibold">SQR</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setScrupleModalMode('qr')
+                    setScrupleQrOpen(true)
+                  }}
+                  className="flex items-center gap-1 text-xs transition p-1.5 rounded-lg hover:text-fw-accent-text cursor-pointer"
+                  title={`Scruple address QR (${noteScrupleAddress})`}
+                  aria-label={`Show Scruple QR for ${displayName}`}
+                >
+                  <QrCode className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setScrupleModalMode('scrap')
+                    setScrupleQrOpen(true)
+                  }}
+                  className="flex items-center gap-1 text-xs transition p-1.5 rounded-lg hover:text-fw-accent-text cursor-pointer"
+                  title={`Scrap ${displayName} with Scruple (XSL)`}
+                  aria-label={`Scrap ${displayName} with Scruple`}
+                >
+                  <span aria-hidden="true" className="text-base leading-none font-semibold">
+                    ℈
+                  </span>
+                </button>
+              </>
             )}
 
             <button
@@ -2306,6 +2325,7 @@ export const NoteCard = memo(function NoteCard({
             scrupleAddress={noteScrupleAddress}
             recipientPubkey={event.pubkey}
             noteId={event.id}
+            mode={scrupleModalMode}
             onScrapSettled={async (info) => {
               const activeSigner = useAuthStore.getState().signer
               if (!activeSigner?.canSign) return
