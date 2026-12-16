@@ -46,10 +46,13 @@ printf '%s\n' "$HEAD_COMMIT" > "$REPO_ROOT/dist/build-commit.txt"
 # --exclude='advent/': the Advent calendar is a SEPARATE live app served from
 # the /advent/ subpath (Caddy handle_path /advent/*). It is not part of
 # this build, so --delete would otherwise destroy it.
+# --exclude='sites/': the product subdomain sites (scrapper / swc / scrapperhub /
+# getfirewisp.webapp / getfirewisp.mobileapp .firewisp.de) live under sites/ and
+# are deployed separately — same reason as advent/.
 # --delay-updates: stage transfers then move into place at the end, so index.html
 # and its hashed chunks land together (no window pointing at missing assets).
 printf -v SSH_KEY_Q '%q' "$SSH_KEY"
-rsync -av --delete-delay --delay-updates --exclude='.well-known/' --exclude='advent/' \
+rsync -av --delete-delay --delay-updates --exclude='.well-known/' --exclude='advent/' --exclude='sites/' \
   -e "ssh -i $SSH_KEY_Q -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes" \
   "$REPO_ROOT/dist/" "$REMOTE_TARGET"
 
