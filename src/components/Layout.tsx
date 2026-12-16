@@ -1044,6 +1044,24 @@ export function Layout({ children }: { children: ReactNode }) {
               <div>
                 Relay: <span className="font-mono">{FIREWISP_RELAY.replace('wss://', '')}</span>
               </div>
+              <div className="flex flex-wrap gap-x-3 gap-y-0.5">
+                <a
+                  href="https://scrapper.firewisp.de"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-fw-accent-text"
+                >
+                  Scrapper Wallet
+                </a>
+                <a
+                  href="https://scruplewalletconnect.firewisp.de"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-fw-accent-text"
+                >
+                  SWC Protocol
+                </a>
+              </div>
             </footer>
           </aside>
         )}

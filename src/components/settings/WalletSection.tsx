@@ -830,6 +830,27 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
           className="w-full px-3 py-2 rounded-lg bg-fw-surface-0 border border-fw-outline-variant text-fw-muted font-mono text-[11px] cursor-not-allowed"
         />
       </div>
+
+      <div className="pt-1 text-[11px] text-fw-muted">
+        Wallet &amp; protocol links:{' '}
+        <a
+          href="https://scrapper.firewisp.de"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-fw-accent-text hover:underline"
+        >
+          Scrapper Wallet
+        </a>{' '}
+        ·{' '}
+        <a
+          href="https://scruplewalletconnect.firewisp.de"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-fw-accent-text hover:underline"
+        >
+          SWC Protocol
+        </a>
+      </div>
     </SettingsSection>
   )
 }
