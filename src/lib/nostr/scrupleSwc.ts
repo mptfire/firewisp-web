@@ -154,15 +154,25 @@ export interface CachedNwcInspection {
 const inspectionCache = new Map<string, CachedNwcInspection>()
 const inspectionInFlight = new Map<string, Promise<CachedNwcInspection>>()
 const INSPECTION_TTL_MS = 5 * 60_000
+/** A failed inspection is only a transient relay miss until proven otherwise: short TTL + 1 retry. */
+const FAILURE_TTL_MS = 15_000
+const FAILURE_RETRY_DELAY_MS = 500
 
 export function getCachedNwcInspection(uri: string): CachedNwcInspection | null {
   const hit = inspectionCache.get(uri)
   if (!hit) return null
-  if (Date.now() - hit.at > INSPECTION_TTL_MS) {
+  const ttl = hit.ok ? INSPECTION_TTL_MS : FAILURE_TTL_MS
+  if (Date.now() - hit.at > ttl) {
     inspectionCache.delete(uri)
     return null
   }
   return hit
+}
+
+/** Drop a cached inspection (e.g. when the user saves a new NWC/SWC URI). */
+export function invalidateNwcInspectionCache(uri: string): void {
+  inspectionCache.delete(uri)
+  inspectionInFlight.delete(uri)
 }
 
 export function clearNwcInspectionCacheForTests(): void {
@@ -201,9 +211,17 @@ export async function inspectNwcConnectionCached(
   if (flying) return flying
   const promise = (async () => {
     try {
-      const res = await inspectNwcConnection(rawUri, opts)
+      // One retry before caching a failure: a new pairing's kind:13194 may not have
+      // propagated to the relays yet when the first sweep runs.
+      let res
+      try {
+        res = await inspectNwcConnection(rawUri, opts)
+      } catch {
+        await new Promise((r) => setTimeout(r, FAILURE_RETRY_DELAY_MS))
+        res = await inspectNwcConnection(rawUri, opts)
+      }
       const entry: CachedNwcInspection = {
-        uri: res.uri.walletPubkey ? rawUri : rawUri,
+        uri: rawUri,
         supportsScrupleL1: res.supportsScrupleL1,
         supportsLightning: res.supportsLightning,
         supportsNip44V2: res.supportsNip44V2,

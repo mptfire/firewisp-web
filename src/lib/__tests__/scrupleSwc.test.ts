@@ -177,7 +177,7 @@ describe('inspectNwcConnection (NIP-47 kind:13194 capability detection)', () => 
 })
 
 
-import { clearNwcInspectionCacheForTests, inspectNwcConnectionCached, seedNwcInspectionCacheForTests } from '../nostr/scrupleSwc'
+import { clearNwcInspectionCacheForTests, getCachedNwcInspection, inspectNwcConnectionCached, invalidateNwcInspectionCache, seedNwcInspectionCacheForTests } from '../nostr/scrupleSwc'
 
 describe('inspectNwcConnectionCached (shared rail cache)', () => {
   beforeEach(() => clearNwcInspectionCacheForTests())
@@ -203,7 +203,7 @@ describe('inspectNwcConnectionCached (shared rail cache)', () => {
     expect(b).toEqual(a)
   })
 
-  it('caches failures as ok:false (fail-safe: no SWC routing) without re-inspecting', async () => {
+  it('retries a failed inspection once, then caches the failure as ok:false (fail-safe, no re-inspect in TTL)', async () => {
     const walletSecret = generateSecretKey()
     const walletPubkey = getPublicKey(walletSecret)
     const neither = makeInfoEvent(walletSecret, 'get_info get_balance', [['encryption', 'nip44_v2']])
@@ -216,9 +216,34 @@ describe('inspectNwcConnectionCached (shared rail cache)', () => {
     const a = await inspectNwcConnectionCached(uri, { poolFactory: factory, timeoutMs: 200, graceMs: 20 })
     expect(a.ok).toBe(false)
     expect(a.supportsScrupleL1).toBe(false)
+    // 1 initial attempt + 1 retry after the 500 ms delay.
+    expect(factoryCalls).toBe(2)
     const b = await inspectNwcConnectionCached(uri, { poolFactory: factory, timeoutMs: 200, graceMs: 20 })
-    expect(factoryCalls).toBe(1)
+    expect(factoryCalls).toBe(2)
     expect(b.ok).toBe(false)
+  })
+
+  it('uses a 15 s TTL for failed inspections (5 min for ok) and invalidate clears the entry', async () => {
+    const uri = makeUri('bb'.repeat(32))
+    const realNow = Date.now
+    try {
+      let now = 1_800_000_000_000
+      vi.spyOn(Date, 'now').mockImplementation(() => now)
+      seedNwcInspectionCacheForTests(uri, { ok: false, supportsScrupleL1: false, supportsLightning: false })
+      now += 14_000
+      expect(getCachedNwcInspection(uri)).not.toBeNull()
+      now += 2_000 // 16 s total > 15 s failure TTL
+      expect(getCachedNwcInspection(uri)).toBeNull()
+
+      seedNwcInspectionCacheForTests(uri, { ok: true, supportsScrupleL1: true, supportsLightning: false })
+      now += 60_000 // still inside the 5 min success TTL
+      expect(getCachedNwcInspection(uri)).not.toBeNull()
+      invalidateNwcInspectionCache(uri)
+      expect(getCachedNwcInspection(uri)).toBeNull()
+    } finally {
+      vi.restoreAllMocks()
+      void realNow
+    }
   })
 
   it('seedNwcInspectionCacheForTests sets results without sockets', async () => {

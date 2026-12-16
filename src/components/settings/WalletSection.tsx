@@ -21,7 +21,7 @@ import {
   publishScruplePaymentTarget,
   sanitizeScrupleAddress,
 } from '../../lib/nostr/scruple'
-import { inspectNwcConnectionCached } from '../../lib/nostr/scrupleSwc'
+import { inspectNwcConnectionCached, invalidateNwcInspectionCache } from '../../lib/nostr/scrupleSwc'
 import { useAuthStore } from '../../lib/store/useAuthStore'
 import { useNostrStore } from '../../lib/store/useNostrStore'
 import { isPrivateOrLocalRelayUrl } from '../../lib/sanitize'
@@ -271,6 +271,8 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
               setNwcStatus('Invalid nostr+walletconnect:// URI')
               return
             }
+            invalidateNwcInspectionCache(nwcInput.trim())
+            invalidateNwcInspectionCache(nwcUri)
             setNwcUri(nwcInput, nwcRememberDevice)
             setNwcStatus(
               nwcRememberDevice
@@ -358,6 +360,8 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
               setSwcStatus('Invalid nostr+walletconnect:// URI')
               return
             }
+            invalidateNwcInspectionCache(swcInput.trim())
+            invalidateNwcInspectionCache(swcUri)
             setSwcUri(swcInput, swcRememberDevice)
             setSwcStatus(
               swcRememberDevice
