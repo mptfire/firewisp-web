@@ -1,0 +1,7 @@
+# Pre-existing generic-api-key false positives (STORAGE_KEY / SESSION_KEY-style constants,
+# flagged by the generic-api-key heuristic; no secrets involved). Reviewed 2026-12-15 Step 4.
+src/hooks/useEmoteInput.ts:generic-api-key:19
+src/lib/store/useTranslationSettingsStore.ts:generic-api-key:15
+src/lib/store/useAuthStore.ts:generic-api-key:45
+src/lib/store/useSettingsStore.ts:generic-api-key:46
+src/lib/store/useNostrStore.ts:generic-api-key:476
