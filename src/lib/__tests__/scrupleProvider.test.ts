@@ -176,3 +176,88 @@ describe('FirewispScrupleProvider — unsure reconciliation via sessionStorage',
     expect(provider.getUnreconciledScraps()).toHaveLength(0)
   })
 })
+
+describe('FirewispScrupleProvider — fast-fail SWC preflight (04-FIX-PROPOSAL #1)', () => {
+  const makeSwc = (over: Partial<SwcClientLike> = {}): SwcClientLike => ({
+    getInfo: async () =>
+      ({ alias: 'SWC', network: 'devnet', unit: 'grains', grains_per_xsl: '100000000', block_height: 1, methods: [], extensions: [], sync_backend: 'electuary' }) as never,
+    getBalance: async () => ({ spendable_grains: '1', unconfirmed_grains: '0', immature_grains: '0' }),
+    getBudget: async () => ({}),
+    payScruple: async (p) => ({ idempotency_key: p.idempotency_key, status: 'mempool', txid: '11'.repeat(32), vout: 0, amount_grains: p.amount_grains }),
+    lookupPayment: async () => ({ status: 'mempool' }),
+    close: () => {},
+    ...over,
+  })
+
+  it('fails fast with clear guidance when getInfo never answers (no pay_scruple sent)', async () => {
+    const payScruple = vi.fn()
+    const fakeSwc = makeSwc({ getInfo: () => new Promise(() => {}), payScruple })
+    const provider = new FirewispScrupleProvider({
+      getSwcUri: () => 'nostr+walletconnect://fake',
+      createClient: () => fakeSwc,
+      win: undefined,
+      storage: fakeStorage(),
+      preflightTimeoutMs: 30,
+    })
+    const t0 = Date.now()
+    await expect(provider.sendScrap({ address: ADDRESS, amountGrains: '5000' })).rejects.toThrow(
+      /Wallet did not answer within .* s — check that Scrapper Wallet is unlocked.*ACTIVE pairing/s,
+    )
+    expect(Date.now() - t0).toBeLessThan(2000)
+    expect(payScruple).not.toHaveBeenCalled()
+  })
+
+  it('runs getInfo preflight then pay_scruple over the SWC URI (locked wallet still answers get_info)', async () => {
+    const calls: string[] = []
+    const fakeSwc = makeSwc({
+      getInfo: async () => {
+        calls.push('info')
+        return { alias: 'SWC', network: 'devnet', unit: 'grains', grains_per_xsl: '100000000', block_height: 1, methods: [], extensions: [], sync_backend: 'electuary' } as never
+      },
+      payScruple: async (p) => {
+        calls.push('pay')
+        return { idempotency_key: p.idempotency_key, status: 'mempool', txid: '11'.repeat(32), vout: 0, amount_grains: p.amount_grains }
+      },
+    })
+    const provider = new FirewispScrupleProvider({
+      getSwcUri: () => 'nostr+walletconnect://fake',
+      createClient: () => fakeSwc,
+      win: undefined,
+      storage: fakeStorage(),
+      preflightTimeoutMs: 500,
+    })
+    const rec = await provider.sendScrap({ address: ADDRESS, amountGrains: '5000' })
+    expect(rec.status).toBe('mempool')
+    expect(calls).toEqual(['info', 'pay'])
+  })
+
+  it('propagates a getInfo error reply without calling pay_scruple', async () => {
+    const payScruple = vi.fn()
+    const fakeSwc = makeSwc({
+      getInfo: async () => {
+        throw new SWCRpcError('INTERNAL', 'relay refused')
+      },
+      payScruple,
+    })
+    const provider = new FirewispScrupleProvider({
+      getSwcUri: () => 'nostr+walletconnect://fake',
+      createClient: () => fakeSwc,
+      win: undefined,
+      storage: fakeStorage(),
+    })
+    await expect(provider.sendScrap({ address: ADDRESS, amountGrains: '5000' })).rejects.toMatchObject({ code: 'INTERNAL' })
+    expect(payScruple).not.toHaveBeenCalled()
+  })
+
+  it('does not preflight window.scruple (direct extension call)', async () => {
+    const winScruple = makeWindowScruple()
+    const provider = new FirewispScrupleProvider({
+      getSwcUri: () => null,
+      win: { scruple: winScruple } as unknown as Window,
+      storage: fakeStorage(),
+    })
+    await provider.sendScrap({ address: ADDRESS, amountGrains: '5000' })
+    expect(winScruple.getInfo).not.toHaveBeenCalled()
+    expect(winScruple.payScruple).toHaveBeenCalledTimes(1)
+  })
+})

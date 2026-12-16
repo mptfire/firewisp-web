@@ -404,6 +404,15 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
           className="accent-fw-primary"
         />
       </label>
+      {swcUri && !swcRememberDevice && (
+        <div
+          className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-fw-warning-text"
+          data-testid="swc-session-only-note"
+        >
+          Session-only — clears when this tab closes; tick &quot;Remember SWC wallet on this device&quot; to
+          keep it across sessions.
+        </div>
+      )}
       {swcUri && swcClientPubkey && (
         <div
           className="p-2.5 rounded-xl bg-fw-surface-1 border border-fw-outline-variant text-[11px] text-fw-muted"

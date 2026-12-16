@@ -75,7 +75,11 @@ export interface FirewispProviderOptions {
   storage?: Storage | null
   createClient?: (uri: string) => SwcClientLike
   randomUUID?: () => string
+  /** Fast-fail getInfo preflight timeout before pay_scruple over an SWC URI (default 4 s). */
+  preflightTimeoutMs?: number
 }
+
+class SwcPreflightTimeoutError extends Error {}
 
 const PENDING_SESSION_RECORD = 'fw_scruple_pending_v1'
 
@@ -141,6 +145,32 @@ export class FirewispScrupleProvider {
       ((uri: string) => new SWCClient(uri, { defaultTimeoutMs: 20_000, payTimeoutMs: 35_000 }))
     this.swcClient = create(swcUri)
     this.swcUri = swcUri
+  }
+
+  private async preflightSwc(backend: ScrupleProviderBackend): Promise<void> {
+    const timeoutMs = this.opts.preflightTimeoutMs ?? 4_000
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const infoPromise = backend.getInfo()
+    // Swallow a late rejection if the timeout wins the race (no unhandled rejection).
+    infoPromise.catch(() => {})
+    try {
+      await Promise.race([
+        infoPromise,
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new SwcPreflightTimeoutError()), timeoutMs)
+        }),
+      ])
+    } catch (e) {
+      if (e instanceof SwcPreflightTimeoutError) {
+        const secs = Math.round(timeoutMs / 100) / 10
+        throw new Error(
+          `Wallet did not answer within ${secs} s — check that Scrapper Wallet is unlocked, that the SWC URI in Settings → Wallets & Payment Addresses matches an ACTIVE pairing (Client xxxx… prefix), and that your relays are reachable.`,
+        )
+      }
+      throw e
+    } finally {
+      if (timer) clearTimeout(timer)
+    }
   }
 
   disconnectSWC(): void {
@@ -215,6 +245,12 @@ export class FirewispScrupleProvider {
     const backend = this.getActiveBackend()
     if (!backend) {
       throw new SWCRpcError('NOT_IMPLEMENTED', 'No SWC or window.scruple provider active')
+    }
+    // Fast-fail preflight: one short getInfo over the SWC client. get_info works while a
+    // 0.1.4+ wallet is locked, so this catches stale/revoked pairings (Client xxxx… mismatch),
+    // listener-off and unreachable relays in ~4 s instead of waiting the 35 s pay timeout.
+    if (backend.kind === 'swc') {
+      await this.preflightSwc(backend)
     }
     const idempotencyKey = params.idempotencyKey ?? (this.opts.randomUUID ?? defaultUuid)()
     const res = await backend.payScruple({

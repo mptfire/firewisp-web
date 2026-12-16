@@ -71,6 +71,8 @@ import { useAuthStore } from '../lib/store/useAuthStore'
 import { useLiveStore } from '../lib/store/useLiveStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
 import { useScrupleStore } from '../lib/store/useScrupleStore'
+import { useScrapStore } from '../lib/store/useScrapStore'
+import { formatXsl } from '../lib/nostr/swc-core/index'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { extractScrupleAddressFromText } from '../lib/nostr/scruple'
 import { publishScrapReceipt } from '../lib/nostr/scrupleReceipts'
@@ -993,6 +995,12 @@ export const NoteCard = memo(function NoteCard({
   useEffect(() => {
     useScrupleStore.getState().queueScrupleLookup(event.pubkey)
   }, [event.pubkey])
+
+  // kind:9323 L1 Scrap receipts for this note (count + total grains + "mine" highlight).
+  const scrapSummary = useScrapStore((s) => s.byNote[event.id.toLowerCase()])
+  useEffect(() => {
+    useScrapStore.getState().queueScrapLookup(event.id)
+  }, [event.id])
 
   const noteScrupleAddress =
     scrupleFromStore || extractScrupleAddressFromText(profile?.about) || null
@@ -2279,13 +2287,38 @@ export const NoteCard = memo(function NoteCard({
                     setScrupleModalMode('scrap')
                     setScrupleQrOpen(true)
                   }}
-                  className="flex items-center gap-1 text-xs transition p-1.5 rounded-lg hover:text-fw-accent-text cursor-pointer"
-                  title={`Scrap ${displayName} with Scruple (XSL)`}
+                  className={`flex items-center gap-1 text-xs transition p-1.5 rounded-lg cursor-pointer ${
+                    scrapSummary?.mine ? 'text-fw-accent-text' : 'hover:text-fw-accent-text'
+                  }`}
+                  title={
+                    scrapSummary && scrapSummary.count > 0
+                      ? `Scrap ${displayName} with Scruple (XSL) · ${scrapSummary.count} receipt${
+                          scrapSummary.count === 1 ? '' : 's'
+                        } · ${(() => {
+                          try {
+                            return `${formatXsl(BigInt(scrapSummary.totalGrains))} XSL (${scrapSummary.totalGrains} grains)`
+                          } catch {
+                            return `${scrapSummary.totalGrains} grains`
+                          }
+                        })()} — unverified relay receipt${scrapSummary.count === 1 ? '' : 's'} until chain-checked`
+                      : `Scrap ${displayName} with Scruple (XSL)`
+                  }
                   aria-label={`Scrap ${displayName} with Scruple`}
+                  data-testid={`scrap-button-${event.id.slice(0, 8)}`}
                 >
                   <span aria-hidden="true" className="text-base leading-none font-semibold">
                     ℈
                   </span>
+                  {scrapSummary && scrapSummary.count > 0 && (
+                    <span
+                      className={`tabular-nums text-[11px] font-semibold ${
+                        scrapSummary.mine ? 'text-fw-accent-text' : ''
+                      }`}
+                      data-testid="scrap-count"
+                    >
+                      {scrapSummary.count}
+                    </span>
+                  )}
                 </button>
               </>
             )}
@@ -2353,6 +2386,13 @@ export const NoteCard = memo(function NoteCard({
                   noteId: event.id,
                 },
               )
+              // Instant visual confirmation on the ℈ icon (before the relay fetch catches up).
+              useScrapStore.getState().optimisticAdd(event.id, {
+                txid: info.txid,
+                vout: info.vout,
+                amountGrains: info.amountGrains,
+                pubkey: useAuthStore.getState().pubkey,
+              })
             }}
             onClose={() => setScrupleQrOpen(false)}
           />
