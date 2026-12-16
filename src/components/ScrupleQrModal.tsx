@@ -1,21 +1,55 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import QRCode from 'qrcode'
-import { Check, Copy, QrCode, X } from 'lucide-react'
+import { Check, Copy, QrCode, Send, X } from 'lucide-react'
+import { FirewispScrupleProvider } from '../lib/nostr/scrupleProvider'
+import { parseXsl } from '../lib/nostr/swc-core/index'
+import { useSettingsStore } from '../lib/store/useSettingsStore'
 
 interface ScrupleQrModalProps {
   recipientName: string
   scrupleAddress: string
+  recipientPubkey?: string
+  noteId?: string
+  /** Called once a Scrap reaches mempool/confirmed (publish the kind:9323 receipt, if signed in). */
+  onScrapSettled?: (info: { txid: string; vout: number; amountGrains: string }) => Promise<void> | void
   onClose: () => void
+  /** Injected for tests; defaults to a provider reading the SWC URI from settings. */
+  provider?: FirewispScrupleProvider
 }
 
-/** Portaled modal displaying a recipient's Scruple L1 address QR barcode and copy button. */
-export function ScrupleQrModal({ recipientName, scrupleAddress, onClose }: ScrupleQrModalProps) {
+type PayState = 'idle' | 'paying' | 'unsure' | 'settled' | 'error'
+
+/** Portaled modal displaying a recipient's Scruple L1 address QR barcode, copy button, and
+ *  (when a wallet is connected via SWC URI or window.scruple) a 1-click Scrap form. */
+export function ScrupleQrModal({
+  recipientName,
+  scrupleAddress,
+  recipientPubkey,
+  noteId,
+  onScrapSettled,
+  onClose,
+  provider,
+}: ScrupleQrModalProps) {
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null)
   const [qrError, setQrError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const [copyError, setCopyError] = useState<string | null>(null)
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const nwcUri = useSettingsStore((s) => s.nwcUri)
+  const providerInstance = useMemo(
+    () =>
+      provider ??
+      new FirewispScrupleProvider({ getSwcUri: () => useSettingsStore.getState().nwcUri }),
+    [provider],
+  )
+  const [backendKind, setBackendKind] = useState<'swc' | 'window' | null>(null)
+  const [amountXsl, setAmountXsl] = useState('')
+  const [memo, setMemo] = useState('')
+  const [payState, setPayState] = useState<PayState>('idle')
+  const [payMessage, setPayMessage] = useState<string | null>(null)
+  const [paidTxid, setPaidTxid] = useState<string | null>(null)
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -57,6 +91,16 @@ export function ScrupleQrModal({ recipientName, scrupleAddress, onClose }: Scrup
     }
   }, [scrupleAddress])
 
+  // Provider routing priority: paired SWC URI -> window.scruple -> static-QR only.
+  useEffect(() => {
+    try {
+      const backend = providerInstance.getActiveBackend()
+      setBackendKind(backend ? backend.kind : null)
+    } catch {
+      setBackendKind(null)
+    }
+  }, [providerInstance, nwcUri])
+
   const copyAddress = async () => {
     setCopyError(null)
     try {
@@ -69,6 +113,86 @@ export function ScrupleQrModal({ recipientName, scrupleAddress, onClose }: Scrup
       }, 1800)
     } catch {
       setCopyError('Clipboard access unavailable — copy the address manually.')
+    }
+  }
+
+  const settle = async (txid: string, vout: number, amountGrains: string) => {
+    setPayState('settled')
+    setPaidTxid(txid || null)
+    setPayMessage('Scrap sent.')
+    if (!onScrapSettled) return
+    try {
+      await onScrapSettled({ txid, vout, amountGrains })
+      setPayMessage('Scrap sent — Scrap receipt published.')
+    } catch (e) {
+      setPayMessage(
+        `Scrap sent, but the receipt could not be published: ${e instanceof Error ? e.message : String(e)}`,
+      )
+    }
+  }
+
+  const payWithWallet = async () => {
+    setPayMessage(null)
+    setPaidTxid(null)
+    let grains: bigint
+    try {
+      const cleaned = amountXsl.trim()
+      if (!cleaned) {
+        setPayState('error')
+        setPayMessage('Enter an amount in XSL.')
+        return
+      }
+      grains = parseXsl(cleaned)
+    } catch {
+      setPayState('error')
+      setPayMessage('Enter a valid XSL amount (e.g. 0.5).')
+      return
+    }
+    setPayState('paying')
+    try {
+      const rec = await providerInstance.sendScrap({
+        recipientPubkey,
+        address: scrupleAddress,
+        amountGrains: grains.toString(10),
+        memo: memo.trim() || undefined,
+        noteId,
+      })
+      if (rec.status === 'mempool') {
+        await settle(rec.txid ?? '', rec.vout ?? 0, rec.amountGrains)
+        return
+      }
+      // "unsure": the signed payment may be on its way — reconcile via lookup_payment, never retry blind.
+      setPayState('unsure')
+      setPayMessage('On its way (reconciling…)')
+      const final = await providerInstance.reconcileUnsure(rec.idempotencyKey, () => {}, {
+        intervalMs: 3000,
+        maxAttempts: 20,
+      })
+      if (final && (final.status === 'mempool' || final.status === 'confirmed')) {
+        await settle(
+          final.txid ?? rec.txid ?? '',
+          final.vout ?? rec.vout ?? 0,
+          final.amount_grains ?? rec.amountGrains,
+        )
+      } else if (final && final.status === 'failed') {
+        setPayState('error')
+        setPayMessage('Payment failed on chain. You can try a new Scrap.')
+      } else {
+        setPayState('unsure')
+        setPayMessage(
+          'Still reconciling… your payment may still confirm. Reloading this page will resume reconciliation.',
+        )
+      }
+    } catch (e) {
+      const code = (e as { code?: string } | null)?.code
+      setPayState('error')
+      setPayMessage(
+        code
+          ? `${code}: ${e instanceof Error ? e.message : String(e)}`
+          : e instanceof Error
+            ? e.message
+            : String(e),
+      )
     }
   }
 
@@ -124,6 +248,69 @@ export function ScrupleQrModal({ recipientName, scrupleAddress, onClose }: Scrup
         >
           {scrupleAddress}
         </code>
+
+        {backendKind && (
+          <div
+            className="rounded-xl bg-fw-surface-0 border border-fw-outline-variant p-3 space-y-2"
+            data-testid="scruple-swc-pay"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs font-semibold text-fw-text">Scrap with connected wallet</h3>
+              <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-fw-surface-2 border border-fw-outline-variant text-fw-accent-text">
+                {backendKind === 'swc' ? 'SWC URI' : 'window.scruple'}
+              </span>
+            </div>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                inputMode="decimal"
+                aria-label="Scrap amount in XSL"
+                placeholder="Amount (XSL)"
+                value={amountXsl}
+                onChange={(e) => setAmountXsl(e.target.value)}
+                className="w-28 px-2.5 py-2 rounded-lg bg-fw-surface-1 border border-fw-outline-variant text-xs text-fw-text focus:outline-none focus:border-fw-primary"
+              />
+              <input
+                type="text"
+                aria-label="Scrap memo"
+                placeholder="Memo (optional)"
+                value={memo}
+                onChange={(e) => setMemo(e.target.value)}
+                className="flex-1 min-w-0 px-2.5 py-2 rounded-lg bg-fw-surface-1 border border-fw-outline-variant text-xs text-fw-text focus:outline-none focus:border-fw-primary"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => void payWithWallet()}
+              disabled={payState === 'paying' || payState === 'unsure'}
+              className="w-full px-3 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-60 text-fw-on-primary text-xs font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <Send className="w-3.5 h-3.5" />
+              <span>
+                {payState === 'paying'
+                  ? 'Sending…'
+                  : payState === 'unsure'
+                    ? 'On its way (reconciling…)'
+                    : 'Send Scrap'}
+              </span>
+            </button>
+            {payMessage && (
+              <p
+                role="status"
+                className={
+                  payState === 'error'
+                    ? 'text-[11px] text-fw-error-text break-words'
+                    : 'text-[11px] text-fw-muted break-words'
+                }
+              >
+                {payMessage}
+              </p>
+            )}
+            {paidTxid && (
+              <p className="text-[11px] font-mono text-fw-text break-all">txid: {paidTxid}</p>
+            )}
+          </div>
+        )}
 
         <p className="text-[11px] text-fw-muted leading-relaxed">
           Scan with your Scruple wallet or copy the address to sign &amp; pay (unverified on-chain

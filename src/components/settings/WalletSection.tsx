@@ -20,6 +20,7 @@ import {
   publishScruplePaymentTarget,
   sanitizeScrupleAddress,
 } from '../../lib/nostr/scruple'
+import { inspectNwcConnection } from '../../lib/nostr/scrupleSwc'
 import { useAuthStore } from '../../lib/store/useAuthStore'
 import { useNostrStore } from '../../lib/store/useNostrStore'
 import { isPrivateOrLocalRelayUrl } from '../../lib/sanitize'
@@ -58,9 +59,51 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
   const [scrupleLoading, setScrupleLoading] = useState(false)
   const [scrupleSaving, setScrupleSaving] = useState(false)
   const [scrupleStatus, setScrupleStatus] = useState<string | null>(null)
+  const [swcCapabilities, setSwcCapabilities] = useState<{
+    state: 'checking' | 'ok' | 'error'
+    scrupleL1?: boolean
+    lightning?: boolean
+    message?: string
+  } | null>(null)
+  const [windowScrupleDetected, setWindowScrupleDetected] = useState(false)
 
   useEffect(() => {
     setNwcInput(nwcUri)
+  }, [nwcUri])
+
+  // Detect an installed SWC browser extension exposing window.scruple.
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    setWindowScrupleDetected(Boolean(window.scruple))
+  }, [isOpen, nwcUri])
+
+  // Inspect the paired wallet's kind:13194 info event to learn which rail(s) it speaks.
+  useEffect(() => {
+    if (!nwcUri) {
+      setSwcCapabilities(null)
+      return
+    }
+    let active = true
+    setSwcCapabilities({ state: 'checking' })
+    void inspectNwcConnection(nwcUri, { timeoutMs: 6000, graceMs: 400 })
+      .then((res) => {
+        if (!active) return
+        setSwcCapabilities({
+          state: 'ok',
+          scrupleL1: res.supportsScrupleL1,
+          lightning: res.supportsLightning,
+        })
+      })
+      .catch((err: unknown) => {
+        if (!active) return
+        setSwcCapabilities({
+          state: 'error',
+          message: err instanceof Error ? err.message : String(err),
+        })
+      })
+    return () => {
+      active = false
+    }
   }, [nwcUri])
 
   useEffect(() => {
@@ -131,10 +174,11 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
       isOpen={isOpen}
       onToggle={onToggle}
     >
-      <h3 className="text-xs font-semibold text-fw-text">Lightning Wallet (NWC — NIP-47)</h3>
+      <h3 className="text-xs font-semibold text-fw-text">Lightning / Scruple Wallet (NWC / SWC — NIP-47)</h3>
       <p className="text-xs text-fw-muted">
-        Connect Alby, Primal, CoinOS, or Zeus for one-click zaps (or use WebLN / QR invoices
-        without connecting a wallet). Best practice: use a spending-capped zap budget URI.
+        Connect Alby, Primal, CoinOS, or Zeus for one-click zaps, or a Scruple Wallet Connect
+        (SWC) wallet for one-click L1 Scraps — one URI, routed by the wallet&apos;s advertised
+        capabilities. Best practice: use a spending-capped budget URI.
       </p>
       <div className="flex gap-2">
         <input
@@ -327,6 +371,47 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
         </div>
       )}
       {nwcStatus && <p className="text-xs text-fw-accent-text">{nwcStatus}</p>}
+
+      {(windowScrupleDetected || swcCapabilities) && (
+        <div
+          className="flex flex-wrap items-center gap-2 text-[11px]"
+          data-testid="scruple-swc-capabilities"
+        >
+          {windowScrupleDetected && (
+            <span className="px-2 py-0.5 rounded-full bg-fw-surface-2 border border-fw-outline-variant text-fw-accent-text">
+              window.scruple extension detected
+            </span>
+          )}
+          {swcCapabilities?.state === 'checking' && (
+            <span className="text-fw-muted">Checking wallet capabilities (NIP-47 kind:13194)…</span>
+          )}
+          {swcCapabilities?.state === 'ok' && (
+            <>
+              <span
+                className={
+                  swcCapabilities.scrupleL1
+                    ? 'px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-fw-success-text'
+                    : 'px-2 py-0.5 rounded-full bg-fw-surface-2 border border-fw-outline-variant text-fw-muted'
+                }
+              >
+                {swcCapabilities.scrupleL1 ? 'Scruple L1 ✓ (scruple_l1)' : 'Scruple L1 —'}
+              </span>
+              <span
+                className={
+                  swcCapabilities.lightning
+                    ? 'px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-fw-success-text'
+                    : 'px-2 py-0.5 rounded-full bg-fw-surface-2 border border-fw-outline-variant text-fw-muted'
+                }
+              >
+                {swcCapabilities.lightning ? 'Lightning ✓ (pay_invoice)' : 'Lightning —'}
+              </span>
+            </>
+          )}
+          {swcCapabilities?.state === 'error' && (
+            <span className="text-fw-muted">Capability check: {swcCapabilities.message}</span>
+          )}
+        </div>
+      )}
 
       <div className="p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant space-y-3 text-xs">
         <div className="flex items-start gap-2">

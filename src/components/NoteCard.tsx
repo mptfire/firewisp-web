@@ -73,6 +73,7 @@ import { useNostrStore } from '../lib/store/useNostrStore'
 import { useScrupleStore } from '../lib/store/useScrupleStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { extractScrupleAddressFromText } from '../lib/nostr/scruple'
+import { publishScrapReceipt } from '../lib/nostr/scrupleReceipts'
 import { Avatar } from './Avatar'
 import { BlossomBlobMedia } from './BlossomBlobMedia'
 import { BlossomImage } from './BlossomImage'
@@ -2303,6 +2304,33 @@ export const NoteCard = memo(function NoteCard({
           <ScrupleQrModal
             recipientName={displayName}
             scrupleAddress={noteScrupleAddress}
+            recipientPubkey={event.pubkey}
+            noteId={event.id}
+            onScrapSettled={async (info) => {
+              const activeSigner = useAuthStore.getState().signer
+              if (!activeSigner?.canSign) return
+              const settingsNow = useSettingsStore.getState()
+              const writeRelays = [
+                ...new Set([
+                  ...settingsNow.relays.filter((r) => r.write).map((r) => r.url),
+                  ...useNostrStore.getState().userWriteRelays,
+                ]),
+              ]
+              await publishScrapReceipt(
+                activeSigner,
+                async (signed) => {
+                  await nostrPool.publish(writeRelays, signed)
+                },
+                {
+                  recipientPubkey: event.pubkey,
+                  address: noteScrupleAddress,
+                  txid: info.txid,
+                  vout: info.vout,
+                  amountGrains: info.amountGrains,
+                  noteId: event.id,
+                },
+              )
+            }}
             onClose={() => setScrupleQrOpen(false)}
           />
         </Suspense>
