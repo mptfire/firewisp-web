@@ -418,7 +418,7 @@ export function ScrupleQrModal({
             {/^\d+$/.test(amountGrains) && amountGrains !== '' && (
               <p className="text-[11px] text-fw-muted tabular-nums" data-testid="scrap-grains-xsl">
                 <span className="text-fw-text font-semibold">
-                  {Number(amountGrains).toLocaleString('en-US')} grains = {formatXsl(BigInt(amountGrains))} XSL
+                  {amountGrains.replace(/\B(?=(\d{3})+(?!\d))/g, ',')} grains = {formatXsl(BigInt(amountGrains))} XSL
                 </span>
                 <br />
                 <span className="text-[10px]">1 XSL = 100,000,000 grains · minimum 5,000 grains</span>
