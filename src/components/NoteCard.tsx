@@ -2319,7 +2319,10 @@ export const NoteCard = memo(function NoteCard({
               await publishScrapReceipt(
                 activeSigner,
                 async (signed) => {
-                  await nostrPool.publish(writeRelays, signed)
+                  const results = await nostrPool.publish(writeRelays, signed)
+                  if (!results.some((r) => r.ok)) {
+                    throw new Error('Relays did not accept the Scrap receipt.')
+                  }
                 },
                 {
                   recipientPubkey: event.pubkey,

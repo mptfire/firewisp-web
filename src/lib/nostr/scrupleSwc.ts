@@ -126,3 +126,108 @@ export async function inspectNwcConnection(
     }
   }
 }
+
+// ---------------------------------------------------------------------------
+// Shared inspection cache (rail-cross-firing fix)
+//
+// WalletSection (settings) and ScrupleQrModal (Scrap button) must agree on what
+// the saved NWC URI supports. A Lightning-only NWC wallet (Alby/Primal/CoinOS/
+// Zeus) MUST never receive `pay_scruple` RPCs and MUST NOT shadow an installed
+// `window.scruple` extension: callers gate SWC routing on
+// `supportsScrupleL1 === true` from this cache, and fall back otherwise.
+// Inspection results (including failures) are cached per URI with a short TTL;
+// failed inspections are cached too so an unknown wallet fail-safes to the
+// static-QR/window.scruple fallback instead of retrying sockets per modal open.
+// ---------------------------------------------------------------------------
+
+export interface CachedNwcInspection {
+  uri: string
+  supportsScrupleL1: boolean
+  supportsLightning: boolean
+  supportsNip44V2: boolean
+  /** false when inspection failed (treated as "no SWC routing" by callers). */
+  ok: boolean
+  error?: string
+  at: number
+}
+
+const inspectionCache = new Map<string, CachedNwcInspection>()
+const inspectionInFlight = new Map<string, Promise<CachedNwcInspection>>()
+const INSPECTION_TTL_MS = 5 * 60_000
+
+export function getCachedNwcInspection(uri: string): CachedNwcInspection | null {
+  const hit = inspectionCache.get(uri)
+  if (!hit) return null
+  if (Date.now() - hit.at > INSPECTION_TTL_MS) {
+    inspectionCache.delete(uri)
+    return null
+  }
+  return hit
+}
+
+export function clearNwcInspectionCacheForTests(): void {
+  inspectionCache.clear()
+  inspectionInFlight.clear()
+}
+
+/** Test-only seeding (no sockets). */
+export function seedNwcInspectionCacheForTests(
+  uri: string,
+  result: { supportsScrupleL1: boolean; supportsLightning: boolean; supportsNip44V2?: boolean; ok?: boolean; error?: string },
+): void {
+  inspectionCache.set(uri, {
+    uri,
+    supportsScrupleL1: result.supportsScrupleL1,
+    supportsLightning: result.supportsLightning,
+    supportsNip44V2: result.supportsNip44V2 ?? true,
+    ok: result.ok ?? true,
+    error: result.error,
+    at: Date.now(),
+  })
+}
+
+/**
+ * Cached/shared inspectNwcConnection: identical rail semantics, one relay sweep
+ * per URI per TTL regardless of how many components ask. Never throws — an
+ * inspection failure is cached as ok:false (no SWC routing).
+ */
+export async function inspectNwcConnectionCached(
+  rawUri: string,
+  opts: InspectNwcOptions = {},
+): Promise<CachedNwcInspection> {
+  const hit = getCachedNwcInspection(rawUri)
+  if (hit) return hit
+  const flying = inspectionInFlight.get(rawUri)
+  if (flying) return flying
+  const promise = (async () => {
+    try {
+      const res = await inspectNwcConnection(rawUri, opts)
+      const entry: CachedNwcInspection = {
+        uri: res.uri.walletPubkey ? rawUri : rawUri,
+        supportsScrupleL1: res.supportsScrupleL1,
+        supportsLightning: res.supportsLightning,
+        supportsNip44V2: res.supportsNip44V2,
+        ok: true,
+        at: Date.now(),
+      }
+      inspectionCache.set(rawUri, entry)
+      return entry
+    } catch (e) {
+      const entry: CachedNwcInspection = {
+        uri: rawUri,
+        supportsScrupleL1: false,
+        supportsLightning: false,
+        supportsNip44V2: false,
+        ok: false,
+        error: e instanceof Error ? e.message : String(e),
+        at: Date.now(),
+      }
+      inspectionCache.set(rawUri, entry)
+      return entry
+    } finally {
+      inspectionInFlight.delete(rawUri)
+    }
+  })()
+  inspectionInFlight.set(rawUri, promise)
+  return promise
+}

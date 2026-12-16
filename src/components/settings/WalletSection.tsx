@@ -20,7 +20,7 @@ import {
   publishScruplePaymentTarget,
   sanitizeScrupleAddress,
 } from '../../lib/nostr/scruple'
-import { inspectNwcConnection } from '../../lib/nostr/scrupleSwc'
+import { inspectNwcConnectionCached } from '../../lib/nostr/scrupleSwc'
 import { useAuthStore } from '../../lib/store/useAuthStore'
 import { useNostrStore } from '../../lib/store/useNostrStore'
 import { isPrivateOrLocalRelayUrl } from '../../lib/sanitize'
@@ -85,7 +85,7 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
     }
     let active = true
     setSwcCapabilities({ state: 'checking' })
-    void inspectNwcConnection(nwcUri, { timeoutMs: 6000, graceMs: 400 })
+    void inspectNwcConnectionCached(nwcUri, { timeoutMs: 6000, graceMs: 400 })
       .then((res) => {
         if (!active) return
         setSwcCapabilities({

@@ -5,6 +5,24 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ScrupleQrModal } from '../../components/ScrupleQrModal'
 import { FirewispScrupleProvider } from '../nostr/scrupleProvider'
 
+function makeWindowScruple() {
+  return {
+    getInfo: vi.fn(async () => ({ alias: 'Scrapper Window', network: 'devnet', unit: 'grains', grains_per_xsl: '100000000', block_height: 1, methods: [], extensions: [], sync_backend: 'electuary' })),
+    getBalance: vi.fn(async () => ({ spendable_grains: '1000', unconfirmed_grains: '0', immature_grains: '0' })),
+    getBudget: vi.fn(async () => ({})),
+    payScruple: vi.fn(async (p: { idempotency_key: string }) => ({
+      idempotency_key: p.idempotency_key,
+      status: 'mempool' as const,
+      txid: 'ab'.repeat(32),
+      vout: 0,
+      amount_grains: '10000000',
+      fee_grains: '12000',
+    })),
+    lookupPayment: vi.fn(async () => ({ status: 'confirmed' as const, confirmations: 1 })),
+    makeScrupleAddress: vi.fn(async () => ({ address: 'xsl1pzzz' })),
+  }
+}
+
 vi.mock('qrcode', () => ({
   default: { toDataURL: vi.fn(async () => 'data:image/png;base64,MOCK') },
 }))
@@ -177,4 +195,132 @@ describe('ScrupleQrModal — SWC Scrap section', () => {
     expect(document.body.textContent).not.toContain('Scrap with connected wallet')
     expect(document.body.textContent).toContain('Copy Address')
   })
+})
+
+
+import { useSettingsStore } from '../store/useSettingsStore'
+import { seedNwcInspectionCacheForTests, clearNwcInspectionCacheForTests } from '../nostr/scrupleSwc'
+import { PendingScrapRecord } from '../nostr/scrupleProvider'
+
+const LIGHTNING_URI = `nostr+walletconnect://${'ee'.repeat(32)}?relay=${encodeURIComponent('wss://relay.example.com')}&secret=${'cc'.repeat(32)}`
+const SCRUPLE_URI = `nostr+walletconnect://${'dd'.repeat(32)}?relay=${encodeURIComponent('wss://relay.example.com')}&secret=${'cc'.repeat(32)}`
+
+describe('ScrupleQrModal — rail-cross-firing fix (Lightning-only NWC must not hijack Scrap)', () => {
+  let root: Root | null = null
+  let container: HTMLDivElement | null = null
+
+  beforeEach(() => {
+    document.body.innerHTML = ''
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    clearNwcInspectionCacheForTests()
+    window.sessionStorage.clear()
+  })
+  afterEach(() => {
+    act(() => root?.unmount())
+    root = null
+    container?.remove()
+    container = null
+    clearNwcInspectionCacheForTests()
+    useSettingsStore.setState({ nwcUri: '', nwcRememberDevice: false })
+    delete (window as { scruple?: unknown }).scruple
+  })
+
+  it('falls back to window.scruple (never an SWC client) when the saved NWC URI is Lightning-only', async () => {
+    seedNwcInspectionCacheForTests(LIGHTNING_URI, { supportsScrupleL1: false, supportsLightning: true })
+    const winScruple = makeWindowScruple()
+    ;(window as { scruple?: unknown }).scruple = winScruple
+    useSettingsStore.setState({ nwcUri: LIGHTNING_URI, nwcRememberDevice: true })
+    await act(async () => {
+      root = createRoot(container!)
+      root.render(
+        <ScrupleQrModal recipientName="Alice" scrupleAddress={ADDRESS} onClose={() => {}} />,
+      )
+    })
+    await act(async () => { await new Promise((r) => setTimeout(r, 25)) })
+    expect(document.body.textContent).toContain('window.scruple')
+    expect(document.body.textContent).not.toContain('SWC URI')
+    // Sending routes to window.scruple, never to a Lightning NWC wallet.
+    const amountInput = document.querySelector<HTMLInputElement>('input[aria-label="Scrap amount in XSL"]')!
+    await act(async () => { setInputValue(amountInput, '0.1') })
+    const sendBtn = [...document.querySelectorAll('button')].find((b) => (b.textContent ?? '').includes('Send Scrap'))!
+    await act(async () => { sendBtn.click(); await new Promise((r) => setTimeout(r, 10)) })
+    expect(winScruple.payScruple).toHaveBeenCalledTimes(1)
+  })
+
+  it('routes a scruple_l1 NWC URI to the SWC provider (badge SWC URI)', async () => {
+    seedNwcInspectionCacheForTests(SCRUPLE_URI, { supportsScrupleL1: true, supportsLightning: false })
+    const winScruple = makeWindowScruple()
+    ;(window as { scruple?: unknown }).scruple = winScruple
+    useSettingsStore.setState({ nwcUri: SCRUPLE_URI, nwcRememberDevice: true })
+    const closeSpy = vi.fn()
+    await act(async () => {
+      root = createRoot(container!)
+      root.render(
+        <ScrupleQrModal
+          recipientName="Alice"
+          scrupleAddress={ADDRESS}
+          onClose={() => {}}
+          createSwcClient={() => ({ getInfo: vi.fn(), getBalance: vi.fn(), getBudget: vi.fn(), payScruple: vi.fn(), lookupPayment: vi.fn(), close: closeSpy })}
+        />,
+      )
+    })
+    await act(async () => { await new Promise((r) => setTimeout(r, 25)) })
+    expect(document.body.textContent).toContain('SWC URI')
+    expect(winScruple.payScruple).not.toHaveBeenCalled()
+    // Unmount cleanup closes the SWC client (sockets + zeroed secret).
+    await act(async () => { root?.unmount(); root = null; })
+    expect(closeSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('resumes an unsure Scrap for the recipient on mount and settles after reconciliation', { timeout: 20_000 }, async () => {
+    const pending: PendingScrapRecord = {
+      idempotencyKey: 'resume-1',
+      address: ADDRESS,
+      amountGrains: '25000000',
+      txid: TXID,
+      vout: 0,
+      status: 'unsure',
+      createdAt: Date.now(),
+    }
+    window.sessionStorage.setItem('fw_scruple_pending_v1', JSON.stringify([pending]))
+    let lookups = 0
+    ;(window as { scruple?: unknown }).scruple = {
+      getInfo: vi.fn(),
+      getBalance: vi.fn(),
+      getBudget: vi.fn(),
+      payScruple: vi.fn(),
+      lookupPayment: vi.fn(async () => {
+        lookups++
+        return lookups < 2 ? { status: 'unsure' as const } : { status: 'confirmed' as const, confirmations: 1, txid: TXID }
+      }),
+      makeScrupleAddress: vi.fn(),
+    }
+    const onScrapSettled = vi.fn(async () => {})
+    await act(async () => {
+      root = createRoot(container!)
+      root.render(
+        <ScrupleQrModal
+          recipientName="Alice"
+          scrupleAddress={ADDRESS}
+          onScrapSettled={onScrapSettled}
+          onClose={() => {}}
+        />,
+      )
+    })
+    expect(document.body.textContent).toContain('On its way (reconciling…)')
+    expect(onScrapSettled).not.toHaveBeenCalled()
+    await act(async () => { await new Promise((r) => setTimeout(r, 7_000)) })
+    expect(lookups).toBeGreaterThanOrEqual(2)
+    expect(onScrapSettled).toHaveBeenCalledTimes(1)
+    expect(onScrapSettled).toHaveBeenCalledWith({ txid: TXID, vout: 0, amountGrains: '25000000' })
+    expect(document.body.textContent).toContain('Scrap receipt published')
+    expect(provider_getUnreconciledAfterResume()).toBe(0)
+  })
+
+  function provider_getUnreconciledAfterResume(): number {
+    const raw = window.sessionStorage.getItem('fw_scruple_pending_v1')
+    const list: PendingScrapRecord[] = raw ? JSON.parse(raw) : []
+    return list.filter((r) => r.status === 'unsure').length
+  }
 })

@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import QRCode from 'qrcode'
 import { Check, Copy, QrCode, Send, X } from 'lucide-react'
-import { FirewispScrupleProvider } from '../lib/nostr/scrupleProvider'
+import { FirewispScrupleProvider, type SwcClientLike } from '../lib/nostr/scrupleProvider'
+import { inspectNwcConnectionCached } from '../lib/nostr/scrupleSwc'
 import { parseXsl } from '../lib/nostr/swc-core/index'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 
@@ -16,6 +17,8 @@ interface ScrupleQrModalProps {
   onClose: () => void
   /** Injected for tests; defaults to a provider reading the SWC URI from settings. */
   provider?: FirewispScrupleProvider
+  /** Injected for tests; the factory used when the modal builds its own provider. */
+  createSwcClient?: (uri: string) => SwcClientLike
 }
 
 type PayState = 'idle' | 'paying' | 'unsure' | 'settled' | 'error'
@@ -30,6 +33,7 @@ export function ScrupleQrModal({
   onScrapSettled,
   onClose,
   provider,
+  createSwcClient,
 }: ScrupleQrModalProps) {
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null)
   const [qrError, setQrError] = useState<string | null>(null)
@@ -38,12 +42,12 @@ export function ScrupleQrModal({
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const nwcUri = useSettingsStore((s) => s.nwcUri)
-  const providerInstance = useMemo(
-    () =>
-      provider ??
-      new FirewispScrupleProvider({ getSwcUri: () => useSettingsStore.getState().nwcUri }),
-    [provider],
-  )
+  // Rail-cross-firing fix: the saved NWC URI is routed to the SWC provider ONLY when a cached
+  // kind:13194 inspection confirms it speaks `scruple_l1`. A Lightning-only NWC wallet
+  // (Alby/Primal/CoinOS/Zeus) never receives `pay_scruple` and never shadows `window.scruple`:
+  // getSwcUri returns null so the provider falls back to `window.scruple` or the static QR.
+  const swcAllowedRef = useRef(false)
+  const [swcAllowed, setSwcAllowed] = useState(false)
   const [backendKind, setBackendKind] = useState<'swc' | 'window' | null>(null)
   const [amountXsl, setAmountXsl] = useState('')
   const [memo, setMemo] = useState('')
@@ -91,7 +95,40 @@ export function ScrupleQrModal({
     }
   }, [scrupleAddress])
 
-  // Provider routing priority: paired SWC URI -> window.scruple -> static-QR only.
+  const providerInstance = useMemo(
+    () =>
+      provider ??
+      new FirewispScrupleProvider({
+        getSwcUri: () => (swcAllowedRef.current ? useSettingsStore.getState().nwcUri : null),
+        ...(createSwcClient ? { createClient: createSwcClient } : {}),
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [provider, createSwcClient],
+  )
+
+  // Inspect (cached/shared with WalletSection) whether the saved NWC URI speaks scruple_l1.
+  useEffect(() => {
+    swcAllowedRef.current = false
+    setSwcAllowed(false)
+    if (!nwcUri) return
+    let active = true
+    void inspectNwcConnectionCached(nwcUri)
+      .then((res) => {
+        if (!active) return
+        swcAllowedRef.current = res.ok && res.supportsScrupleL1
+        setSwcAllowed(swcAllowedRef.current)
+      })
+      .catch(() => {
+        if (!active) return
+        swcAllowedRef.current = false
+        setSwcAllowed(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [nwcUri])
+
+  // Provider routing priority: paired SWC URI (scruple_l1 only) -> window.scruple -> static-QR only.
   useEffect(() => {
     try {
       const backend = providerInstance.getActiveBackend()
@@ -99,7 +136,46 @@ export function ScrupleQrModal({
     } catch {
       setBackendKind(null)
     }
-  }, [providerInstance, nwcUri])
+  }, [providerInstance, nwcUri, swcAllowed])
+
+  // Unmount cleanup: closing the modal always closes SWC relay sockets and zeroes the
+  // SWC client secret (only for provider instances the modal owns).
+  useEffect(() => {
+    return () => {
+      if (!provider) providerInstance.disconnectSWC()
+    }
+  }, [provider, providerInstance])
+
+  // Resume an "unsure" Scrap for this recipient address after a page reload
+  // (the pending record persists in sessionStorage; reconciliation is safe to resume).
+  const resumedForRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (resumedForRef.current === scrupleAddress) return
+    resumedForRef.current = scrupleAddress
+    const pending = providerInstance.getUnreconciledScraps().find((r) => r.address === scrupleAddress)
+    if (!pending) return
+    setPayState('unsure')
+    setPaidTxid(pending.txid ?? null)
+    setPayMessage('On its way (reconciling…)')
+    let active = true
+    void providerInstance
+      .reconcileUnsure(pending.idempotencyKey, () => {}, { intervalMs: 3_000, maxAttempts: 20 })
+      .then((final) => {
+        if (!active) return
+        if (final && (final.status === 'mempool' || final.status === 'confirmed')) {
+          void settle(final.txid ?? pending.txid ?? '', final.vout ?? pending.vout ?? 0, final.amount_grains ?? pending.amountGrains)
+        } else if (final && final.status === 'failed') {
+          setPayState('error')
+          setPayMessage('Payment failed on chain. You can try a new Scrap.')
+        } else {
+          setPayMessage('Still reconciling… check your wallet before sending another Scrap.')
+        }
+      })
+    return () => {
+      active = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [providerInstance, scrupleAddress])
 
   const copyAddress = async () => {
     setCopyError(null)

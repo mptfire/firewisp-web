@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure'
 import type { Event } from 'nostr-tools/pure'
 import { buildSWCUri, KIND_SWC_INFO, type RelayPoolHandle } from '../nostr/swc-core/index'
@@ -173,5 +173,60 @@ describe('inspectNwcConnection (NIP-47 kind:13194 capability detection)', () => 
       ),
     ).rejects.toThrow()
     expect(spy).not.toHaveBeenCalled()
+  })
+})
+
+
+import { clearNwcInspectionCacheForTests, inspectNwcConnectionCached, seedNwcInspectionCacheForTests } from '../nostr/scrupleSwc'
+
+describe('inspectNwcConnectionCached (shared rail cache)', () => {
+  beforeEach(() => clearNwcInspectionCacheForTests())
+  afterEach(() => clearNwcInspectionCacheForTests())
+
+  it('inspects once per URI and shares the result (factory called once)', async () => {
+    const walletSecret = generateSecretKey()
+    const walletPubkey = getPublicKey(walletSecret)
+    const info = makeInfoEvent(walletSecret, 'pay_scruple get_info', [
+      ['encryption', 'nip44_v2'],
+      ['extensions', 'scruple_l1'],
+    ])
+    let factoryCalls = 0
+    const factory = (relays: string[]): RelayPoolHandle => {
+      factoryCalls++
+      return fakePoolFactory([info]).factory(relays)
+    }
+    const uri = makeUri(walletPubkey)
+    const a = await inspectNwcConnectionCached(uri, { poolFactory: factory, timeoutMs: 500, graceMs: 20 })
+    const b = await inspectNwcConnectionCached(uri, { poolFactory: factory, timeoutMs: 500, graceMs: 20 })
+    expect(factoryCalls).toBe(1)
+    expect(a.supportsScrupleL1).toBe(true)
+    expect(b).toEqual(a)
+  })
+
+  it('caches failures as ok:false (fail-safe: no SWC routing) without re-inspecting', async () => {
+    const walletSecret = generateSecretKey()
+    const walletPubkey = getPublicKey(walletSecret)
+    const neither = makeInfoEvent(walletSecret, 'get_info get_balance', [['encryption', 'nip44_v2']])
+    let factoryCalls = 0
+    const factory = (relays: string[]): RelayPoolHandle => {
+      factoryCalls++
+      return fakePoolFactory([neither]).factory(relays)
+    }
+    const uri = makeUri(walletPubkey)
+    const a = await inspectNwcConnectionCached(uri, { poolFactory: factory, timeoutMs: 200, graceMs: 20 })
+    expect(a.ok).toBe(false)
+    expect(a.supportsScrupleL1).toBe(false)
+    const b = await inspectNwcConnectionCached(uri, { poolFactory: factory, timeoutMs: 200, graceMs: 20 })
+    expect(factoryCalls).toBe(1)
+    expect(b.ok).toBe(false)
+  })
+
+  it('seedNwcInspectionCacheForTests sets results without sockets', async () => {
+    const uri = makeUri('aa'.repeat(32))
+    seedNwcInspectionCacheForTests(uri, { supportsScrupleL1: false, supportsLightning: true })
+    const hit = await inspectNwcConnectionCached(uri, { poolFactory: () => { throw new Error('must not open sockets') } })
+    expect(hit.supportsScrupleL1).toBe(false)
+    expect(hit.supportsLightning).toBe(true)
+    expect(hit.ok).toBe(true)
   })
 })
