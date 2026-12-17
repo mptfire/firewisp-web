@@ -45,7 +45,6 @@ import { sanitizePublicHttpsUrl } from '../lib/sanitize'
 import { useAuthStore } from '../lib/store/useAuthStore'
 import { useLiveStore, type LiveChatMessage, type MiniPlayerStream } from '../lib/store/useLiveStore'
 import { fmtGrainsK } from '../lib/store/useScrapStore'
-import { formatXsl } from '../lib/nostr/swc-core/index'
 import { useNostrStore } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { BlossomBlobMedia } from './BlossomBlobMedia'
@@ -355,13 +354,12 @@ const MiniChatRow = memo(function MiniChatRow({
   )
 
   if (msg.isScrapAnnouncement) {
+    const hasRichContent =
+      hasVisibleSegments ||
+      parsed.media.length > 0 ||
+      parsed.youtube.length > 0 ||
+      quoteSegments.length > 0
     const grains = msg.scrapAmountGrains || '0'
-    let xsl = ''
-    try {
-      xsl = `${formatXsl(BigInt(grains))} XSL`
-    } catch {
-      xsl = ''
-    }
     return (
       <div
         className="group px-2 py-1 rounded-lg bg-fw-accent-text/10 border border-fw-accent-text/35 text-[11px] leading-snug"
@@ -376,7 +374,7 @@ const MiniChatRow = memo(function MiniChatRow({
               <EmoteText text={senderName} emojiMap={senderEmojiMap} sizeClass="w-3.5 h-3.5 mx-0.5" />
             </Link>
             <span className="shrink-0">
-              scrapped {fmtGrainsK(grains)} grains{xsl ? ` (${xsl})` : ''}
+              scrapped {fmtGrainsK(grains)} grains
             </span>
           </span>
           <div className="flex items-center gap-1 shrink-0">
@@ -404,6 +402,7 @@ const MiniChatRow = memo(function MiniChatRow({
             </button>
           </div>
         </div>
+        {hasRichContent && <div className="mt-0.5">{richBody}</div>}
       </div>
     )
   }

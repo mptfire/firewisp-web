@@ -189,6 +189,7 @@ describe('ScrupleQrModal — SWC Scrap section', () => {
       txid: TXID,
       vout: 0,
       amountGrains: '50000000',
+      memo: 'Great post!',
     })
     expect(document.body.textContent).toContain('Scrap receipt published')
     expect(document.body.textContent).toContain(TXID)

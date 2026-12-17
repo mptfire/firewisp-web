@@ -36,7 +36,13 @@ function makeSignedEvent(
   return finalizeEvent({ kind, created_at, content, tags }, sk)
 }
 
-function scrapReceiptEvent(skSender: Uint8Array, aTag: string, hostPk: string, amount = '25000'): Event {
+function scrapReceiptEvent(
+  skSender: Uint8Array,
+  aTag: string,
+  hostPk: string,
+  amount = '25000',
+  content = '',
+): Event {
   return finalizeEvent(
     {
       kind: 9323,
@@ -49,7 +55,7 @@ function scrapReceiptEvent(skSender: Uint8Array, aTag: string, hostPk: string, a
         ['amount', amount],
         ['payto', 'scruple', 'xsl1qexamplescrapaddress0000000000000000000000000000000000000000'],
       ],
-      content: '',
+      content,
     },
     skSender,
   )
@@ -149,7 +155,7 @@ describe('Live stream Scrap alerts (kind:9323 receipts in chat)', () => {
       )
       expect(chatSub).toBeDefined()
 
-      const receipt = scrapReceiptEvent(skSender, aTag, hostPk)
+      const receipt = scrapReceiptEvent(skSender, aTag, hostPk, '25000', 'gm stream, love this!')
       chatSub!.onevent(receipt)
       chatSub!.oneose?.()
       await flush()
@@ -161,6 +167,8 @@ describe('Live stream Scrap alerts (kind:9323 receipts in chat)', () => {
       expect(msg?.scrapAmountGrains).toBe('25000')
       expect(msg?.scrapTxid).toBe(TXID)
       expect(msg?.senderPubkey).toBe(senderPk)
+      // The memo typed in the Scrap dialog rides in the kind:9323 content.
+      expect(msg?.content).toBe('gm stream, love this!')
 
       // Re-delivering the same receipt does not duplicate the alert.
       chatSub!.onevent(receipt)
@@ -225,7 +233,7 @@ describe('Live stream Scrap alerts (kind:9323 receipts in chat)', () => {
     const msg: LiveChatMessage = {
       id: `scrap-${'cd'.repeat(32)}`,
       senderPubkey: senderPk,
-      content: '',
+      content: 'gm stream, love this!',
       tags: [],
       createdAt: 1_700_000_300,
       isScrapAnnouncement: true,
@@ -254,7 +262,8 @@ describe('Live stream Scrap alerts (kind:9323 receipts in chat)', () => {
     const alert = container.querySelector('[data-testid="live-chat-scrap-alert"]')
     expect(alert).not.toBeNull()
     expect(alert?.textContent).toContain('scrapped 25k grains')
-    expect(alert?.textContent).toContain('0.00025 XSL')
+    expect(alert?.textContent).not.toContain('XSL')
+    expect(alert?.textContent).toContain('gm stream, love this!')
     const link = alert?.querySelector('a[href*="explorer.scruple.money/tx/"]') as HTMLAnchorElement | null
     expect(link?.getAttribute('href')).toBe(`https://explorer.scruple.money/tx/${TXID}`)
   })

@@ -2393,6 +2393,7 @@ export const NoteCard = memo(function NoteCard({
                   vout: info.vout,
                   amountGrains: info.amountGrains,
                   noteId: event.id,
+                  ...(info.memo ? { comment: info.memo } : {}),
                 },
               )
             }}

@@ -13,7 +13,7 @@ interface ScrupleQrModalProps {
   recipientPubkey?: string
   noteId?: string
   /** Called once a Scrap reaches mempool/confirmed (publish the kind:9323 receipt, if signed in). */
-  onScrapSettled?: (info: { txid: string; vout: number; amountGrains: string }) => Promise<void> | void
+  onScrapSettled?: (info: { txid: string; vout: number; amountGrains: string; memo?: string }) => Promise<void> | void
   onClose: () => void
   /** Injected for tests; defaults to a provider reading the SWC URI from settings. */
   provider?: FirewispScrupleProvider
@@ -185,7 +185,12 @@ export function ScrupleQrModal({
       .then((final) => {
         if (!active) return
         if (final && (final.status === 'mempool' || final.status === 'confirmed')) {
-          void settle(final.txid ?? pending.txid ?? '', final.vout ?? pending.vout ?? 0, final.amount_grains ?? pending.amountGrains)
+          void settle(
+          final.txid ?? pending.txid ?? '',
+          final.vout ?? pending.vout ?? 0,
+          final.amount_grains ?? pending.amountGrains,
+          pending.memo,
+        )
         } else if (final && final.status === 'failed') {
           setPayState('error')
           setPayMessage('Payment failed on chain. You can try a new Scrap.')
@@ -214,13 +219,14 @@ export function ScrupleQrModal({
     }
   }
 
-  const settle = async (txid: string, vout: number, amountGrains: string) => {
+  const settle = async (txid: string, vout: number, amountGrains: string, memoText?: string) => {
     setPayState('settled')
     setPaidTxid(txid || null)
     setPayMessage('Scrap sent.')
     if (!onScrapSettled) return
     try {
-      await onScrapSettled({ txid, vout, amountGrains })
+      const cleanMemo = (memoText ?? '').trim()
+      await onScrapSettled({ txid, vout, amountGrains, ...(cleanMemo ? { memo: cleanMemo } : {}) })
       setPayMessage('Scrap sent — Scrap receipt published.')
     } catch (e) {
       setPayMessage(
@@ -266,7 +272,7 @@ export function ScrupleQrModal({
         preferred: preferredScrapMethod,
       })
       if (rec.status === 'mempool') {
-        await settle(rec.txid ?? '', rec.vout ?? 0, rec.amountGrains)
+        await settle(rec.txid ?? '', rec.vout ?? 0, rec.amountGrains, memo.trim() || undefined)
         return
       }
       // "unsure": the signed payment may be on its way — reconcile via lookup_payment, never retry blind.
@@ -281,6 +287,7 @@ export function ScrupleQrModal({
           final.txid ?? rec.txid ?? '',
           final.vout ?? rec.vout ?? 0,
           final.amount_grains ?? rec.amountGrains,
+          memo.trim() || undefined,
         )
       } else if (final && final.status === 'failed') {
         setPayState('error')

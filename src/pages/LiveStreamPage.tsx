@@ -62,7 +62,6 @@ import { useAuthStore } from '../lib/store/useAuthStore'
 import { filterUnmutedStreamZappers, useLiveStore, type LiveChatMessage } from '../lib/store/useLiveStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
 import { fmtGrainsK, useScrapStore } from '../lib/store/useScrapStore'
-import { formatXsl } from '../lib/nostr/swc-core/index'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { AddToListButton } from '../components/AddToListButton'
 import { Avatar } from '../components/Avatar'
@@ -301,13 +300,12 @@ export const ChatBubble = memo(function ChatBubble({
   )
 
   if (msg.isScrapAnnouncement) {
+    const hasRichContent =
+      hasVisibleSegments ||
+      parsed.media.length > 0 ||
+      parsed.youtube.length > 0 ||
+      quoteSegments.length > 0
     const grains = msg.scrapAmountGrains || '0'
-    let xsl = ''
-    try {
-      xsl = `${formatXsl(BigInt(grains))} XSL`
-    } catch {
-      xsl = ''
-    }
     return (
       <div
         className={`group px-3 py-2 rounded-xl bg-fw-accent-text/10 border border-fw-accent-text/35 text-xs ${
@@ -328,7 +326,7 @@ export const ChatBubble = memo(function ChatBubble({
               />
             </Link>
             <span className="shrink-0">
-              scrapped {fmtGrainsK(grains)} grains{xsl ? ` (${xsl})` : ''}
+              scrapped {fmtGrainsK(grains)} grains
             </span>
             {isMutedMsg && (
               <span className="px-1.5 py-0.5 rounded bg-red-500/15 border border-red-500/30 text-[9px] font-semibold text-fw-error-text shrink-0">
@@ -373,6 +371,7 @@ export const ChatBubble = memo(function ChatBubble({
             </div>
           </div>
         </div>
+        {hasRichContent && <div className="mt-1">{richContent}</div>}
       </div>
     )
   }
@@ -2124,8 +2123,21 @@ export function LiveStreamPage() {
                   vout: info.vout,
                   amountGrains: info.amountGrains,
                   ...(focusedATag ? { eventCoordinate: focusedATag } : {}),
+                  ...(info.memo ? { comment: info.memo } : {}),
                 },
               )
+              // Other NIP-53 clients only read kind:1311 live chat (they don't know our draft
+              // kind:9323 receipt). When the Scrapper wrote a memo, cross-post it as a regular
+              // live-chat message so everyone sees the text — best-effort, never blocks the alert.
+              if (info.memo) {
+                try {
+                  await useLiveStore
+                    .getState()
+                    .sendChatMessage(hostPubkey, focusedDTag, `℈ scrapped ${fmtGrainsK(info.amountGrains)} grains — ${info.memo}`)
+                } catch {
+                  /* chat cross-post failed (relay/signer) — the Scrap alert still exists */
+                }
+              }
             }}
             onClose={() => setScrupleScrapOpen(false)}
           />
