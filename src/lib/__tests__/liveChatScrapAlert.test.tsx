@@ -176,6 +176,28 @@ describe('Live stream Scrap alerts (kind:9323 receipts in chat)', () => {
       expect(
         (useLiveStore.getState().miniChatByATag[aTag] || []).filter((m) => m.id === `scrap-${receipt.id}`),
       ).toHaveLength(1)
+
+      // The tagged kind:1311 cross-post (for other NIP-53 clients) is hidden in Fire Wisp chat:
+      // one Scrap alert only, the native kind:9323 bubble.
+      const crossPost = finalizeEvent(
+        {
+          kind: KIND_LIVE_CHAT_MESSAGE,
+          created_at: 1_700_000_301,
+          tags: [
+            ['a', aTag],
+            ['p', hostPk],
+            ['scrap-alert', '1'],
+          ],
+          content: '℈ scrapped 25k grains — gm stream, love this!',
+        },
+        skSender,
+      )
+      chatSub!.onevent(crossPost)
+      chatSub!.oneose?.()
+      await flush()
+      const after = useLiveStore.getState().miniChatByATag[aTag] || []
+      expect(after.some((m) => m.id === crossPost.id)).toBe(false)
+      expect(after.filter((m) => m.isScrapAnnouncement).length).toBeGreaterThanOrEqual(1)
     } finally {
       unsub()
     }

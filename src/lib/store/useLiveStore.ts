@@ -71,6 +71,13 @@ interface ScrapAnnouncementInfo {
 }
 
 /** Parse a kind:9323 Scrap receipt for the chat alert (signed events are verified by the pool). */
+/** Cross-posted kind:1311 chat line for a Scrap memo (tagged by Fire Wisp's own Scrap send).
+ *  Fire Wisp hides it in chat because the native kind:9323 Scrap alert already carries the memo;
+ *  other NIP-53 clients ignore the tag and show this as the text they can read. */
+function isScrapCrossPostChat(ev: Event): boolean {
+  return Array.isArray(ev.tags) && ev.tags.some((t) => t[0] === 'scrap-alert' && t[1] === '1')
+}
+
 function parseScrapAnnouncement(ev: Event): ScrapAnnouncementInfo | null {
   if (!ev || ev.kind !== 9323 || !Array.isArray(ev.tags)) return null
   const get = (name: string): string | undefined => ev.tags.find((t) => t[0] === name)?.[1]
@@ -1178,6 +1185,7 @@ export const useLiveStore = create<LiveState>((set, get) => ({
 
             for (const ev of batch) {
               if (ev.kind === KIND_LIVE_CHAT_MESSAGE) {
+                if (isScrapCrossPostChat(ev)) continue
                 if (seenIds.has(ev.id)) continue
                 seenIds.add(ev.id)
                 const replyToId = ev.tags.find(
@@ -1370,6 +1378,7 @@ export const useLiveStore = create<LiveState>((set, get) => ({
         seenBatch.add(ev.id)
         if (ns.isEventDeleted(ev)) continue
         if (ev.kind === KIND_LIVE_CHAT_MESSAGE) {
+          if (isScrapCrossPostChat(ev)) continue
           const replyToId = ev.tags.find(
             (t) => t[0] === 'e' && t[1] && (!t[3] || t[3] === 'reply'),
           )?.[1]
@@ -1520,6 +1529,7 @@ export const useLiveStore = create<LiveState>((set, get) => ({
       const added: LiveChatMessage[] = []
       for (const ev of batch) {
         if (ev.kind === KIND_LIVE_CHAT_MESSAGE) {
+          if (isScrapCrossPostChat(ev)) continue
           if (seenIds.has(ev.id)) continue
           seenIds.add(ev.id)
           const replyToId = ev.tags.find(

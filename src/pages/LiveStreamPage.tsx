@@ -2133,7 +2133,13 @@ export function LiveStreamPage() {
                 try {
                   await useLiveStore
                     .getState()
-                    .sendChatMessage(hostPubkey, focusedDTag, `℈ scrapped ${fmtGrainsK(info.amountGrains)} grains — ${info.memo}`)
+                    .sendChatMessage(
+                      hostPubkey,
+                      focusedDTag,
+                      `℈ scrapped ${fmtGrainsK(info.amountGrains)} grains — ${info.memo}`,
+                      undefined,
+                      [['scrap-alert', '1']],
+                    )
                 } catch {
                   /* chat cross-post failed (relay/signer) — the Scrap alert still exists */
                 }
