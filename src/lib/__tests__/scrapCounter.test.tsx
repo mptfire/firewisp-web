@@ -131,7 +131,7 @@ describe('NoteCard ℈ button — kind:9323 Scrap counter & highlight', () => {
     })
     const btn = container!.querySelector<HTMLButtonElement>(`[data-testid="scrap-button-${note.id.slice(0, 8)}"]`)
     expect(btn).not.toBeNull()
-    expect(btn!.querySelector('[data-testid="scrap-count"]')?.textContent).toBe('2')
+    expect(btn!.querySelector('[data-testid="scrap-count"]')?.textContent).toBe('30k')
     expect(btn!.title).toContain('2 receipts')
     expect(btn!.title).toContain('0.0003 XSL (30000 grains)')
     expect(btn!.className.split(' ')).not.toContain('text-fw-accent-text')
@@ -151,7 +151,7 @@ describe('NoteCard ℈ button — kind:9323 Scrap counter & highlight', () => {
         byNote: { ...s.byNote, [note.id.toLowerCase()]: { ...s.byNote[note.id.toLowerCase()]!, mine: true } },
       }))
     })
-    expect(btn!.querySelector('[data-testid="scrap-count"]')?.textContent).toBe('3')
+    expect(btn!.querySelector('[data-testid="scrap-count"]')?.textContent).toBe('35k')
     expect(btn!.className.split(' ')).toContain('text-fw-accent-text')
   })
 

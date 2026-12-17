@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import QRCode from 'qrcode'
 import { Check, Copy, ExternalLink, Loader2, QrCode, Wallet, X, Zap } from 'lucide-react'
 import { FIREWISP_RELAY } from '../lib/constants'
+import { fmtGrainsK } from '../lib/store/useScrapStore'
 import {
   buildExternalWalletUri,
   getExternalWalletDef,
@@ -30,6 +31,8 @@ interface StreamZapBarProps {
   onScrap?: () => void
   /** kind:9323 receipt count on the host's addressable coordinate (lights the ℈). */
   scrapCount?: number
+  /** Total grains across those receipts — shown in k-notation next to ℈. */
+  scrapTotalGrains?: string
   /** True when one of the receipts is authored by the signed-in user. */
   scrapMine?: boolean
 }
@@ -45,6 +48,7 @@ export function StreamZapBar({
   eventATag,
   onScrap,
   scrapCount = 0,
+  scrapTotalGrains,
   scrapMine = false,
 }: StreamZapBarProps) {
   const signer = useAuthStore((s) => s.signer)
@@ -332,7 +336,13 @@ export function StreamZapBar({
         <span aria-hidden="true" className="text-base leading-none font-semibold">℈</span>
         {scrapCount > 0 && (
           <span className="tabular-nums text-[11px] font-semibold" data-testid="stream-scrap-count">
-            {scrapCount}
+            {(() => {
+              try {
+                return fmtGrainsK(scrapTotalGrains ?? '0') || String(scrapCount)
+              } catch {
+                return String(scrapCount)
+              }
+            })()}
           </span>
         )}
       </button>

@@ -71,7 +71,7 @@ import { useAuthStore } from '../lib/store/useAuthStore'
 import { useLiveStore } from '../lib/store/useLiveStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
 import { useScrupleStore } from '../lib/store/useScrupleStore'
-import { useScrapStore } from '../lib/store/useScrapStore'
+import { useScrapStore, fmtGrainsK } from '../lib/store/useScrapStore'
 import { FIREWISP_RELAY } from '../lib/constants'
 import { formatXsl } from '../lib/nostr/swc-core/index'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
@@ -948,7 +948,7 @@ export const NoteCard = memo(function NoteCard({
   const [altPreview, setAltPreview] = useState<string | null>(null)
   const [zapOpen, setZapOpen] = useState(false)
   const [scrupleQrOpen, setScrupleQrOpen] = useState(false)
-  const [scrupleModalMode, setScrupleModalMode] = useState<'qr' | 'scrap'>('qr')
+  const [scrupleModalMode, setScrupleModalMode] = useState<'qr' | 'scrap' | 'both'>('qr')
   const [muteWordOpen, setMuteWordOpen] = useState(false)
   const [saveSetOpen, setSaveSetOpen] = useState(false)
   const [quoteOpen, setQuoteOpen] = useState(false)
@@ -2273,19 +2273,7 @@ export const NoteCard = memo(function NoteCard({
                 <button
                   type="button"
                   onClick={() => {
-                    setScrupleModalMode('qr')
-                    setScrupleQrOpen(true)
-                  }}
-                  className="flex items-center gap-1 text-xs transition p-1.5 rounded-lg hover:text-fw-accent-text cursor-pointer"
-                  title={`Scruple address QR (${noteScrupleAddress})`}
-                  aria-label={`Show Scruple QR for ${displayName}`}
-                >
-                  <QrCode className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setScrupleModalMode('scrap')
+                    setScrupleModalMode('both')
                     setScrupleQrOpen(true)
                   }}
                   className={`flex items-center gap-1 text-xs transition p-1.5 rounded-lg cursor-pointer ${
@@ -2318,8 +2306,15 @@ export const NoteCard = memo(function NoteCard({
                         scrapSummary.mine ? 'text-fw-accent-text' : 'text-fw-muted'
                       }`}
                       data-testid="scrap-count"
+                      data-scrap-receipts={scrapSummary.count}
                     >
-                      {scrapSummary.count}
+                      {(() => {
+                        try {
+                          return fmtGrainsK(scrapSummary.totalGrains) || String(scrapSummary.count)
+                        } catch {
+                          return String(scrapSummary.count)
+                        }
+                      })()}
                     </span>
                   )}
                 </button>

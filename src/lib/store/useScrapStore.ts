@@ -25,6 +25,27 @@ const pendingQueue = new Set<string>()
 const pendingCoordQueue = new Set<string>()
 let batchTimer: ReturnType<typeof setTimeout> | null = null
 
+/** Compact grain display next to the ℈ icon: 5k / 25k / 100k / 1.5M (owner roadmap 2026-12-17). */
+export function fmtGrainsK(totalGrains: string): string {
+  try {
+    const g = BigInt(totalGrains || '0');
+    if (g <= 0n) return '';
+    const k = g / 1000n;
+    const rem = g % 1000n;
+    if (g < 1000n) return g.toString(10);
+    const oneDec = (n: bigint, d: bigint) => {
+      const whole = n / d;
+      const frac = ((n % d) * 10n) / d;
+      return frac === 0n ? whole.toString(10) : `${whole}.${frac}`;
+    };
+    if (g < 1_000_000n) return `${oneDec(g, 1000n)}k`;
+    if (g < 1_000_000_000n) return `${oneDec(g, 1_000_000n)}M`;
+    return `${oneDec(g, 1_000_000_000n)}B`;
+  } catch {
+    return '';
+  }
+}
+
 export interface ScrapReceipt {
   id: string
   pubkey: string

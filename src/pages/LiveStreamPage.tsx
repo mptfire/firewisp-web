@@ -1835,6 +1835,7 @@ export function LiveStreamPage() {
                 eventATag={focusedATag}
                 onScrap={() => setScrupleScrapOpen(true)}
                 scrapCount={hostScrapSummary?.count}
+                scrapTotalGrains={hostScrapSummary?.totalGrains}
                 scrapMine={hostScrapSummary?.mine}
               />
             )}
