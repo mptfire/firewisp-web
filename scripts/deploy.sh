@@ -40,21 +40,43 @@ if [[ ! -f "$REPO_ROOT/dist/index.html" ]]; then
   exit 1
 fi
 
+# Lazy-chunk invariant (docs/deployment-guide.md §2): WASM must NOT be in the entry chunk.
+ENTRY_JS="$(ls "$REPO_ROOT"/dist/assets/index-*.js 2>/dev/null | head -n 1 || true)"
+if [[ -z "$ENTRY_JS" ]]; then
+  echo "Error: entry chunk dist/assets/index-*.js not found" >&2
+  exit 1
+fi
+if grep -q "bergamot-translator" "$ENTRY_JS"; then
+  echo "Error: bergamot WASM is in the entry chunk (lazy-chunk invariant broken)" >&2
+  exit 1
+fi
+
 HEAD_COMMIT="$(git -C "$REPO_ROOT" rev-parse HEAD)"
 printf '%s\n' "$HEAD_COMMIT" > "$REPO_ROOT/dist/build-commit.txt"
 
-# --exclude='advent/': the Advent calendar is a SEPARATE live app served from
-# the /advent/ subpath (Caddy handle_path /advent/*). It is not part of
-# this build, so --delete would otherwise destroy it.
-# --exclude='sites/': the product subdomain sites (scrapper / swc / scrapperhub /
-# getfirewisp.webapp / getfirewisp.mobileapp .firewisp.de) live under sites/ and
-# are deployed separately — same reason as advent/.
-# --delay-updates: stage transfers then move into place at the end, so index.html
-# and its hashed chunks land together (no window pointing at missing assets).
 printf -v SSH_KEY_Q '%q' "$SSH_KEY"
-rsync -av --delete-delay --delay-updates --exclude='.well-known/' --exclude='advent/' --exclude='sites/' \
-  -e "ssh -i $SSH_KEY_Q -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes" \
-  "$REPO_ROOT/dist/" "$REMOTE_TARGET"
+SSH_OPTS="-i $SSH_KEY_Q -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
+
+REMOTE_HOST="${REMOTE_TARGET%%:*}"
+REMOTE_PATH="${REMOTE_TARGET#*:}"
+REMOTE_PATH="${REMOTE_PATH%/}"
+
+# --- Zero-disruption sync (docs/deployment-guide.md §4) --------------------
+# 1) Upload NEW hashed assets FIRST, with no --delete, so chunks referenced by
+#    already-open tabs stay reachable until their tab reloads.
+rsync -a --delay-updates -e "ssh $SSH_OPTS" \
+  "$REPO_ROOT/dist/assets/" "$REMOTE_HOST:$REMOTE_PATH/assets/"
+
+# 2) Swap index.html + top-level static files atomically, preserving sibling
+#    apps (advent/, sites/), .well-known/ and the assets/ tree handled above.
+rsync -av --delete-delay --delay-updates \
+  --exclude='assets/' --exclude='.well-known/' --exclude='advent/' --exclude='sites/' --exclude='models/' \
+  -e "ssh $SSH_OPTS" \
+  "$REPO_ROOT/dist/" "$REMOTE_HOST:$REMOTE_PATH/"
+
+# 3) Prune stale hashed assets once they are older than 48h (grace window for
+#    open tabs; the vite:preloadError listener covers anything older).
+ssh $SSH_OPTS "$REMOTE_HOST" "find '$REMOTE_PATH/assets' -type f -mtime +2 -delete"
 
 echo "=== Live headers ==="
 LIVE_HEADERS="$(curl -fsSI "$SITE_URL/")"
@@ -70,6 +92,24 @@ if ! grep -qiE "^x-frame-options:|frame-ancestors" <<< "$LIVE_HEADERS"; then
   echo "Error: missing required framing protection header (X-Frame-Options or CSP frame-ancestors)" >&2
   exit 1
 fi
+
+echo "=== Post-deploy live smoke checks ==="
+# WASM served with the right MIME (never SPA HTML)
+WASM_HDRS="$(curl -fsSI "$SITE_URL/wasm/bergamot/bergamot-translator.wasm")"
+grep -qi '^content-type: application/wasm' <<< "$WASM_HDRS" || { echo "Error: /wasm/* wrong Content-Type" >&2; exit 1; }
+
+# Models manifest + gz without Content-Encoding
+curl -fsSI "$SITE_URL/models/manifest.json" >/dev/null
+GZ_HDRS="$(curl -fsSI "$SITE_URL/models/esen/vocab.esen.spm.gz")"
+grep -qi '^content-type: application/gzip' <<< "$GZ_HDRS" || { echo "Error: model .gz must be application/gzip" >&2; exit 1; }
+if grep -qi '^content-encoding:' <<< "$GZ_HDRS"; then
+  echo "Error: model .gz must NOT carry Content-Encoding" >&2
+  exit 1
+fi
+
+# Preserved sibling endpoints
+curl -fsSI "$SITE_URL/advent/" >/dev/null
+curl -fsSI "$SITE_URL/emotes/gg.png" >/dev/null
 
 echo "=== NIP-05 check ==="
 curl -fsSI "$SITE_URL/.well-known/nostr.json"
