@@ -455,6 +455,35 @@ export function rankTopZappers(
     .slice(0, limit)
 }
 
+export interface StreamScrapZapperSummary {
+  pubkey: string
+  /** Total Scraps in grains (base-10 string, BigInt-safe). */
+  totalGrains: string
+  scrapCount: number
+  lastScrapAt: number
+}
+
+/** Ranks stream Scrappers by total grains descending (ties: scrap count, then most recent). */
+export function rankTopScrapZappers(
+  zappers: Readonly<Record<string, StreamScrapZapperSummary>>,
+  limit = 10,
+): StreamScrapZapperSummary[] {
+  return Object.values(zappers)
+    .filter((z) => {
+      try {
+        return BigInt(z.totalGrains || '0') > 0n
+      } catch {
+        return false
+      }
+    })
+    .sort((a, b) => {
+      const diff = BigInt(b.totalGrains || '0') - BigInt(a.totalGrains || '0')
+      if (diff !== 0n) return diff > 0n ? 1 : -1
+      return b.scrapCount - a.scrapCount || b.lastScrapAt - a.lastScrapAt
+    })
+    .slice(0, limit)
+}
+
 export const AUDIO_SPACE_HEARTBEAT_MAX_AGE_SEC = 4 * 3600
 
 const AUDIO_FILE_RE = /\.(?:mp3|ogg|oga|opus|m4a|aac|flac|wav)(?:[?#].*)?$/i

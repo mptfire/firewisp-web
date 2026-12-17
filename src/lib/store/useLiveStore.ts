@@ -28,6 +28,7 @@ import {
   type AudioSpace,
   type LiveActivity,
   type StreamZapperSummary,
+  type StreamScrapZapperSummary,
 } from '../nostr/nip53'
 import { useAuthStore } from './useAuthStore'
 import { parseZapReceiptInfo, useNostrStore } from './useNostrStore'
@@ -144,6 +145,9 @@ interface LiveState {
   noMoreOlderChat: boolean
   streamZapTotal: number
   streamZappers: Record<string, StreamZapperSummary>
+  /** Scruple Scrap zaps for the focused stream: total grains + per-Scrapper leaderboard. */
+  streamScrapTotalGrains: string
+  streamScrapZappers: Record<string, StreamScrapZapperSummary>
   loadingStream: boolean
   miniPlayers: MiniPlayerStream[]
   miniChatByATag: Record<string, LiveChatMessage[]>
@@ -228,6 +232,26 @@ export function selectNip45CountRelays(strictRelayOnly: boolean): string[] {
   return strictRelayOnly
     ? NIP45_COUNT_RELAYS.filter((r) => !r.includes('primal.net'))
     : [...NIP45_COUNT_RELAYS]
+}
+
+export function filterUnmutedStreamScraps(
+  scrapZappers: Record<string, StreamScrapZapperSummary>,
+  mutedPubkeys: readonly string[],
+): { zappers: Record<string, StreamScrapZapperSummary>; totalGrains: string } {
+  const mutedSet = new Set(mutedPubkeys.map((pk) => pk.trim().toLowerCase()).filter(Boolean))
+  const out: Record<string, StreamScrapZapperSummary> = {}
+  let total = 0n
+  for (const [key, summary] of Object.entries(scrapZappers)) {
+    const cleanPk = (summary.pubkey || key).trim().toLowerCase()
+    if (mutedSet.has(cleanPk)) continue
+    out[key] = summary
+    try {
+      total += BigInt(summary.totalGrains || '0')
+    } catch {
+      /* ignore malformed */
+    }
+  }
+  return { zappers: out, totalGrains: total.toString(10) }
 }
 
 export function filterUnmutedStreamZappers(
@@ -350,6 +374,8 @@ export const useLiveStore = create<LiveState>((set, get) => ({
   noMoreOlderChat: false,
   streamZapTotal: 0,
   streamZappers: {},
+  streamScrapTotalGrains: '0',
+  streamScrapZappers: {},
   loadingStream: false,
   miniPlayers: [],
   miniChatByATag: {},
@@ -1059,6 +1085,8 @@ export const useLiveStore = create<LiveState>((set, get) => ({
       noMoreOlderChat: false,
       streamZapTotal: 0,
       streamZappers: {},
+      streamScrapTotalGrains: '0',
+      streamScrapZappers: {},
     })
 
     let active = true
@@ -1182,6 +1210,7 @@ export const useLiveStore = create<LiveState>((set, get) => ({
             if (!active || batch.length === 0) return
             const newMessages: LiveChatMessage[] = []
             const zapEvents: Array<{ id: string; senderPubkey: string; sats: number; createdAt: number }> = []
+            const scrapEvents: Array<{ id: string; senderPubkey: string; grains: string; createdAt: number }> = []
 
             for (const ev of batch) {
               if (ev.kind === KIND_LIVE_CHAT_MESSAGE) {
@@ -1234,6 +1263,12 @@ export const useLiveStore = create<LiveState>((set, get) => ({
                 seenIds.add(scrapKey)
                 queueProfile(scrapInfo.senderPubkey)
                 newMessages.push(scrapAnnouncementMessage(ev, scrapInfo))
+                scrapEvents.push({
+                  id: scrapKey,
+                  senderPubkey: scrapInfo.senderPubkey,
+                  grains: scrapInfo.amountGrains,
+                  createdAt: ev.created_at,
+                })
               }
             }
 
@@ -1266,10 +1301,32 @@ export const useLiveStore = create<LiveState>((set, get) => ({
                 }
               }
 
+              const freshScraps = scrapEvents.filter((x) => !existingSet.has(x.id))
+              let nextScrapTotal = s.streamScrapTotalGrains
+              let nextScrapZappers = s.streamScrapZappers
+              if (freshScraps.length > 0) {
+                nextScrapZappers = { ...s.streamScrapZappers }
+                let totalBig = BigInt(s.streamScrapTotalGrains || '0')
+                for (const sc of freshScraps) {
+                  const g = BigInt(sc.grains || '0')
+                  totalBig += g
+                  const prev = nextScrapZappers[sc.senderPubkey]
+                  nextScrapZappers[sc.senderPubkey] = {
+                    pubkey: sc.senderPubkey,
+                    totalGrains: (BigInt(prev?.totalGrains || '0') + g).toString(10),
+                    scrapCount: (prev?.scrapCount || 0) + 1,
+                    lastScrapAt: Math.max(prev?.lastScrapAt || 0, sc.createdAt),
+                  }
+                }
+                nextScrapTotal = totalBig.toString(10)
+              }
+
               return {
                 currentChatMessages: nextMessages,
                 streamZapTotal: nextZapTotal,
                 streamZappers: nextZappers,
+                streamScrapTotalGrains: nextScrapTotal,
+                streamScrapZappers: nextScrapZappers,
               }
             })
           },
@@ -1320,6 +1377,8 @@ export const useLiveStore = create<LiveState>((set, get) => ({
               noMoreOlderChat: false,
               streamZapTotal: 0,
               streamZappers: {},
+              streamScrapTotalGrains: '0',
+              streamScrapZappers: {},
             }
           : s,
       )
@@ -1370,6 +1429,7 @@ export const useLiveStore = create<LiveState>((set, get) => ({
       const ns = useNostrStore.getState()
       const olderMessages: LiveChatMessage[] = []
       const olderZaps: Array<{ id: string; senderPubkey: string; sats: number; createdAt: number }> = []
+      const olderScraps: Array<{ id: string; senderPubkey: string; grains: string; createdAt: number }> = []
       const seenBatch = new Set<string>()
       const senderPks = new Set<string>()
 
@@ -1419,6 +1479,12 @@ export const useLiveStore = create<LiveState>((set, get) => ({
           if (!scrapInfo) continue
           senderPks.add(scrapInfo.senderPubkey)
           olderMessages.push(scrapAnnouncementMessage(ev, scrapInfo))
+          olderScraps.push({
+            id: `scrap-${ev.id}`,
+            senderPubkey: scrapInfo.senderPubkey,
+            grains: scrapInfo.amountGrains,
+            createdAt: ev.created_at,
+          })
         }
       }
 
@@ -1452,10 +1518,31 @@ export const useLiveStore = create<LiveState>((set, get) => ({
             }
           }
         }
+        const freshScraps = olderScraps.filter((x) => !existingSet.has(x.id))
+        let nextScrapTotal = s.streamScrapTotalGrains
+        let nextScrapZappers = s.streamScrapZappers
+        if (freshScraps.length > 0) {
+          nextScrapZappers = { ...s.streamScrapZappers }
+          let totalBig = BigInt(s.streamScrapTotalGrains || '0')
+          for (const sc of freshScraps) {
+            const g = BigInt(sc.grains || '0')
+            totalBig += g
+            const prev = nextScrapZappers[sc.senderPubkey]
+            nextScrapZappers[sc.senderPubkey] = {
+              pubkey: sc.senderPubkey,
+              totalGrains: (BigInt(prev?.totalGrains || '0') + g).toString(10),
+              scrapCount: (prev?.scrapCount || 0) + 1,
+              lastScrapAt: Math.max(prev?.lastScrapAt || 0, sc.createdAt),
+            }
+          }
+          nextScrapTotal = totalBig.toString(10)
+        }
         return {
           currentChatMessages: merged,
           streamZapTotal: nextTotal,
           streamZappers: nextZappers,
+          streamScrapTotalGrains: nextScrapTotal,
+          streamScrapZappers: nextScrapZappers,
           loadingOlderChat: false,
         }
       })

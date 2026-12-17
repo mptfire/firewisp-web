@@ -6,6 +6,7 @@ import type { Filter } from 'nostr-tools/filter'
 import { finalizeEvent, generateSecretKey, getPublicKey, type Event } from 'nostr-tools/pure'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FloatingStreamPlayer } from '../../components/FloatingStreamPlayer'
+import { StreamTopZappersCard } from '../../components/StreamTopZappersCard'
 import { ChatBubble } from '../../pages/LiveStreamPage'
 import { encodeLiveNaddr, KIND_LIVE_ACTIVITY, KIND_LIVE_CHAT_MESSAGE } from '../nostr/nip53'
 import { nostrPool } from '../nostr/pool'
@@ -207,6 +208,7 @@ describe('Live stream Scrap alerts (kind:9323 receipts in chat)', () => {
     const skHost = generateSecretKey()
     const hostPk = getPublicKey(skHost)
     const skSender = generateSecretKey()
+    const senderPk = getPublicKey(skSender)
     const aTag = `30311:${hostPk}:stream-1`
 
     const captured: CapturedSub[] = []
@@ -245,6 +247,14 @@ describe('Live stream Scrap alerts (kind:9323 receipts in chat)', () => {
       expect(msg?.isScrapAnnouncement).toBe(true)
       expect(msg?.scrapAmountGrains).toBe('15000')
       expect(msg?.scrapTxid).toBe(TXID)
+
+      // Top Scrappers aggregation (separate from the Lightning zap leaderboard).
+      const scrapZ = useLiveStore.getState().streamScrapZappers
+      expect(scrapZ[senderPk]?.totalGrains).toBe('15000')
+      expect(scrapZ[senderPk]?.scrapCount).toBe(1)
+      expect(useLiveStore.getState().streamScrapTotalGrains).toBe('15000')
+      // Drained zaps table untouched by scraps.
+      expect(useLiveStore.getState().streamZappers).toEqual({})
     } finally {
       unsub()
     }
@@ -343,5 +353,47 @@ describe('Live stream Scrap alerts (kind:9323 receipts in chat)', () => {
     expect(alert?.textContent).toContain('scrapped 5k grains')
     const link = alert?.querySelector('a[href*="explorer.scruple.money/tx/"]')
     expect(link?.getAttribute('href')).toBe(`https://explorer.scruple.money/tx/${TXID}`)
+  })
+
+  it('Top Zappers card lists Lightning zaps and a separate Scruple Scraps leaderboard underneath', async () => {
+    const zapPk = getPublicKey(generateSecretKey())
+    const scrapPk = getPublicKey(generateSecretKey())
+    useNostrStore.setState({
+      profiles: {
+        [zapPk]: { pubkey: zapPk, name: 'ZapAlice', updatedAt: 1 } as never,
+        [scrapPk]: { pubkey: scrapPk, name: 'ScrapBob', updatedAt: 1 } as never,
+      },
+    })
+    useLiveStore.setState({
+      streamZappers: {
+        [zapPk]: { pubkey: zapPk, totalSats: 2100, zapCount: 2, lastZapAt: 1_700_000_100 },
+      },
+      streamScrapZappers: {
+        [scrapPk]: { pubkey: scrapPk, totalGrains: '25000', scrapCount: 3, lastScrapAt: 1_700_000_200 },
+      },
+      focusedChatTitle: 'Test Stream',
+    })
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+
+    await act(async () => {
+      root?.render(
+        <MemoryRouter>
+          <StreamTopZappersCard />
+        </MemoryRouter>,
+      )
+    })
+
+    const text = container.textContent || ''
+    expect(text).toContain('Top Zappers')
+    expect(text).toContain('ZapAlice')
+    expect(text).toContain('2,100')
+    expect(text).toContain('Top Scrappers')
+    expect(text).toContain('ScrapBob')
+    expect(text).toContain('25k')
+    expect(text).toContain('3 Scraps')
+    const section = container.querySelector('[data-testid="top-scrappers-section"]')
+    expect(section).not.toBeNull()
   })
 })
