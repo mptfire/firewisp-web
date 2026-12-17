@@ -462,7 +462,7 @@ export function ScrupleQrModal({
           </div>
         )}
 
-        {showScrap && !backendKind && mode === 'scrap' && (
+        {showScrap && !backendKind && (
           <div
             className="rounded-xl bg-fw-surface-0 border border-fw-outline-variant p-3 text-[11px] text-fw-muted leading-relaxed"
             data-testid="scruple-no-wallet"
