@@ -105,6 +105,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const inlineMediaPlayback = useSettingsStore((s) => s.inlineMediaPlayback)
   const setInlineMediaPlayback = useSettingsStore((s) => s.setInlineMediaPlayback)
   const showLiveZaps = useSettingsStore((s) => s.showLiveZaps)
+  const showTopZappers = useSettingsStore((s) => s.showTopZappers)
   const showLiveNowBar = useSettingsStore((s) => s.showLiveNowBar)
   const liveBarPlacement = useSettingsStore((s) => s.liveBarPlacement)
   const feedViewMode = useSettingsStore((s) => s.feedViewMode)
@@ -944,9 +945,11 @@ export function Layout({ children }: { children: ReactNode }) {
             )}
 
             {isDesktopMd && isTheaterMode ? (
-              <div className="mt-3">
-                <StreamTopZappersCard />
-              </div>
+              showTopZappers ? (
+                <div className="mt-3">
+                  <StreamTopZappersCard />
+                </div>
+              ) : null
             ) : isDesktopMd && showLiveZaps ? (
               <div className="mt-3">
                 <LiveZapsCard />

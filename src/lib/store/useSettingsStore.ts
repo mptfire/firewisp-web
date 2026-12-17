@@ -436,6 +436,7 @@ export interface SettingsState {
   liveBarExpanded: boolean
   feedViewMode: FeedViewMode
   showLiveZaps: boolean
+  showTopZappers: boolean
   showBlockClock: boolean
   showGlobalAudio: boolean
   showBookmarksNav: boolean
@@ -560,6 +561,7 @@ export interface SettingsState {
   setLiveBarExpanded: (expanded: boolean) => void
   setFeedViewMode: (mode: FeedViewMode) => void
   setShowLiveZaps: (enabled: boolean) => void
+  setShowTopZappers: (enabled: boolean) => void
   setShowBlockClock: (show: boolean) => void
   setShowGlobalAudio: (enabled: boolean) => void
   setShowBookmarksNav: (enabled: boolean) => void
@@ -648,6 +650,7 @@ interface PersistedSettings {
   liveBarExpanded: boolean
   feedViewMode: FeedViewMode
   showLiveZaps: boolean
+  showTopZappers: boolean
   showBlockClock: boolean
   showGlobalAudio: boolean
   showBookmarksNav: boolean
@@ -767,6 +770,7 @@ function loadInitial(): PersistedSettings & {
     liveBarExpanded: true,
     feedViewMode: 'list',
     showLiveZaps: false,
+    showTopZappers: true,
     showBlockClock: true,
     showGlobalAudio: true,
     showBookmarksNav: false,
@@ -1173,6 +1177,7 @@ function persist(state: SettingsState) {
     liveBarExpanded: state.liveBarExpanded,
     feedViewMode: state.feedViewMode,
     showLiveZaps: state.showLiveZaps,
+    showTopZappers: state.showTopZappers,
     showBlockClock: state.showBlockClock,
     showGlobalAudio: state.showGlobalAudio,
     showBookmarksNav: state.showBookmarksNav,
@@ -2016,6 +2021,9 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   setShowLiveZaps: (showLiveZaps) => {
     set({ showLiveZaps })
     persist(get())
+  },
+  setShowTopZappers: (showTopZappers) => {
+    set({ showTopZappers })
   },
   setShowBlockClock: (showBlockClock) => {
     set({ showBlockClock })

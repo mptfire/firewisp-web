@@ -635,6 +635,7 @@ export function LiveStreamPage() {
   const companionActivity = liveCompanionActivity || companion?.activity || null
 
   const mutedPubkeys = useSettingsStore((s) => s.mutedPubkeys)
+  const showTopZappers = useSettingsStore((s) => s.showTopZappers)
   const mutedWords = useSettingsStore((s) => s.mutedWords)
   const privateMutedPubkeys = useSettingsStore((s) => s.privateMutedPubkeys)
   const privateMutedWords = useSettingsStore((s) => s.privateMutedWords)
@@ -1982,9 +1983,11 @@ export function LiveStreamPage() {
         </div>
 
         {/* Mobile Top Zappers (desktop shows Top Zappers in the left sidebar column) */}
-        <div className="md:hidden">
-          <StreamTopZappersCard compact />
-        </div>
+        {showTopZappers && (
+          <div className="md:hidden">
+            <StreamTopZappersCard compact />
+          </div>
+        )}
 
         {/* Reveal other live streams (hidden by default, same carousel as the main page) */}
         <div className="space-y-2">

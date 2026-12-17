@@ -588,6 +588,7 @@ export function SettingsPage() {
     settings.showListeningNowStrip,
     settings.showBookmarksNav,
     settings.showLiveZaps,
+    settings.showTopZappers,
     settings.showGlobalAudio,
     settings.showBlockClock,
     settings.mobileDataSaving,
@@ -820,6 +821,23 @@ export function SettingsPage() {
             type="checkbox"
             checked={settings.showLiveZaps}
             onChange={(e) => settings.setShowLiveZaps(e.target.checked)}
+            className="accent-fw-primary"
+          />
+        </label>
+
+        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
+          <div>
+            <div className="font-medium text-fw-text">Show Top Zappers / Top Scrappers card on live streams</div>
+            <div className="text-fw-muted">
+              Shows the leaderboard card (Lightning zaps + ℈ Scruple Scraps) in the live-stream sidebar and on the mobile stream page.
+            </div>
+          </div>
+          <input
+            id="fw-setting-show-top-zappers"
+            name="setting-show-top-zappers"
+            type="checkbox"
+            checked={settings.showTopZappers}
+            onChange={(e) => settings.setShowTopZappers(e.target.checked)}
             className="accent-fw-primary"
           />
         </label>
