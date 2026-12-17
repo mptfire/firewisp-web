@@ -55,6 +55,51 @@ export interface LiveChatMessage {
   replyToId?: string
   isZapAnnouncement?: boolean
   zapAmountSats?: number
+  /** kind:9323 Scruple Layer 1 Scrap receipt announcement for this stream (a-tagged). */
+  isScrapAnnouncement?: boolean
+  /** Scrap amount in grains (base-10 string, BigInt-safe). */
+  scrapAmountGrains?: string
+  /** Scrap transaction id (64-char hex) for the explorer link. */
+  scrapTxid?: string
+}
+
+interface ScrapAnnouncementInfo {
+  senderPubkey: string
+  amountGrains: string
+  txid: string
+  vout: number
+}
+
+/** Parse a kind:9323 Scrap receipt for the chat alert (signed events are verified by the pool). */
+function parseScrapAnnouncement(ev: Event): ScrapAnnouncementInfo | null {
+  if (!ev || ev.kind !== 9323 || !Array.isArray(ev.tags)) return null
+  const get = (name: string): string | undefined => ev.tags.find((t) => t[0] === name)?.[1]
+  const txid = (get('txid') ?? '').toLowerCase()
+  const voutRaw = get('vout') ?? ''
+  const amount = get('amount') ?? ''
+  if (!/^[0-9a-f]{64}$/.test(txid)) return null
+  if (!/^\d+$/.test(voutRaw)) return null
+  if (!/^\d+$/.test(amount)) return null
+  return {
+    senderPubkey: String(ev.pubkey || '').toLowerCase(),
+    amountGrains: amount,
+    txid,
+    vout: Number(voutRaw),
+  }
+}
+
+function scrapAnnouncementMessage(ev: Event, info: ScrapAnnouncementInfo): LiveChatMessage {
+  return {
+    id: `scrap-${ev.id}`,
+    senderPubkey: info.senderPubkey,
+    content: ev.content || '',
+    tags: ev.tags || [],
+    createdAt: ev.created_at,
+    blockHeight: extractEventBlockHeight(ev),
+    isScrapAnnouncement: true,
+    scrapAmountGrains: info.amountGrains,
+    scrapTxid: info.txid,
+  }
 }
 
 export interface LiveStreamEntry {
@@ -1172,6 +1217,15 @@ export const useLiveStore = create<LiveState>((set, get) => ({
                   isZapAnnouncement: true,
                   zapAmountSats: info.sats,
                 })
+              } else if (ev.kind === 9323) {
+                // kind:9323 L1 Scrap receipt on this stream's `a` coordinate → Scrap alert in chat.
+                const scrapKey = `scrap-${ev.id}`
+                if (seenIds.has(scrapKey)) continue
+                const scrapInfo = parseScrapAnnouncement(ev)
+                if (!scrapInfo) continue
+                seenIds.add(scrapKey)
+                queueProfile(scrapInfo.senderPubkey)
+                newMessages.push(scrapAnnouncementMessage(ev, scrapInfo))
               }
             }
 
@@ -1290,7 +1344,7 @@ export const useLiveStore = create<LiveState>((set, get) => ({
       const queries: Array<Promise<Event[]>> = [
         nostrPool.query(
           relays,
-          { kinds: [KIND_LIVE_CHAT_MESSAGE, 9735], '#a': [aTag], until: oldestTs - 1, limit: 150 },
+          { kinds: [KIND_LIVE_CHAT_MESSAGE, 9735, 9323], '#a': [aTag], until: oldestTs - 1, limit: 150 },
           4000,
         ),
       ]
@@ -1351,6 +1405,11 @@ export const useLiveStore = create<LiveState>((set, get) => ({
             isZapAnnouncement: true,
             zapAmountSats: info.sats,
           })
+        } else if (ev.kind === 9323) {
+          const scrapInfo = parseScrapAnnouncement(ev)
+          if (!scrapInfo) continue
+          senderPks.add(scrapInfo.senderPubkey)
+          olderMessages.push(scrapAnnouncementMessage(ev, scrapInfo))
         }
       }
 
@@ -1494,6 +1553,14 @@ export const useLiveStore = create<LiveState>((set, get) => ({
             isZapAnnouncement: true,
             zapAmountSats: info.sats,
           })
+        } else if (ev.kind === 9323) {
+          const scrapKey = `scrap-${ev.id}`
+          if (seenIds.has(scrapKey)) continue
+          const scrapInfo = parseScrapAnnouncement(ev)
+          if (!scrapInfo) continue
+          seenIds.add(scrapKey)
+          queueProfile(scrapInfo.senderPubkey)
+          added.push(scrapAnnouncementMessage(ev, scrapInfo))
         }
       }
       if (added.length === 0) return

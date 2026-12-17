@@ -44,6 +44,8 @@ import { containsNsecSecret, NSEC_BLOCK_MESSAGE } from '../lib/nostr/nsecGuard'
 import { sanitizePublicHttpsUrl } from '../lib/sanitize'
 import { useAuthStore } from '../lib/store/useAuthStore'
 import { useLiveStore, type LiveChatMessage, type MiniPlayerStream } from '../lib/store/useLiveStore'
+import { fmtGrainsK } from '../lib/store/useScrapStore'
+import { formatXsl } from '../lib/nostr/swc-core/index'
 import { useNostrStore } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { BlossomBlobMedia } from './BlossomBlobMedia'
@@ -351,6 +353,60 @@ const MiniChatRow = memo(function MiniChatRow({
       )}
     </>
   )
+
+  if (msg.isScrapAnnouncement) {
+    const grains = msg.scrapAmountGrains || '0'
+    let xsl = ''
+    try {
+      xsl = `${formatXsl(BigInt(grains))} XSL`
+    } catch {
+      xsl = ''
+    }
+    return (
+      <div
+        className="group px-2 py-1 rounded-lg bg-fw-accent-text/10 border border-fw-accent-text/35 text-[11px] leading-snug"
+        data-testid="mini-chat-scrap-alert"
+      >
+        <div className="flex items-center justify-between gap-1.5">
+          <span className="font-semibold text-fw-accent-text flex items-center gap-1 truncate">
+            <span aria-hidden="true" className="text-sm leading-none font-semibold shrink-0">
+              ℈
+            </span>
+            <Link to={`/p/${msg.senderPubkey}`} className="hover:underline truncate">
+              <EmoteText text={senderName} emojiMap={senderEmojiMap} sizeClass="w-3.5 h-3.5 mx-0.5" />
+            </Link>
+            <span className="shrink-0">
+              scrapped {fmtGrainsK(grains)} grains{xsl ? ` (${xsl})` : ''}
+            </span>
+          </span>
+          <div className="flex items-center gap-1 shrink-0">
+            <span className="text-[9px] text-fw-muted">{formatChatTime(msg.createdAt)}</span>
+            {msg.scrapTxid && (
+              <a
+                href={`https://explorer.scruple.money/tx/${msg.scrapTxid}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="View Scrap transaction on Scruple Explorer"
+                aria-label="View Scrap transaction on Scruple Explorer"
+                className="text-[9px] font-semibold text-fw-accent-text hover:underline"
+              >
+                tx ↗
+              </a>
+            )}
+            <button
+              type="button"
+              onClick={() => onReply(msg)}
+              title={`Reply to ${senderName}`}
+              aria-label={`Reply to ${senderName}`}
+              className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 p-0.5 rounded text-fw-muted hover:text-fw-text hover:bg-fw-surface-3 transition cursor-pointer"
+            >
+              <MessageCircle className="w-3 h-3" />
+            </button>
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   if (msg.isZapAnnouncement) {
     const hasRichContent =

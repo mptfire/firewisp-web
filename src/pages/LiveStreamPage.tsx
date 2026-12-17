@@ -61,7 +61,8 @@ import { publishScrapReceipt } from '../lib/nostr/scrupleReceipts'
 import { useAuthStore } from '../lib/store/useAuthStore'
 import { filterUnmutedStreamZappers, useLiveStore, type LiveChatMessage } from '../lib/store/useLiveStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
-import { useScrapStore } from '../lib/store/useScrapStore'
+import { fmtGrainsK, useScrapStore } from '../lib/store/useScrapStore'
+import { formatXsl } from '../lib/nostr/swc-core/index'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { AddToListButton } from '../components/AddToListButton'
 import { Avatar } from '../components/Avatar'
@@ -107,7 +108,7 @@ function ChatMention({ pubkey, bech32 }: { pubkey: string; bech32: string }) {
   )
 }
 
-const ChatBubble = memo(function ChatBubble({
+export const ChatBubble = memo(function ChatBubble({
   msg,
   replyParent,
   myPubkey,
@@ -298,6 +299,83 @@ const ChatBubble = memo(function ChatBubble({
       )}
     </>
   )
+
+  if (msg.isScrapAnnouncement) {
+    const grains = msg.scrapAmountGrains || '0'
+    let xsl = ''
+    try {
+      xsl = `${formatXsl(BigInt(grains))} XSL`
+    } catch {
+      xsl = ''
+    }
+    return (
+      <div
+        className={`group px-3 py-2 rounded-xl bg-fw-accent-text/10 border border-fw-accent-text/35 text-xs ${
+          isMutedMsg ? 'opacity-65' : ''
+        }`}
+        data-testid="live-chat-scrap-alert"
+      >
+        <div className="flex items-center justify-between gap-1.5">
+          <div className="flex items-center gap-1.5 text-fw-accent-text font-semibold min-w-0">
+            <span aria-hidden="true" className="text-base leading-none font-semibold shrink-0">
+              ℈
+            </span>
+            <Link to={`/p/${msg.senderPubkey}`} className="hover:underline truncate">
+              <EmoteText
+                text={name}
+                emojiMap={buildEmojiMapFromRecord(profile?.emojis)}
+                sizeClass="w-3.5 h-3.5 mx-0.5"
+              />
+            </Link>
+            <span className="shrink-0">
+              scrapped {fmtGrainsK(grains)} grains{xsl ? ` (${xsl})` : ''}
+            </span>
+            {isMutedMsg && (
+              <span className="px-1.5 py-0.5 rounded bg-red-500/15 border border-red-500/30 text-[9px] font-semibold text-fw-error-text shrink-0">
+                Muted
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span className="text-[10px] font-normal text-fw-muted">
+              {formatChatTime(msg.createdAt)}
+            </span>
+            {msg.blockHeight != null && (
+              <span
+                className="text-[10px] font-mono tabular-nums text-fw-accent-text/85"
+                title={`Sent at Scruple block height ${msg.blockHeight.toLocaleString()}`}
+              >
+                · {msg.blockHeight.toLocaleString()}
+              </span>
+            )}
+            {msg.scrapTxid && (
+              <a
+                href={`https://explorer.scruple.money/tx/${msg.scrapTxid}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                title="View Scrap transaction on Scruple Explorer"
+                aria-label="View Scrap transaction on Scruple Explorer"
+                className="text-[10px] font-semibold text-fw-accent-text hover:underline"
+              >
+                tx ↗
+              </a>
+            )}
+            <div className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 flex items-center gap-0.5 transition">
+              <button
+                type="button"
+                onClick={() => onReply(msg)}
+                title="Reply"
+                aria-label={`Reply to ${name}`}
+                className="p-1 rounded text-fw-muted hover:text-fw-text hover:bg-fw-surface-3 cursor-pointer"
+              >
+                <MessageCircle className="w-3 h-3" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   if (msg.isZapAnnouncement) {
     const hasRichContent =

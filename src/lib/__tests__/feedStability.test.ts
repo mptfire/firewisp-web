@@ -492,7 +492,7 @@ describe('Part #3.2 — Notifications, LiveStream NIP-53 & Intentional Close (N1
     expect(resyncMetaFilter.kinds).toEqual([30311])
     expect(resyncMetaFilter.since).toBeUndefined()
 
-    expect(resyncChatFilter.kinds).toEqual([1311, 9735])
+    expect(resyncChatFilter.kinds).toEqual([1311, 9735, 9323])
     expect(resyncChatFilter.since).toBe(3_020)
 
     expect(metaUpdates.map((e) => e.id)).toEqual([liveMetaEv.id, endedSkewedMetaEv.id])

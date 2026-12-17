@@ -127,9 +127,9 @@ export function startLiveStreamSubscription(config: StartLiveStreamSubConfig): S
       onclose: (relayUrl) => notifyRelayDrop(domainId, relayUrl),
     })
 
-    // L2: Append-only kind:1311 chat + kind:9735 zaps — 30s overlap window on resync
+    // L2: Append-only kind:1311 chat + kind:9735 zaps + kind:9323 Scrap receipts — 30s overlap on resync
     const chatFilter: Filter = {
-      kinds: [1311, 9735],
+      kinds: [1311, 9735, 9323],
       '#a': [streamCoord],
       limit: isResync ? 100 : 250,
     }
