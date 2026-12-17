@@ -11,6 +11,7 @@ import { useLiveStore } from './lib/store/useLiveStore'
 import { useNostrStore } from './lib/store/useNostrStore'
 import { useSettingsStore } from './lib/store/useSettingsStore'
 import { subscribeSystemThemeChange } from './lib/theme'
+import { invalidateNwcInspectionCache } from './lib/nostr/scrupleSwc'
 import { useWotStore } from './lib/store/useWotStore'
 import { Layout } from './components/Layout'
 import { FeedPage } from './pages/FeedPage'
@@ -106,6 +107,22 @@ function ShareTargetRoute() {
 }
 
 export function App() {
+  // Scrapper Wallet "Pair with FireWisp": the extension pushes a fresh SWC pairing URI from
+  // its content script via same-origin postMessage. Store it with Remember = true so SWC
+  // Scraps work immediately without pasting anything.
+  useEffect(() => {
+    const onScrapperPairing = (ev: MessageEvent) => {
+      if (ev.source !== window || ev.origin !== window.location.origin) return
+      const data = ev.data as { type?: unknown; uri?: unknown } | null
+      if (!data || data.type !== 'fw:set-swc-uri' || typeof data.uri !== 'string') return
+      const uri = data.uri.trim()
+      if (!uri.startsWith('nostr+walletconnect://')) return
+      invalidateNwcInspectionCache(uri)
+      useSettingsStore.getState().setSwcUri(uri, true)
+    }
+    window.addEventListener('message', onScrapperPairing)
+    return () => window.removeEventListener('message', onScrapperPairing)
+  }, [])
   const restoreSession = useAuthStore((s) => s.restoreSession)
   const sessionRestored = useAuthStore((s) => s.sessionRestored)
   const pubkey = useAuthStore((s) => s.pubkey)

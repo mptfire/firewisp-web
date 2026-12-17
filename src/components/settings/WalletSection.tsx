@@ -331,6 +331,10 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
       )}
 
       <h3 className="text-xs font-semibold text-fw-text">Scruple Wallet Connect URI (Scruple L1 — <code>scruple_l1</code>)</h3>
+      <p className="text-[11px] text-fw-accent-text">
+        Tip: click <strong>Pair with FireWisp</strong> in Scrapper Wallet (Home → SWC &amp; sync) while this
+        tab is open — the URI fills in here automatically.
+      </p>
       <p className="text-xs text-fw-muted">
         Optional, separate from the Lightning NWC URI above. Lightning zaps keep using the NWC
         field; Scraps use this SWC URI first, then <code>window.scruple</code> (if the extension is
