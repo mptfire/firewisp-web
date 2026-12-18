@@ -27,7 +27,10 @@ export function isPrimalLnurlProvider(meta: {
 }): boolean {
   if ((meta.nostrPubkey || '').trim().toLowerCase() !== PRIMAL_LNURL_NOSTR_PUBKEY) return false
   try {
-    const host = new URL(meta.callback || '').hostname.toLowerCase()
+    const url = new URL(meta.callback || '')
+    if (url.protocol !== 'https:') return false
+    const host = url.hostname.toLowerCase()
+    // Exact host boundary: primal.net or a subdomain, never 'evilprimal.net'.
     return host === 'primal.net' || host.endsWith('.primal.net')
   } catch {
     return false
@@ -494,6 +497,7 @@ export function verifyZapReceiptEnvelope(
   // them. Keep the hard fail-closed match whenever the provider DID commit to a hash;
   // when it did not, the signer binding (authorizedReceiptPubkey), recipient binding,
   // amount agreement and event signature above remain the anti-forgery guarantees.
+  let primalStaticHashException = false
   if (decoded.descriptionHash && decoded.descriptionHash !== expectedDescHash) {
     // Primal's kind:9735 receipts embed invoices with the same static per-recipient
     // description_hash (verified on live relay receipts). Accept mismatch only when the
@@ -502,6 +506,7 @@ export function verifyZapReceiptEnvelope(
     if (ev.pubkey.toLowerCase() !== PRIMAL_LNURL_NOSTR_PUBKEY) {
       return null
     }
+    primalStaticHashException = true
   }
 
   let senderPubkey: string
@@ -511,6 +516,7 @@ export function verifyZapReceiptEnvelope(
   let descOption: string | undefined
   let descRecipientMatch = false
   let descHasPTag = false
+  let descAmountMsats: number | null = null
 
   try {
     const parsed = JSON.parse(desc) as {
@@ -538,6 +544,7 @@ export function verifyZapReceiptEnvelope(
           if (!Number.isFinite(reqMsats) || reqMsats <= 0 || reqMsats !== decoded.amountMsats) {
             return null
           }
+          descAmountMsats = reqMsats
         } else if (t[0] === 'p' && typeof t[1] === 'string' && isValidHex64(t[1])) {
           descHasPTag = true
           if (expectedRecipient && t[1].trim().toLowerCase() === expectedRecipient) {
@@ -555,6 +562,14 @@ export function verifyZapReceiptEnvelope(
   }
 
   if (expectedRecipient && isValidHex64(expectedRecipient) && descHasPTag && !descRecipientMatch) {
+    return null
+  }
+
+  // When the Primal static description_hash exception is relied on, the hash no longer binds
+  // the invoice to the zap request. Enforce the remaining NIP-57 amount binding explicitly:
+  // the description MUST carry an `amount` tag equal to the invoice's exact msats (checked in
+  // the tag loop above) so the invoice amount cannot differ from the signed request.
+  if (primalStaticHashException && descAmountMsats === null) {
     return null
   }
 

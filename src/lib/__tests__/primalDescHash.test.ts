@@ -74,6 +74,18 @@ describe('Primal static description_hash compatibility (NIP-57 SHOULD vs Primal 
         callback: 'https://primal.net.evil.example/cb',
       }),
     ).toBe(false)
+    expect(
+      isPrimalLnurlProvider({
+        nostrPubkey: PRIMAL_LNURL_NOSTR_PUBKEY,
+        callback: 'https://evilprimal.net/cb',
+      }),
+    ).toBe(false)
+    expect(
+      isPrimalLnurlProvider({
+        nostrPubkey: PRIMAL_LNURL_NOSTR_PUBKEY,
+        callback: 'http://primal.net/lnurlp/x/callback',
+      }),
+    ).toBe(false)
     // Right host, different provider pubkey
     expect(
       isPrimalLnurlProvider({
@@ -206,6 +218,44 @@ describe('Primal static description_hash compatibility (NIP-57 SHOULD vs Primal 
       verifyZapReceiptEnvelope(otherReceipt, {
         expectedRecipientPubkey: recipientPk,
         authorizedReceiptPubkey: otherPk,
+      }),
+    ).toBeNull()
+
+    // Primal exception path still requires the zap request `amount` tag (hash no longer binds
+    // invoice amount): a Primal receipt whose description omits `amount` is rejected.
+    const noAmountZapReq = JSON.stringify({
+      id: '1'.repeat(64),
+      pubkey: 'bb'.repeat(32),
+      created_at: 1_750_000_000,
+      kind: 9734,
+      tags: [
+        ['relays', 'wss://relay.example'],
+        ['p', recipientPk],
+      ],
+      content: '',
+      sig: '2'.repeat(128),
+    })
+    const primalNoAmount = {
+      ...finalizeEvent(
+        {
+          kind: 9735,
+          created_at: 1_750_000_005,
+          tags: [
+            ['p', recipientPk],
+            ['bolt11', encodeBolt11ForTests({ amountMsats: 21_000, descriptionHash: STATIC_PRIMAL_HASH })],
+            ['description', noAmountZapReq],
+          ],
+          content: '',
+        },
+        generateSecretKey(),
+      ),
+      pubkey: PRIMAL_LNURL_NOSTR_PUBKEY,
+    }
+    expect(
+      verifyZapReceiptEnvelope(primalNoAmount, {
+        requireEventSignature: false,
+        expectedRecipientPubkey: recipientPk,
+        authorizedReceiptPubkey: PRIMAL_LNURL_NOSTR_PUBKEY,
       }),
     ).toBeNull()
 
