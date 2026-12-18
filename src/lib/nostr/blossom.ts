@@ -10,6 +10,37 @@ import { isValidHex64, sanitizeBlossomUrl, sanitizePublicHttpsUrl } from '../san
 export const KIND_BLOSSOM_AUTH = 24242
 export const KIND_BLOSSOM_SERVER_LIST = 10063
 
+/** Base time budget for one PUT attempt to a Blossom server (plus a size allowance below). */
+export const BLOSSOM_UPLOAD_ATTEMPT_TIMEOUT_MS = 15_000
+/** Minimum assumed uplink throughput for sizing the per-attempt timeout (200 KB/s ≈ 1.6 Mbps). */
+export const BLOSSOM_UPLOAD_BYTES_PER_SECOND_FLOOR = 200_000
+/** Delay before retrying a transient (network / 5xx) upload failure once. */
+export const BLOSSOM_UPLOAD_RETRY_DELAY_MS = 300
+
+/**
+ * Per-attempt upload timeout: a stalled server is abandoned after 15 s (+ 1 s per 200 KB),
+ * so a 10 MB file gets ~65 s on slow mobile uplinks instead of hanging for minutes.
+ */
+export function blossomUploadAttemptTimeoutMs(byteLength: number): number {
+  const bytes = Math.max(0, Number.isFinite(byteLength) ? byteLength : 0)
+  return BLOSSOM_UPLOAD_ATTEMPT_TIMEOUT_MS + Math.ceil(bytes / BLOSSOM_UPLOAD_BYTES_PER_SECOND_FLOOR) * 1000
+}
+
+/** Servers observed to reject BUD-05 /media (e.g. 404 "not offered" or 401 "invalid action"). */
+const mediaUnsupportedServers = new Set<string>()
+
+export function clearBlossomServerCapabilitiesForTests(): void {
+  mediaUnsupportedServers.clear()
+}
+
+function sleepMs(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+function isTransientHttpStatus(status: number): boolean {
+  return status === 408 || status === 425 || status === 429 || status >= 500
+}
+
 export interface BlossomUploadResult {
   url: string
   sha256: string
@@ -298,8 +329,11 @@ export async function uploadToBlossom(
 
   for (const server of candidates) {
     // Try BUD-05 /media first for images/videos, then fall back to BUD-02 /upload.
+    // Servers already observed to reject /media (e.g. 404 "not offered", 401 "invalid action")
+    // are remembered for the session and go straight to /upload — no repeated dead round-trip.
+    const mediaSupported = !mediaUnsupportedServers.has(server)
     const endpoints: Array<{ path: '/media' | '/upload'; action: 'media' | 'upload' }> =
-      isMediaEndpointEligible
+      isMediaEndpointEligible && mediaSupported
         ? [
             { path: '/media', action: 'media' },
             { path: '/upload', action: 'upload' },
@@ -308,57 +342,90 @@ export async function uploadToBlossom(
 
     const serverHost = formatBlossomHost(server)
     for (const ep of endpoints) {
-      try {
-        onProgress?.({
-          server,
-          host: serverHost,
-          endpoint: ep.path,
-        })
-        const cacheKey = `${server}:${ep.action}`
-        let auth = authHeaderCache.get(cacheKey)
-        if (!auth) {
-          auth = await buildBlossomAuthHeader(signer, ep.action, hash, 'Fire Wisp media upload', serverHost)
-          authHeaderCache.set(cacheKey, auth)
-        }
-        const resp = await fetchImpl(`${server}${ep.path}`, {
-          method: 'PUT',
-          credentials: 'omit',
-          referrerPolicy: 'no-referrer',
-          headers: {
-            Authorization: auth,
-            'Content-Type': effectiveMime || 'application/octet-stream',
-          },
-          body: buffer,
-        })
-        if (!resp.ok) {
-          const reason = resp.headers.get('X-Reason') || resp.statusText || `HTTP ${resp.status}`
-          recordFailure(server, `${server}${ep.path}: ${reason}`)
-          continue
-        }
+      // At most two attempts per endpoint: timeout/4xx never retry; transient 5xx/network retry once.
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const attemptTimeoutMs = blossomUploadAttemptTimeoutMs(buffer.byteLength)
+        try {
+          onProgress?.({
+            server,
+            host: serverHost,
+            endpoint: ep.path,
+          })
+          const cacheKey = `${server}:${ep.action}`
+          let auth = authHeaderCache.get(cacheKey)
+          if (!auth) {
+            auth = await buildBlossomAuthHeader(signer, ep.action, hash, 'Fire Wisp media upload', serverHost)
+            authHeaderCache.set(cacheKey, auth)
+          }
+          const controller = new AbortController()
+          const timeoutId = setTimeout(() => controller.abort(), attemptTimeoutMs)
+          let resp: Response
+          try {
+            resp = await fetchImpl(`${server}${ep.path}`, {
+              method: 'PUT',
+              credentials: 'omit',
+              referrerPolicy: 'no-referrer',
+              headers: {
+                Authorization: auth,
+                'Content-Type': effectiveMime || 'application/octet-stream',
+              },
+              body: buffer,
+              signal: controller.signal,
+            })
+          } finally {
+            clearTimeout(timeoutId)
+          }
+          if (!resp.ok) {
+            let reason = resp.headers.get('X-Reason') || ''
+            if (!reason) {
+              try {
+                const bodyText = (await resp.text()).trim()
+                if (bodyText && bodyText.length <= 200 && !bodyText.startsWith('{')) reason = bodyText
+              } catch {
+                // ignore unreadable error body
+              }
+            }
+            reason = reason || resp.statusText || `HTTP ${resp.status}`
+            if (
+              ep.path === '/media' &&
+              (resp.status === 404 ||
+                resp.status === 405 ||
+                resp.status === 501 ||
+                (resp.status === 401 && /invalid action|bud-?05|media optimi[sz]ation/i.test(reason)))
+            ) {
+              mediaUnsupportedServers.add(server)
+            }
+            recordFailure(server, `${server}${ep.path}: ${reason}`)
+            if (isTransientHttpStatus(resp.status) && attempt === 0) {
+              await sleepMs(BLOSSOM_UPLOAD_RETRY_DELAY_MS)
+              continue
+            }
+            break
+          }
 
-        const data = (await resp.json()) as {
-          url?: string
-          sha256?: string
-          size?: number
-          type?: string
-        }
-        const safeUrl = sanitizePublicHttpsUrl(data.url)
-        if (!safeUrl || !isCompatibleBlossomDescriptorOrigin(safeUrl, server)) {
-          recordFailure(server, `${server} returned an unsafe, cleartext, or mismatched-origin URL`)
-          continue
-        }
+          const data = (await resp.json()) as {
+            url?: string
+            sha256?: string
+            size?: number
+            type?: string
+          }
+          const safeUrl = sanitizePublicHttpsUrl(data.url)
+          if (!safeUrl || !isCompatibleBlossomDescriptorOrigin(safeUrl, server)) {
+            recordFailure(server, `${server} returned an unsafe, cleartext, or mismatched-origin URL`)
+            break
+          }
 
-        // For raw /upload (untransformed), enforce strict SHA-256 descriptor match when returned (fail-closed).
-        // For /media (server-side EXIF stripping / transcoding), validate 64-hex if returned.
-        const returnedHash = (data.sha256 || '').trim().toLowerCase()
-        if (returnedHash && !isValidHex64(returnedHash)) {
-          recordFailure(server, `${server} returned invalid SHA-256 descriptor`)
-          continue
-        }
-        if (ep.path === '/upload' && returnedHash && returnedHash !== hash) {
-          recordFailure(server, `${server} returned mismatched SHA-256 descriptor`)
-          continue
-        }
+          // For raw /upload (untransformed), enforce strict SHA-256 descriptor match when returned (fail-closed).
+          // For /media (server-side EXIF stripping / transcoding), validate 64-hex if returned.
+          const returnedHash = (data.sha256 || '').trim().toLowerCase()
+          if (returnedHash && !isValidHex64(returnedHash)) {
+            recordFailure(server, `${server} returned invalid SHA-256 descriptor`)
+            break
+          }
+          if (ep.path === '/upload' && returnedHash && returnedHash !== hash) {
+            recordFailure(server, `${server} returned mismatched SHA-256 descriptor`)
+            break
+          }
 
         return {
           url: safeUrl,
@@ -382,10 +449,22 @@ export async function uploadToBlossom(
               }
             : {}),
         }
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err)
-        recordFailure(server, `${ep.path}: ${msg}`)
-        lastError = err instanceof Error ? err : new Error(msg)
+        } catch (err) {
+          const isAbort =
+            err instanceof Error && (err.name === 'AbortError' || err.name === 'TimeoutError')
+          const msg = isAbort
+            ? `request timed out after ${Math.round(attemptTimeoutMs / 1000)}s`
+            : err instanceof Error
+              ? err.message
+              : String(err)
+          recordFailure(server, `${ep.path}: ${msg}`)
+          lastError = new Error(`${server}${ep.path}: ${msg}`)
+          if (!isAbort && attempt === 0) {
+            await sleepMs(BLOSSOM_UPLOAD_RETRY_DELAY_MS)
+            continue
+          }
+          break
+        }
       }
     }
   }
