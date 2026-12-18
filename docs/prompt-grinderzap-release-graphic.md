@@ -8,7 +8,7 @@ You are the graphics/art designer for Fire Wisp. Create the **release announceme
   - Example: Bitcoin **$45,100** → **45 sats**; $45,630 → 46 sats (rounded, minimum 1 sat).
 - It then opens the **normal zap confirmation** prefilled with that amount and a note like
   `GrinderZap · Bitcoin $45,100 ÷ 1000 = 45 sats` — you confirm with your usual method (WebLN / NWC / LNQR / external wallet). Nothing is sent until you confirm.
-- Works on any live stream you can zap; the BTC price is fetched from firewisp.de’s own cached `/api/btc-price` feed (updated every minute, no third-party requests from your browser).
+- Works on any live stream you can zap; the BTC price is fetched from firewisp.de’s own `/api/btc-price` feed (on-demand proxy to mempool.space, no third-party requests from your browser).
 - Tagline idea: **“GrinderZap — zap the Bitcoin price ÷ 1000.”**
 
 ## Visual direction — Fire Wisp native palette (do NOT use Scrapper purple)

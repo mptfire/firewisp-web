@@ -2308,13 +2308,7 @@ export const NoteCard = memo(function NoteCard({
                       data-testid="scrap-count"
                       data-scrap-receipts={scrapSummary.count}
                     >
-                      {(() => {
-                        try {
-                          return fmtGrainsK(scrapSummary.totalGrains) || String(scrapSummary.count)
-                        } catch {
-                          return String(scrapSummary.count)
-                        }
-                      })()}
+                      {fmtGrainsK(scrapSummary.totalGrains) || String(scrapSummary.count)}
                     </span>
                   )}
                 </button>

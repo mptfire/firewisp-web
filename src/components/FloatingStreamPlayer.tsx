@@ -364,6 +364,7 @@ const MiniChatRow = memo(function MiniChatRow({
       <div
         className="group px-2 py-1 rounded-lg bg-fw-accent-text/10 border border-fw-accent-text/35 text-[11px] leading-snug"
         data-testid="mini-chat-scrap-alert"
+        title="Scrap receipt from a public kind:9323 announcement — not yet verified on-chain"
       >
         <div className="flex items-center justify-between gap-1.5">
           <span className="font-semibold text-fw-accent-text flex items-center gap-1 truncate">

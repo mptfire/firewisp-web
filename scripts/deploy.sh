@@ -54,29 +54,32 @@ fi
 HEAD_COMMIT="$(git -C "$REPO_ROOT" rev-parse HEAD)"
 printf '%s\n' "$HEAD_COMMIT" > "$REPO_ROOT/dist/build-commit.txt"
 
-printf -v SSH_KEY_Q '%q' "$SSH_KEY"
-SSH_OPTS="-i $SSH_KEY_Q -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
+SSH_OPTS=(-i "$SSH_KEY" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes)
+# rsync's -e takes a single shell-words string; %q keeps key paths with spaces safe.
+printf -v RSYNC_SSH '%q ' ssh "${SSH_OPTS[@]}"
+RSYNC_SSH="${RSYNC_SSH% }"
 
 REMOTE_HOST="${REMOTE_TARGET%%:*}"
 REMOTE_PATH="${REMOTE_TARGET#*:}"
 REMOTE_PATH="${REMOTE_PATH%/}"
+printf -v REMOTE_ASSETS_Q '%q' "$REMOTE_PATH/assets"
 
 # --- Zero-disruption sync (docs/deployment-guide.md §4) --------------------
 # 1) Upload NEW hashed assets FIRST, with no --delete, so chunks referenced by
 #    already-open tabs stay reachable until their tab reloads.
-rsync -a --delay-updates -e "ssh $SSH_OPTS" \
+rsync -a --delay-updates -e "$RSYNC_SSH" \
   "$REPO_ROOT/dist/assets/" "$REMOTE_HOST:$REMOTE_PATH/assets/"
 
 # 2) Swap index.html + top-level static files atomically, preserving sibling
 #    apps (advent/, sites/), .well-known/ and the assets/ tree handled above.
 rsync -av --delete-delay --delay-updates \
   --exclude='assets/' --exclude='.well-known/' --exclude='advent/' --exclude='sites/' --exclude='models/' \
-  -e "ssh $SSH_OPTS" \
+  -e "$RSYNC_SSH" \
   "$REPO_ROOT/dist/" "$REMOTE_HOST:$REMOTE_PATH/"
 
 # 3) Prune stale hashed assets once they are older than 48h (grace window for
 #    open tabs; the vite:preloadError listener covers anything older).
-ssh $SSH_OPTS "$REMOTE_HOST" "find '$REMOTE_PATH/assets' -type f -mtime +2 -delete"
+ssh "${SSH_OPTS[@]}" "$REMOTE_HOST" "find -P $REMOTE_ASSETS_Q -maxdepth 1 -type f -mtime +2 -delete"
 
 echo "=== Live headers ==="
 LIVE_HEADERS="$(curl -fsSI "$SITE_URL/")"

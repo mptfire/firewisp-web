@@ -30,8 +30,6 @@ export function fmtGrainsK(totalGrains: string): string {
   try {
     const g = BigInt(totalGrains || '0');
     if (g <= 0n) return '';
-    const k = g / 1000n;
-    const rem = g % 1000n;
     if (g < 1000n) return g.toString(10);
     const oneDec = (n: bigint, d: bigint) => {
       const whole = n / d;

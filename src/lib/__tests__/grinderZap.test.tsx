@@ -69,6 +69,18 @@ describe('GrinderZap — BTC price ÷ 1000 math + price helper', () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ usd: 'nope' }) })))
     expect(await getBtcUsdPrice()).toBeNull()
   })
+
+  it('getBtcUsdPrice passes an AbortSignal timeout and returns null on AbortError', async () => {
+    const fetchMock = vi.fn(async (_input: unknown, init?: RequestInit) => {
+      expect(init?.signal).toBeInstanceOf(AbortSignal)
+      const err = new Error('The operation was aborted')
+      err.name = 'AbortError'
+      throw err
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    expect(await getBtcUsdPrice()).toBeNull()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('GrinderZap — StreamZapBar button + confirm flow', () => {
@@ -176,6 +188,39 @@ describe('GrinderZap — StreamZapBar button + confirm flow', () => {
     })
     expect(container.textContent).toContain('Bitcoin price unavailable')
     expect(document.body.querySelector('[data-testid="zap-amount-note"]')).toBeNull()
+  })
+
+  it('GrinderZap stays enabled when the sats input is empty and still prefills the computed amount', async () => {
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+
+    await act(async () => {
+      root?.render(
+        <StreamZapBar
+          recipientPubkey={'a'.repeat(64)}
+          recipientName="Studio"
+          lud16="studio@example.com"
+        />,
+      )
+    })
+    const input = container.querySelector<HTMLInputElement>('input[inputmode="numeric"]')
+    expect(input).not.toBeNull()
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set
+      setter?.call(input, '')
+      input!.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(input!.value).toBe('')
+    const gz = container.querySelector<HTMLButtonElement>('[data-testid="grinder-zap-button"]')
+    expect(gz?.disabled).toBe(false)
+
+    await act(async () => {
+      gz!.click()
+      await new Promise((r) => setTimeout(r, 0))
+    })
+    const note = document.body.querySelector('[data-testid="zap-amount-note"]')
+    expect(note?.textContent).toContain('45 sats')
   })
 
   it('ZapModal accepts initialAmountSats + amountNote', async () => {

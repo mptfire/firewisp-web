@@ -2024,6 +2024,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   },
   setShowTopZappers: (showTopZappers) => {
     set({ showTopZappers })
+    persist(get())
   },
   setShowBlockClock: (showBlockClock) => {
     set({ showBlockClock })

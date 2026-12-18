@@ -62,6 +62,8 @@ export interface LiveChatMessage {
   scrapAmountGrains?: string
   /** Scrap transaction id (64-char hex) for the explorer link. */
   scrapTxid?: string
+  /** Output index of the Scrap (paired with scrapTxid for (txid, vout) deduplication). */
+  scrapVout?: number
 }
 
 interface ScrapAnnouncementInfo {
@@ -71,28 +73,88 @@ interface ScrapAnnouncementInfo {
   vout: number
 }
 
-/** Parse a kind:9323 Scrap receipt for the chat alert (signed events are verified by the pool). */
-/** Cross-posted kind:1311 chat line for a Scrap memo (tagged by Fire Wisp's own Scrap send).
- *  Fire Wisp hides it in chat because the native kind:9323 Scrap alert already carries the memo;
- *  other NIP-53 clients ignore the tag and show this as the text they can read. */
-function isScrapCrossPostChat(ev: Event): boolean {
-  return Array.isArray(ev.tags) && ev.tags.some((t) => t[0] === 'scrap-alert' && t[1] === '1')
+/** Time window (seconds) within which a tagged kind:1311 cross-post is matched to its author's kind:9323 receipt. */
+const SCRAP_CROSS_POST_WINDOW_SEC = 300
+const MAX_SCRAP_VOUT = 999_999
+
+export function scrapOutpointKey(txid: string, vout: number): string {
+  return `${txid.toLowerCase()}:${vout}`
 }
 
-function parseScrapAnnouncement(ev: Event): ScrapAnnouncementInfo | null {
+function scrapOutpointsFromMessages(messages: ReadonlyArray<LiveChatMessage>): Set<string> {
+  const out = new Set<string>()
+  for (const m of messages) {
+    if (m.isScrapAnnouncement && m.scrapTxid && typeof m.scrapVout === 'number') {
+      out.add(scrapOutpointKey(m.scrapTxid, m.scrapVout))
+    }
+  }
+  return out
+}
+
+function addScrapReceiptTime(map: Map<string, number[]>, pubkey: string, createdAt: number): void {
+  const pk = pubkey.trim().toLowerCase()
+  if (!pk) return
+  const times = map.get(pk)
+  if (times) times.push(createdAt)
+  else map.set(pk, [createdAt])
+}
+
+function scrapReceiptTimesFromMessages(messages: ReadonlyArray<LiveChatMessage>): Map<string, number[]> {
+  const map = new Map<string, number[]>()
+  for (const m of messages) {
+    if (m.isScrapAnnouncement) addScrapReceiptTime(map, m.senderPubkey, m.createdAt)
+  }
+  return map
+}
+
+function addScrapReceiptTimesFromEvents(map: Map<string, number[]>, events: ReadonlyArray<Event>): void {
+  for (const ev of events) {
+    if (!ev || ev.kind !== 9323) continue
+    const info = parseScrapAnnouncement(ev)
+    if (info) addScrapReceiptTime(map, info.senderPubkey, ev.created_at)
+  }
+}
+
+/**
+ * Cross-posted kind:1311 chat line for a Scrap memo (tagged by Fire Wisp's own Scrap send).
+ * Fire Wisp hides it in chat because the native kind:9323 Scrap alert already carries the memo;
+ * other NIP-53 clients ignore the tag and show this as the text they can read.
+ * Only hidden when the SAME author has a verified kind:9323 receipt nearby for this stream, so a
+ * third party cannot use the tag to hide unrelated chat messages.
+ */
+function isScrapCrossPostChat(ev: Event, receiptTimes: Map<string, number[]>): boolean {
+  if (!Array.isArray(ev.tags) || !ev.tags.some((t) => t[0] === 'scrap-alert' && t[1] === '1')) {
+    return false
+  }
+  const pk = String(ev.pubkey || '').toLowerCase()
+  const times = receiptTimes.get(pk)
+  if (!times || times.length === 0) return false
+  const ts = Number(ev.created_at)
+  if (!Number.isFinite(ts)) return false
+  return times.some((t) => Math.abs(t - ts) <= SCRAP_CROSS_POST_WINDOW_SEC)
+}
+
+/** Parse and bounds-check a kind:9323 Scrap receipt (signed events are verified by the pool). */
+export function parseScrapAnnouncement(ev: Event): ScrapAnnouncementInfo | null {
   if (!ev || ev.kind !== 9323 || !Array.isArray(ev.tags)) return null
   const get = (name: string): string | undefined => ev.tags.find((t) => t[0] === name)?.[1]
   const txid = (get('txid') ?? '').toLowerCase()
   const voutRaw = get('vout') ?? ''
   const amount = get('amount') ?? ''
   if (!/^[0-9a-f]{64}$/.test(txid)) return null
-  if (!/^\d+$/.test(voutRaw)) return null
-  if (!/^\d+$/.test(amount)) return null
+  if (!/^\d{1,6}$/.test(voutRaw)) return null
+  if (!/^[1-9]\d{0,18}$/.test(amount)) return null
+  const hasPayto = ev.tags.some(
+    (t) => t[0] === 'payto' && t[1] === 'scruple' && typeof t[2] === 'string' && t[2].trim().length > 0,
+  )
+  if (!hasPayto) return null
+  const vout = Number(voutRaw)
+  if (!Number.isInteger(vout) || vout < 0 || vout > MAX_SCRAP_VOUT) return null
   return {
     senderPubkey: String(ev.pubkey || '').toLowerCase(),
     amountGrains: amount,
     txid,
-    vout: Number(voutRaw),
+    vout,
   }
 }
 
@@ -107,7 +169,55 @@ function scrapAnnouncementMessage(ev: Event, info: ScrapAnnouncementInfo): LiveC
     isScrapAnnouncement: true,
     scrapAmountGrains: info.amountGrains,
     scrapTxid: info.txid,
+    scrapVout: info.vout,
   }
+}
+
+interface ScrapAggregateEvent {
+  id: string
+  senderPubkey: string
+  grains: string
+  createdAt: number
+}
+
+/** Merge fresh Scrap receipts into the stream's BigInt grain totals + per-sender leaderboard. */
+export function mergeScrapAggregates(
+  prevTotalGrains: string,
+  prevZappers: Record<string, StreamScrapZapperSummary>,
+  freshScraps: ReadonlyArray<ScrapAggregateEvent>,
+): { totalGrains: string; zappers: Record<string, StreamScrapZapperSummary> } {
+  if (freshScraps.length === 0) return { totalGrains: prevTotalGrains, zappers: prevZappers }
+  const zappers = { ...prevZappers }
+  let totalBig: bigint
+  try {
+    totalBig = BigInt(prevTotalGrains || '0')
+  } catch {
+    totalBig = 0n
+  }
+  for (const sc of freshScraps) {
+    let g: bigint
+    try {
+      g = BigInt(sc.grains || '0')
+    } catch {
+      continue
+    }
+    if (g <= 0n) continue
+    totalBig += g
+    const prev = zappers[sc.senderPubkey]
+    let prevGrains = 0n
+    try {
+      prevGrains = BigInt(prev?.totalGrains || '0')
+    } catch {
+      prevGrains = 0n
+    }
+    zappers[sc.senderPubkey] = {
+      pubkey: sc.senderPubkey,
+      totalGrains: (prevGrains + g).toString(10),
+      scrapCount: (prev?.scrapCount || 0) + 1,
+      lastScrapAt: Math.max(prev?.lastScrapAt || 0, sc.createdAt),
+    }
+  }
+  return { totalGrains: totalBig.toString(10), zappers }
 }
 
 export interface LiveStreamEntry {
@@ -1211,10 +1321,14 @@ export const useLiveStore = create<LiveState>((set, get) => ({
             const newMessages: LiveChatMessage[] = []
             const zapEvents: Array<{ id: string; senderPubkey: string; sats: number; createdAt: number }> = []
             const scrapEvents: Array<{ id: string; senderPubkey: string; grains: string; createdAt: number }> = []
+            const existingMessages = get().currentChatMessages
+            const scrapReceiptTimes = scrapReceiptTimesFromMessages(existingMessages)
+            addScrapReceiptTimesFromEvents(scrapReceiptTimes, batch)
+            const seenScrapOutpoints = scrapOutpointsFromMessages(existingMessages)
 
             for (const ev of batch) {
               if (ev.kind === KIND_LIVE_CHAT_MESSAGE) {
-                if (isScrapCrossPostChat(ev)) continue
+                if (isScrapCrossPostChat(ev, scrapReceiptTimes)) continue
                 if (seenIds.has(ev.id)) continue
                 seenIds.add(ev.id)
                 const replyToId = ev.tags.find(
@@ -1260,6 +1374,9 @@ export const useLiveStore = create<LiveState>((set, get) => ({
                 if (seenIds.has(scrapKey)) continue
                 const scrapInfo = parseScrapAnnouncement(ev)
                 if (!scrapInfo) continue
+                const outpoint = scrapOutpointKey(scrapInfo.txid, scrapInfo.vout)
+                if (seenScrapOutpoints.has(outpoint)) continue
+                seenScrapOutpoints.add(outpoint)
                 seenIds.add(scrapKey)
                 queueProfile(scrapInfo.senderPubkey)
                 newMessages.push(scrapAnnouncementMessage(ev, scrapInfo))
@@ -1302,31 +1419,18 @@ export const useLiveStore = create<LiveState>((set, get) => ({
               }
 
               const freshScraps = scrapEvents.filter((x) => !existingSet.has(x.id))
-              let nextScrapTotal = s.streamScrapTotalGrains
-              let nextScrapZappers = s.streamScrapZappers
-              if (freshScraps.length > 0) {
-                nextScrapZappers = { ...s.streamScrapZappers }
-                let totalBig = BigInt(s.streamScrapTotalGrains || '0')
-                for (const sc of freshScraps) {
-                  const g = BigInt(sc.grains || '0')
-                  totalBig += g
-                  const prev = nextScrapZappers[sc.senderPubkey]
-                  nextScrapZappers[sc.senderPubkey] = {
-                    pubkey: sc.senderPubkey,
-                    totalGrains: (BigInt(prev?.totalGrains || '0') + g).toString(10),
-                    scrapCount: (prev?.scrapCount || 0) + 1,
-                    lastScrapAt: Math.max(prev?.lastScrapAt || 0, sc.createdAt),
-                  }
-                }
-                nextScrapTotal = totalBig.toString(10)
-              }
+              const mergedScraps = mergeScrapAggregates(
+                s.streamScrapTotalGrains,
+                s.streamScrapZappers,
+                freshScraps,
+              )
 
               return {
                 currentChatMessages: nextMessages,
                 streamZapTotal: nextZapTotal,
                 streamZappers: nextZappers,
-                streamScrapTotalGrains: nextScrapTotal,
-                streamScrapZappers: nextScrapZappers,
+                streamScrapTotalGrains: mergedScraps.totalGrains,
+                streamScrapZappers: mergedScraps.zappers,
               }
             })
           },
@@ -1432,13 +1536,18 @@ export const useLiveStore = create<LiveState>((set, get) => ({
       const olderScraps: Array<{ id: string; senderPubkey: string; grains: string; createdAt: number }> = []
       const seenBatch = new Set<string>()
       const senderPks = new Set<string>()
+      const flatBatch = batches.flat()
+      const existingMessagesForOlder = get().currentChatMessages
+      const scrapReceiptTimes = scrapReceiptTimesFromMessages(existingMessagesForOlder)
+      addScrapReceiptTimesFromEvents(scrapReceiptTimes, flatBatch)
+      const seenScrapOutpoints = scrapOutpointsFromMessages(existingMessagesForOlder)
 
-      for (const ev of batches.flat()) {
+      for (const ev of flatBatch) {
         if (!ev || seenBatch.has(ev.id)) continue
         seenBatch.add(ev.id)
         if (ns.isEventDeleted(ev)) continue
         if (ev.kind === KIND_LIVE_CHAT_MESSAGE) {
-          if (isScrapCrossPostChat(ev)) continue
+          if (isScrapCrossPostChat(ev, scrapReceiptTimes)) continue
           const replyToId = ev.tags.find(
             (t) => t[0] === 'e' && t[1] && (!t[3] || t[3] === 'reply'),
           )?.[1]
@@ -1477,6 +1586,9 @@ export const useLiveStore = create<LiveState>((set, get) => ({
         } else if (ev.kind === 9323) {
           const scrapInfo = parseScrapAnnouncement(ev)
           if (!scrapInfo) continue
+          const outpoint = scrapOutpointKey(scrapInfo.txid, scrapInfo.vout)
+          if (seenScrapOutpoints.has(outpoint)) continue
+          seenScrapOutpoints.add(outpoint)
           senderPks.add(scrapInfo.senderPubkey)
           olderMessages.push(scrapAnnouncementMessage(ev, scrapInfo))
           olderScraps.push({
@@ -1519,30 +1631,17 @@ export const useLiveStore = create<LiveState>((set, get) => ({
           }
         }
         const freshScraps = olderScraps.filter((x) => !existingSet.has(x.id))
-        let nextScrapTotal = s.streamScrapTotalGrains
-        let nextScrapZappers = s.streamScrapZappers
-        if (freshScraps.length > 0) {
-          nextScrapZappers = { ...s.streamScrapZappers }
-          let totalBig = BigInt(s.streamScrapTotalGrains || '0')
-          for (const sc of freshScraps) {
-            const g = BigInt(sc.grains || '0')
-            totalBig += g
-            const prev = nextScrapZappers[sc.senderPubkey]
-            nextScrapZappers[sc.senderPubkey] = {
-              pubkey: sc.senderPubkey,
-              totalGrains: (BigInt(prev?.totalGrains || '0') + g).toString(10),
-              scrapCount: (prev?.scrapCount || 0) + 1,
-              lastScrapAt: Math.max(prev?.lastScrapAt || 0, sc.createdAt),
-            }
-          }
-          nextScrapTotal = totalBig.toString(10)
-        }
+        const mergedScraps = mergeScrapAggregates(
+          s.streamScrapTotalGrains,
+          s.streamScrapZappers,
+          freshScraps,
+        )
         return {
           currentChatMessages: merged,
           streamZapTotal: nextTotal,
           streamZappers: nextZappers,
-          streamScrapTotalGrains: nextScrapTotal,
-          streamScrapZappers: nextScrapZappers,
+          streamScrapTotalGrains: mergedScraps.totalGrains,
+          streamScrapZappers: mergedScraps.zappers,
           loadingOlderChat: false,
         }
       })
@@ -1614,9 +1713,13 @@ export const useLiveStore = create<LiveState>((set, get) => ({
     const ingestBatch = (batch: Event[]) => {
       if (!active || batch.length === 0) return
       const added: LiveChatMessage[] = []
+      const existingMini = get().miniChatByATag[aTag] || []
+      const scrapReceiptTimes = scrapReceiptTimesFromMessages(existingMini)
+      addScrapReceiptTimesFromEvents(scrapReceiptTimes, batch)
+      const seenScrapOutpoints = scrapOutpointsFromMessages(existingMini)
       for (const ev of batch) {
         if (ev.kind === KIND_LIVE_CHAT_MESSAGE) {
-          if (isScrapCrossPostChat(ev)) continue
+          if (isScrapCrossPostChat(ev, scrapReceiptTimes)) continue
           if (seenIds.has(ev.id)) continue
           seenIds.add(ev.id)
           const replyToId = ev.tags.find(
@@ -1655,6 +1758,9 @@ export const useLiveStore = create<LiveState>((set, get) => ({
           if (seenIds.has(scrapKey)) continue
           const scrapInfo = parseScrapAnnouncement(ev)
           if (!scrapInfo) continue
+          const outpoint = scrapOutpointKey(scrapInfo.txid, scrapInfo.vout)
+          if (seenScrapOutpoints.has(outpoint)) continue
+          seenScrapOutpoints.add(outpoint)
           seenIds.add(scrapKey)
           queueProfile(scrapInfo.senderPubkey)
           added.push(scrapAnnouncementMessage(ev, scrapInfo))

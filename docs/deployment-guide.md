@@ -130,7 +130,7 @@ curl -sI https://firewisp.de/models/esen/vocab.esen.spm.gz | grep -iE 'http/|con
 curl -sI https://firewisp.de/advent/ | head -n 5
 curl -sI https://firewisp.de/emotes/gg.png | grep -iE 'http/|content-type'
 
-# 5. GrinderZap price cache (same-origin JSON, refreshed by cron every minute)
+# 5. GrinderZap price (on-demand Caddy proxy to mempool.space, no cron/cache)
 curl -s https://firewisp.de/api/btc-price   # → {"time":…,"USD":45460,…} (on-demand Caddy proxy to mempool.space)
 ```
 

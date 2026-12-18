@@ -115,6 +115,13 @@ export function StreamTopZappersCard({ compact = false }: { compact?: boolean })
               ℈
             </span>
             Top Scrappers
+            <span
+              data-testid="top-scrappers-unverified"
+              className="px-1 py-0.5 rounded bg-fw-surface-2 border border-fw-outline-variant text-[9px] font-medium normal-case tracking-normal text-fw-muted"
+              title="Totals come from public kind:9323 Scrap receipts and are not yet verified on-chain"
+            >
+              unverified
+            </span>
           </span>
           {visibleScrapTotalGrains !== '0' && (
             <span

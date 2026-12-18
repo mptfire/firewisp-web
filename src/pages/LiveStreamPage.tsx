@@ -312,6 +312,7 @@ export const ChatBubble = memo(function ChatBubble({
           isMutedMsg ? 'opacity-65' : ''
         }`}
         data-testid="live-chat-scrap-alert"
+        title="Scrap receipt from a public kind:9323 announcement — not yet verified on-chain"
       >
         <div className="flex items-center justify-between gap-1.5">
           <div className="flex items-center gap-1.5 text-fw-accent-text font-semibold min-w-0">

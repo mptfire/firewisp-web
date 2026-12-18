@@ -367,13 +367,7 @@ export function StreamZapBar({
         <span aria-hidden="true" className="text-base leading-none font-semibold">℈</span>
         {scrapCount > 0 && (
           <span className="tabular-nums text-[11px] font-semibold" data-testid="stream-scrap-count">
-            {(() => {
-              try {
-                return fmtGrainsK(scrapTotalGrains ?? '0') || String(scrapCount)
-              } catch {
-                return String(scrapCount)
-              }
-            })()}
+            {fmtGrainsK(scrapTotalGrains ?? '0') || String(scrapCount)}
           </span>
         )}
       </button>

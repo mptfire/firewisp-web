@@ -32,11 +32,13 @@ if ('serviceWorker' in navigator && window.location.protocol === 'https:') {
 
 // Zero-disruption deploys: a tab left open past the 48h asset-prune window must
 // reload cleanly once instead of crashing when a lazy chunk 404s after a deploy.
+const CHUNK_RELOAD_KEY = 'fw_chunk_reload'
+const CHUNK_RELOAD_WINDOW_MS = 60_000
 window.addEventListener('vite:preloadError', () => {
-  const key = 'fw_chunk_reload'
   try {
-    if (!sessionStorage.getItem(key)) {
-      sessionStorage.setItem(key, '1')
+    const lastReload = Number(sessionStorage.getItem(CHUNK_RELOAD_KEY) || '0')
+    if (!Number.isFinite(lastReload) || Date.now() - lastReload > CHUNK_RELOAD_WINDOW_MS) {
+      sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()))
       window.location.reload()
     }
   } catch {
