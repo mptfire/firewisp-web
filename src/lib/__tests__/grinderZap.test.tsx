@@ -71,6 +71,33 @@ describe('GrinderZap — BTC price ÷ 1000 math + price helper', () => {
     expect(await getBtcUsdPrice()).toBeNull()
   })
 
+  it('getBtcUsdPrice retries once on a transient network/HTTP failure', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ USD: 45100 }) })
+    vi.stubGlobal('fetch', fetchMock)
+    expect(await getBtcUsdPrice()).toBe(45100)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('getBtcUsdPrice still works when AbortSignal.timeout is unavailable (older browsers)', async () => {
+    const originalTimeout = AbortSignal.timeout
+    // Simulate older Safari/Firefox where AbortSignal.timeout is undefined
+    ;(AbortSignal as unknown as { timeout?: unknown }).timeout = undefined
+    const fetchMock = vi.fn(async (_input: unknown, init?: RequestInit) => {
+      expect(init?.signal).toBeInstanceOf(AbortSignal)
+      return { ok: true, json: async () => ({ USD: 45200 }) }
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    try {
+      expect(await getBtcUsdPrice()).toBe(45200)
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    } finally {
+      ;(AbortSignal as unknown as { timeout?: unknown }).timeout = originalTimeout
+    }
+  })
+
   it('getBtcUsdPrice passes an AbortSignal timeout and returns null on AbortError', async () => {
     const fetchMock = vi.fn(async (_input: unknown, init?: RequestInit) => {
       expect(init?.signal).toBeInstanceOf(AbortSignal)
@@ -191,7 +218,8 @@ describe('GrinderZap — StreamZapBar button + confirm flow', () => {
     const gz = container.querySelector<HTMLButtonElement>('[data-testid="grinder-zap-button"]')
     await act(async () => {
       gz!.click()
-      await new Promise((r) => setTimeout(r, 0))
+      // getBtcUsdPrice retries a transient HTTP failure once after ~350ms
+      await new Promise((r) => setTimeout(r, 450))
     })
     expect(container.textContent).toContain('Bitcoin price unavailable')
     expect(document.body.querySelector('[data-testid="zap-amount-note"]')).toBeNull()
