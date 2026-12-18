@@ -88,6 +88,8 @@ export function StreamZapBar({
   const scrupleCopyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const backfillTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const targetGenRef = useRef(0)
+  // Synchronous in-flight lock (busyMode state lags a re-render → double click = double zap).
+  const inflightRef = useRef(false)
   const hasWebln = typeof window !== 'undefined' && Boolean(window.webln)
 
   const parsedAmount = parseInt(amountInput, 10)
@@ -163,12 +165,13 @@ export function StreamZapBar({
   }, [scrupleQrOpen, scrupleAddress])
 
   const handleZap = async (mode: 'nwc' | 'webln' | 'external' | 'qr') => {
-    if (!lud16 || busyMode || validAmount < 1) return
+    if (!lud16 || busyMode || inflightRef.current || validAmount < 1) return
     const gen = targetGenRef.current
     const targetName = recipientName
     const zapAmt = validAmount
     setScrupleQrOpen(false)
     setError(null)
+    inflightRef.current = true
     setBusyMode(mode)
     try {
       const pr =
@@ -267,6 +270,7 @@ export function StreamZapBar({
         setError(err instanceof Error ? err.message : String(err))
       }
     } finally {
+      inflightRef.current = false
       if (gen === targetGenRef.current) {
         setBusyMode(null)
       }

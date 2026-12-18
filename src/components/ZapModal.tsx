@@ -115,6 +115,9 @@ export function ZapModal({
   const [copied, setCopied] = useState(false)
 
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // Synchronous in-flight lock: state-based `busy` alone lags a re-render, so a fast
+  // double/triple click could otherwise pay the same zap several times.
+  const inflightRef = useRef(false)
   const hasWebln = typeof window !== 'undefined' && Boolean(window.webln)
   const canCastPollVote = !pollOption || Boolean(signer?.canSign)
 
@@ -178,6 +181,7 @@ export function ZapModal({
   }, [invoice])
 
   const handleGenerateOrPay = async (mode: 'qr' | 'webln' | 'nwc' | 'external') => {
+    if (inflightRef.current) return
     if (amount < 1) return
     if (!canCastPollVote) {
       setError('Sign in with a signing method to cast a verifiable Zap Poll vote.')
@@ -192,6 +196,7 @@ export function ZapModal({
       return
     }
     setError(null)
+    inflightRef.current = true
     setBusy(true)
     try {
       const pr =
@@ -229,6 +234,7 @@ export function ZapModal({
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
+      inflightRef.current = false
       setBusy(false)
     }
   }
