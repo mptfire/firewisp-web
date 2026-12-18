@@ -409,7 +409,7 @@ export function StreamZapBar({
           <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
-              disabled={Boolean(busyMode) || grinderBusy || validAmount < 1}
+              disabled={Boolean(busyMode) || grinderBusy}
               onClick={() => void handleGrinderZap()}
               title="GrinderZap · zap the Bitcoin price ÷ 1000 (e.g. $45,100 → 45 sats)"
               aria-label="GrinderZap — zap Bitcoin price divided by 1000"
