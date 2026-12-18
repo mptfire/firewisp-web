@@ -36,6 +36,7 @@ Public roadmap for the **Fire Wisp** Nostr ecosystem (Web/PWA, Android APK, PoW 
 | Web / PWA | ✅ Wave 1–3 shipped (ready for final release sync) |
 
 ### Web / PWA — 🚧 In development
+- [ ] 📋 **Re-add Scheduled Posts (Web/PWA)** — restore a scheduled-posts feature on firewisp.de: composer date/time scheduling controls, a Drafts & Scheduled management view (restore the removed `nav.drafts` i18n keys), local draft persistence, future-dated publishing via the scheduler/NIP-37 flow (parity with the Android feature removed in Fire Wisp 1.3.11), edit/cancel/reschedule, and explicit privacy/security review of the scheduler relay + stored drafts before release.
 - [x] ✅ **Sync `firewisp-web` `main` (Gitea → GitHub & `ngit`)**: pushed the accumulated private `main` release commits from Umbrel Gitea to GitHub (`github/main`) and `ngit` (`origin/main`) after verifying the live release.
 - [x] ✅ **Block-Height Stamping for Sent Zaps**: stamped Bitcoin block height onto `kind: 9734` zap requests in `nip57.ts` (respecting the existing opt-in toggle) and rendered extracted `kind: 9735` block heights across Profile Zaps, Live Zaps, Notifications, and Live Chat zap announcements.
 - [x] ✅ **Strict Relay-Only Mode (Primal Opt-Out Toggle)**: added Settings toggle (`strictRelayOnly`) blocking passive `wss://cache2.primal.net/v1` trending queries and `wss://relay.primal.net` NIP-45 follower counts in favor of user-configured relays.
