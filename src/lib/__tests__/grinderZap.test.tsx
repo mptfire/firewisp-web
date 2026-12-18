@@ -291,8 +291,11 @@ describe('GrinderZap — StreamZapBar button + confirm flow', () => {
       setter?.call(priceInput, '30000')
       priceInput!.dispatchEvent(new Event('input', { bubbles: true }))
     })
+    const submitBtn = container.querySelector<HTMLButtonElement>(
+      '[data-testid="grinder-manual-price-submit"]',
+    )
     await act(async () => {
-      ;(container.querySelector('[data-testid="grinder-manual-price-submit"]') as HTMLButtonElement).click()
+      submitBtn!.click()
       await new Promise((r) => setTimeout(r, 0))
     })
     const note = document.body.querySelector('[data-testid="zap-amount-note"]')
