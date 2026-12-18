@@ -93,7 +93,11 @@ export function StreamZapBar({
   // Synchronous in-flight lock (busyMode state lags a re-render → double click = double zap).
   const inflightRef = useRef(false)
   const [grinderBusy, setGrinderBusy] = useState(false)
-  const [grinder, setGrinder] = useState<{ sats: number; usd: number } | null>(null)
+  const [grinder, setGrinder] = useState<{ sats: number; usd: number; manual?: boolean } | null>(
+    null,
+  )
+  const [manualPriceOpen, setManualPriceOpen] = useState(false)
+  const [manualPriceInput, setManualPriceInput] = useState('')
   const hasWebln = typeof window !== 'undefined' && Boolean(window.webln)
 
   const parsedAmount = parseInt(amountInput, 10)
@@ -290,22 +294,45 @@ export function StreamZapBar({
   const handleGrinderZap = async () => {
     if (grinderBusy || busyMode || inflightRef.current) return
     setError(null)
+    setManualPriceOpen(false)
     setGrinderBusy(true)
     try {
       const usd = await getBtcUsdPrice()
       if (usd === null) {
-        setError('Bitcoin price unavailable — try again in a moment.')
+        // Auto price unavailable after the built-in retry: let the user type the BTC price
+        // manually instead of dead-ending GrinderZap.
+        setError('Bitcoin price unavailable — enter BTC price (USD) manually.')
+        setManualPriceOpen(true)
         return
       }
       const sats = grinderZapSats(usd)
       if (sats < 1) {
-        setError('Bitcoin price unavailable — try again in a moment.')
+        setError('Bitcoin price unavailable — enter BTC price (USD) manually.')
+        setManualPriceOpen(true)
         return
       }
+      setManualPriceOpen(false)
       setGrinder({ sats, usd })
     } finally {
       setGrinderBusy(false)
     }
+  }
+
+  const submitManualGrinderPrice = () => {
+    const usd = Number(manualPriceInput.replace(/[$,,\s]/g, ''))
+    if (!Number.isFinite(usd) || usd <= 0) {
+      setError('Enter a valid BTC price in USD (e.g. 45100).')
+      return
+    }
+    const sats = grinderZapSats(usd)
+    if (sats < 1) {
+      setError('Enter a valid BTC price in USD (e.g. 45100).')
+      return
+    }
+    setError(null)
+    setManualPriceOpen(false)
+    setManualPriceInput('')
+    setGrinder({ sats, usd, manual: true })
   }
 
   const copyInvoice = async () => {
@@ -625,6 +652,50 @@ export function StreamZapBar({
         </div>
       )}
 
+      {manualPriceOpen && (
+        <div
+          data-testid="grinder-manual-price-prompt"
+          className="order-last basis-full p-2.5 rounded-xl bg-fw-surface-1 border border-fw-outline-variant flex items-center gap-2 flex-wrap"
+        >
+          <span className="text-xs text-fw-text-secondary">BTC price unavailable — enter USD price:</span>
+          <input
+            type="text"
+            inputMode="decimal"
+            data-testid="grinder-manual-price-input"
+            value={manualPriceInput}
+            onChange={(e) => setManualPriceInput(e.target.value.replace(/[^0-9.]/g, ''))}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault()
+                submitManualGrinderPrice()
+              }
+            }}
+            placeholder="BTC price (USD)"
+            aria-label="Bitcoin price in USD for GrinderZap"
+            className="w-32 px-2 py-1 rounded-lg bg-fw-surface-0 border border-fw-outline-variant text-xs text-fw-text focus:outline-none focus:border-fw-primary"
+          />
+          <button
+            type="button"
+            data-testid="grinder-manual-price-submit"
+            onClick={submitManualGrinderPrice}
+            className="px-2.5 py-1 rounded-lg bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-xs font-semibold cursor-pointer"
+          >
+            Use price
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setManualPriceOpen(false)
+              setManualPriceInput('')
+              setError(null)
+            }}
+            className="px-2 py-1 rounded-lg text-xs text-fw-muted hover:text-fw-text hover:bg-fw-surface-3 cursor-pointer"
+          >
+            Cancel
+          </button>
+        </div>
+      )}
+
       {/* Inline Lightning Invoice QR panel (only shown when QR is clicked) */}
       {qrDataUrl && invoice && (
         <div className="order-last basis-full w-full max-w-full min-w-0 overflow-hidden p-3 rounded-xl bg-fw-surface-0 border border-fw-outline-variant flex flex-col sm:flex-row items-center gap-3">
@@ -744,7 +815,9 @@ export function StreamZapBar({
           eventId={eventId}
           eventATag={eventATag}
           initialAmountSats={grinder.sats}
-          amountNote={`GrinderZap · Bitcoin ${formatUsd(grinder.usd)} ÷ 1000 = ${grinder.sats.toLocaleString()} sats`}
+          defaultComment="GrinderZap"
+          lockComment
+          amountNote={`GrinderZap · ${grinder.manual ? 'manual ' : ''}Bitcoin ${formatUsd(grinder.usd)} ÷ 1000 = ${grinder.sats.toLocaleString()} sats`}
           onPaid={() => {
             scheduleZapReceiptBackfill(Math.floor(Date.now() / 1000), zapRelays)
             useNostrStore

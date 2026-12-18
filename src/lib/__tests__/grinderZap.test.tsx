@@ -180,6 +180,10 @@ describe('GrinderZap — StreamZapBar button + confirm flow', () => {
     expect(note?.textContent).toContain('GrinderZap')
     expect(note?.textContent).toContain('$45,100')
     expect(note?.textContent).toContain('45 sats')
+    // GrinderZap prefills the zap note with "GrinderZap" and locks it (read-only).
+    const commentInput = document.body.querySelector<HTMLInputElement>('[data-testid="zap-comment-input"]')
+    expect(commentInput?.value).toBe('GrinderZap')
+    expect(commentInput?.readOnly).toBe(true)
     // Nothing sent yet.
     expect(mocks.requestZapInvoice).not.toHaveBeenCalled()
     expect(mocks.payInvoiceWithWebln).not.toHaveBeenCalled()
@@ -195,7 +199,7 @@ describe('GrinderZap — StreamZapBar button + confirm flow', () => {
     })
     expect(mocks.requestZapInvoice).toHaveBeenCalledTimes(1)
     expect(mocks.requestZapInvoice).toHaveBeenCalledWith(
-      expect.objectContaining({ amountSats: 45 }),
+      expect.objectContaining({ amountSats: 45, comment: 'GrinderZap' }),
     )
     expect(mocks.payInvoiceWithWebln).toHaveBeenCalledTimes(1)
   })
@@ -256,6 +260,47 @@ describe('GrinderZap — StreamZapBar button + confirm flow', () => {
     })
     const note = document.body.querySelector('[data-testid="zap-amount-note"]')
     expect(note?.textContent).toContain('45 sats')
+  })
+
+  it('GrinderZap falls back to manual BTC price entry after both price fetches fail', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 503, json: async () => ({}) })))
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+    await act(async () => {
+      root?.render(
+        <StreamZapBar
+          recipientPubkey={'a'.repeat(64)}
+          recipientName="Studio"
+          lud16="studio@example.com"
+        />,
+      )
+    })
+    const gz = container.querySelector<HTMLButtonElement>('[data-testid="grinder-zap-button"]')
+    await act(async () => {
+      gz!.click()
+      // wait past the 350ms single retry so both attempts fail
+      await new Promise((r) => setTimeout(r, 450))
+    })
+    expect(container.textContent).toContain('Bitcoin price unavailable')
+    const prompt = container.querySelector('[data-testid="grinder-manual-price-prompt"]')
+    expect(prompt).not.toBeNull()
+    const priceInput = container.querySelector<HTMLInputElement>('[data-testid="grinder-manual-price-input"]')
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set
+      setter?.call(priceInput, '30000')
+      priceInput!.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => {
+      ;(container.querySelector('[data-testid="grinder-manual-price-submit"]') as HTMLButtonElement).click()
+      await new Promise((r) => setTimeout(r, 0))
+    })
+    const note = document.body.querySelector('[data-testid="zap-amount-note"]')
+    expect(note?.textContent).toContain('manual Bitcoin $30,000 ÷ 1000 = 30 sats')
+    expect(document.body.textContent).toContain('Pay 30 sats with WebLN')
+    expect(
+      document.body.querySelector<HTMLInputElement>('[data-testid="zap-comment-input"]')?.value,
+    ).toBe('GrinderZap')
   })
 
   it('ZapModal accepts initialAmountSats + amountNote', async () => {

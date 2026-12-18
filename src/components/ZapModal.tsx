@@ -33,6 +33,10 @@ interface ZapModalProps {
   initialAmountSats?: number
   /** Small info banner shown above the amount (e.g. "GrinderZap · Bitcoin $45,100 ÷ 1000 = 45 sats"). */
   amountNote?: string
+  /** Prefilled zap note/comment (e.g. "GrinderZap" for GrinderZap zaps). */
+  defaultComment?: string
+  /** When true the zap note is fixed (read-only) and cannot be edited by the user. */
+  lockComment?: boolean
   onPaid?: () => void
   onClose: () => void
 }
@@ -76,6 +80,8 @@ export function ZapModal({
   maxSats,
   initialAmountSats,
   amountNote,
+  defaultComment,
+  lockComment,
   onPaid,
   onClose,
 }: ZapModalProps) {
@@ -114,7 +120,7 @@ export function ZapModal({
   const amount = Number.isFinite(parsedAmt) && parsedAmt >= 1 ? parsedAmt : 0
   const outOfSendableRange =
     amount >= 1 && (amount < effectiveMin || (effectiveMax !== null && amount > effectiveMax))
-  const [comment, setComment] = useState('')
+  const [comment, setComment] = useState(defaultComment ?? '')
   const [busy, setBusy] = useState(false)
   const [busyMode, setBusyMode] = useState<'qr' | 'webln' | 'nwc' | 'external' | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -413,13 +419,19 @@ export function ZapModal({
               </div>
               <input
                 type="text"
+                data-testid="zap-comment-input"
                 value={comment}
+                readOnly={Boolean(lockComment)}
+                aria-readonly={lockComment || undefined}
                 onChange={(e) => {
+                  if (lockComment) return
                   setComment(e.target.value)
                   setInvoice(null)
                 }}
                 maxLength={280}
-                className="flex-1 min-w-0 px-3 py-2.5 rounded-xl bg-fw-surface-0 border border-fw-outline-variant text-sm focus:outline-none focus:border-fw-primary"
+                className={`flex-1 min-w-0 px-3 py-2.5 rounded-xl bg-fw-surface-0 border border-fw-outline-variant text-sm focus:outline-none focus:border-fw-primary ${
+                  lockComment ? 'opacity-75 cursor-not-allowed' : ''
+                }`}
                 placeholder="Optional note…"
               />
             </div>
