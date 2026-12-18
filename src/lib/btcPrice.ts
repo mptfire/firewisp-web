@@ -4,6 +4,7 @@
  * No third-party request is ever made from the browser.
  */
 const TTL_MS = 60_000
+const REQUEST_TIMEOUT_MS = 5_000
 const MAX_SATS = 9_999_999
 
 interface CacheEntry {
@@ -31,7 +32,11 @@ export async function getBtcUsdPrice(): Promise<number | null> {
   if (inflight) return inflight
   inflight = (async () => {
     try {
-      const res = await fetch('/api/btc-price', { cache: 'no-store', credentials: 'same-origin' })
+      const res = await fetch('/api/btc-price', {
+        cache: 'no-store',
+        credentials: 'same-origin',
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       // Accept either our compact {"usd":…} or mempool.space's {"USD":…} shape.
       const data = (await res.json()) as { usd?: unknown; USD?: unknown }
