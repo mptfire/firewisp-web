@@ -116,6 +116,7 @@ export function ZapModal({
     amount >= 1 && (amount < effectiveMin || (effectiveMax !== null && amount > effectiveMax))
   const [comment, setComment] = useState('')
   const [busy, setBusy] = useState(false)
+  const [busyMode, setBusyMode] = useState<'qr' | 'webln' | 'nwc' | 'external' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [invoice, setInvoice] = useState<string | null>(null)
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null)
@@ -206,6 +207,7 @@ export function ZapModal({
     setError(null)
     inflightRef.current = true
     setBusy(true)
+    setBusyMode(mode)
     try {
       const pr =
         mode !== 'qr' && invoice
@@ -244,6 +246,7 @@ export function ZapModal({
     } finally {
       inflightRef.current = false
       setBusy(false)
+      setBusyMode(null)
     }
   }
 
@@ -461,7 +464,28 @@ export function ZapModal({
               </div>
             )}
 
-            {qrDataUrl && invoice && (
+            {busy && (
+              <div
+                data-testid="zap-busy-status"
+                className="mb-3 px-3 py-2.5 rounded-xl bg-fw-primary/10 border border-fw-primary/30 text-xs text-fw-accent-text flex items-center gap-2"
+              >
+                <span
+                  aria-hidden="true"
+                  className="inline-block w-3 h-3 rounded-full border-2 border-fw-accent-text/40 border-t-fw-accent-text animate-spin shrink-0"
+                />
+                <span>
+                  {busyMode === 'nwc'
+                    ? 'Waiting for your NWC wallet to pay the invoice…'
+                    : busyMode === 'webln'
+                      ? 'Waiting for your WebLN wallet to pay the invoice…'
+                      : busyMode === 'external'
+                        ? 'Opening your external wallet…'
+                        : 'Generating Lightning invoice…'}
+                </span>
+              </div>
+            )}
+
+            {!busy && qrDataUrl && invoice && (
               <div className="mb-4 w-full min-w-0 overflow-hidden p-3 rounded-xl bg-fw-surface-0 border border-fw-outline-variant flex flex-col items-center gap-2.5">
                 <img
                   src={qrDataUrl}
