@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ZapModal } from '../../components/ZapModal'
 import { StreamZapBar } from '../../components/StreamZapBar'
+import { useSettingsStore } from '../store/useSettingsStore'
 import {
   formatUsd,
   getBtcUsdPrice,
@@ -92,9 +93,14 @@ describe('GrinderZap — StreamZapBar button + confirm flow', () => {
       enable: async () => {},
       sendPayment: async () => ({ preimage: 'x' }),
     }
+    useSettingsStore.setState({ nwcUri: '' })
     resetBtcPriceCacheForTests()
-    mocks.requestZapInvoice.mockClear()
-    mocks.payInvoiceWithWebln.mockClear()
+    mocks.requestZapInvoice.mockReset()
+    mocks.requestZapInvoice.mockImplementation(async () => 'lnbc1mockinvoice')
+    mocks.payInvoiceWithWebln.mockReset()
+    mocks.payInvoiceWithWebln.mockImplementation(async () => 'preimage')
+    mocks.payInvoiceWithNwc.mockReset()
+    mocks.payInvoiceWithNwc.mockImplementation(async () => 'preimage')
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => ({ ok: true, json: async () => ({ usd: 45100, updatedAt: 1 }) })),
@@ -113,6 +119,7 @@ describe('GrinderZap — StreamZapBar button + confirm flow', () => {
       container = null
     }
     delete (window as unknown as { webln?: unknown }).webln
+    useSettingsStore.setState({ nwcUri: '' })
     resetBtcPriceCacheForTests()
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
@@ -241,5 +248,146 @@ describe('GrinderZap — StreamZapBar button + confirm flow', () => {
     })
     expect(document.body.querySelector('[data-testid="zap-amount-note"]')?.textContent).toContain('45 sats')
     expect(document.body.textContent).toContain('Pay 45 sats with WebLN')
+  })
+
+  // --- GZ-NWC-1: NWC must never be shadowed by an injected (possibly locked) WebLN provider ---
+
+  const NWC_URI =
+    'nostr+walletconnect://' +
+    'bb'.repeat(32) +
+    '?relay=' +
+    encodeURIComponent('wss://relay.damus.io') +
+    '&secret=' +
+    'cc'.repeat(32)
+
+  it('NWC + WebLN both present: NWC is primary and clicking it pays 45 sats via NWC only', async () => {
+    useSettingsStore.setState({ nwcUri: NWC_URI })
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+    await act(async () => {
+      root?.render(
+        <StreamZapBar
+          recipientPubkey={'a'.repeat(64)}
+          recipientName="Studio"
+          lud16="studio@example.com"
+        />,
+      )
+    })
+    const gz = container.querySelector<HTMLButtonElement>('[data-testid="grinder-zap-button"]')
+    await act(async () => {
+      gz!.click()
+      await new Promise((r) => setTimeout(r, 0))
+    })
+
+    expect(document.body.textContent).toContain('Pay 45 sats with WebLN')
+    const nwcBtn = [...document.body.querySelectorAll('button')].find((b) =>
+      (b.textContent ?? '').includes('Pay 45 sats with NWC'),
+    ) as HTMLButtonElement | undefined
+    expect(nwcBtn).toBeTruthy()
+    expect(nwcBtn!.disabled).toBe(false)
+
+    await act(async () => {
+      nwcBtn!.click()
+      await new Promise((r) => setTimeout(r, 0))
+    })
+    expect(mocks.requestZapInvoice).toHaveBeenCalledTimes(1)
+    expect(mocks.requestZapInvoice).toHaveBeenCalledWith(
+      expect.objectContaining({ amountSats: 45 }),
+    )
+    expect(mocks.payInvoiceWithNwc).toHaveBeenCalledTimes(1)
+    expect(mocks.payInvoiceWithNwc).toHaveBeenCalledWith(NWC_URI, 'lnbc1mockinvoice')
+    expect(mocks.payInvoiceWithWebln).toHaveBeenCalledTimes(0)
+  })
+
+  it('NWC only (no WebLN): GrinderZap pays 45 sats via NWC', async () => {
+    delete (window as unknown as { webln?: unknown }).webln
+    useSettingsStore.setState({ nwcUri: NWC_URI })
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+    await act(async () => {
+      root?.render(
+        <StreamZapBar
+          recipientPubkey={'a'.repeat(64)}
+          recipientName="Studio"
+          lud16="studio@example.com"
+        />,
+      )
+    })
+    const gz = container.querySelector<HTMLButtonElement>('[data-testid="grinder-zap-button"]')
+    await act(async () => {
+      gz!.click()
+      await new Promise((r) => setTimeout(r, 0))
+    })
+    expect(document.body.textContent).not.toContain('Pay 45 sats with WebLN')
+    const nwcBtn = [...document.body.querySelectorAll('button')].find((b) =>
+      (b.textContent ?? '').includes('Pay 45 sats with NWC'),
+    ) as HTMLButtonElement | undefined
+    expect(nwcBtn).toBeTruthy()
+    await act(async () => {
+      nwcBtn!.click()
+      await new Promise((r) => setTimeout(r, 0))
+    })
+    expect(mocks.requestZapInvoice).toHaveBeenCalledWith(
+      expect.objectContaining({ amountSats: 45 }),
+    )
+    expect(mocks.payInvoiceWithNwc).toHaveBeenCalledWith(NWC_URI, 'lnbc1mockinvoice')
+    expect(mocks.payInvoiceWithWebln).toHaveBeenCalledTimes(0)
+  })
+
+  it('WebLN throws "no active sidecar account": error shows, modal stays open, NWC setup link + QR stay enabled', async () => {
+    mocks.payInvoiceWithWebln.mockRejectedValueOnce(new Error('no active sidecar account'))
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    root = createRoot(container)
+    await act(async () => {
+      root?.render(
+        <StreamZapBar
+          recipientPubkey={'a'.repeat(64)}
+          recipientName="Studio"
+          lud16="studio@example.com"
+        />,
+      )
+    })
+    const gz = container.querySelector<HTMLButtonElement>('[data-testid="grinder-zap-button"]')
+    await act(async () => {
+      gz!.click()
+      await new Promise((r) => setTimeout(r, 0))
+    })
+    const weblnBtn = [...document.body.querySelectorAll('button')].find((b) =>
+      (b.textContent ?? '').includes('Pay 45 sats with WebLN'),
+    ) as HTMLButtonElement | undefined
+    expect(weblnBtn).toBeTruthy()
+    await act(async () => {
+      weblnBtn!.click()
+      await new Promise((r) => setTimeout(r, 0))
+    })
+
+    const errBox = document.body.querySelector('[data-testid="zap-error"]')
+    expect(errBox?.textContent).toContain('no active sidecar account')
+    // Modal stays open with its prefilled note.
+    expect(document.body.querySelector('[data-testid="zap-amount-note"]')?.textContent).toContain('45 sats')
+    // NWC setup hint + error-banner link remain available (nwcUri is not configured).
+    const hintLink = document.body.querySelector<HTMLAnchorElement>(
+      '[data-testid="zap-nwc-setup-hint"] a',
+    )
+    expect(hintLink).toBeTruthy()
+    expect(hintLink!.getAttribute('href')).toBe('/settings')
+    const errLink = document.body.querySelector<HTMLAnchorElement>(
+      '[data-testid="zap-nwc-error-settings-link"]',
+    )
+    expect(errLink?.getAttribute('href')).toBe('/settings')
+    // QR fallback stays enabled and clickable; clicking it clears the stale WebLN error.
+    const qrBtn = [...document.body.querySelectorAll('button')].find((b) =>
+      (b.textContent ?? '').includes('Invoice QR'),
+    ) as HTMLButtonElement | undefined
+    expect(qrBtn).toBeTruthy()
+    expect(qrBtn!.disabled).toBe(false)
+    await act(async () => {
+      qrBtn!.click()
+      await new Promise((r) => setTimeout(r, 0))
+    })
+    expect(document.body.querySelector('[data-testid="zap-error"]')).toBeNull()
   })
 })

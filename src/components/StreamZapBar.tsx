@@ -168,6 +168,48 @@ export function StreamZapBar({
     }
   }, [scrupleQrOpen, scrupleAddress])
 
+  /** After a successful zap (inline or via the GrinderZap modal), poll for the kind:9735 receipt
+   *  and fold freshly discovered zap receipts into the live stream's zap totals. */
+  const scheduleZapReceiptBackfill = (paidAt: number, queryListSource: readonly string[]) => {
+    if (!eventATag) return
+    const targetCoord = eventATag
+    const cleanEventId =
+      eventId && /^[0-9a-f]{64}$/i.test(eventId) ? eventId.toLowerCase() : null
+    const queryList = [...queryListSource]
+    if (backfillTimerRef.current) clearTimeout(backfillTimerRef.current)
+    backfillTimerRef.current = setTimeout(() => {
+      backfillTimerRef.current = null
+      const queries = [
+        nostrPool
+          .queryFast(
+            queryList,
+            { kinds: [9735], '#a': [targetCoord], since: paidAt - 15, limit: 15 },
+            { maxWaitMs: 3000, eoseGraceMs: 300 },
+          )
+          .catch(() => []),
+      ]
+      if (cleanEventId) {
+        queries.push(
+          nostrPool
+            .queryFast(
+              queryList,
+              { kinds: [9735], '#e': [cleanEventId], since: paidAt - 15, limit: 15 },
+              { maxWaitMs: 3000, eoseGraceMs: 300 },
+            )
+            .catch(() => []),
+        )
+      }
+      void Promise.all(queries)
+        .then((batches) => {
+          const merged = batches.flat()
+          if (merged.length > 0) {
+            useLiveStore.getState().ingestLiveZapEvents(targetCoord, merged)
+          }
+        })
+        .catch(() => {})
+    }, 2500)
+  }
+
   const handleZap = async (mode: 'nwc' | 'webln' | 'external' | 'qr') => {
     if (!lud16 || busyMode || inflightRef.current || validAmount < 1) return
     const gen = targetGenRef.current
@@ -217,45 +259,7 @@ export function StreamZapBar({
 
       if (gen !== targetGenRef.current) return
 
-      if (eventATag) {
-        const paidAt = Math.floor(Date.now() / 1000)
-        const targetCoord = eventATag
-        const cleanEventId =
-          eventId && /^[0-9a-f]{64}$/i.test(eventId) ? eventId.toLowerCase() : null
-        const queryList = [...zapRelays]
-        if (backfillTimerRef.current) clearTimeout(backfillTimerRef.current)
-        backfillTimerRef.current = setTimeout(() => {
-          backfillTimerRef.current = null
-          const queries = [
-            nostrPool
-              .queryFast(
-                queryList,
-                { kinds: [9735], '#a': [targetCoord], since: paidAt - 15, limit: 15 },
-                { maxWaitMs: 3000, eoseGraceMs: 300 },
-              )
-              .catch(() => []),
-          ]
-          if (cleanEventId) {
-            queries.push(
-              nostrPool
-                .queryFast(
-                  queryList,
-                  { kinds: [9735], '#e': [cleanEventId], since: paidAt - 15, limit: 15 },
-                  { maxWaitMs: 3000, eoseGraceMs: 300 },
-                )
-                .catch(() => []),
-            )
-          }
-          void Promise.all(queries)
-            .then((batches) => {
-              const merged = batches.flat()
-              if (merged.length > 0) {
-                useLiveStore.getState().ingestLiveZapEvents(targetCoord, merged)
-              }
-            })
-            .catch(() => {})
-        }, 2500)
-      }
+      scheduleZapReceiptBackfill(Math.floor(Date.now() / 1000), zapRelays)
 
       setInvoice(null)
       setQrDataUrl(null)
@@ -741,6 +745,12 @@ export function StreamZapBar({
           eventATag={eventATag}
           initialAmountSats={grinder.sats}
           amountNote={`GrinderZap · Bitcoin ${formatUsd(grinder.usd)} ÷ 1000 = ${grinder.sats.toLocaleString()} sats`}
+          onPaid={() => {
+            scheduleZapReceiptBackfill(Math.floor(Date.now() / 1000), zapRelays)
+            useNostrStore
+              .getState()
+              .setToast(`Zapped ${grinder.sats.toLocaleString()} sats to ${recipientName} ⚡`)
+          }}
           onClose={() => setGrinder(null)}
         />
       )}

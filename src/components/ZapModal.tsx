@@ -428,9 +428,36 @@ export function ZapModal({
               </div>
             )}
 
+            {!nwcUri && (
+              <div
+                data-testid="zap-nwc-setup-hint"
+                className="mb-3 px-2.5 py-1.5 rounded-lg bg-fw-surface-2 border border-fw-outline-variant text-[11px] text-fw-text-secondary"
+              >
+                Want 1-click NWC zaps?{' '}
+                <a
+                  href="/settings"
+                  className="font-semibold text-fw-accent-text hover:underline"
+                >
+                  Connect NWC in Settings → Wallets
+                </a>
+              </div>
+            )}
+
             {error && (
-              <div className="mb-3 p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-fw-error-text">
-                {error}
+              <div
+                data-testid="zap-error"
+                className="mb-3 p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-fw-error-text"
+              >
+                <div>{error}</div>
+                {!nwcUri && (
+                  <a
+                    href="/settings"
+                    data-testid="zap-nwc-error-settings-link"
+                    className="mt-1 inline-block font-semibold text-fw-accent-text hover:underline"
+                  >
+                    Connect NWC in Settings → Wallets
+                  </a>
+                )}
               </div>
             )}
 
@@ -494,6 +521,10 @@ export function ZapModal({
               }
 
               if (hasWebln) {
+                // When NWC is configured (and not explicitly preferred as WebLN), NWC is the
+                // primary action and WebLN is a secondary option — an injected but locked/unconfigured
+                // WebLN extension (e.g. Sidecar with no active account) must never outrank NWC.
+                const weblnPrimary = !nwcUri || preferredZapMethod === 'webln'
                 buttonNodes.push({
                   key: 'webln',
                   node: (
@@ -501,7 +532,11 @@ export function ZapModal({
                       key="webln"
                       disabled={busy || amount < 1 || outOfSendableRange || !canCastPollVote}
                       onClick={() => handleGenerateOrPay('webln')}
-                      className="w-full py-2.5 rounded-xl bg-fw-zap hover:bg-fw-zap text-black disabled:opacity-50 font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
+                      className={`w-full py-2.5 rounded-xl disabled:opacity-50 font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer ${
+                        weblnPrimary
+                          ? 'bg-fw-zap hover:bg-fw-zap text-black'
+                          : 'bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant text-fw-text'
+                      }`}
                     >
                       <Zap className="w-4 h-4" />
                       {busy ? 'Opening WebLN…' : `Pay ${amount.toLocaleString()} sats with WebLN`}

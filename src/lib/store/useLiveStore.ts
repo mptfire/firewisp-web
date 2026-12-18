@@ -1607,10 +1607,23 @@ export const useLiveStore = create<LiveState>((set, get) => ({
       set((s) => {
         if (s.focusedChatATag !== aTag) return s
         const existingSet = new Set(s.currentChatMessages.map((m) => m.id))
-        const fresh = olderMessages.filter((m) => !existingSet.has(m.id))
+        // Re-check (txid, vout) against the *current* state: a live receipt may have arrived
+        // while the older-chat query was in flight, after our pre-query outpoint snapshot.
+        const currentOutpoints = scrapOutpointsFromMessages(s.currentChatMessages)
+        const isStaleScrapMessage = (m: LiveChatMessage) =>
+          Boolean(
+            m.isScrapAnnouncement &&
+              m.scrapTxid &&
+              typeof m.scrapVout === 'number' &&
+              currentOutpoints.has(scrapOutpointKey(m.scrapTxid, m.scrapVout)),
+          )
+        const fresh = olderMessages.filter(
+          (m) => !existingSet.has(m.id) && !isStaleScrapMessage(m),
+        )
         if (fresh.length === 0) {
           return { loadingOlderChat: false, noMoreOlderChat: true }
         }
+        const freshIds = new Set(fresh.map((m) => m.id))
         const merged = [...fresh, ...s.currentChatMessages]
           .sort((a, b) => a.createdAt - b.createdAt)
           .slice(-MAX_FOCUSED_CHAT_MESSAGES)
@@ -1630,7 +1643,7 @@ export const useLiveStore = create<LiveState>((set, get) => ({
             }
           }
         }
-        const freshScraps = olderScraps.filter((x) => !existingSet.has(x.id))
+        const freshScraps = olderScraps.filter((x) => freshIds.has(x.id))
         const mergedScraps = mergeScrapAggregates(
           s.streamScrapTotalGrains,
           s.streamScrapZappers,

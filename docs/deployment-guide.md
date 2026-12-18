@@ -89,14 +89,20 @@ Deploy target comes from `.deploy.env` (gitignored): `FIREWISP_SSH_KEY=~/.ssh/or
 ## 5. Client & Edge Safeguards
 
 ### Client (`src/main.tsx` — one-time setup; in place)
-`vite:preloadError` listener reloads a tab once if a lazy chunk 404s after the 48h prune window:
+`vite:preloadError` listener reloads a tab once per 60 s window if a lazy chunk 404s after the 48h prune window (a long-lived tab spanning multiple deploys can still recover):
 
 ```ts
+const CHUNK_RELOAD_KEY = 'fw_chunk_reload'
+const CHUNK_RELOAD_WINDOW_MS = 60_000
 window.addEventListener('vite:preloadError', () => {
-  const key = 'fw_chunk_reload'
-  if (!sessionStorage.getItem(key)) {
-    sessionStorage.setItem(key, '1')
-    window.location.reload()
+  try {
+    const lastReload = Number(sessionStorage.getItem(CHUNK_RELOAD_KEY) || '0')
+    if (!Number.isFinite(lastReload) || Date.now() - lastReload > CHUNK_RELOAD_WINDOW_MS) {
+      sessionStorage.setItem(CHUNK_RELOAD_KEY, String(Date.now()))
+      window.location.reload()
+    }
+  } catch {
+    /* storage blocked — nothing else we can do */
   }
 })
 ```
