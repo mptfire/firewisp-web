@@ -129,6 +129,9 @@ curl -sI https://firewisp.de/models/esen/vocab.esen.spm.gz | grep -iE 'http/|con
 # 4. Preserved sibling endpoints
 curl -sI https://firewisp.de/advent/ | head -n 5
 curl -sI https://firewisp.de/emotes/gg.png | grep -iE 'http/|content-type'
+
+# 5. GrinderZap price cache (same-origin JSON, refreshed by cron every minute)
+curl -s https://firewisp.de/api/btc-price   # → {"time":…,"USD":45460,…} (on-demand Caddy proxy to mempool.space)
 ```
 
 Plus the existing deploy assertions: NIP-05 `/.well-known/nostr.json` 200, live `index.html` sha256 == `dist/index.html`, live `build-commit.txt` == `git rev-parse HEAD`.

@@ -29,6 +29,10 @@ interface ZapModalProps {
   pollOption?: { id: string; label: string }
   minSats?: number | null
   maxSats?: number | null
+  /** Prefilled amount (e.g. GrinderZap → BTC price ÷ 1000). Still editable before confirming. */
+  initialAmountSats?: number
+  /** Small info banner shown above the amount (e.g. "GrinderZap · Bitcoin $45,100 ÷ 1000 = 45 sats"). */
+  amountNote?: string
   onPaid?: () => void
   onClose: () => void
 }
@@ -70,6 +74,8 @@ export function ZapModal({
   pollOption,
   minSats,
   maxSats,
+  initialAmountSats,
+  amountNote,
   onPaid,
   onClose,
 }: ZapModalProps) {
@@ -101,7 +107,9 @@ export function ZapModal({
     [effectiveMin, effectiveMax],
   )
 
-  const [amountInput, setAmountInput] = useState(String(initialAmount))
+  const [amountInput, setAmountInput] = useState(
+    String(initialAmountSats && initialAmountSats >= 1 ? initialAmountSats : initialAmount),
+  )
   const parsedAmt = parseInt(amountInput, 10)
   const amount = Number.isFinite(parsedAmt) && parsedAmt >= 1 ? parsedAmt : 0
   const outOfSendableRange =
@@ -369,6 +377,15 @@ export function ZapModal({
                     {sats >= 1000 && sats % 1000 === 0 ? `${sats / 1000}k` : sats.toLocaleString()}
                   </button>
                 ))}
+              </div>
+            )}
+
+            {amountNote && (
+              <div
+                className="mb-3 px-2.5 py-1.5 rounded-lg bg-fw-accent-text/10 border border-fw-accent-text/30 text-[11px] text-fw-accent-text font-medium"
+                data-testid="zap-amount-note"
+              >
+                {amountNote}
               </div>
             )}
 

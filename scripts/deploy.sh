@@ -111,6 +111,10 @@ fi
 curl -fsSI "$SITE_URL/advent/" >/dev/null
 curl -fsSI "$SITE_URL/emotes/gg.png" >/dev/null
 
+# GrinderZap price: same-origin JSON (Caddy reverse-proxies mempool.space on demand)
+BTC_PRICE_JSON="$(curl -fsS -m 6 "$SITE_URL/api/btc-price" 2>/dev/null || true)"
+grep -qiE '"(usd|USD)":[0-9]' <<< "$BTC_PRICE_JSON" || { echo "Error: /api/btc-price missing or invalid" >&2; exit 1; }
+
 echo "=== NIP-05 check ==="
 curl -fsSI "$SITE_URL/.well-known/nostr.json"
 

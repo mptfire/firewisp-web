@@ -3,6 +3,8 @@ import QRCode from 'qrcode'
 import { Check, Copy, ExternalLink, Loader2, QrCode, Wallet, X, Zap } from 'lucide-react'
 import { FIREWISP_RELAY } from '../lib/constants'
 import { fmtGrainsK } from '../lib/store/useScrapStore'
+import { formatUsd, getBtcUsdPrice, grinderZapSats } from '../lib/btcPrice'
+import { ZapModal } from './ZapModal'
 import {
   buildExternalWalletUri,
   getExternalWalletDef,
@@ -90,6 +92,8 @@ export function StreamZapBar({
   const targetGenRef = useRef(0)
   // Synchronous in-flight lock (busyMode state lags a re-render → double click = double zap).
   const inflightRef = useRef(false)
+  const [grinderBusy, setGrinderBusy] = useState(false)
+  const [grinder, setGrinder] = useState<{ sats: number; usd: number } | null>(null)
   const hasWebln = typeof window !== 'undefined' && Boolean(window.webln)
 
   const parsedAmount = parseInt(amountInput, 10)
@@ -277,6 +281,29 @@ export function StreamZapBar({
     }
   }
 
+  /** GrinderZap — computes the zap amount from the Bitcoin price (USD ÷ 1000) and opens the
+   *  normal zap confirmation prefilled with it. Nothing is sent until the user confirms. */
+  const handleGrinderZap = async () => {
+    if (grinderBusy || busyMode || inflightRef.current) return
+    setError(null)
+    setGrinderBusy(true)
+    try {
+      const usd = await getBtcUsdPrice()
+      if (usd === null) {
+        setError('Bitcoin price unavailable — try again in a moment.')
+        return
+      }
+      const sats = grinderZapSats(usd)
+      if (sats < 1) {
+        setError('Bitcoin price unavailable — try again in a moment.')
+        return
+      }
+      setGrinder({ sats, usd })
+    } finally {
+      setGrinderBusy(false)
+    }
+  }
+
   const copyInvoice = async () => {
     if (!invoice) return
     try {
@@ -378,8 +405,19 @@ export function StreamZapBar({
           }}
           className="flex items-center justify-end gap-1 flex-wrap"
         >
-          {/* 4 default preset buttons */}
+          {/* GrinderZap (BTC price ÷ 1000) + 4 default preset buttons */}
           <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              disabled={Boolean(busyMode) || grinderBusy || validAmount < 1}
+              onClick={() => void handleGrinderZap()}
+              title="GrinderZap · zap the Bitcoin price ÷ 1000 (e.g. $45,100 → 45 sats)"
+              aria-label="GrinderZap — zap Bitcoin price divided by 1000"
+              data-testid="grinder-zap-button"
+              className="px-2 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer disabled:opacity-50 whitespace-nowrap bg-fw-primary/15 border-fw-primary/40 text-fw-accent-text hover:bg-fw-primary/25"
+            >
+              {grinderBusy ? 'GrinderZap…' : 'GrinderZap'}
+            </button>
             {STREAM_ZAP_PRESETS.map((sats) => (
               <button
                 key={sats}
@@ -698,6 +736,19 @@ export function StreamZapBar({
             </div>
           </div>
         </div>
+      )}
+
+      {grinder && lud16 && (
+        <ZapModal
+          recipientPubkey={recipientPubkey}
+          recipientName={recipientName}
+          lud16={lud16}
+          eventId={eventId}
+          eventATag={eventATag}
+          initialAmountSats={grinder.sats}
+          amountNote={`GrinderZap · Bitcoin ${formatUsd(grinder.usd)} ÷ 1000 = ${grinder.sats.toLocaleString()} sats`}
+          onClose={() => setGrinder(null)}
+        />
       )}
     </>
   )
