@@ -10,6 +10,30 @@ import { getBlockHeightForTag } from '../blockClock'
 import { useSettingsStore } from '../store/useSettingsStore'
 import { isValidHex64, sanitizePublicHttpsUrl, sanitizeRelayUrl } from '../sanitize'
 
+/** Primal's LNURL provider pubkey (shared across *.primal.net Lightning Addresses). */
+export const PRIMAL_LNURL_NOSTR_PUBKEY =
+  'f81611363554b64306467234d7396ec88455707633f54738f6c4683535098cd3'
+
+/**
+ * Primal's LNURL backend issues invoices with a STATIC per-recipient BOLT-11 description_hash
+ * (verified live: identical hash for different zap requests / amounts / even plain LNURL calls,
+ * different per recipient) while still validating the zap request and publishing the kind:9735
+ * receipt. Compatibility exception is scoped to BOTH Primal's provider pubkey AND a primal.net
+ * callback host so arbitrary providers can't opt in by copying the pubkey.
+ */
+export function isPrimalLnurlProvider(meta: {
+  nostrPubkey?: string | null
+  callback?: string | null
+}): boolean {
+  if ((meta.nostrPubkey || '').trim().toLowerCase() !== PRIMAL_LNURL_NOSTR_PUBKEY) return false
+  try {
+    const host = new URL(meta.callback || '').hostname.toLowerCase()
+    return host === 'primal.net' || host.endsWith('.primal.net')
+  } catch {
+    return false
+  }
+}
+
 export interface LnurlPayMetadata {
   callback: string
   minSendable: number
@@ -233,6 +257,7 @@ export async function requestZapInvoice(params: {
     throw new Error('Provider returned an expired BOLT-11 invoice')
   }
   if (signedZapRequestJson !== null) {
+    const allowStaticDescHash = isPrimalLnurlProvider(meta)
     const expectedDescHash = bytesToHex(sha256(new TextEncoder().encode(signedZapRequestJson)))
     // NIP-57 Appendix E: "SHA256(description) SHOULD match the description hash in the
     // bolt11 invoice" — SHOULD, not MUST. Providers such as Minibits issue plain
@@ -241,7 +266,13 @@ export async function requestZapInvoice(params: {
     // match (this is the real invoice-swap defence). When it commits to nothing, the
     // amount and expiry checks above are the payer's protection, per the NIP.
     if (decoded.descriptionHash && decoded.descriptionHash !== expectedDescHash) {
-      throw new Error('Invoice description hash does not match zap request')
+      // Primal compatibility (scoped to primal.net callback host + Primal provider pubkey):
+      // Primal's LNURL backend binds invoices to the recipient via a static description_hash
+      // instead of sha256(zap request), but still validates the zap request (amount/p/sig) and
+      // publishes the receipt. Exact amount, expiry and recipient checks above still apply.
+      if (!allowStaticDescHash) {
+        throw new Error('Invoice description hash does not match zap request')
+      }
     }
   }
   return invoice
@@ -464,7 +495,13 @@ export function verifyZapReceiptEnvelope(
   // when it did not, the signer binding (authorizedReceiptPubkey), recipient binding,
   // amount agreement and event signature above remain the anti-forgery guarantees.
   if (decoded.descriptionHash && decoded.descriptionHash !== expectedDescHash) {
-    return null
+    // Primal's kind:9735 receipts embed invoices with the same static per-recipient
+    // description_hash (verified on live relay receipts). Accept mismatch only when the
+    // receipt is signed by Primal's LNURL provider pubkey; event signature, provider/recipient
+    // bindings, amount agreement and the zap-request `description` parsing are still enforced.
+    if (ev.pubkey.toLowerCase() !== PRIMAL_LNURL_NOSTR_PUBKEY) {
+      return null
+    }
   }
 
   let senderPubkey: string
