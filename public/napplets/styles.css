@@ -15,3 +15,35 @@ h1{margin:0 0 12px;font-size:clamp(30px,5vw,46px);line-height:1.05;letter-spacin
 .copy-status{color:var(--muted);font-size:12px;align-self:center}.addr{display:block;padding:9px;border-radius:9px;background:#0a0711;color:#d8b4fe;font:10px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
 .note{color:var(--muted);font-size:12px;margin-top:16px}.site-footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;max-width:1040px;margin:0 auto;padding:20px;border-top:1px solid var(--border);color:#8f7ba7;font-size:12px}.site-footer a{color:#c4b5fd}
 @media(max-width:420px){main{padding:4px 14px 36px}.site-header{padding:14px}.card{padding:15px}.actions .btn{flex:1 1 100%}}
+
+/* ── Napplets v2 hero + play steps ─────────────────────────────── */
+.brand-mark { width: 26px; height: 26px; display: block; filter: drop-shadow(0 0 8px #a855f77a); }
+.arcade-hero {
+  position: relative; overflow: hidden; margin: 8px 0 22px;
+  min-height: clamp(360px, 40vw, 500px); display: flex; align-items: center;
+  border: 1px solid var(--border); border-radius: 24px; background: #090711;
+}
+.hero-art {
+  position: absolute; inset: 0;
+  background-image: url('v2/napplets-hero-desktop.webp');
+  background-size: cover; background-position: right center; background-repeat: no-repeat;
+}
+.arcade-hero::before {
+  content: ""; position: absolute; inset: 0; z-index: 1;
+  background: linear-gradient(90deg, var(--bg) 0%, #090711ee 34%, #09071166 58%, transparent 78%);
+}
+.hero-copy { position: relative; z-index: 2; max-width: 56%; padding: 36px 32px; }
+.hero-copy .eyebrow { margin-bottom: 12px; color: #c48bff; font-size: 11px; font-weight: 800; letter-spacing: 2.2px; text-transform: uppercase; }
+.hero-copy h1 { margin: 0 0 14px; font-size: clamp(32px, 4.6vw, 54px); line-height: 1.05; letter-spacing: -0.05em; font-weight: 850; color: #faf5ff; }
+.hero-copy .lede { margin: 0 0 20px; color: var(--muted); font-size: 14px; line-height: 1.6; max-width: 46ch; }
+.hero-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.play-steps { margin: 22px 0 0; padding: 0; }
+.play-steps img { display: block; width: 100%; height: auto; border-radius: 16px; border: 1px solid var(--border); background: #0b0712; }
+@media (max-width: 760px) {
+  .arcade-hero { min-height: 470px; align-items: flex-end; }
+  .hero-art { background-image: url('v2/napplets-hero-mobile.webp'); background-position: center top; }
+  .arcade-hero::before { background: linear-gradient(180deg, transparent 0%, #090711aa 46%, #090711f5 72%, #090711 100%); }
+  .hero-copy { max-width: 100%; padding: 22px 18px; }
+  .hero-copy h1 { font-size: clamp(28px, 8.5vw, 38px); }
+  .hero-copy .lede { font-size: 13px; margin-bottom: 14px; }
+}
