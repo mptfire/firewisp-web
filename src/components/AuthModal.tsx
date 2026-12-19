@@ -24,6 +24,7 @@ export function AuthModal() {
   const open = useAuthStore((s) => s.authModalOpen)
   const close = useAuthStore((s) => s.closeAuthModal)
   const hasVault = useAuthStore((s) => s.hasEncryptedVault)
+  const vaultUnlockPrompt = useAuthStore((s) => s.vaultUnlockPrompt)
   const pendingMnemonic = useAuthStore((s) => s.pendingMnemonicBackup)
   const loginWithNip07 = useAuthStore((s) => s.loginWithNip07)
   const loginWithBunkerUri = useAuthStore((s) => s.loginWithBunkerUri)
@@ -44,6 +45,7 @@ export function AuthModal() {
   const [keyInput, setKeyInput] = useState('')
   const [passphrase, setPassphrase] = useState('')
   const [vaultPass, setVaultPass] = useState('')
+  const vaultInputRef = useRef<HTMLInputElement>(null)
   const [saveToVault, setSaveToVault] = useState(false)
 
   // New account backup step
@@ -62,6 +64,12 @@ export function AuthModal() {
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
     }
   }, [])
+
+  useEffect(() => {
+    if (!open || !hasVault || !vaultUnlockPrompt) return
+    const id = requestAnimationFrame(() => vaultInputRef.current?.focus())
+    return () => cancelAnimationFrame(id)
+  }, [open, hasVault, vaultUnlockPrompt])
 
   useEffect(() => {
     if (!open || pendingMnemonic) return
@@ -296,8 +304,14 @@ export function AuthModal() {
               <Lock className="w-3.5 h-3.5" />
               Unlock saved encrypted key
             </div>
+            {vaultUnlockPrompt && (
+              <p className="text-[11px] text-fw-text-secondary mb-2">
+                Session locked — enter your passphrase to unlock your saved encrypted key.
+              </p>
+            )}
             <div className="flex gap-2">
               <input
+                ref={vaultInputRef}
                 type="password"
                 value={vaultPass}
                 onChange={(e) => setVaultPass(e.target.value)}
@@ -306,6 +320,7 @@ export function AuthModal() {
                     setBusy(true)
                     setError(null)
                     void unlockEncryptedVault(vaultPass)
+                      .then(() => close())
                       .catch((err) => setError(err instanceof Error ? err.message : String(err)))
                       .finally(() => setBusy(false))
                   }
@@ -320,6 +335,7 @@ export function AuthModal() {
                   setError(null)
                   try {
                     await unlockEncryptedVault(vaultPass)
+                    close()
                   } catch (err) {
                     setError(err instanceof Error ? err.message : String(err))
                   } finally {

@@ -75,6 +75,7 @@ export interface AuthState {
   accounts: SavedAccountRecord[]
   pendingMnemonicBackup: string | null
   authModalOpen: boolean
+  vaultUnlockPrompt: boolean
 
   openAuthModal: () => void
   closeAuthModal: () => void
@@ -374,9 +375,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   accounts: readSavedAccounts(),
   pendingMnemonicBackup: null,
   authModalOpen: false,
+  vaultUnlockPrompt: false,
 
-  openAuthModal: () => set({ authModalOpen: true }),
-  closeAuthModal: () => set({ authModalOpen: false }),
+  openAuthModal: () => set({ authModalOpen: true, vaultUnlockPrompt: false }),
+  closeAuthModal: () => set({ authModalOpen: false, vaultUnlockPrompt: false }),
 
   restoreSession: async () => {
     try {
@@ -395,6 +397,18 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             method: 'readonly',
           }),
         })
+        return
+      }
+      if (meta.method === 'vault') {
+        const savedVault =
+          meta.pubkey && isValidHex64(meta.pubkey)
+            ? getSavedVaultNcryptsecForPubkey(meta.pubkey, get().accounts)
+            : null
+        if (savedVault && isNcryptsec(savedVault)) {
+          // Keep the key encrypted; open the existing vault-unlock UI so a
+          // reload looks like a locked session instead of a logout.
+          set({ hasEncryptedVault: true, authModalOpen: true, vaultUnlockPrompt: true })
+        }
         return
       }
       if (meta.method === 'nip07' && typeof window !== 'undefined') {
@@ -970,6 +984,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       pubkey: null,
       method: null,
       pendingMnemonicBackup: null,
+      vaultUnlockPrompt: false,
     })
   },
 
@@ -1018,6 +1033,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       accounts: [],
       hasEncryptedVault: false,
       pendingMnemonicBackup: null,
+      authModalOpen: false,
+      vaultUnlockPrompt: false,
     })
   },
 

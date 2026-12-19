@@ -153,6 +153,51 @@ describe('Step 3 auth, NIP-07/NIP-49 hardening & multi-account', () => {
     expect(ls.getItem('firewisp_bookmarks_v1')).toBeNull()
   })
 
+  it('opens the vault unlock prompt on reload only for an unlocked saved vault', async () => {
+    const sk = generateSecretKey()
+    const pk = getPublicKey(sk)
+    const enc = await encryptNcryptsecAsync(sk, 'vault-pass-12345', 12)
+    const account = { pubkey: pk, method: 'vault' as const, ncryptsec: enc, addedAt: Date.now() }
+
+    ls.setItem('firewisp_auth_meta_v1', JSON.stringify({ method: 'vault', pubkey: pk, locked: false }))
+    useAuthStore.setState({
+      accounts: [account],
+      hasEncryptedVault: true,
+      authModalOpen: false,
+      vaultUnlockPrompt: false,
+      pubkey: null,
+      signer: null,
+    })
+
+    await useAuthStore.getState().restoreSession()
+    expect(useAuthStore.getState().vaultUnlockPrompt).toBe(true)
+    expect(useAuthStore.getState().authModalOpen).toBe(true)
+    expect(useAuthStore.getState().pubkey).toBeNull()
+    expect(useAuthStore.getState().sessionRestored).toBe(true)
+
+    useAuthStore.getState().closeAuthModal()
+    expect(useAuthStore.getState().vaultUnlockPrompt).toBe(false)
+    expect(useAuthStore.getState().authModalOpen).toBe(false)
+
+    // softLogout-style locked meta: no auto prompt
+    ls.setItem('firewisp_auth_meta_v1', JSON.stringify({ method: 'vault', pubkey: pk, locked: true }))
+    await useAuthStore.getState().restoreSession()
+    expect(useAuthStore.getState().vaultUnlockPrompt).toBe(false)
+    expect(useAuthStore.getState().authModalOpen).toBe(false)
+
+    // vault meta without any saved vault: no prompt
+    ls.setItem('firewisp_auth_meta_v1', JSON.stringify({ method: 'vault', pubkey: pk, locked: false }))
+    useAuthStore.setState({
+      accounts: [],
+      hasEncryptedVault: false,
+      authModalOpen: false,
+      vaultUnlockPrompt: false,
+    })
+    await useAuthStore.getState().restoreSession()
+    expect(useAuthStore.getState().vaultUnlockPrompt).toBe(false)
+    expect(useAuthStore.getState().authModalOpen).toBe(false)
+  })
+
   it('isolates private mutes and per-pubkey NWC URIs when switching accounts', async () => {
     const pk1 = getPublicKey(generateSecretKey())
     const pk2 = getPublicKey(generateSecretKey())
