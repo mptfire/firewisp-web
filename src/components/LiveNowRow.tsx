@@ -10,7 +10,6 @@ import {
   Music,
   PanelRight,
   PanelTop,
-  PictureInPicture2,
   Play,
   Radio,
   X,
@@ -182,52 +181,30 @@ function LiveStreamPreviewCard({
           )}
         </div>
 
-        {/* Top-right Pop-out / Watch With buttons (sibling of Link, accessible on mouse, keyboard & touch) */}
-        {previewUrl && (
+        {/* Top-right Watch With button (sibling of Link, accessible on mouse, keyboard & touch).
+            The duplicate top-right Mini pill was removed 2026-12-19: the centre Full/Mini pair is the
+            single play control now (always visible on touch widths, hover/focus-revealed on desktop). */}
+        {previewUrl && onWatchWith && (
           <div className="absolute top-2 right-2 z-20 flex items-center gap-1">
-            {onWatchWith && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  handleMouseLeave()
-                  onWatchWith(stream)
-                }}
-                title="Watch With — open side-by-side in split view"
-                aria-label={`Watch ${title} side-by-side`}
-                className="p-1 rounded-md bg-black/75 hover:bg-fw-primary border border-white/15 text-white opacity-95 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition shadow cursor-pointer"
-              >
-                <Columns2 className="w-3.5 h-3.5" />
-              </button>
-            )}
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  handleMouseLeave()
-                  openMiniPlayer({
-                    aTag: stream.aTagValue,
-                    naddr,
-                    streamUrl: previewUrl,
-                    whepUrl: stream.activity.whepUrl,
-                    posterUrl: thumb,
-                    title,
-                    hostName,
-                    isLive: stream.activity.status === 'live',
-                  })
-                }}
-                title="Open in Mini-player"
-                aria-label={`Open ${title} in mini-player`}
-                className="inline-flex items-center gap-1 px-1.5 py-1 rounded-md bg-black/80 hover:bg-fw-primary border border-white/20 text-white hover:text-fw-on-primary text-[10px] font-semibold opacity-95 transition shadow cursor-pointer"
-              >
-                <PictureInPicture2 className="w-3 h-3" />
-                <span>Mini</span>
-              </button>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                handleMouseLeave()
+                onWatchWith(stream)
+              }}
+              title="Watch With — open side-by-side in split view"
+              aria-label={`Watch ${title} side-by-side`}
+              className="p-1 rounded-md bg-black/75 hover:bg-fw-primary border border-white/15 text-white opacity-95 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition shadow cursor-pointer"
+            >
+              <Columns2 className="w-3.5 h-3.5" />
+            </button>
           </div>
         )}
 
-        {/* Center hover play controls: Big Yellow Full Play (Live screen) + smaller Red Mini Play (Mini-player) */}
-        <div className="absolute inset-0 z-20 flex items-center justify-center gap-2 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition pointer-events-none">
+        {/* Center play controls: Big Yellow Full Play (Live screen) + smaller Red Mini Play (Mini-player).
+            Visible on touch widths (<=sm, no hover) and hover/focus-revealed on desktop. */}
+        <div className="absolute inset-0 z-20 flex items-center justify-center gap-2 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition pointer-events-none">
           <Link
             to={`/live/${naddr}`}
             onClick={() => handleMouseLeave()}

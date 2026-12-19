@@ -8,7 +8,6 @@ import {
   Loader2,
   Mic,
   Music,
-  PictureInPicture2,
   Play,
   Radio,
   RefreshCw,
@@ -191,35 +190,10 @@ function LiveDirectoryCard({
           )}
         </div>
 
-        {/* Top-right touch-visible Mini-Player button */}
-        {previewUrl && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation()
-              handleMouseLeave()
-              openMiniPlayer({
-                aTag: stream.aTagValue,
-                naddr,
-                streamUrl: previewUrl,
-                whepUrl: stream.activity.whepUrl,
-                posterUrl: thumb,
-                title,
-                hostName,
-                isLive: stream.activity.status === 'live',
-              })
-            }}
-            title="Open in Mini-player"
-            aria-label={`Open ${title} in mini-player`}
-            className="absolute top-2.5 right-2.5 z-20 inline-flex items-center gap-1 px-1.5 py-1 rounded-md bg-black/80 hover:bg-fw-primary border border-white/20 text-white hover:text-fw-on-primary text-[10px] font-semibold opacity-95 transition shadow cursor-pointer"
-          >
-            <PictureInPicture2 className="w-3 h-3" />
-            <span>Mini</span>
-          </button>
-        )}
-
-        {/* Center hover play controls: Big Yellow Full Play (Live screen) + smaller Red Mini Play (Mini-player) */}
-        <div className="absolute inset-0 z-20 flex items-center justify-center gap-2.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition pointer-events-none">
+        {/* Center play controls: Big Yellow Full Play (Live screen) + smaller Red Mini Play (Mini-player).
+            Visible on touch widths (<=sm, no hover) and hover/focus-revealed on desktop.
+            (The duplicate top-right Mini pill was removed 2026-12-19 — one Mini control per card.) */}
+        <div className="absolute inset-0 z-20 flex items-center justify-center gap-2.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition pointer-events-none">
           <Link
             to={`/live/${naddr}`}
             onClick={() => handleMouseLeave()}
