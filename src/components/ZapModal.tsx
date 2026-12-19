@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { Link, useInRouterContext } from 'react-router-dom'
 import QRCode from 'qrcode'
 import { Zap, X, Copy, Check, Wallet, ExternalLink } from 'lucide-react'
 import {
@@ -19,6 +20,8 @@ import {
 import { stripTrackingParamsInText } from '../lib/nostr/urlClean'
 import { useAuthStore } from '../lib/store/useAuthStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
+import { useWeblnAvailable } from '../hooks/useWeblnAvailable'
+import { beginZapRequest, endZapRequest, hasPendingZap } from '../lib/zapPending'
 
 interface ZapModalProps {
   recipientPubkey: string
@@ -37,7 +40,7 @@ interface ZapModalProps {
   defaultComment?: string
   /** When true the zap note is fixed (read-only) and cannot be edited by the user. */
   lockComment?: boolean
-  onPaid?: () => void
+  onPaid?: (paidAmountSats?: number) => void
   onClose: () => void
 }
 
@@ -133,7 +136,8 @@ export function ZapModal({
   // Synchronous in-flight lock: state-based `busy` alone lags a re-render, so a fast
   // double/triple click could otherwise pay the same zap several times.
   const inflightRef = useRef(false)
-  const hasWebln = typeof window !== 'undefined' && Boolean(window.webln)
+  const hasWebln = useWeblnAvailable()
+  const inRouter = useInRouterContext()
   const canCastPollVote = !pollOption || Boolean(signer?.canSign)
 
   useEffect(() => {
@@ -151,16 +155,46 @@ export function ZapModal({
     }
   }, [lud16])
 
-  const handleModalClose = () => {
+  // Target identity (audit run-2 lb7.zapmodal-stale-invoice-wrongstream-pay): switching recipient/lud16/
+  // event/poll option — including between two streams by the same host (eventATag differs) — resets
+  // every payment outcome so a stale invoice/QR/paid/error can never leak onto the new target.
+  const targetKey = `${lud16}|${recipientPubkey ?? ''}|${eventId ?? ''}|${eventATag ?? ''}|${pollOption?.id ?? ''}`
+  const targetGenRef = useRef(0)
+  useEffect(() => {
+    targetGenRef.current += 1
+    setInvoice(null)
+    setQrDataUrl(null)
+    setPaid(false)
+    setError(null)
+    setCopied(false)
+    setComment(defaultComment ?? '')
+    setAmountInput(
+      String(
+        initialAmountSats && initialAmountSats >= 1
+          ? initialAmountSats
+          : Math.min(Math.max(21, effectiveMin), effectiveMax ?? Infinity),
+      ),
+    )
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [targetKey])
+
+  // A payment submitted for this target is never cancelled by closing the modal (module-level guard);
+  // while busy, accidental backdrop/Escape/X dismissal is disabled and an explicit close link is shown.
+  const closeModalNow = () => {
     if (pollOption && invoice && !paid) {
       onPaid?.()
     }
     onClose()
   }
+  const handleModalClose = () => {
+    if (busy || inflightRef.current) return
+    closeModalNow()
+  }
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        if (busy || inflightRef.current) return // payment in flight — use the explicit close link
         if (pollOption && invoice && !paid) onPaid?.()
         onClose()
       }
@@ -170,7 +204,7 @@ export function ZapModal({
       window.removeEventListener('keydown', onKey)
       if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
     }
-  }, [onClose, onPaid, pollOption, invoice, paid])
+  }, [busy, onClose, onPaid, pollOption, invoice, paid])
 
   useEffect(() => {
     if (!invoice) {
@@ -197,6 +231,10 @@ export function ZapModal({
 
   const handleGenerateOrPay = async (mode: 'qr' | 'webln' | 'nwc' | 'external') => {
     if (inflightRef.current) return
+    if (hasPendingZap(targetKey)) {
+      setError('Payment already in flight for this target — check your wallet.')
+      return
+    }
     if (amount < 1) return
     if (!canCastPollVote) {
       setError('Sign in with a signing method to cast a verifiable Zap Poll vote.')
@@ -212,6 +250,9 @@ export function ZapModal({
     }
     setError(null)
     inflightRef.current = true
+    const gen = targetGenRef.current
+    const paidAmount = amount
+    const pendingToken = beginZapRequest(targetKey)
     setBusy(true)
     setBusyMode(mode)
     try {
@@ -234,12 +275,12 @@ export function ZapModal({
 
       if (mode === 'webln') {
         await payInvoiceWithWebln(pr)
-        setPaid(true)
-        onPaid?.()
+        if (gen === targetGenRef.current) setPaid(true)
+        onPaid?.(paidAmount)
       } else if (mode === 'nwc') {
         await payInvoiceWithNwc(nwcUri, pr)
-        setPaid(true)
-        onPaid?.()
+        if (gen === targetGenRef.current) setPaid(true)
+        onPaid?.(paidAmount)
       } else if (mode === 'external') {
         const uri = buildExternalWalletUri(externalZapWallet, pr)
         if (!uri) {
@@ -250,6 +291,7 @@ export function ZapModal({
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
+      endZapRequest(targetKey, pendingToken)
       inflightRef.current = false
       setBusy(false)
       setBusyMode(null)
@@ -270,6 +312,9 @@ export function ZapModal({
       setError('Clipboard access unavailable — copy the invoice manually.')
     }
   }
+
+  // A guard left behind by a previous (closed/remounted) modal instance for this same target.
+  const pendingInFlight = !busy && !paid && hasPendingZap(targetKey)
 
   const modal = (
     <div
@@ -449,12 +494,19 @@ export function ZapModal({
                 className="mb-3 px-2.5 py-1.5 rounded-lg bg-fw-surface-2 border border-fw-outline-variant text-[11px] text-fw-text-secondary"
               >
                 Want 1-click NWC zaps?{' '}
-                <a
-                  href="/settings"
-                  className="font-semibold text-fw-accent-text hover:underline"
-                >
-                  Connect NWC in Settings → Wallets
-                </a>
+                {inRouter ? (
+                  <Link
+                    to="/settings"
+                    onClick={handleModalClose}
+                    className="font-semibold text-fw-accent-text hover:underline"
+                  >
+                    Connect NWC in Settings → Wallets
+                  </Link>
+                ) : (
+                  <a href="/settings" className="font-semibold text-fw-accent-text hover:underline">
+                    Connect NWC in Settings → Wallets
+                  </a>
+                )}
               </div>
             )}
 
@@ -464,15 +516,25 @@ export function ZapModal({
                 className="mb-3 p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-fw-error-text"
               >
                 <div>{error}</div>
-                {!nwcUri && (
-                  <a
-                    href="/settings"
-                    data-testid="zap-nwc-error-settings-link"
-                    className="mt-1 inline-block font-semibold text-fw-accent-text hover:underline"
-                  >
-                    Connect NWC in Settings → Wallets
-                  </a>
-                )}
+                {!nwcUri &&
+                  (inRouter ? (
+                    <Link
+                      to="/settings"
+                      onClick={handleModalClose}
+                      data-testid="zap-nwc-error-settings-link"
+                      className="mt-1 inline-block font-semibold text-fw-accent-text hover:underline"
+                    >
+                      Connect NWC in Settings → Wallets
+                    </Link>
+                  ) : (
+                    <a
+                      href="/settings"
+                      data-testid="zap-nwc-error-settings-link"
+                      className="mt-1 inline-block font-semibold text-fw-accent-text hover:underline"
+                    >
+                      Connect NWC in Settings → Wallets
+                    </a>
+                  ))}
               </div>
             )}
 
@@ -494,6 +556,32 @@ export function ZapModal({
                         ? 'Opening your external wallet…'
                         : 'Generating Lightning invoice…'}
                 </span>
+              </div>
+            )}
+
+            {busy && (
+              <div
+                data-testid="zap-busy-close-warning"
+                className="mb-3 px-2.5 py-2 rounded-lg bg-fw-surface-2 border border-fw-outline-variant text-[11px] text-fw-text-secondary flex items-center justify-between gap-2"
+              >
+                <span>Payment in flight — closing this dialog does not cancel it.</span>
+                <button
+                  type="button"
+                  data-testid="zap-busy-close-anyway"
+                  onClick={closeModalNow}
+                  className="shrink-0 font-semibold text-fw-accent-text hover:underline cursor-pointer"
+                >
+                  Close anyway (payment continues in background)
+                </button>
+              </div>
+            )}
+
+            {pendingInFlight && (
+              <div
+                data-testid="zap-pending-banner"
+                className="mb-3 px-3 py-2 rounded-lg bg-amber-500/10 border border-amber-500/30 text-xs text-fw-warning-text"
+              >
+                Payment already in flight for this target — check your wallet.
               </div>
             )}
 
@@ -545,7 +633,7 @@ export function ZapModal({
                   node: (
                     <button
                       key="nwc"
-                      disabled={busy || amount < 1 || outOfSendableRange || !canCastPollVote}
+                      disabled={busy || pendingInFlight || amount < 1 || outOfSendableRange || !canCastPollVote}
                       onClick={() => handleGenerateOrPay('nwc')}
                       className="w-full py-2.5 rounded-xl bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-50 text-fw-on-primary font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer"
                     >
@@ -566,7 +654,7 @@ export function ZapModal({
                   node: (
                     <button
                       key="webln"
-                      disabled={busy || amount < 1 || outOfSendableRange || !canCastPollVote}
+                      disabled={busy || pendingInFlight || amount < 1 || outOfSendableRange || !canCastPollVote}
                       onClick={() => handleGenerateOrPay('webln')}
                       className={`w-full py-2.5 rounded-xl disabled:opacity-50 font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer ${
                         weblnPrimary
@@ -588,7 +676,7 @@ export function ZapModal({
                 node: (
                   <button
                     key="external"
-                    disabled={busy || amount < 1 || outOfSendableRange || !canCastPollVote}
+                    disabled={busy || pendingInFlight || amount < 1 || outOfSendableRange || !canCastPollVote}
                     onClick={() => handleGenerateOrPay('external')}
                     className={`w-full py-2.5 rounded-xl disabled:opacity-50 font-semibold text-sm flex items-center justify-center gap-2 cursor-pointer ${
                       externalPrimary
@@ -607,7 +695,7 @@ export function ZapModal({
                 node: (
                   <button
                     key="qr"
-                    disabled={busy || amount < 1 || outOfSendableRange || !canCastPollVote}
+                    disabled={busy || pendingInFlight || amount < 1 || outOfSendableRange || !canCastPollVote}
                     onClick={() => handleGenerateOrPay('qr')}
                     className={`w-full py-2.5 rounded-xl disabled:opacity-50 font-medium text-sm cursor-pointer ${
                       preferredZapMethod === 'qr'

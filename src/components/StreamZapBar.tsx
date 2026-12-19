@@ -21,6 +21,7 @@ import { useAuthStore } from '../lib/store/useAuthStore'
 import { useLiveStore } from '../lib/store/useLiveStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
+import { useWeblnAvailable } from '../hooks/useWeblnAvailable'
 
 interface StreamZapBarProps {
   recipientPubkey: string
@@ -98,14 +99,18 @@ export function StreamZapBar({
   )
   const [manualPriceOpen, setManualPriceOpen] = useState(false)
   const [manualPriceInput, setManualPriceInput] = useState('')
-  const hasWebln = typeof window !== 'undefined' && Boolean(window.webln)
+  const hasWebln = useWeblnAvailable()
 
   const parsedAmount = parseInt(amountInput, 10)
   const validAmount = Number.isFinite(parsedAmount) && parsedAmount >= 1 ? parsedAmount : 0
 
-  // Reset invoice & transient state whenever the target stream / Watch With tab changes
+  // Reset invoice & transient state whenever the target stream / Watch With tab changes.
+  // Audit run-2 lb7.target-effect-misses-grinder-state: also reset GrinderZap / manual-price
+  // state, restore the default amount (never '' — that disables the quick-zap buttons), and
+  // release the in-flight lock so a hung WebLN promise can never leave the bar bricked.
   useEffect(() => {
     targetGenRef.current += 1
+    inflightRef.current = false
     setInvoice(null)
     setQrDataUrl(null)
     setError(null)
@@ -114,6 +119,12 @@ export function StreamZapBar({
     setScrupleQrOpen(false)
     setScrupleQrDataUrl(null)
     setScrupleCopied(false)
+    setGrinder(null)
+    setGrinderBusy(false)
+    setManualPriceOpen(false)
+    setManualPriceInput('')
+    setAmountInput('21')
+    setComment('')
   }, [recipientPubkey, eventATag, lud16, scrupleAddress])
 
   useEffect(() => {
@@ -282,8 +293,10 @@ export function StreamZapBar({
         setError(err instanceof Error ? err.message : String(err))
       }
     } finally {
-      inflightRef.current = false
+      // Audit run-2 lb6.webln-no-timeout-hang-bricks-bar: a stale promise (old target generation)
+      // must never clear the lock/busy state belonging to a NEW payment on the new target.
       if (gen === targetGenRef.current) {
+        inflightRef.current = false
         setBusyMode(null)
       }
     }
@@ -293,11 +306,14 @@ export function StreamZapBar({
    *  normal zap confirmation prefilled with it. Nothing is sent until the user confirms. */
   const handleGrinderZap = async () => {
     if (grinderBusy || busyMode || inflightRef.current) return
+    const gen = targetGenRef.current
     setError(null)
     setManualPriceOpen(false)
     setGrinderBusy(true)
     try {
       const usd = await getBtcUsdPrice()
+      // A slow price fetch must never open a GrinderZap modal on a newly selected stream.
+      if (gen !== targetGenRef.current) return
       if (usd === null) {
         // Auto price unavailable after the built-in retry: let the user type the BTC price
         // manually instead of dead-ending GrinderZap.
@@ -314,7 +330,7 @@ export function StreamZapBar({
       setManualPriceOpen(false)
       setGrinder({ sats, usd })
     } finally {
-      setGrinderBusy(false)
+      if (gen === targetGenRef.current) setGrinderBusy(false)
     }
   }
 
@@ -696,8 +712,8 @@ export function StreamZapBar({
         </div>
       )}
 
-      {/* Inline Lightning Invoice QR panel (only shown when QR is clicked) */}
-      {qrDataUrl && invoice && (
+      {/* Inline Lightning Invoice QR panel (only shown when QR is clicked; hidden while a wallet pay is busy) */}
+      {qrDataUrl && invoice && !busyMode && (
         <div className="order-last basis-full w-full max-w-full min-w-0 overflow-hidden p-3 rounded-xl bg-fw-surface-0 border border-fw-outline-variant flex flex-col sm:flex-row items-center gap-3">
           <img
             src={qrDataUrl}
@@ -818,11 +834,12 @@ export function StreamZapBar({
           defaultComment="GrinderZap"
           lockComment
           amountNote={`GrinderZap · ${grinder.manual ? 'manual ' : ''}Bitcoin ${formatUsd(grinder.usd)} ÷ 1000 = ${grinder.sats.toLocaleString()} sats`}
-          onPaid={() => {
+          onPaid={(paidAmountSats) => {
             scheduleZapReceiptBackfill(Math.floor(Date.now() / 1000), zapRelays)
+            const paid = paidAmountSats && paidAmountSats >= 1 ? paidAmountSats : grinder.sats
             useNostrStore
               .getState()
-              .setToast(`Zapped ${grinder.sats.toLocaleString()} sats to ${recipientName} ⚡`)
+              .setToast(`Zapped ${paid.toLocaleString()} sats to ${recipientName} ⚡`)
           }}
           onClose={() => setGrinder(null)}
         />

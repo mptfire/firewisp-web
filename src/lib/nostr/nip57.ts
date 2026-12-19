@@ -300,11 +300,88 @@ export function serializeZapRequest(ev: Event): string {
   })
 }
 
+/**
+ * WebLN timeouts (audit run-2 `lightning.lb6.webln-no-timeout-hang-bricks-bar`):
+ * - enable() is pre-payment (unlock popup) — 15 s, safe to retry.
+ * - sendPayment() is post-invoice — 60 s, and on timeout the outcome is UNKNOWN: the payment may
+ *   still complete, so callers must not auto-retry and must tell the user to check the wallet.
+ */
+export const WEBLN_ENABLE_TIMEOUT_MS = 15_000
+export const WEBLN_PAYMENT_TIMEOUT_MS = 60_000
+export const WEBLN_ENABLE_TIMEOUT_MESSAGE =
+  'WebLN wallet did not unlock within 15 s — unlock it and try again.'
+export const WEBLN_PAYMENT_TIMEOUT_MESSAGE =
+  'WebLN wallet did not respond in 60 s — the payment may still complete; check your wallet before retrying.'
+
+function withWeblnTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    let settled = false
+    const timer = setTimeout(() => {
+      if (settled) return
+      settled = true
+      reject(new Error(message))
+    }, ms)
+    Promise.resolve(promise).then(
+      (v) => {
+        if (settled) return
+        settled = true
+        clearTimeout(timer)
+        resolve(v)
+      },
+      (err) => {
+        if (settled) return
+        settled = true
+        clearTimeout(timer)
+        reject(err)
+      },
+    )
+  })
+}
+
+/** Maps common WebLN provider errors (UserRejected / Unsupported / InvalidAmount…) to short messages. */
+function mapWeblnError(err: unknown): Error {
+  const raw = err instanceof Error ? err.message : String(err ?? '')
+  const msg = raw || 'WebLN request failed'
+  if (/user rejected|denied|rejected/i.test(msg)) return new Error('You rejected the WebLN request.')
+  if (/unsupported/i.test(msg)) return new Error('Your WebLN wallet does not support this request.')
+  if (/invalid amount/i.test(msg)) return new Error('Your WebLN wallet rejected the amount as invalid.')
+  return err instanceof Error ? err : new Error(msg)
+}
+
 export async function payInvoiceWithWebln(invoice: string): Promise<string> {
   if (!window.webln) throw new Error('WebLN wallet not detected in browser')
-  await window.webln.enable()
-  const res = await window.webln.sendPayment(invoice)
-  return res.preimage
+  try {
+    await withWeblnTimeout(
+      window.webln.enable(),
+      WEBLN_ENABLE_TIMEOUT_MS,
+      WEBLN_ENABLE_TIMEOUT_MESSAGE,
+    )
+  } catch (err) {
+    throw mapWeblnError(err)
+  }
+  let res: { preimage?: string } | undefined
+  try {
+    res = await withWeblnTimeout(
+      window.webln.sendPayment(invoice),
+      WEBLN_PAYMENT_TIMEOUT_MS,
+      WEBLN_PAYMENT_TIMEOUT_MESSAGE,
+    )
+  } catch (err) {
+    throw mapWeblnError(err)
+  }
+  const preimage = (res?.preimage || '').trim().toLowerCase()
+  // Providers that omit/empty the preimage stay accepted (existing behaviour); a present preimage
+  // must be a 64-hex string and match the invoice payment hash when the invoice decodes.
+  if (!preimage) return preimage
+  if (!isValidHex64(preimage)) {
+    throw new Error('WebLN wallet returned an invalid payment preimage.')
+  }
+  const decoded = decodeBolt11Invoice(invoice)
+  const paymentHash = (decoded?.paymentHash || '').toLowerCase()
+  if (paymentHash && preimage !== paymentHash) {
+    throw new Error('WebLN wallet returned a preimage that does not match the invoice payment hash.')
+  }
+  return preimage
 }
 
 export async function payInvoiceWithNwc(nwcUri: string, invoice: string): Promise<string> {
