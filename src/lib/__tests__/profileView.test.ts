@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import * as nip19 from 'nostr-tools/nip19'
 import { finalizeEvent, generateSecretKey, getPublicKey, type Event } from 'nostr-tools/pure'
-import { encodeBolt11ForTests } from '../nostr/bolt11'
+import { encodeBolt11ForTests } from './helpers/bolt11TestEncoder'
 import {
   buildProfileQueryRelays,
   buildProfileReactionEntries,

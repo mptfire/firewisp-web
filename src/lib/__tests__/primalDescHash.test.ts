@@ -2,7 +2,7 @@ import { generateSecretKey, finalizeEvent, getPublicKey } from 'nostr-tools/pure
 import { bytesToHex, hexToBytes } from 'nostr-tools/utils'
 import { sha256 } from '@noble/hashes/sha256'
 import { describe, expect, it } from 'vitest'
-import { encodeBolt11ForTests } from '../nostr/bolt11'
+import { encodeBolt11ForTests } from './helpers/bolt11TestEncoder'
 import {
   isPrimalLnurlProvider,
   PRIMAL_LNURL_NOSTR_PUBKEY,

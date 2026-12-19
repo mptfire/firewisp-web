@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { encodeBolt11ForTests } from '../nostr/bolt11'
+import { encodeBolt11ForTests } from './helpers/bolt11TestEncoder'
 import {
   WEBLN_ENABLE_TIMEOUT_MESSAGE,
   WEBLN_PAYMENT_TIMEOUT_MESSAGE,

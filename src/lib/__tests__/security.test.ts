@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { bytesToHex, hexToBytes } from 'nostr-tools/utils'
 import { sha256 } from '@noble/hashes/sha256'
 import { generateSecretKey, finalizeEvent, getPublicKey } from 'nostr-tools/pure'
-import { encodeBolt11ForTests } from '../nostr/bolt11'
+import { encodeBolt11ForTests } from './helpers/bolt11TestEncoder'
 import * as nip19 from 'nostr-tools/nip19'
 import * as nip44 from 'nostr-tools/nip44'
 import { decryptNcryptsec, encryptNcryptsec, inspectNcryptsecLogN } from '../crypto/nip49'
@@ -473,6 +473,7 @@ describe('Sanitization, SSRF guards, NIP-92 imeta, and NWC/LNURL parsing', () =>
     expect(ok).toEqual({
       walletPubkey: pk,
       relay: 'wss://relay.getalby.com/v1',
+      relays: ['wss://relay.getalby.com/v1'],
       secretHex: sec,
     })
     expect(parseNwcUri('nostr+walletconnect://bad?relay=ws://evil.com&secret=123')).toBeNull()

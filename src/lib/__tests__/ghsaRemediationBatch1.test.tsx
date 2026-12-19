@@ -19,7 +19,8 @@ import {
 import { EmoteText } from '../../components/emotes/EmoteText'
 import { QuoteNoteModal } from '../../components/QuoteNoteModal'
 import { encryptNcryptsec } from '../crypto/nip49'
-import { decodeBolt11Invoice, encodeBolt11ForTests } from '../nostr/bolt11'
+import { decodeBolt11Invoice } from '../nostr/bolt11'
+import { encodeBolt11ForTests } from './helpers/bolt11TestEncoder'
 import { formatChatDayLabel } from '../nostr/dmView'
 import { unwrapGiftWrapPayload, KIND_DM_RUMOR, KIND_GIFT_WRAP, KIND_SEAL } from '../nostr/nip17'
 import {

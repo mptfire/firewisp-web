@@ -1,6 +1,7 @@
 import { finalizeEvent, getPublicKey, verifyEvent, type Event } from 'nostr-tools/pure'
 import { SimplePool } from 'nostr-tools/pool'
 import * as nip04 from 'nostr-tools/nip04'
+import * as nip44 from 'nostr-tools/nip44'
 import { bytesToHex, hexToBytes } from 'nostr-tools/utils'
 import { sha256 } from '@noble/hashes/sha256'
 import type { FireWispSigner } from './signer'
@@ -8,7 +9,7 @@ import { decodeBolt11Invoice } from './bolt11'
 import { containsNsecSecret, NSEC_BLOCK_MESSAGE } from './nsecGuard'
 import { getBlockHeightForTag } from '../blockClock'
 import { useSettingsStore } from '../store/useSettingsStore'
-import { isValidHex64, sanitizePublicHttpsUrl, sanitizeRelayUrl } from '../sanitize'
+import { isValidHex64, sanitizePublicHttpsUrl, sanitizePublicRelayUrl } from '../sanitize'
 
 /** Primal's LNURL provider pubkey (shared across *.primal.net Lightning Addresses). */
 export const PRIMAL_LNURL_NOSTR_PUBKEY =
@@ -47,10 +48,19 @@ export interface LnurlPayMetadata {
 
 export interface ParsedNwcUri {
   walletPubkey: string
+  /** First relay (back-compat); use `relays` for the full list (NIP-47 allows multiple `relay=` params). */
   relay: string
+  relays: string[]
   secretHex: string
 }
 
+/**
+ * Parses a NIP-47 `nostr+walletconnect://` URI.
+ * Audit run-2 batch B:
+ * - `lightning.lb5.nwc-relay-lenient-sanitizer`: relays on the funds path must be `wss://` public
+ *   hosts (sanitizePublicRelayUrl — no ws://, no loopback/LAN/metadata hosts), matching swcPairing.
+ * - `lightning.lb5.parse-nwc-uri-single-relay`: ALL `relay=` query params are read (not only the first).
+ */
 export function parseNwcUri(raw: string): ParsedNwcUri | null {
   const trimmed = raw.trim()
   if (!trimmed.startsWith('nostr+walletconnect://')) return null
@@ -58,12 +68,16 @@ export function parseNwcUri(raw: string): ParsedNwcUri | null {
     const normalized = trimmed.replace('nostr+walletconnect://', 'https://')
     const url = new URL(normalized)
     const walletPubkey = url.hostname.toLowerCase()
-    const relay = sanitizeRelayUrl(url.searchParams.get('relay'))
+    const relays: string[] = []
+    for (const rawRelay of url.searchParams.getAll('relay')) {
+      const clean = sanitizePublicRelayUrl(rawRelay)
+      if (clean && !relays.includes(clean)) relays.push(clean)
+    }
     const secretHex = (url.searchParams.get('secret') || '').toLowerCase()
     if (!/^[0-9a-f]{64}$/.test(walletPubkey)) return null
-    if (!relay) return null
+    if (relays.length === 0) return null
     if (!/^[0-9a-f]{64}$/.test(secretHex)) return null
-    return { walletPubkey, relay, secretHex }
+    return { walletPubkey, relay: relays[0], relays, secretHex }
   } catch {
     return null
   }
@@ -384,21 +398,135 @@ export async function payInvoiceWithWebln(invoice: string): Promise<string> {
   return preimage
 }
 
+export type NwcEncryption = 'nip44_v2' | 'nip04'
+
+/** Max wait for the wallet's kind:13194 info event before falling back to legacy nip04. */
+export const NWC_INFO_WAIT_MS = 600
+export const NWC_REQUEST_TIMEOUT_MS = 25_000
+
+const NWC_ERROR_MESSAGES: Record<string, string> = {
+  RATE_LIMITED: 'NWC wallet rate-limited the request — wait a moment and retry.',
+  UNSUPPORTED_ENCRYPTION:
+    'NWC wallet does not support the requested encryption (NIP-44 v2 / NIP-04).',
+  INSUFFICIENT_BALANCE: 'NWC wallet has insufficient balance.',
+  PAYMENT_FAILED: 'NWC wallet failed to pay the invoice.',
+  NOT_IMPLEMENTED: 'NWC wallet does not implement pay_invoice.',
+  QUOTA_EXCEEDED: 'NWC wallet quota exceeded.',
+  RESTRICTED: 'NWC wallet restricted this request.',
+  UNAUTHORIZED: 'NWC wallet rejected the request as unauthorized.',
+  INTERNAL: 'NWC wallet returned an internal error.',
+  OTHER: 'NWC wallet returned an error.',
+}
+
+/** Maps a NIP-47 structured error code to a stable user-facing message. */
+export function nwcErrorToMessage(code: string | undefined, fallback?: string): string {
+  const cleanCode = (code || '').trim().toUpperCase()
+  if (cleanCode && NWC_ERROR_MESSAGES[cleanCode]) return NWC_ERROR_MESSAGES[cleanCode]
+  return (fallback || code || 'NWC error').trim()
+}
+
+function nwcConversationKey(secretBytes: Uint8Array, walletPubkey: string): Uint8Array {
+  return nip44.v2.utils.getConversationKey(secretBytes, walletPubkey)
+}
+
+async function nwcEncrypt(
+  secretHex: string,
+  secretBytes: Uint8Array,
+  walletPubkey: string,
+  plaintext: string,
+  enc: NwcEncryption,
+): Promise<string> {
+  if (enc === 'nip44_v2') return nip44.v2.encrypt(plaintext, nwcConversationKey(secretBytes, walletPubkey))
+  return nip04.encrypt(secretHex, walletPubkey, plaintext)
+}
+
+async function nwcDecrypt(
+  secretHex: string,
+  secretBytes: Uint8Array,
+  walletPubkey: string,
+  ciphertext: string,
+  enc: NwcEncryption,
+): Promise<string> {
+  if (enc === 'nip44_v2') return nip44.v2.decrypt(ciphertext, nwcConversationKey(secretBytes, walletPubkey))
+  return nip04.decrypt(secretHex, walletPubkey, ciphertext)
+}
+
+/**
+ * Reads the wallet's kind:13194 info event (authors = wallet pubkey) and returns the preferred
+ * encryption from its `encryption` tag (`"nip44_v2 nip04"`). Returns null when the wallet does not
+ * answer within `waitMs` (legacy wallets) → caller falls back to nip04.
+ */
+function fetchNwcWalletEncryption(
+  pool: SimplePool,
+  relays: string[],
+  walletPubkey: string,
+  waitMs = NWC_INFO_WAIT_MS,
+): Promise<NwcEncryption | null> {
+  return new Promise((resolve) => {
+    let settled = false
+    let sub: { close: () => void } | null = null
+    const done = (val: NwcEncryption | null) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      try {
+        sub?.close()
+      } catch {
+        // ignore close errors
+      }
+      resolve(val)
+    }
+    const timer = setTimeout(() => done(null), waitMs)
+    sub = pool.subscribeMany(
+      relays,
+      { kinds: [13194], authors: [walletPubkey], limit: 1 },
+      {
+        onevent: (ev) => {
+          if (settled || ev.kind !== 13194 || !verifyEvent(ev)) return
+          const encTag = (ev.tags.find((t) => t[0] === 'encryption')?.[1] || '').toLowerCase()
+          const supported = encTag.split(/[\s,]+/).filter(Boolean)
+          done(
+            supported.includes('nip44_v2') ? 'nip44_v2' : supported.includes('nip04') ? 'nip04' : null,
+          )
+        },
+      },
+    )
+  })
+}
+
 export async function payInvoiceWithNwc(nwcUri: string, invoice: string): Promise<string> {
   const parsed = parseNwcUri(nwcUri)
   if (!parsed) throw new Error('Invalid NWC connection URI')
   const decodedInvoice = decodeBolt11Invoice(invoice)
+  // Audit run-2 lb5.decoded-invoice-null-no-reject: an undecodable invoice must fail before paying —
+  // otherwise preimage binding and the pay-time expiry check are silently skipped.
+  if (!decodedInvoice) throw new Error('Invalid BOLT-11 invoice')
+  if (decodedInvoice.expiresAt && decodedInvoice.expiresAt * 1000 <= Date.now()) {
+    throw new Error('Lightning invoice has expired.')
+  }
 
   const secretBytes = hexToBytes(parsed.secretHex)
   const clientPubkey = getPublicKey(secretBytes).toLowerCase()
   const pool = new SimplePool()
+  const relays = parsed.relays
 
   try {
+    // NIP-47 conversation encryption negotiation (audit run-2 lb5.nip04-only-no-negotiation):
+    // prefer NIP-44 v2 when the wallet's kind:13194 advertises it; fall back to legacy nip04.
+    const encryption: NwcEncryption =
+      (await fetchNwcWalletEncryption(pool, relays, parsed.walletPubkey)) ?? 'nip04'
+
     const reqPayload = JSON.stringify({
       method: 'pay_invoice',
       params: { invoice },
     })
-    const encrypted = await nip04.encrypt(parsed.secretHex, parsed.walletPubkey, reqPayload)
+    const encrypted = await nwcEncrypt(
+      parsed.secretHex,
+      secretBytes,
+      parsed.walletPubkey,
+      reqPayload,
+      encryption,
+    )
     const nowSec = Math.floor(Date.now() / 1000)
     const reqEvent = finalizeEvent(
       {
@@ -406,6 +534,7 @@ export async function payInvoiceWithNwc(nwcUri: string, invoice: string): Promis
         created_at: nowSec,
         tags: [
           ['p', parsed.walletPubkey],
+          ['encryption', encryption],
           ['expiration', String(nowSec + 60)],
         ],
         content: encrypted,
@@ -421,10 +550,10 @@ export async function payInvoiceWithNwc(nwcUri: string, invoice: string): Promis
         settled = true
         sub.close()
         reject(new Error('NWC wallet payment timed out (25s)'))
-      }, 25000)
+      }, NWC_REQUEST_TIMEOUT_MS)
 
       const sub = pool.subscribeMany(
-        [parsed.relay],
+        relays,
         {
           kinds: [23195],
           authors: [parsed.walletPubkey],
@@ -448,13 +577,38 @@ export async function payInvoiceWithNwc(nwcUri: string, invoice: string): Promis
             clearTimeout(timeout)
             sub.close()
             try {
-              const dec = await nip04.decrypt(parsed.secretHex, parsed.walletPubkey, ev.content)
+              let dec: string
+              try {
+                dec = await nwcDecrypt(
+                  parsed.secretHex,
+                  secretBytes,
+                  parsed.walletPubkey,
+                  ev.content,
+                  encryption,
+                )
+              } catch {
+                // Tolerate a wallet that answered with the other supported scheme (e.g. legacy nip04).
+                const other: NwcEncryption = encryption === 'nip44_v2' ? 'nip04' : 'nip44_v2'
+                dec = await nwcDecrypt(
+                  parsed.secretHex,
+                  secretBytes,
+                  parsed.walletPubkey,
+                  ev.content,
+                  other,
+                )
+              }
               const parsedResp = JSON.parse(dec) as {
                 error?: { message?: string; code?: string }
+                result_type?: string
                 result?: { preimage?: string }
               }
               if (parsedResp.error) {
-                reject(new Error(parsedResp.error.message || parsedResp.error.code || 'NWC error'))
+                reject(new Error(nwcErrorToMessage(parsedResp.error.code, parsedResp.error.message)))
+                return
+              }
+              // NIP-47 structured result_type — when present it must match the requested method.
+              if (parsedResp.result_type && parsedResp.result_type !== 'pay_invoice') {
+                reject(new Error(`NWC wallet returned unexpected result_type (${parsedResp.result_type})`))
                 return
               }
               const preimage =
@@ -465,7 +619,7 @@ export async function payInvoiceWithNwc(nwcUri: string, invoice: string): Promis
                 reject(new Error('NWC wallet response missing valid payment preimage'))
                 return
               }
-              if (decodedInvoice?.paymentHash) {
+              if (decodedInvoice.paymentHash) {
                 const derivedHash = bytesToHex(sha256(hexToBytes(preimage)))
                 if (derivedHash !== decodedInvoice.paymentHash) {
                   reject(new Error('NWC wallet returned mismatched payment preimage'))
@@ -490,14 +644,14 @@ export async function payInvoiceWithNwc(nwcUri: string, invoice: string): Promis
     responsePromise.catch(() => {})
 
     try {
-      await Promise.any(pool.publish([parsed.relay], reqEvent))
+      await Promise.any(pool.publish(relays, reqEvent))
       return await responsePromise
     } finally {
       cleanupSubs()
     }
   } finally {
     secretBytes.fill(0)
-    pool.close([parsed.relay])
+    pool.close(relays)
   }
 }
 

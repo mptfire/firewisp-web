@@ -3,7 +3,7 @@ import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure
 import { bytesToHex } from 'nostr-tools/utils'
 import { sha256 } from '@noble/hashes/sha256'
 import { resetBlockHeightCacheForTests } from '../blockClock'
-import { encodeBolt11ForTests } from '../nostr/bolt11'
+import { encodeBolt11ForTests } from './helpers/bolt11TestEncoder'
 import { requestZapInvoice } from '../nostr/nip57'
 import { LocalKeySigner } from '../nostr/signer'
 import {

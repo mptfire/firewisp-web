@@ -6,7 +6,7 @@ import { bytesToHex } from 'nostr-tools/utils'
 import { sha256 } from '@noble/hashes/sha256'
 import { extractZapReceiptBlockHeight, resetBlockHeightCacheForTests } from '../blockClock'
 import { FIREWISP_RELAY } from '../constants'
-import { encodeBolt11ForTests } from '../nostr/bolt11'
+import { encodeBolt11ForTests } from './helpers/bolt11TestEncoder'
 import { mergeLiveChatRelays, startLiveStreamSubscription } from '../nostr/liveStreamSub'
 import {
   applyMentionInsertion,

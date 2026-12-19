@@ -129,15 +129,6 @@ function wordsToUint(words: readonly number[]): number | null {
   return val
 }
 
-function uintToWords(value: number, minWords = 1): number[] {
-  const out: number[] = []
-  let v = value
-  while (v > 0 || out.length < minWords) {
-    out.unshift(v & 31)
-    v = Math.floor(v / 32)
-  }
-  return out
-}
 
 /**
  * Decodes and Bech32-verifies a mainnet BOLT-11 Lightning invoice (`lnbc...`).
@@ -177,12 +168,15 @@ export function decodeBolt11Invoice(raw: string): DecodedBolt11Invoice | null {
   const taggedEnd = payloadWords.length - SIGNATURE_WORDS
   let pos = TIMESTAMP_WORDS
   let expirySeconds = DEFAULT_BOLT11_EXPIRY_SECONDS
-  let hasExpiry = false
   let paymentHash: string | null = null
   let descriptionHash: string | null = null
   let description: string | null = null
   let payeePubkey: string | null = null
-
+  // BOLT-11 known tags decoded here: 1=p, 6=x(expiry), 13=d, 19=n, 23=h. All are singleton fields:
+  // a duplicate occurrence is a protocol violation and must fail closed (audit run-2 lb4.duplicate-tags-first-wins).
+  // A known tag with a malformed length must also fail closed instead of being silently dropped
+  // (audit run-2 lb4.tag23-wronglen-silent-skip: tag 23 with dataLen !== 52 used to leave descriptionHash null).
+  const seenSingletonTags = new Set<number>()
   while (pos < taggedEnd) {
     if (pos + 3 > taggedEnd) return null
     const tagType = payloadWords[pos]
@@ -192,29 +186,55 @@ export function decodeBolt11Invoice(raw: string): DecodedBolt11Invoice | null {
     const fieldWords = payloadWords.slice(pos, pos + dataLen)
     pos += dataLen
 
-    if (tagType === 1 && dataLen === 52 && paymentHash === null) {
+    if (tagType === 1 || tagType === 6 || tagType === 13 || tagType === 19 || tagType === 23) {
+      if (seenSingletonTags.has(tagType)) return null
+      seenSingletonTags.add(tagType)
+    }
+
+    if (tagType === 1) {
+      if (dataLen !== 52) return null
       const bytes = convertBits(fieldWords, 5, 8, false)
       if (!bytes || bytes.length !== 32) return null
       paymentHash = bytesToHex(new Uint8Array(bytes))
-    } else if (tagType === 23 && dataLen === 52 && descriptionHash === null) {
+    } else if (tagType === 23) {
+      if (dataLen !== 52) return null
       const bytes = convertBits(fieldWords, 5, 8, false)
       if (!bytes || bytes.length !== 32) return null
       descriptionHash = bytesToHex(new Uint8Array(bytes))
-    } else if (tagType === 6 && !hasExpiry && dataLen > 0) {
+    } else if (tagType === 6) {
+      if (dataLen === 0) return null
       const exp = wordsToUint(fieldWords)
       if (exp === null) return null
       expirySeconds = exp
-      hasExpiry = true
-    } else if (tagType === 13 && description === null) {
+    } else if (tagType === 13) {
       const bytes = convertBits(fieldWords, 5, 8, false)
       if (!bytes) return null
       description = new TextDecoder().decode(new Uint8Array(bytes))
-    } else if (tagType === 19 && dataLen === 53 && payeePubkey === null) {
+    } else if (tagType === 19) {
+      if (dataLen !== 53) return null
       const bytes = convertBits(fieldWords, 5, 8, false)
       if (!bytes || bytes.length !== 33) return null
       payeePubkey = bytesToHex(new Uint8Array(bytes))
     }
   }
+
+  // Trailing 65-byte BOLT-11 signature: 64-byte compact recoverable ECDSA (secp256k1) + 1-byte
+  // recovery id. This client performs NO cryptographic signature verification (the paying wallet
+  // verifies before paying, and there is no direct secp256k1 dependency here): invoice authenticity
+  // rests on the HTTPS provider pre-pay and on the wallet at pay time. Structurally impossible
+  // signatures are rejected fail-closed: all-zero 64-byte signature, or recovery id outside 0..3.
+  const sigWords = payloadWords.slice(taggedEnd)
+  const sigBytes = convertBits(sigWords, 5, 8, false)
+  if (!sigBytes || sigBytes.length !== 65) return null
+  let sigNonZero = false
+  for (let i = 0; i < 64; i++) {
+    if (sigBytes[i] !== 0) {
+      sigNonZero = true
+      break
+    }
+  }
+  if (!sigNonZero) return null
+  if (sigBytes[64] > 3) return null
 
   const amountMsats = hrpParsed.amountMsats
   const amountSats = amountMsats !== null ? Math.floor(amountMsats / 1000) : null
@@ -231,68 +251,4 @@ export function decodeBolt11Invoice(raw: string): DecodedBolt11Invoice | null {
     description,
     payeePubkey,
   }
-}
-
-export interface EncodeBolt11TestOptions {
-  amountMsats?: number
-  timestamp?: number
-  expirySeconds?: number
-  paymentHash?: string
-  descriptionHash?: string
-  description?: string
-  hrpPrefix?: string
-}
-
-function formatHrpAmountForTests(amountMsats: number): string {
-  if (amountMsats % 100_000_000 === 0) return `${amountMsats / 100_000_000}m`
-  if (amountMsats % 100_000 === 0) return `${amountMsats / 100_000}u`
-  if (amountMsats % 100 === 0) return `${amountMsats / 100}n`
-  return `${amountMsats * 10}p`
-}
-
-function pushTaggedField(out: number[], tagType: number, words: readonly number[]): void {
-  const len = words.length
-  out.push(tagType, (len >>> 5) & 31, len & 31, ...words)
-}
-
-/**
- * Encodes a synthetic checksum-valid BOLT-11 invoice for unit tests.
- */
-export function encodeBolt11ForTests(opts: EncodeBolt11TestOptions = {}): string {
-  const prefix = opts.hrpPrefix ?? 'lnbc'
-  const amountSuffix =
-    typeof opts.amountMsats === 'number' && opts.amountMsats > 0
-      ? formatHrpAmountForTests(opts.amountMsats)
-      : ''
-  const hrp = `${prefix}${amountSuffix}`
-  const timestamp = opts.timestamp ?? Math.floor(Date.now() / 1000)
-  const payloadWords: number[] = [...uintToWords(timestamp, TIMESTAMP_WORDS).slice(-TIMESTAMP_WORDS)]
-
-  if (opts.paymentHash) {
-    const words = convertBits(hexToBytes(opts.paymentHash), 8, 5, true)
-    if (!words) throw new Error('Invalid paymentHash')
-    pushTaggedField(payloadWords, 1, words)
-  }
-  if (opts.descriptionHash) {
-    const words = convertBits(hexToBytes(opts.descriptionHash), 8, 5, true)
-    if (!words) throw new Error('Invalid descriptionHash')
-    pushTaggedField(payloadWords, 23, words)
-  }
-  if (typeof opts.expirySeconds === 'number') {
-    pushTaggedField(payloadWords, 6, uintToWords(opts.expirySeconds, 1))
-  }
-  if (opts.description !== undefined) {
-    const bytes = new TextEncoder().encode(opts.description)
-    const words = convertBits(bytes, 8, 5, true)
-    if (!words) throw new Error('Invalid description')
-    pushTaggedField(payloadWords, 13, words)
-  }
-
-  for (let i = 0; i < SIGNATURE_WORDS; i++) {
-    payloadWords.push(0)
-  }
-
-  const checksum = bech32CreateChecksum(hrp, payloadWords)
-  const chars = [...payloadWords, ...checksum].map((w) => BECH32_CHARSET[w]).join('')
-  return `${hrp}1${chars}`
 }

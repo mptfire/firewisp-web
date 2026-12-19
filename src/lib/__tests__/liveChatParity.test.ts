@@ -5,7 +5,7 @@ import { finalizeEvent, generateSecretKey, getPublicKey, type Event } from 'nost
 import { bytesToHex } from 'nostr-tools/utils'
 import { sha256 } from '@noble/hashes/sha256'
 import { resetBlockHeightCacheForTests } from '../blockClock'
-import { encodeBolt11ForTests } from '../nostr/bolt11'
+import { encodeBolt11ForTests } from './helpers/bolt11TestEncoder'
 import { classifyMediaUrl, parseNoteContent, withVideoPreviewFragment } from '../nostr/content'
 import {
   clearQuotedEventFetchCacheForTests,
