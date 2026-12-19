@@ -1,0 +1,130 @@
+import { generateSecretKey } from 'nostr-tools/pure'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  BLOSSOM_OCTET_STREAM_UNSUPPORTED_CODE,
+  ENCRYPTED_BLOB_FALLBACK_SERVER,
+  clearBlossomServerCapabilitiesForTests,
+  isDefaultBlossomServerList,
+  isEncryptedBlobUploadUnsupportedError,
+  sha256Hex,
+  uploadToBlossom,
+} from '../nostr/blossom'
+import { DEFAULT_BLOSSOM_SERVERS } from '../constants'
+import { LocalKeySigner } from '../nostr/signer'
+
+/**
+ * 2026-12-19 fix: E2E-encrypted DM attachments (AES-GCM ciphertext, application/octet-stream) were
+ * rejected 415 by both default Blossom servers (nostr.build + primal), so pasting an image in a
+ * 1:1 DM failed (and primal's 415 lacks CORS so the toast only showed "Failed to fetch").
+ * - default (uncustomised) server list + octet-stream => append the octet-stream-capable fallback
+ * - custom user server list is NEVER extended
+ * - all-fail octet-stream throws a specific error the UI uses for a "Retry as Plain" consent action
+ */
+function makeSigner() {
+  return new LocalKeySigner(generateSecretKey())
+}
+
+describe('encrypted (application/octet-stream) Blossom upload fix', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+    clearBlossomServerCapabilitiesForTests()
+  })
+
+  it('isDefaultBlossomServerList: true for empty/default pair in any order, false for customs', () => {
+    expect(isDefaultBlossomServerList([])).toBe(true)
+    expect(isDefaultBlossomServerList([...DEFAULT_BLOSSOM_SERVERS])).toBe(true)
+    expect(isDefaultBlossomServerList([...DEFAULT_BLOSSOM_SERVERS].reverse())).toBe(true)
+    expect(isDefaultBlossomServerList(['https://blossom.nostr.build'])).toBe(false)
+    expect(isDefaultBlossomServerList(['https://my.blossom.example', DEFAULT_BLOSSOM_SERVERS[1]])).toBe(false)
+  })
+
+  it('default server list + octet-stream: appends blossom.ditto.pub and succeeds there', async () => {
+    const signer = makeSigner()
+    const payload = new Blob([new Uint8Array(64).fill(7)], { type: 'application/octet-stream' })
+    const hash = await sha256Hex(await payload.arrayBuffer())
+    const urls: string[] = []
+    const fakeFetch: typeof fetch = async (input) => {
+      const url = String(input)
+      urls.push(url)
+      if (url.startsWith(ENCRYPTED_BLOB_FALLBACK_SERVER)) {
+        return new Response(
+          JSON.stringify({
+            url: `${ENCRYPTED_BLOB_FALLBACK_SERVER}/${hash}.bin`,
+            sha256: hash,
+            size: payload.size,
+            type: 'application/octet-stream',
+          }),
+          { status: 200 },
+        )
+      }
+      return new Response('File type not allowed, unsupported', { status: 415 })
+    }
+    try {
+      const res = await uploadToBlossom(payload, 'application/octet-stream', signer, DEFAULT_BLOSSOM_SERVERS, fakeFetch)
+      expect(res.server).toBe(ENCRYPTED_BLOB_FALLBACK_SERVER)
+      expect(urls).toEqual([
+        `${DEFAULT_BLOSSOM_SERVERS[0]}/upload`,
+        `${DEFAULT_BLOSSOM_SERVERS[1]}/upload`,
+        `${ENCRYPTED_BLOB_FALLBACK_SERVER}/upload`,
+      ])
+    } finally {
+      signer.destroy()
+    }
+  })
+
+  it('custom user server list: octet-stream upload never gets the fallback appended', async () => {
+    const signer = makeSigner()
+    const payload = new Blob([new Uint8Array(32).fill(9)], { type: 'application/octet-stream' })
+    const urls: string[] = []
+    const fakeFetch: typeof fetch = async (input) => {
+      urls.push(String(input))
+      return new Response('unsupported', { status: 415 })
+    }
+    try {
+      await expect(
+        uploadToBlossom(payload, 'application/octet-stream', signer, ['https://my.blossom.example'], fakeFetch),
+      ).rejects.toMatchObject({ code: BLOSSOM_OCTET_STREAM_UNSUPPORTED_CODE })
+      expect(urls).toEqual(['https://my.blossom.example/upload'])
+      expect(urls.some((u) => u.includes('ditto.pub'))).toBe(false)
+    } finally {
+      signer.destroy()
+    }
+  })
+
+  it('image/png on the default list: no octet-stream fallback server is added', async () => {
+    const signer = makeSigner()
+    const payload = new Blob(['png-bytes'], { type: 'image/png' })
+    const urls: string[] = []
+    const fakeFetch: typeof fetch = async (input) => {
+      urls.push(String(input))
+      return new Response('nope', { status: 415 })
+    }
+    try {
+      await expect(uploadToBlossom(payload, 'image/png', signer, DEFAULT_BLOSSOM_SERVERS, fakeFetch)).rejects.toThrow()
+      expect(urls.some((u) => u.includes('ditto.pub'))).toBe(false)
+    } finally {
+      signer.destroy()
+    }
+  })
+
+  it('all candidates failing octet-stream throws the clear unsupported-encrypted-upload error', async () => {
+    const signer = makeSigner()
+    const payload = new Blob([new Uint8Array(40).fill(3)], { type: 'application/octet-stream' })
+    const fakeFetch: typeof fetch = async () => new Response('File type not allowed', { status: 415 })
+    try {
+      let caught: unknown
+      try {
+        await uploadToBlossom(payload, 'application/octet-stream', signer, DEFAULT_BLOSSOM_SERVERS, fakeFetch)
+      } catch (e) {
+        caught = e
+      }
+      expect(caught).toBeInstanceOf(Error)
+      expect((caught as Error).message).toContain('do not accept encrypted binary uploads')
+      expect((caught as { code?: string }).code).toBe(BLOSSOM_OCTET_STREAM_UNSUPPORTED_CODE)
+      expect(isEncryptedBlobUploadUnsupportedError(caught)).toBe(true)
+      expect(isEncryptedBlobUploadUnsupportedError(new Error('x'))).toBe(false)
+    } finally {
+      signer.destroy()
+    }
+  })
+})

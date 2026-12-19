@@ -3,12 +3,45 @@ import type { FireWispSigner } from './signer'
 import {
   DEFAULT_BLOSSOM_FALLBACK,
   DEFAULT_BLOSSOM_PRIMARY,
+  DEFAULT_BLOSSOM_SERVERS,
   MAX_BLOSSOM_UPLOAD_BYTES,
 } from '../constants'
 import { isValidHex64, sanitizeBlossomUrl, sanitizePublicHttpsUrl } from '../sanitize'
 
 export const KIND_BLOSSOM_AUTH = 24242
 export const KIND_BLOSSOM_SERVER_LIST = 10063
+
+/**
+ * Encrypted DM blobs (NIP-17 kind:15, AES-GCM ciphertext) are uploaded as `application/octet-stream`.
+ * The two default Blossom servers reject that MIME with 415, so when the user has NOT configured a
+ * custom Blossom server list we append this octet-stream-capable server as an extra candidate
+ * (2026-12-19). Never appended to a user's custom server list.
+ */
+export const ENCRYPTED_BLOB_FALLBACK_SERVER = 'https://blossom.ditto.pub'
+/** Error code set on the thrown Error when every candidate rejected an octet-stream (encrypted) upload. */
+export const BLOSSOM_OCTET_STREAM_UNSUPPORTED_CODE = 'BLOSSOM_OCTET_STREAM_UNSUPPORTED'
+
+/** True when the given server list is empty or exactly the built-in default pair (order-insensitive). */
+export function isDefaultBlossomServerList(userServers: readonly string[]): boolean {
+  const clean = userServers.map((u) => sanitizeBlossomUrl(u)).filter((u): u is string => Boolean(u))
+  if (clean.length === 0) return true
+  const defaults = DEFAULT_BLOSSOM_SERVERS.map((u) => sanitizeBlossomUrl(u)).filter(
+    (u): u is string => Boolean(u),
+  )
+  return clean.length === defaults.length && clean.every((u) => defaults.includes(u))
+}
+
+/** True when the upload MIME marks an opaque binary blob (encrypted DM ciphertext). */
+export function isEncryptedBlobMime(mimeType: string | undefined | null): boolean {
+  return (mimeType || '').toLowerCase().split(';')[0].trim() === 'application/octet-stream'
+}
+
+/** Type guard for the octet-stream (encrypted blob) rejection error from uploadToBlossom. */
+export function isEncryptedBlobUploadUnsupportedError(err: unknown): boolean {
+  return Boolean(
+    err && typeof err === 'object' && (err as { code?: string }).code === BLOSSOM_OCTET_STREAM_UNSUPPORTED_CODE,
+  )
+}
 
 /** Base time budget for one PUT attempt to a Blossom server (plus a size allowance below). */
 export const BLOSSOM_UPLOAD_ATTEMPT_TIMEOUT_MS = 15_000
@@ -311,7 +344,12 @@ export async function uploadToBlossom(
 
   const buffer = await effectiveBlob.arrayBuffer()
   const hash = await sha256Hex(buffer)
-  const candidates = buildCandidateServers(userServers)
+  const isEncryptedBlob = isEncryptedBlobMime(effectiveMime)
+  let candidates = buildCandidateServers(userServers)
+  if (isEncryptedBlob && isDefaultBlossomServerList(userServers)) {
+    const fallback = sanitizeBlossomUrl(ENCRYPTED_BLOB_FALLBACK_SERVER)
+    if (fallback && !candidates.includes(fallback)) candidates = [...candidates, fallback]
+  }
   const isMediaEndpointEligible = effectiveMime.startsWith('image/') || effectiveMime.startsWith('video/')
   const primaryServer = candidates[0]
   let primaryError: string | null = null
@@ -469,6 +507,14 @@ export async function uploadToBlossom(
     }
   }
 
+  if (isEncryptedBlob) {
+    const encErr = new Error(
+      'Current Blossom servers do not accept encrypted binary uploads (application/octet-stream).',
+    ) as Error & { code?: string; detail?: string }
+    encErr.code = BLOSSOM_OCTET_STREAM_UNSUPPORTED_CODE
+    encErr.detail = lastError.message
+    throw encErr
+  }
   throw lastError
 }
 

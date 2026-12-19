@@ -95,7 +95,12 @@ import {
 } from '../lib/nostr/nip29'
 import { containsNsecSecret, NSEC_BLOCK_MESSAGE } from '../lib/nostr/nsecGuard'
 import { matchProfilesLocally } from '../lib/nostr/profileSearch'
-import { formatBlossomHost, formatBlossomUploadToast, uploadToBlossom } from '../lib/nostr/blossom'
+import {
+  formatBlossomHost,
+  formatBlossomUploadToast,
+  isEncryptedBlobUploadUnsupportedError,
+  uploadToBlossom,
+} from '../lib/nostr/blossom'
 import { sanitizePublicHttpsUrl } from '../lib/sanitize'
 import { useMentionInput } from '../hooks/useMentionInput'
 import { useAuthStore } from '../lib/store/useAuthStore'
@@ -1079,6 +1084,9 @@ export function MessagesPage() {
   const [e2eFilesEnabled, setE2eFilesEnabled] = useState(true)
   const [publishingDmRelays, setPublishingDmRelays] = useState(false)
   const [sendError, setSendError] = useState<string | null>(null)
+  // Files that failed as AES-GCM encrypted (application/octet-stream) Blossom uploads — lets the
+  // error banner offer an explicit "Retry as Plain (unencrypted)" action (no silent downgrade).
+  const [encryptedRetryFiles, setEncryptedRetryFiles] = useState<File[] | null>(null)
   const [blossomGalleryOpen, setBlossomGalleryOpen] = useState(false)
   const [emotePickerMode, setEmotePickerMode] = useState<
     | { type: 'composer' }
@@ -2092,13 +2100,13 @@ export function MessagesPage() {
     })
   }
 
-  const handleUploadFiles = async (files: FileList | File[] | null) => {
+  const handleUploadFiles = async (files: FileList | File[] | null, opts?: { forcePlain?: boolean }) => {
     if (!files || files.length === 0) return
     if (!signer?.canSign) {
       openAuthModal()
       return
     }
-    const useEncryptedDmFile = Boolean(activePeer) && !activeGroup && e2eFilesEnabled
+    const useEncryptedDmFile = Boolean(activePeer) && !activeGroup && e2eFilesEnabled && !opts?.forcePlain
     const list = useEncryptedDmFile
       ? Array.from(files)
       : Array.from(files).filter(
@@ -2109,6 +2117,7 @@ export function MessagesPage() {
       return
     }
     setSendError(null)
+    setEncryptedRetryFiles(null)
     setMediaUploading(true)
     try {
       for (const file of list.slice(0, 3)) {
@@ -2155,10 +2164,20 @@ export function MessagesPage() {
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Blossom upload failed'
       setSendError(msg)
+      if (useEncryptedDmFile && isEncryptedBlobUploadUnsupportedError(err)) {
+        setEncryptedRetryFiles(list)
+      }
       useNostrStore.getState().setToast(msg)
     } finally {
       setMediaUploading(false)
     }
+  }
+
+  const retryEncryptedAsPlain = () => {
+    const files = encryptedRetryFiles
+    if (!files || files.length === 0) return
+    setEncryptedRetryFiles(null)
+    void handleUploadFiles(files, { forcePlain: true })
   }
 
   const handleReactDm = async (targetMessageId: string, emoji: string, emojiUrl?: string) => {
@@ -3526,14 +3545,30 @@ export function MessagesPage() {
             {sendError && (
               <div className="px-3.5 py-2 bg-red-500/10 border-t border-red-500/30 text-xs text-fw-error-text flex items-center justify-between gap-2 shrink-0">
                 <span className="truncate">{sendError}</span>
-                <button
-                  type="button"
-                  onClick={() => setSendError(null)}
-                  className="text-fw-error-text hover:text-fw-text cursor-pointer"
-                  aria-label="Dismiss send error"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  {encryptedRetryFiles && encryptedRetryFiles.length > 0 && (
+                    <button
+                      type="button"
+                      data-testid="retry-as-plain"
+                      onClick={retryEncryptedAsPlain}
+                      className="px-2 py-0.5 rounded-md border border-fw-error-text/40 hover:bg-fw-error-text/10 font-semibold cursor-pointer"
+                      title="Upload the image without AES-GCM encryption (plain Blossom URL)"
+                    >
+                      Retry as Plain (unencrypted)
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSendError(null)
+                      setEncryptedRetryFiles(null)
+                    }}
+                    className="text-fw-error-text hover:text-fw-text cursor-pointer"
+                    aria-label="Dismiss send error"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
             )}
 
@@ -4232,14 +4267,30 @@ export function MessagesPage() {
             {sendError && (
               <div className="px-3.5 py-2 bg-red-500/10 border-t border-red-500/30 text-xs text-fw-error-text flex items-center justify-between gap-2 shrink-0">
                 <span className="truncate">{sendError}</span>
-                <button
-                  type="button"
-                  onClick={() => setSendError(null)}
-                  className="text-fw-error-text hover:text-fw-text cursor-pointer"
-                  aria-label="Dismiss send error"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  {encryptedRetryFiles && encryptedRetryFiles.length > 0 && (
+                    <button
+                      type="button"
+                      data-testid="retry-as-plain"
+                      onClick={retryEncryptedAsPlain}
+                      className="px-2 py-0.5 rounded-md border border-fw-error-text/40 hover:bg-fw-error-text/10 font-semibold cursor-pointer"
+                      title="Upload the image without AES-GCM encryption (plain Blossom URL)"
+                    >
+                      Retry as Plain (unencrypted)
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSendError(null)
+                      setEncryptedRetryFiles(null)
+                    }}
+                    className="text-fw-error-text hover:text-fw-text cursor-pointer"
+                    aria-label="Dismiss send error"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
             )}
 
