@@ -335,7 +335,7 @@ export function StreamZapBar({
   }
 
   const submitManualGrinderPrice = () => {
-    const usd = Number(manualPriceInput.replace(/[$,,\s]/g, ''))
+    const usd = Number(manualPriceInput.replace(/[$,\s]/g, ''))
     if (!Number.isFinite(usd) || usd <= 0) {
       setError('Enter a valid BTC price in USD (e.g. 45100).')
       return
@@ -758,15 +758,22 @@ export function StreamZapBar({
                   </>
                 )}
               </button>
-              {lud16 && (
-                <a
-                  href={buildExternalWalletUri(externalZapWallet, invoice) || `lightning:${invoice}`}
-                  className="px-3 py-1.5 rounded-lg bg-fw-zap/15 hover:bg-fw-zap/25 border border-fw-zap/40 text-xs font-semibold text-fw-zap-text flex items-center gap-1.5"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  Open {selectedWalletDef.id === 'default' ? 'Wallet' : selectedWalletDef.name}
-                </a>
-              )}
+              {lud16 &&
+                (() => {
+                  // Audit run-2 lb10.external-invoice-regex-not-decoder: no `lightning:` fallback —
+                  // link only through the decoded+allowlisted builder; hide the link if it fails.
+                  const externalUri = buildExternalWalletUri(externalZapWallet, invoice)
+                  if (!externalUri) return null
+                  return (
+                    <a
+                      href={externalUri}
+                      className="px-3 py-1.5 rounded-lg bg-fw-zap/15 hover:bg-fw-zap/25 border border-fw-zap/40 text-xs font-semibold text-fw-zap-text flex items-center gap-1.5"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      Open {selectedWalletDef.id === 'default' ? 'Wallet' : selectedWalletDef.name}
+                    </a>
+                  )
+                })()}
             </div>
           </div>
         </div>

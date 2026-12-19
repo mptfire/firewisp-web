@@ -24,6 +24,7 @@ import {
   parseAudioSpace,
 } from '../nostr/nip53'
 import { nostrPool } from '../nostr/pool'
+import { encodeBolt11ForTests } from './helpers/bolt11TestEncoder'
 import type { FireWispSigner } from '../nostr/signer'
 import { useAuthStore } from '../store/useAuthStore'
 import { useNostrStore } from '../store/useNostrStore'
@@ -355,7 +356,9 @@ describe('Wave 1 Batch 2 — Audio Spaces Pill (kind: 30312 + audio 30311)', () 
 
 describe('Wave 1 Batch 2 — External Lightning Wallet Selection for Zaps', () => {
   it('builds allowlisted wallet deep-links fail-closed and persists zap preferences', () => {
-    const sampleInvoice = 'lnbc210n1p3testinvoice0000000'
+    // Batch F (lb10.external-invoice-regex-not-decoder): builder now validates with the real
+    // BOLT-11 decoder, so the fixture must be a checksum-valid invoice.
+    const sampleInvoice = encodeBolt11ForTests({ amountMsats: 21_000 })
     expect(EXTERNAL_ZAP_WALLETS.length).toBeGreaterThanOrEqual(8)
     expect(getExternalWalletDef('zeus').name).toBe('Zeus')
     expect(buildExternalWalletUri('default', sampleInvoice)).toBe(`lightning:${sampleInvoice}`)

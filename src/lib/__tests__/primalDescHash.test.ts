@@ -55,12 +55,14 @@ describe('Primal static description_hash compatibility (NIP-57 SHOULD vs Primal 
         callback: 'https://primal.net/lnurlp/x/callback',
       }),
     ).toBe(true)
+    // Batch F (lb3.primal-subdomain-selfassertion): the exception is pinned to the EXACT host
+    // primal.net — a *.primal.net subdomain can no longer self-assert it.
     expect(
       isPrimalLnurlProvider({
         nostrPubkey: PRIMAL_LNURL_NOSTR_PUBKEY,
         callback: 'https://cdn.primal.net/lnurlp/x/callback',
       }),
-    ).toBe(true)
+    ).toBe(false)
     // Wrong host even with Primal's pubkey
     expect(
       isPrimalLnurlProvider({

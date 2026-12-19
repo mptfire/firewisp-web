@@ -1,3 +1,5 @@
+import { decodeBolt11Invoice } from './bolt11'
+
 export type ExternalZapWalletId =
   | 'default'
   | 'zeus'
@@ -80,7 +82,6 @@ const VALID_PREFERRED_ZAP_METHODS: ReadonlySet<PreferredZapMethod> = new Set([
   'qr',
 ])
 
-const BOLT11_MAINNET_RE = /^lnbc[0-9a-z]+$/i
 
 export function isValidExternalZapWalletId(raw: unknown): raw is ExternalZapWalletId {
   return typeof raw === 'string' && WALLET_BY_ID.has(raw as ExternalZapWalletId)
@@ -107,7 +108,9 @@ export function buildExternalWalletUri(
   const def = WALLET_BY_ID.get(walletId)
   if (!def) return null
   const clean = (invoice || '').trim().replace(/^lightning:/i, '')
-  if (!BOLT11_MAINNET_RE.test(clean)) return null
+  // Audit run-2 batch F (lb10.external-invoice-regex-not-decoder): validate with the real BOLT-11
+  // decoder (bech32 checksum, mainnet prefix, amount, expiry) instead of a loose lnbc regex.
+  if (!clean || !decodeBolt11Invoice(clean)) return null
   return `${def.uriPrefix}${clean}`
 }
 

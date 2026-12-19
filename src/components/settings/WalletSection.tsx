@@ -582,7 +582,9 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
               <div className="font-medium text-fw-text">Encrypted Relay Backup (NIP-44)</div>
               <p className="text-fw-muted mt-0.5">
                 Opt-in NIP-78 backup encrypted to your own Nostr key. Compatible with Fire Wisp
-                Android, Amethyst, zap.cooking, and Sidecar.
+                Android, Amethyst, zap.cooking, and Sidecar. The backup event is a public kind:30078
+                with a plaintext d-tag and encryption marker, so relays can see that this key has a
+                wallet backup (the URI itself is NIP-44 encrypted to you).
               </p>
             </div>
           </div>

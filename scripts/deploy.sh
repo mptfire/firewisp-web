@@ -118,6 +118,25 @@ curl -fsSI "$SITE_URL/emotes/gg.png" >/dev/null
 BTC_PRICE_JSON="$(curl -fsS -m 6 "$SITE_URL/api/btc-price" 2>/dev/null || true)"
 grep -qiE '"(usd|USD)":[0-9]' <<< "$BTC_PRICE_JSON" || { echo "Error: /api/btc-price missing or invalid" >&2; exit 1; }
 
+# Audit run-2 batch F (lb9.deploy-smoke-missing-edge-header-assertions): assert the edge hardening
+# contract on /api/btc-price — headers plus the 405 method guard, not just the JSON body.
+BTC_PRICE_HDRS="$(curl -sS -D - -o /dev/null -m 6 "$SITE_URL/api/btc-price" 2>/dev/null || true)"
+grep -qi '^content-type: application/json' <<< "$BTC_PRICE_HDRS" || { echo "Error: /api/btc-price Content-Type must be application/json" >&2; exit 1; }
+grep -qi '^cache-control: no-store' <<< "$BTC_PRICE_HDRS" || { echo "Error: /api/btc-price must be Cache-Control: no-store" >&2; exit 1; }
+if grep -qi '^access-control-allow-' <<< "$BTC_PRICE_HDRS"; then
+  echo "Error: /api/btc-price must not send Access-Control-Allow-* headers" >&2
+  exit 1
+fi
+if grep -qi '^x-powered-by:' <<< "$BTC_PRICE_HDRS"; then
+  echo "Error: /api/btc-price must not expose X-Powered-By" >&2
+  exit 1
+fi
+BTC_PRICE_POST="$(curl -sS -o /dev/null -w '%{http_code}' -m 6 -X POST "$SITE_URL/api/btc-price" 2>/dev/null || true)"
+if [ "$BTC_PRICE_POST" != "405" ]; then
+  echo "Error: POST /api/btc-price must return 405 (got $BTC_PRICE_POST)" >&2
+  exit 1
+fi
+
 echo "=== NIP-05 check ==="
 curl -fsSI "$SITE_URL/.well-known/nostr.json"
 

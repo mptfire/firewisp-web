@@ -4,6 +4,7 @@ import * as nip04 from 'nostr-tools/nip04'
 import * as nip44 from 'nostr-tools/nip44'
 import { bytesToHex, hexToBytes } from 'nostr-tools/utils'
 import { sha256 } from '@noble/hashes/sha256'
+import { bech32 } from '@scure/base'
 import type { FireWispSigner } from './signer'
 import { decodeBolt11Invoice } from './bolt11'
 import { containsNsecSecret, NSEC_BLOCK_MESSAGE } from './nsecGuard'
@@ -31,8 +32,10 @@ export function isPrimalLnurlProvider(meta: {
     const url = new URL(meta.callback || '')
     if (url.protocol !== 'https:') return false
     const host = url.hostname.toLowerCase()
-    // Exact host boundary: primal.net or a subdomain, never 'evilprimal.net'.
-    return host === 'primal.net' || host.endsWith('.primal.net')
+    // Audit run-2 batch F (lb3.primal-subdomain-selfassertion): pin the exception to the exact
+    // callback host `primal.net` (the wildcard *.primal.net suffix match is dropped — any
+    // controlled/compromised subdomain could otherwise self-assert the exception).
+    return host === 'primal.net'
   } catch {
     return false
   }
@@ -44,6 +47,8 @@ export interface LnurlPayMetadata {
   maxSendable: number
   allowsNostr?: boolean
   nostrPubkey?: string
+  /** Provider-advertised max comment length (LUD-12 `commentAllowed`), when present. */
+  commentAllowed?: number
 }
 
 export interface ParsedNwcUri {
@@ -210,6 +215,11 @@ export async function fetchLnurlPayMetadata(
     typeof data.nostrPubkey === 'string' && isValidHex64(data.nostrPubkey.trim())
       ? data.nostrPubkey.trim().toLowerCase()
       : undefined
+  const rawCommentAllowed = (data as { commentAllowed?: unknown }).commentAllowed
+  const commentAllowed =
+    typeof rawCommentAllowed === 'number' && Number.isFinite(rawCommentAllowed) && rawCommentAllowed >= 0
+      ? Math.min(Math.floor(rawCommentAllowed), 1000)
+      : undefined
   return {
     callback: safeCallback,
     // lb2.metadata-number-coercion: strict numeric bounds (no Number()/Boolean() truthy coercion —
@@ -218,6 +228,20 @@ export async function fetchLnurlPayMetadata(
     maxSendable: parseLnurlMillisatBound(data.maxSendable, 100_000_000_000),
     allowsNostr: data.allowsNostr === true,
     nostrPubkey: cleanNostrPubkey,
+    ...(commentAllowed !== undefined ? { commentAllowed } : {}),
+  }
+}
+
+/**
+ * LUD-01 LNURL encoding of a Lightning Address pay URL (bech32, no 90-char limit) — used for the
+ * NIP-57 `lnurl` tag and the callback `lnurl` query parameter (audit run-2 lb1.missing-lnurl-tag-param).
+ */
+export function encodeLnurlPayUrl(url: string): string | null {
+  try {
+    const words = bech32.toWords(new TextEncoder().encode(url))
+    return bech32.encode('lnurl', words, 1500).toLowerCase()
+  } catch {
+    return null
   }
 }
 
@@ -356,12 +380,25 @@ export async function requestZapInvoice(params: {
     ]
     if (params.eventId) tags.push(['e', params.eventId])
     if (params.eventATag) tags.push(['a', params.eventATag])
+    // Audit run-2 lb1.extratags-no-allowlist: extraTags are restricted to an explicit allowlist so
+    // callers cannot inject reserved/arbitrary tags (relays, amount, p, e, a, lnurl, blockheight…)
+    // into the signed kind:9734 zap request.
+    const EXTRA_TAG_ALLOWLIST = new Set(['poll_option'])
     if (Array.isArray(params.extraTags)) {
       for (const extra of params.extraTags) {
-        if (Array.isArray(extra) && extra.length > 0) {
-          tags.push([...extra])
-        }
+        if (!Array.isArray(extra) || extra.length === 0) continue
+        const tagName = extra[0]
+        if (typeof tagName !== 'string' || !EXTRA_TAG_ALLOWLIST.has(tagName)) continue
+        if (!extra.every((v) => typeof v === 'string')) continue
+        tags.push([...extra])
       }
+    }
+    // Audit run-2 lb1.missing-lnurl-tag-param: NIP-57 Appendix A/B `lnurl` tag (LUD-01 bech32 of the
+    // well-known pay URL) plus the same `lnurl` value as a callback query parameter.
+    const payUrl = resolveLud16ToUrl(params.lud16)
+    const encodedLnurl = payUrl ? encodeLnurlPayUrl(payUrl) : null
+    if (encodedLnurl) {
+      tags.push(['lnurl', encodedLnurl])
     }
     const bh =
       params.blockHeight !== undefined
@@ -372,14 +409,21 @@ export async function requestZapInvoice(params: {
     if (bh !== null && Number.isSafeInteger(bh) && bh >= 100_000) {
       tags.push(['blockheight', String(bh)])
     }
+    // Audit run-2 lb1.comment-uncapped-signed-path: cap the signed comment at the provider's
+    // advertised commentAllowed (when present) and never above the 200-char unsigned-path limit.
+    const signedCommentLimit = Math.min(
+      typeof meta.commentAllowed === 'number' ? meta.commentAllowed : 200,
+      200,
+    )
     const zapRequest = await params.signer.signEvent({
       kind: 9734,
       created_at: Math.floor(Date.now() / 1000),
-      content: params.comment?.trim() || '',
+      content: (params.comment?.trim() || '').slice(0, Math.max(0, signedCommentLimit)),
       tags,
     })
     signedZapRequestJson = serializeZapRequest(zapRequest)
     cbUrl.searchParams.set('nostr', signedZapRequestJson)
+    if (encodedLnurl) cbUrl.searchParams.set('lnurl', encodedLnurl)
   } else if (params.comment?.trim()) {
     cbUrl.searchParams.set('comment', params.comment.trim().slice(0, 200))
   }

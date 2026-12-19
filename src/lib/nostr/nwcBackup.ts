@@ -30,12 +30,14 @@ export async function createNwcBackupEvent(
     throw new Error('Your sign-in method does not support NIP-44 encryption')
   }
   const encrypted = await signer.nip44Encrypt(signer.pubkey, trimmed)
+  // Audit run-2 batch F (lb10.backup-relay-metadata-signal): the plaintext `client` tag is omitted
+  // (it advertised "Fire Wisp" + wallet usage to every public relay); the d-tag is required for the
+  // fetch filter and `encryption` documents the cipher. The content itself is NIP-44 to self.
   return signer.signEvent({
     kind: KIND_NIP78_APP_DATA,
     created_at: Math.floor(Date.now() / 1000),
     tags: [
       ['d', NWC_BACKUP_D_TAG],
-      ['client', 'Fire Wisp'],
       ['encryption', 'nip44'],
     ],
     content: encrypted,
