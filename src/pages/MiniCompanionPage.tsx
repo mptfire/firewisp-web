@@ -19,9 +19,12 @@ import {
   Repeat2,
   Send,
   Zap,
+  Coins,
 } from 'lucide-react'
 import { formatChatTime, formatCompactCount, formatRelativeTime } from '../lib/format'
 import { extractReplyRefs } from '../lib/nostr/content'
+import { classifyNotification, getNotificationActionText } from '../lib/nostr/notificationClassifier'
+import { fmtGrainsK } from '../lib/store/useScrapStore'
 import {
   countUnreadMessages,
   formatDmLastMessagePreview,
@@ -500,6 +503,8 @@ export function MiniCompanionPage() {
                 const icon =
                   ev.kind === 9735 ? (
                     <Zap className="w-3.5 h-3.5 text-fw-zap-text shrink-0" />
+                  ) : ev.kind === 9323 ? (
+                    <Coins className="w-3.5 h-3.5 text-fw-accent-text shrink-0" />
                   ) : ev.kind === 7 ? (
                     <Heart className="w-3.5 h-3.5 text-rose-400 shrink-0" />
                   ) : ev.kind === 6 || ev.kind === 16 ? (
@@ -507,14 +512,17 @@ export function MiniCompanionPage() {
                   ) : (
                     <MessageCircle className="w-3.5 h-3.5 text-fw-accent-text shrink-0" />
                   )
+                const cls = classifyNotification(ev, { ownPubkey: pubkey ?? '', events })
+                const baseSummary = getNotificationActionText(ev, cls, {
+                  reactionDisplay: ev.kind === 7 ? ev.content || '+' : undefined,
+                  zapSats: ev.kind === 9735 ? zapInfo?.sats ?? 0 : undefined,
+                  scrapAmountText:
+                    cls.scrap ? fmtGrainsK(cls.scrap.amountGrains) : undefined,
+                })
                 const summary =
-                  ev.kind === 9735
-                    ? `Zapped ${zapInfo?.sats ? `${formatCompactCount(zapInfo.sats)} sats` : ''}${zapInfo?.comment ? ` · ${zapInfo.comment}` : ''}`
-                    : ev.kind === 7
-                      ? `Reacted ${ev.content || '+'}`
-                      : ev.kind === 6 || ev.kind === 16
-                        ? 'Reposted your note'
-                        : ev.content || 'Replied to your note'
+                  ev.kind === 9735 && zapInfo?.comment
+                    ? `${baseSummary.charAt(0).toUpperCase()}${baseSummary.slice(1)} · ${zapInfo.comment}`
+                    : `${baseSummary.charAt(0).toUpperCase()}${baseSummary.slice(1)}`
                 return (
                   <Link
                     key={ev.id}

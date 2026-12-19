@@ -23,6 +23,7 @@ import {
   buildNotificationsInboxQuery,
   publishWithOutboxFanout,
 } from '../nostr/publishOutbox'
+import { isValidNotificationScrapReceipt, scrapOutpointKeyOf } from '../nostr/notificationClassifier'
 import {
   applyDeletionEvent,
   createEmptyDeletionState,
@@ -576,6 +577,11 @@ let activeDmSub: {
 } | null = null
 let activeFeedRelays: string[] = []
 let activeNotifRelays: string[] = []
+
+// (txid, vout) outpoints already ingested as kind:9323 notifications — replay with a fresh
+// event id must not flood the inbox. Lazily seeded from the current capped notification list.
+const notificationScrapOutpoints = new Set<string>()
+let notificationScrapOutpointsSeeded = false
 let livenessWatcher: MultiDomainLivenessController | null = null
 let activeOutboxDeltaSession: {
   activeRelays: Set<string>
@@ -4716,6 +4722,27 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         onevent: (rawEv) => {
           if (notifAbort.signal.aborted) return
           const ev = rawEv as Event
+          if (ev.kind === 9735) {
+            // Forged/malformed/unsettled receipts never enter the notification inbox.
+            const zapInfo = parseZapReceiptInfo(ev)
+            if (!zapInfo.sats || zapInfo.sats <= 0) return
+          }
+          if (ev.kind === 9323) {
+            if (!isValidNotificationScrapReceipt(ev, cleanPk)) return
+            if (!notificationScrapOutpointsSeeded) {
+              for (const id of get().notificationIds) {
+                const prior = get().events[id]
+                if (prior?.kind === 9323) {
+                  const key = scrapOutpointKeyOf(prior)
+                  if (key) notificationScrapOutpoints.add(key)
+                }
+              }
+              notificationScrapOutpointsSeeded = true
+            }
+            const outpoint = scrapOutpointKeyOf(ev)
+            if (outpoint && notificationScrapOutpoints.has(outpoint)) return
+            if (outpoint) notificationScrapOutpoints.add(outpoint)
+          }
           const actorPubkey =
             ev.kind === 9735 ? parseZapReceiptInfo(ev).senderPubkey : ev.pubkey.toLowerCase()
           if (actorPubkey === cleanPk) return
@@ -4788,6 +4815,26 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       const actorPubkeys = new Set<string>()
       for (const rawEv of fetched) {
         if (rawEv.created_at < minFetchedSec) minFetchedSec = rawEv.created_at
+        if (rawEv.kind === 9735) {
+          const zi = parseZapReceiptInfo(rawEv)
+          if (!zi.sats || zi.sats <= 0) continue
+        }
+        if (rawEv.kind === 9323) {
+          if (!isValidNotificationScrapReceipt(rawEv, cleanPk)) continue
+          if (!notificationScrapOutpointsSeeded) {
+            for (const id of get().notificationIds) {
+              const prior = get().events[id]
+              if (prior?.kind === 9323) {
+                const key = scrapOutpointKeyOf(prior)
+                if (key) notificationScrapOutpoints.add(key)
+              }
+            }
+            notificationScrapOutpointsSeeded = true
+          }
+          const outpoint = scrapOutpointKeyOf(rawEv)
+          if (outpoint && notificationScrapOutpoints.has(outpoint)) continue
+          if (outpoint) notificationScrapOutpoints.add(outpoint)
+        }
         const actorPubkey =
           rawEv.kind === 9735 ? parseZapReceiptInfo(rawEv).senderPubkey.toLowerCase() : rawEv.pubkey.toLowerCase()
         if (actorPubkey === cleanPk) continue

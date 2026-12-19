@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Ban, Bell, CheckCheck, Heart, Quote, Repeat2, MessageCircle, Zap, Loader2, UserPlus, UserMinus, ShieldCheck } from 'lucide-react'
+import { Coins, Ban, Bell, CheckCheck, Heart, Quote, Repeat2, MessageCircle, Zap, Loader2, UserPlus, UserMinus, ShieldCheck } from 'lucide-react'
 import { formatRelativeTime } from '../lib/format'
 import { extractEventBlockHeight, extractZapReceiptBlockHeight } from '../lib/blockClock'
 import { useAuthStore } from '../lib/store/useAuthStore'
@@ -10,6 +10,12 @@ import { EmoteText } from '../components/emotes/EmoteText'
 import { isQuoteNotification, stripTrailingQuoteUris } from '../lib/nostr/quote'
 import { normalizeReactionEmoji, parseZapReceiptInfo, useNostrStore } from '../lib/store/useNostrStore'
 import { extractReplyRefs } from '../lib/nostr/content'
+import {
+  classifyNotification,
+  getNotificationActionText,
+  getNotificationReactionSuffix,
+} from '../lib/nostr/notificationClassifier'
+import { fmtGrainsK } from '../lib/store/useScrapStore'
 import { evaluateNoteSpam, isFastReplyBot } from '../lib/nostr/spamFilter'
 import { evaluateWotStatus } from '../lib/nostr/wot'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
@@ -249,29 +255,38 @@ export function NotificationsPage() {
           {visibleNotificationIds.map((id) => {
           const ev = events[id]
           if (!ev) return null
+          // Defensive: invalid/unsettled receipts are dropped at ingest; skip any stragglers.
+          if (ev.kind === 9735) {
+            const zi = parseZapReceiptInfo(ev)
+            if (!zi.sats || zi.sats <= 0) return null
+          }
           const zapInfo = ev.kind === 9735 ? parseZapReceiptInfo(ev) : null
           const actorPubkey = zapInfo ? zapInfo.senderPubkey : ev.pubkey
           const p = profiles[actorPubkey]
           const name = p?.display_name || p?.name || `${actorPubkey.slice(0, 10)}…`
-          const targetId = [...ev.tags].reverse().find((t) => t[0] === 'e' && t[1])?.[1]
+          const cls = classifyNotification(ev, { ownPubkey: pubkey, events })
           const linkTarget =
             ev.kind === 1 || ev.kind === 1111
               ? `/e/${ev.id}`
-              : targetId
-                ? `/e/${targetId}`
-                : `/p/${actorPubkey}`
+              : cls.targetEventId
+                ? `/e/${cls.targetEventId}`
+                : cls.streamCoordinate
+                  ? `/live/${cls.streamCoordinate}`
+                  : `/p/${actorPubkey}`
 
           const quoteInfo = isQuoteNotification(ev, pubkey, events)
           const Icon =
             ev.kind === 7
               ? Heart
-              : ev.kind === 6
+              : ev.kind === 6 || ev.kind === 16
                 ? Repeat2
                 : ev.kind === 9735
                   ? Zap
-                  : quoteInfo.isQuote
-                    ? Quote
-                    : MessageCircle
+                  : ev.kind === 9323
+                    ? Coins
+                    : quoteInfo.isQuote
+                      ? Quote
+                      : MessageCircle
           const iconColor =
             ev.kind === 7
               ? 'text-fw-liked-text'
@@ -290,20 +305,13 @@ export function NotificationsPage() {
             ? getBuiltinEmoteByKey(reactionKey)?.label || reactionKey
             : ''
 
-          const actionText =
-            ev.kind === 7
-              ? reactionKey === '+'
-                ? 'reacted ❤️'
-                : `reacted ${ev.content || '+'}`
-              : ev.kind === 6
-                ? 'reposted your note'
-                : ev.kind === 9735
-                  ? zapInfo && zapInfo.sats > 0
-                    ? `zapped ${zapInfo.sats.toLocaleString()} sats`
-                    : 'zapped your note'
-                  : quoteInfo.isQuote
-                    ? 'quoted your note'
-                    : 'replied or mentioned you'
+          const actionText = getNotificationActionText(ev, cls, {
+            reactionDisplay:
+              reactionKey === '+' ? '❤️' : reactionEmoteImg ? reactionEmoteLabel : ev.content || '+',
+            zapSats: zapInfo?.sats,
+            scrapAmountText:
+              cls.scrap !== undefined && cls.scrap ? fmtGrainsK(cls.scrap.amountGrains) : undefined,
+          })
 
           const previewText =
             ev.kind === 9735
@@ -376,7 +384,8 @@ export function NotificationsPage() {
                               alt={reactionEmoteLabel}
                               fallback={reactionKey || ev.content || '+'}
                               className="h-4 w-auto max-w-[36px] object-contain inline-block align-text-bottom"
-                            />
+                            />{' '}
+                            {getNotificationReactionSuffix(cls)}
                           </>
                         ) : (
                           actionText

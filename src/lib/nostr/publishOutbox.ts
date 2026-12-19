@@ -270,7 +270,7 @@ export function buildNotificationsInboxQuery(params: {
   return {
     relays,
     filter: {
-      kinds: [1, 6, 7, 1111, 9735],
+      kinds: [1, 6, 7, 1111, 9323, 9735],
       '#p': [ownPubkey],
       limit,
     },

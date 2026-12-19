@@ -1,12 +1,9 @@
-# Pre-existing generic-api-key false positives (STORAGE_KEY / SESSION_KEY-style constants,
-# flagged by the generic-api-key heuristic; no secrets involved). Reviewed 2026-12-15 Step 4.
+# False positives: localStorage key-NAME constants (not credentials).
+# Triggered by the notifications classifier test tree scan 2026-12-19; all pre-existing lines.
 src/hooks/useEmoteInput.ts:generic-api-key:19
-src/lib/store/useTranslationSettingsStore.ts:generic-api-key:15
-src/lib/store/useAuthStore.ts:generic-api-key:45
-src/lib/store/useSettingsStore.ts:generic-api-key:46
-src/lib/store/useNostrStore.ts:generic-api-key:476
-# kind:9323 optimistic-receipt sessionStorage key constants (same storage-key false-positive
-# class as above — literal localStorage/sessionStorage names, no secrets). Reviewed 2026-12-16.
-src/lib/store/useSettingsStore.ts:generic-api-key:50
-src/lib/store/useScrapStore.ts:generic-api-key:19
 src/lib/__tests__/scrapOptimistic.test.ts:generic-api-key:11
+src/lib/store/useTranslationSettingsStore.ts:generic-api-key:15
+src/lib/store/useScrapStore.ts:generic-api-key:19
+src/lib/store/useAuthStore.ts:generic-api-key:45
+src/lib/store/useNostrStore.ts:generic-api-key:477
+src/lib/store/useSettingsStore.ts:generic-api-key:50
