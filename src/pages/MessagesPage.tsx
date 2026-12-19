@@ -2107,7 +2107,9 @@ export function MessagesPage() {
       return
     }
     const useEncryptedDmFile = Boolean(activePeer) && !activeGroup && e2eFilesEnabled && !opts?.forcePlain
-    const list = useEncryptedDmFile
+    // The explicit "Retry as Plain (unencrypted)" consent path keeps the user's original file list
+    // unfiltered — a non-media encrypted file must not dead-end on the image/video filter.
+    const list = useEncryptedDmFile || opts?.forcePlain
       ? Array.from(files)
       : Array.from(files).filter(
           (f) => f.type.startsWith('image/') || f.type.startsWith('video/'),

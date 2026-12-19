@@ -10,3 +10,5 @@ src/lib/store/useSettingsStore.ts:generic-api-key:51
 public/napplets/play/__kehto/browser-host.js:generic-api-key:38533
 dist/napplets/play/__kehto/browser-host.js:generic-api-key:38533
 src/lib/__tests__/batchE.test.ts:generic-api-key:45
+dist/games/zap-maze/core.js:generic-api-key:20
+public/games/zap-maze/core.js:generic-api-key:20

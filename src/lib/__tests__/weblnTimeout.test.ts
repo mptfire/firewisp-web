@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { bytesToHex } from 'nostr-tools/utils'
+import { hexToBytes } from 'nostr-tools/utils'
+import { sha256 } from '@noble/hashes/sha256'
 import { encodeBolt11ForTests } from './helpers/bolt11TestEncoder'
+
+const sha256Hex = (bytes: Uint8Array): string => bytesToHex(sha256(bytes))
 import {
   WEBLN_ENABLE_TIMEOUT_MESSAGE,
   WEBLN_PAYMENT_TIMEOUT_MESSAGE,
@@ -57,13 +62,15 @@ describe('payInvoiceWithWebln timeouts, error mapping and preimage validation (b
     await expect(payInvoiceWithWebln('lnbc1x')).rejects.toThrow('Your WebLN wallet does not support this request.')
   })
 
-  it('validates a present preimage (64-hex + paymentHash match) and tolerates an empty/omitted one', async () => {
-    const hash = 'ab'.repeat(32)
-    const invoice = encodeBolt11ForTests({ paymentHash: hash })
+  it('validates a present preimage (64-hex + sha256(preimage) === paymentHash) and tolerates an empty/omitted one', async () => {
+    // The preimage HASHES to the payment hash — use a real pair.
+    const preimage = 'ab'.repeat(32)
+    const paymentHash = sha256Hex(hexToBytes(preimage))
+    const invoice = encodeBolt11ForTests({ paymentHash })
     // matching preimage accepted
-    stubWebln({ enable: async () => {}, sendPayment: async () => ({ preimage: hash }) })
-    await expect(payInvoiceWithWebln(invoice)).resolves.toBe(hash)
-    // mismatched preimage rejected
+    stubWebln({ enable: async () => {}, sendPayment: async () => ({ preimage }) })
+    await expect(payInvoiceWithWebln(invoice)).resolves.toBe(preimage)
+    // mismatched preimage (different preimage → different hash) rejected
     stubWebln({ enable: async () => {}, sendPayment: async () => ({ preimage: 'cd'.repeat(32) }) })
     await expect(payInvoiceWithWebln(invoice)).rejects.toThrow(/does not match the invoice payment hash/)
     // non-hex preimage rejected

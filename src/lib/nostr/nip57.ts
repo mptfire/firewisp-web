@@ -144,9 +144,8 @@ async function readResponseTextWithCap(resp: Response, maxBytes: number): Promis
   }
   if (typeof resp.text === 'function') {
     const text = await resp.text()
-    if (new TextEncoder().encode(text).byteLength > maxBytes) {
-      throw new Error('Lightning provider response too large')
-    }
+    const encoded = new TextEncoder().encode(text)
+    if (encoded.byteLength > maxBytes) throw new Error('Lightning provider response too large')
     return text
   }
   return JSON.stringify(await resp.json())
@@ -336,6 +335,9 @@ export function parseBolt11AmountSats(invoice: string): number | null {
   return decoded.amountSats
 }
 
+/** Allowlisted extra kind:9734 tag names (audit run-2 lb1.extratags-no-allowlist). */
+const EXTRA_TAG_ALLOWLIST: ReadonlySet<string> = new Set(['poll_option'])
+
 export async function requestZapInvoice(params: {
   lud16: string
   amountSats: number
@@ -383,7 +385,6 @@ export async function requestZapInvoice(params: {
     // Audit run-2 lb1.extratags-no-allowlist: extraTags are restricted to an explicit allowlist so
     // callers cannot inject reserved/arbitrary tags (relays, amount, p, e, a, lnurl, blockheight…)
     // into the signed kind:9734 zap request.
-    const EXTRA_TAG_ALLOWLIST = new Set(['poll_option'])
     if (Array.isArray(params.extraTags)) {
       for (const extra of params.extraTags) {
         if (!Array.isArray(extra) || extra.length === 0) continue
@@ -569,8 +570,13 @@ export async function payInvoiceWithWebln(invoice: string): Promise<string> {
   }
   const decoded = decodeBolt11Invoice(invoice)
   const paymentHash = (decoded?.paymentHash || '').toLowerCase()
-  if (paymentHash && preimage !== paymentHash) {
-    throw new Error('WebLN wallet returned a preimage that does not match the invoice payment hash.')
+  if (paymentHash) {
+    // The preimage HASHES to the payment hash (sha256(preimage) === payment_hash); it is never equal
+    // to it. Mirror the NWC path and verifyZapReceiptEnvelope.
+    const derivedHash = bytesToHex(sha256(hexToBytes(preimage)))
+    if (derivedHash !== paymentHash) {
+      throw new Error('WebLN wallet returned a preimage that does not match the invoice payment hash.')
+    }
   }
   return preimage
 }
@@ -995,7 +1001,9 @@ export function verifyZapReceiptEnvelope(
   // zap request MUST carry an `amount` tag equal to the invoice's exact msats (checked in the tag
   // loop above) so the invoice amount cannot differ from the signed request.
   // Live-sample note (2026-12-19): 43/257 recent real receipts omit the desc amount tag (17 Primal,
-  // 26 non-Primal) — they remain accepted ONLY when the description hash binding holds.
+  // 26 non-Primal). Tension: Primal receipts ALWAYS fail the hash binding (static hash), so a Primal
+  // receipt without a desc amount tag IS rejected here (17/257 ≈ 6.6% of the sample). That is the
+  // approved trade-off — hash-bound receipts without an amount tag remain accepted.
   const hashBound = Boolean(decoded.descriptionHash && decoded.descriptionHash === expectedDescHash)
   if (!hashBound && descAmountMsats === null) {
     return null
