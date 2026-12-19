@@ -89,6 +89,28 @@ svg { display: block; width: 22px; height: 22px; flex-shrink: 0; }
   padding: 0 3px;
 }
 
+.back-nav {
+  margin: 0 0 12px 3px;
+}
+
+.back-nav a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 0;
+  color: var(--primary-soft);
+  text-decoration: none;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.3px;
+  transition: color .2s;
+}
+
+.back-nav a:hover {
+  color: #F3E8FF;
+  text-decoration: underline;
+}
+
 .brand { display: flex; align-items: center; gap: 13px; min-width: 0; }
 
 .logo {
@@ -630,6 +652,7 @@ body.compact {
 
 body.compact::before { display: none; }
 .compact .app { width: min(100%, 420px); margin: 0 auto; }
+.compact .back-nav,
 .compact .header,
 .compact .instructions,
 .compact .signature,

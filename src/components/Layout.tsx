@@ -15,6 +15,7 @@ import {
   Share,
   ShieldCheck,
   X,
+  Gamepad2,
 } from 'lucide-react'
 import {
   NavBookmarksIcon,
@@ -662,6 +663,15 @@ export function Layout({ children }: { children: ReactNode }) {
                   )}
                 </NavLink>
               ))}
+              <a
+                href="/games/"
+                className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-sm font-semibold border border-transparent bg-transparent text-[#c084fc] hover:bg-fw-surface-3 hover:text-[#e9d5ff] transition-[background-color,border-color,color] duration-300 ease-out"
+              >
+                <span className="flex items-center gap-3 min-w-0">
+                  <Gamepad2 className="w-4 h-4 shrink-0" />
+                  <span className="truncate">Games</span>
+                </span>
+              </a>
             </nav>
 
             <div className="mt-4 p-3 rounded-2xl bg-fw-surface-1 border border-fw-outline-variant">
@@ -1261,6 +1271,14 @@ export function Layout({ children }: { children: ReactNode }) {
 
             {/* Destinations grid (same account gates as desktop + Appearance shortcut inside Settings) */}
             <div className="grid grid-cols-2 gap-2">
+              <a
+                href="/games/"
+                onClick={() => closeMobileMore(false)}
+                className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl border bg-fw-surface-2 hover:bg-fw-surface-3 border-fw-outline-variant text-[#c084fc] text-xs font-semibold"
+              >
+                <Gamepad2 className="w-4 h-4 shrink-0" />
+                <span>Games</span>
+              </a>
               {pubkey && (
                 <NavLink
                   to="/chat"
