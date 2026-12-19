@@ -35,7 +35,7 @@
       "category": "runner",
       "categoryLabel": "Endless Runner",
       "status": "planned",
-      "image": "assets/v2/games/zap-runner.webp"
+      "image": "v2/games/zap-runner.webp"
     },
     {
       "id": "satoshi-miner",
@@ -43,7 +43,7 @@
       "category": "miner",
       "categoryLabel": "Incremental",
       "status": "planned",
-      "image": "assets/v2/games/satoshi-miner.webp"
+      "image": "v2/games/satoshi-miner.webp"
     },
     {
       "id": "nostr-defense",
@@ -51,7 +51,7 @@
       "category": "defense",
       "categoryLabel": "Tower Defense",
       "status": "planned",
-      "image": "assets/v2/games/nostr-defense.webp"
+      "image": "v2/games/nostr-defense.webp"
     },
     {
       "id": "lightning-racer",
@@ -59,7 +59,7 @@
       "category": "racing",
       "categoryLabel": "Racing",
       "status": "planned",
-      "image": "assets/v2/games/lightning-racer.webp"
+      "image": "v2/games/lightning-racer.webp"
     },
     {
       "id": "proof-of-puzzle",
@@ -67,7 +67,7 @@
       "category": "logic",
       "categoryLabel": "Logic Puzzle",
       "status": "planned",
-      "image": "assets/v2/games/proof-of-puzzle.webp"
+      "image": "v2/games/proof-of-puzzle.webp"
     },
     {
       "id": "relay-architect",
@@ -75,7 +75,7 @@
       "category": "strategy",
       "categoryLabel": "Network Strategy",
       "status": "planned",
-      "image": "assets/v2/games/relay-architect.webp"
+      "image": "v2/games/relay-architect.webp"
     }
   ],
   "categories": [

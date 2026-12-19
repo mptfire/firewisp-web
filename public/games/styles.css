@@ -475,7 +475,7 @@ h2 {
 .hero-art {
   position: absolute;
   inset: 0;
-  background-image: url('assets/v2/arcade-hero-desktop.webp');
+  background-image: url('v2/arcade-hero-desktop.webp');
   background-size: cover;
   background-position: right center;
   background-repeat: no-repeat;
@@ -569,7 +569,7 @@ h2 {
   }
 
   .hero-art {
-    background-image: url('assets/v2/arcade-hero-mobile.webp');
+    background-image: url('v2/arcade-hero-mobile.webp');
     background-position: center top;
     background-size: cover;
   }
