@@ -56,8 +56,11 @@
       "title": "Zap Runner",
       "category": "runner",
       "categoryLabel": "Endless Runner",
-      "status": "planned",
-      "image": "v2/games/zap-runner.webp"
+      "status": "live",
+      "url": "zap-runner/",
+      "nappletUrl": "https://napplets.firewisp.de/zap-runner/",
+      "nappAddress": "nostr:naddr1qvzqqqyf8gpzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqvxv6tjv4mkjums94axzupdwf6kumn9wgkkuctswqplnqss",
+      "image": "media/zap-runner-cover.jpg"
     },
     {
       "id": "satoshi-miner",
