@@ -75,8 +75,11 @@
       "title": "Nostr Defense",
       "category": "defense",
       "categoryLabel": "Tower Defense",
-      "status": "planned",
-      "image": "v2/games/nostr-defense.webp"
+      "status": "live",
+      "url": "nostr-defense/",
+      "nappletUrl": "https://napplets.firewisp.de/nostr-defense/",
+      "nappAddress": "nostr:naddr1qvzqqqyf8gpzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqdkv6tjv4mkjums94hx7um5wgkkgetxv4h8xefddeshquqy4nrs5",
+      "image": "media/nostr-defense-cover.jpg"
     },
     {
       "id": "lightning-racer",
@@ -91,16 +94,22 @@
       "title": "Proof of Puzzle",
       "category": "logic",
       "categoryLabel": "Logic Puzzle",
-      "status": "planned",
-      "image": "v2/games/proof-of-puzzle.webp"
+      "status": "live",
+      "url": "proof-of-puzzle/",
+      "nappletUrl": "https://napplets.firewisp.de/proof-of-puzzle/",
+      "nappAddress": "nostr:naddr1qvzqqqyf8gpzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqwkv6tjv4mkjums94c8ymm0vckk7e3dwp6h57nvv5kkuctswqzcyxhm",
+      "image": "media/proof-of-puzzle-cover.jpg"
     },
     {
       "id": "relay-architect",
       "title": "Relay Architect",
       "category": "strategy",
       "categoryLabel": "Network Strategy",
-      "status": "planned",
-      "image": "v2/games/relay-architect.webp"
+      "status": "live",
+      "url": "relay-architect/",
+      "nappletUrl": "https://napplets.firewisp.de/relay-architect/",
+      "nappAddress": "nostr:naddr1qvzqqqyf8gpzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqwkv6tjv4mkjums94ex2mrp0ykkzunrdp5hgetrwskkuctswqrlvasy",
+      "image": "media/relay-architect-cover.jpg"
     }
   ],
   "categories": [
