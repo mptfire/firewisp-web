@@ -39,9 +39,34 @@
 
       const image = card.querySelector('img');
       if (image && game.image) image.setAttribute('src', game.image);
+
+      const copyButton = card.querySelector('[data-copy]');
+      if (copyButton && game.nappAddress) copyButton.setAttribute('data-copy', game.nappAddress);
+
+      if (game.nappUrl) {
+        for (const action of actions) {
+          if (/verdana/i.test(action.textContent || '')) action.setAttribute('href', game.nappUrl);
+        }
+      }
     }
 
     applyFilter('all');
+  }
+
+  function setupCopyButtons() {
+    const status = document.getElementById('napp-copy-status');
+
+    for (const button of document.querySelectorAll('[data-copy]')) {
+      button.addEventListener('click', async () => {
+        const text = button.getAttribute('data-copy') || '';
+        try {
+          await navigator.clipboard.writeText(text);
+          if (status) status.textContent = 'Copied — paste into Verdana\u2019s Open box, then Install.';
+        } catch {
+          if (status) status.textContent = 'Copy failed — open “Install in Verdana” below and copy the address manually.';
+        }
+      });
+    }
   }
 
   function applyFilter(category) {
@@ -90,6 +115,8 @@
   }
 
   async function init() {
+    setupCopyButtons();
+
     try {
       const response = await fetch('games.json', { cache: 'no-cache' });
       if (!response.ok) throw new Error(`games.json ${response.status}`);

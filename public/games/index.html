@@ -70,6 +70,7 @@
               <span class="tag">Logic</span>
               <span class="tag">Firewisp Edition</span>
               <span class="tag tag--gold">Firewisp Napplet Edition</span>
+              <span class="tag">Firewisp NAPP Edition</span>
             </div>
             <h3>Minefield</h3>
             <p class="game-desc">Minefield — <strong>Firewisp Edition</strong>: a premium dark take on the classic logic puzzle. Uncover 71 safe tiles on a 9×9 board while marking 10 hidden energy cores with lightning bolts. The first click is always safe, empty areas expand automatically, and your best time is saved locally.</p>
@@ -82,8 +83,18 @@
             <div class="game-actions">
               <a class="btn btn--primary" href="minefield/">Play Firewisp Edition</a>
               <a class="btn btn--ghost" href="play/?naddr=naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqfxv6tjv4mkjums94kkjmn9ve5k2mry70qlaz">Open Napplet Edition</a>
+              <a class="btn btn--ghost" href="https://github.com/fiatjaf/verdana" target="_blank" rel="noopener noreferrer">Verdana ↗</a>
             </div>
-            <p class="fineprint"><strong>Firewisp Edition</strong> — instant browser game, any device, no account. <strong>Firewisp Napplet Edition</strong> — the same game as a sandboxed NIP-5D applet, verified and run in the Firewisp player (Firewisp relay + Blossom). On Android, Amethyst can also play napplets.</p>
+            <div class="napp-install">
+              <button class="btn btn--napp" type="button" data-copy="nostr:naddr1qvzqqqyf8gpzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqtkv6tjv4mkjums94kkjmn9ve5k2mry94hxzurs9zc34y">Copy NAPP Edition address</button>
+              <span class="copy-status" id="napp-copy-status" role="status" aria-live="polite"></span>
+            </div>
+            <details class="napp-details">
+              <summary>Install in Verdana (NAPP Edition)</summary>
+              <p>Verdana runs NAPPs (kind 35130). Copy the address, paste it into Verdana's Open box on desktop or Android, then press <strong>Install</strong>.</p>
+              <code class="napp-address">nostr:naddr1qvzqqqyf8gpzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqtkv6tjv4mkjums94kkjmn9ve5k2mry94hxzurs9zc34y</code>
+            </details>
+            <p class="fineprint"><strong>Firewisp Edition</strong> — instant browser game, any device, no account. <strong>Firewisp Napplet Edition</strong> — the same game as a sandboxed NIP-5D applet, verified and run in the Firewisp player (Firewisp relay + Blossom). On Android, Amethyst can also play napplets. <strong>Firewisp NAPP Edition</strong> — the same game packaged as a NAPP (kind 35130) for the Verdana launcher.</p>
           </div>
         </article>
       </div>
@@ -101,6 +112,10 @@
         <div class="about-card">
           <h3>Firewisp Napplet Edition</h3>
           <p>A napplet is a sandboxed web applet that runs inside a host shell. The Firewisp player verifies the signed NIP-5D manifest and content hash, then runs the game in a locked-down frame with no access to the surrounding page.</p>
+        </div>
+        <div class="about-card">
+          <h3>Firewisp NAPP Edition</h3>
+          <p>A NAPP is the Verdana launcher's app format (kind 35130): a folder of files installed by the launcher and run at its own origin. Copy the NAPP address into Verdana's Open box to install it; no browser shell required.</p>
         </div>
         <div class="about-card">
           <h3>Built by Firewisp</h3>

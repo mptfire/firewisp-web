@@ -8,6 +8,8 @@
       "tags": ["Logic", "Napplet", "Offline"],
       "url": "minefield/",
       "nappletUrl": "play/?naddr=naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqfxv6tjv4mkjums94kkjmn9ve5k2mry70qlaz",
+      "nappUrl": "https://github.com/fiatjaf/verdana",
+      "nappAddress": "nostr:naddr1qvzqqqyf8gpzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqtkv6tjv4mkjums94kkjmn9ve5k2mry94hxzurs9zc34y",
       "image": "media/minefield-cover.jpg",
       "description": "Minefield — Firewisp Edition: a premium dark 9×9 minesweeper with 10 hidden energy cores, safe first reveal, lightning markers and a personal best."
     }

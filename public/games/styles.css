@@ -292,6 +292,54 @@ h2 {
 
 .btn--ghost:hover { color: #fff; border-color: var(--primary-soft); }
 
+.btn--napp {
+  color: #fde68a;
+  background: #2b1f0f;
+  border-color: #9d702d;
+}
+
+.btn--napp:hover { color: #fff; background: #3a2912; border-color: var(--gold); }
+
+.napp-install {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.copy-status { color: var(--muted); font-size: 12px; }
+
+.napp-details {
+  margin-top: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #130e20;
+}
+
+.napp-details summary {
+  cursor: pointer;
+  color: #c4b5fd;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.napp-details p { margin: 8px 0 6px; color: var(--muted); font-size: 12px; }
+
+.napp-address {
+  display: block;
+  padding: 8px;
+  border-radius: 8px;
+  background: #0a0711;
+  color: #d8b4fe;
+  font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+  font-size: 10px;
+  overflow-wrap: anywhere;
+  user-select: all;
+  -webkit-user-select: all;
+}
+
 .fineprint {
   margin: 2px 0 0;
   color: #8f7ba7;
