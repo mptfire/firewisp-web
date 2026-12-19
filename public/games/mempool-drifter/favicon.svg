@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="64" height="64">
+  <defs>
+    <radialGradient id="bg">
+      <stop stop-color="#2D114B"/>
+      <stop offset="1" stop-color="#070510"/>
+    </radialGradient>
+    <filter id="glow"><feGaussianBlur stdDeviation="10"/></filter>
+  </defs>
+  <rect width="512" height="512" rx="110" fill="url(#bg)"/>
+  <circle cx="256" cy="256" r="185" fill="none" stroke="#A855F7" stroke-width="8" opacity="0.4"/>
+  <circle cx="256" cy="71" r="12" fill="#A855F7"/>
+  <circle cx="96" cy="348" r="12" fill="#A855F7"/>
+  <circle cx="416" cy="348" r="12" fill="#A855F7"/>
+  <polygon points="110,130 145,110 170,140 150,175 120,165" fill="#150B24" stroke="#C084FC" stroke-width="4"/>
+  <polygon points="360,340 400,320 425,360 395,395 350,375" fill="#150B24" stroke="#C084FC" stroke-width="4"/>
+  <polygon points="256,140 180,330 220,305 256,325 292,305 332,330" fill="#1A102D" stroke="#FF7029" stroke-width="12" filter="url(#glow)"/>
+  <polygon points="256,140 180,330 220,305 256,325 292,305 332,330" fill="#1A102D" stroke="#FF7029" stroke-width="6"/>
+  <circle cx="256" cy="245" r="14" fill="#45F7FF" filter="url(#glow)"/>
+  <circle cx="256" cy="245" r="9" fill="#45F7FF"/>
+  <polygon points="238,320 256,380 274,320" fill="#FFD43B"/>
+</svg>

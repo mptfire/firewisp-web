@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070510">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="Firewisp — Mempool Drifter · Firewisp Edition. A neon vector Asteroids-style shooter: blast spam blobs, dodge surveillance drones, collect zaps and defend the Nostr mempool.">
+<title>Mempool Drifter — Firewisp Edition</title>
+<link rel="canonical" href="https://arcade.firewisp.de/mempool-drifter/">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Firewisp">
+<meta property="og:title" content="Mempool Drifter — Firewisp Edition">
+<meta property="og:description" content="Blast the spam. Navigate the mempool. Protect the relays — a Firewisp Arcade vector shooter.">
+<meta property="og:url" content="https://arcade.firewisp.de/mempool-drifter/">
+<meta property="og:image" content="https://arcade.firewisp.de/media/mempool-drifter-og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Mempool Drifter — Firewisp Edition">
+<meta name="twitter:description" content="Blast the spam. Navigate the mempool. Protect the relays — a Firewisp Arcade vector shooter.">
+<meta name="twitter:image" content="https://arcade.firewisp.de/media/mempool-drifter-og.jpg">
+<link rel="stylesheet" href="game.css">
+<script type="module" src="game.js"></script>
+</head>
+<body>
+<main class="app">
+  <nav class="back-nav" aria-label="Firewisp Arcade">
+    <a href="../">← Firewisp Arcade</a>
+  </nav>
+
+  <header class="header">
+    <div class="brand">
+      <div class="logo" aria-hidden="true">
+        <svg viewBox="0 0 128 128">
+          <defs>
+            <linearGradient id="fwFlame" x1="0" y1="1" x2="0.85" y2="0">
+              <stop offset="0" stop-color="#6D28D9"/><stop offset="0.45" stop-color="#A855F7"/><stop offset="1" stop-color="#E9D5FF"/>
+            </linearGradient>
+            <linearGradient id="fwInner" x1="0" y1="1" x2="1" y2="0">
+              <stop offset="0" stop-color="#EC4899"/><stop offset="1" stop-color="#F5D0FE"/>
+            </linearGradient>
+          </defs>
+          <path d="M68 8C79 34 48 40 57 61C70 55 83 42 86 27C116 61 110 96 85 111C71 120 43 118 28 101C10 79 19 52 37 36C34 54 39 60 43 62C36 36 60 28 68 8Z" fill="url(#fwFlame)"/>
+          <path d="M65 57C66 73 44 79 49 96C53 110 76 111 84 98C96 83 78 70 81 58C74 68 66 73 65 57Z" fill="url(#fwInner)"/>
+          <path d="M70 64L53 88H64L59 103L80 78H69Z" fill="#FFFBEB"/>
+        </svg>
+      </div>
+      <div>
+        <h1>Mempool Drifter</h1>
+        <p class="subtitle">Firewisp Edition</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <span class="level"><span class="dot"></span>SPACE SHOOTER</span>
+      <button id="connect" type="button" class="connect" title="Connect a NIP-07 Nostr signer">⚡ Connect Nostr</button>
+    </div>
+  </header>
+
+  <div class="stats" aria-label="Game statistics">
+    <div class="stat"><span class="stat-label">⚡ Sats</span><b id="score">0</b></div>
+    <div class="stat"><span class="stat-label">Wave</span><b id="wave">01</b></div>
+    <div class="stat"><span class="stat-label">Signal</span><b id="lives" aria-live="polite">♥♥♥</b></div>
+    <div class="stat"><span class="stat-label">Best</span><b id="best">0</b></div>
+  </div>
+
+  <div class="arena">
+    <canvas id="game" width="540" height="540" role="img" aria-label="Mempool Drifter arena: rotate and thrust the Firewisp ship, blast spam blobs and dodge the surveillance drone"></canvas>
+    <div class="overlay" id="overlay">
+      <div class="emblem" aria-hidden="true">🔥</div>
+      <small>FIREWISP ARCADE PRESENTS</small>
+      <h2 id="overlayTitle">MEMPOOL <span>DRIFTER</span></h2>
+      <p id="overlayText">Blast transaction spam. Dodge rogue data blobs.<br>Collect Lightning zaps and keep Nostr running.</p>
+      <div class="actions">
+        <button class="primary" id="start" type="button">⚡ Drift Now</button>
+        <button id="share" type="button" class="hidden">Share Score</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="controls" aria-label="Touch controls">
+    <button id="btnLeft" type="button" aria-label="Rotate left">◀</button>
+    <button id="btnRight" type="button" aria-label="Rotate right">▶</button>
+    <button id="btnThrust" type="button" aria-label="Thrust">▲</button>
+    <button id="btnFire" type="button" class="action-fire" aria-label="Fire cannons">⚡ FIRE</button>
+    <button id="btnWarp" type="button" class="action-warp" aria-label="Relay warp">◎</button>
+  </div>
+
+  <div class="toolbar">
+    <button id="pause" type="button">Ⅱ Pause</button>
+    <button id="restart" type="button">↻ Restart</button>
+    <button id="sound" type="button">♪ Sound</button>
+  </div>
+
+  <div id="status" role="status" aria-live="polite">← → Rotate · ↑ Thrust · Space Fire · Shift Warp · P Pause</div>
+  <textarea id="shareText" class="hidden" readonly aria-label="Nostr score post"></textarea>
+
+  <footer class="footer">
+    <a href="https://firewisp.de" target="_blank" rel="noopener noreferrer">firewisp.de</a>
+    <span>Virtual sats · No real payments</span>
+    <span><a href="../">Firewisp Arcade</a></span>
+  </footer>
+</main>
+</body>
+</html>

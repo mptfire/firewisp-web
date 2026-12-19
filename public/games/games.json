@@ -23,6 +23,17 @@
       "image": "media/relay-rush-cover.jpg"
     },
     {
+      "id": "mempool-drifter",
+      "title": "Mempool Drifter",
+      "category": "shooter",
+      "categoryLabel": "Space Shooter",
+      "status": "live",
+      "url": "mempool-drifter/",
+      "nappletUrl": "https://napplets.firewisp.de/mempool-drifter/",
+      "nappAddress": "nostr:naddr1qvzqqqyf8gpzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqwkv6tjv4mkjums94kk2mtsdahkcttywf5kvar9wgkkuctswqu5fx4j",
+      "image": "media/mempool-drifter-cover.jpg"
+    },
+    {
       "id": "relay-defenders",
       "title": "Relay Defenders",
       "category": "shooter",
@@ -79,14 +90,41 @@
     }
   ],
   "categories": [
-    { "id": "puzzle", "label": "Puzzle" },
-    { "id": "arcade", "label": "Arcade" },
-    { "id": "shooter", "label": "Space Shooter" },
-    { "id": "runner", "label": "Endless Runner" },
-    { "id": "miner", "label": "Incremental" },
-    { "id": "defense", "label": "Tower Defense" },
-    { "id": "racing", "label": "Racing" },
-    { "id": "logic", "label": "Logic Puzzle" },
-    { "id": "strategy", "label": "Network Strategy" }
+    {
+      "id": "puzzle",
+      "label": "Puzzle"
+    },
+    {
+      "id": "arcade",
+      "label": "Arcade"
+    },
+    {
+      "id": "shooter",
+      "label": "Space Shooter"
+    },
+    {
+      "id": "runner",
+      "label": "Endless Runner"
+    },
+    {
+      "id": "miner",
+      "label": "Incremental"
+    },
+    {
+      "id": "defense",
+      "label": "Tower Defense"
+    },
+    {
+      "id": "racing",
+      "label": "Racing"
+    },
+    {
+      "id": "logic",
+      "label": "Logic Puzzle"
+    },
+    {
+      "id": "strategy",
+      "label": "Network Strategy"
+    }
   ]
 }
