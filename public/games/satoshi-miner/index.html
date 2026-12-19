@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; manifest-src 'self'">
+  <meta name="theme-color" content="#070510">
+  <meta name="description" content="Firewisp Satoshi Miner — 21 million virtual sats, rigs, blocks and halvings.">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="game.css">
+  <title>Firewisp ◆ Satoshi Miner</title>
+</head>
+<body>
+  <main id="app" class="shell">
+    <header class="masthead">
+      <div class="brand"><img src="icon.svg" alt="" width="34" height="34"><div><strong>FIREWISP</strong><span>SATOSHI MINER · INCREMENTAL</span></div></div>
+      <div class="header-actions">
+        <button id="share" class="outline">SHARE SCORE</button>
+        <button id="sound" aria-label="Toggle sound">SOUND ON</button>
+        <button id="pause" aria-label="Pause or resume">PAUSE</button>
+        <button id="restart" aria-label="Restart mine">RESTART</button>
+      </div>
+    </header>
+
+    <div class="layout">
+      <aside class="side">
+        <section class="card run-card">
+          <div class="section-label">LOCAL RUN <span id="status" class="live">LIVE</span></div>
+          <div class="run-stats"><div><span>PERSONAL BEST</span><strong id="best">0</strong></div><div><span>MINE TIME</span><strong id="time">00:00</strong></div></div>
+          <code id="seed">SEED 051A7051</code>
+        </section>
+        <section id="block-card" class="card block-card">
+          <div class="section-label">BLOCK SEARCH <strong id="blocks">000</strong></div>
+          <div class="block-data"><span>NEXT SEEDED ROLL</span><strong><b id="next-roll">25</b> TAPS · 20%</strong></div>
+          <div id="tap-slots" class="tap-slots" aria-label="Progress to next block roll"></div>
+          <p id="last-block">Every 25 manual taps rolls for a block.</p>
+        </section>
+        <section class="card">
+          <div class="section-label">SUPPLY MILESTONES <span id="halvings">0/21</span></div>
+          <div id="goals" class="goals"></div>
+        </section>
+        <section class="card log-card"><div class="section-label">MINE LOG</div><div id="log" class="log" aria-live="polite"></div></section>
+      </aside>
+
+      <section class="mine">
+        <div class="score">
+          <span>TOTAL VIRTUAL SATS MINED</span>
+          <h1 id="total">0</h1>
+          <div class="supply-label"><span>OF 21,000,000 CAP</span><span id="cap-percent">0.0000% MINED</span></div>
+          <div class="supply-track"><i id="cap-bar"></i></div>
+        </div>
+        <div class="telemetry">
+          <div><span>AVAILABLE</span><strong id="balance">0</strong><small>SPENDABLE SATS</small></div>
+          <div><span>HASH RATE</span><strong id="rate">0 /sec</strong><small id="rig-count">0 RIGS</small></div>
+          <div><span>TAP YIELD</span><strong id="tap-yield">+4</strong><small>VIRTUAL SATS</small></div>
+        </div>
+        <div class="core-stage">
+          <div class="epoch-line"><div><span id="epoch">EPOCH 01</span><small id="next-halving">NEXT HALVING 210,000</small></div><div><span>REWARD MULTIPLIER</span><strong id="epoch-mult">×1.0000</strong></div></div>
+          <button id="miner" class="miner" aria-label="Tap to mine virtual sats"><canvas id="miner-canvas"></canvas><span><strong>TAP TO MINE</strong><small id="miner-yield">+4 VIRTUAL SATS</small></span></button>
+          <div id="pause-veil" class="pause-veil" hidden><strong>MINE PAUSED</strong><button id="resume">RESUME · P</button></div>
+          <div class="core-footer"><span>180MS INPUT GATE</span><span>BLOCK REWARD 50 × EPOCH</span></div>
+        </div>
+        <div class="touch-controls">
+          <button data-focus="-1" aria-label="Previous row">↑</button><button data-mode="1">BUY 1</button><button id="touch-mine" class="touch-mine">◆ MINE</button><button data-mode="10">BUY 10</button><button data-focus="1" aria-label="Next row">↓</button>
+        </div>
+        <div class="key-help">TAP TO MINE · ARROWS SELECT · ENTER/SPACE BUY · A CHEAPEST · P PAUSE · R RESTART</div>
+      </section>
+
+      <aside class="card market">
+        <div class="market-head"><div><strong>HASH MARKET</strong><span>REINVEST VIRTUAL SATS</span></div><div><span>AVAILABLE</span><strong id="wallet">0</strong></div></div>
+        <div class="tabs"><button id="rigs-tab" class="active">RIGS</button><button id="upgrades-tab">UPGRADES</button></div>
+        <div id="buy-modes" class="buy-modes"><span>ORDER SIZE</span><button id="buy-1" class="active">BUY 1</button><button id="buy-10">BUY 10</button><small>LEVEL MULTIPLIER CAP ×10</small></div>
+        <div id="shop" class="shop"></div>
+        <button id="cheapest" class="cheapest">BUY CHEAPEST AVAILABLE · A</button>
+        <p class="market-note">Purchases never reduce your mined score.</p>
+      </aside>
+    </div>
+
+    <footer><strong>◆ VIRTUAL SATS ONLY</strong><span>No real Bitcoin. No revenue. No withdrawals.</span><button id="identity">CONNECT NIP-07 PUBLIC KEY</button><code id="pubkey"></code></footer>
+    <div id="toast" class="toast" role="status" hidden></div>
+
+    <section id="cap-modal" class="modal-wrap" hidden>
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="cap-title">
+        <img src="icon.svg" alt="" width="58" height="58"><span>SUPPLY EXHAUSTED</span><h2 id="cap-title">Cap reached.</h2><p>The full virtual supply is mined. This run is sealed.</p><strong class="cap-number">21,000,000</strong>
+        <div id="summary" class="summary"></div><button id="fresh" class="primary">START A FRESH MINE</button><button id="cap-share">COPY SCORE NOTE</button><small>Best saved locally. Nothing published.</small>
+      </div>
+    </section>
+    <section id="restart-modal" class="modal-wrap" hidden>
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="restart-title"><h2 id="restart-title">Restart this run?</h2><p>The mine resets to zero. Only your personal best is kept.</p><button id="confirm-restart" class="primary">RESTART RUN</button><button id="cancel-restart">KEEP MINING</button></div>
+    </section>
+    <div class="floor"><img src="icon.svg" alt="" width="40" height="40"><strong>More room to mine</strong><span>Expand the host beyond the 240 × 240 floor.</span></div>
+  </main>
+  <script type="module" src="game.js"></script>
+</body>
+</html>

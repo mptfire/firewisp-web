@@ -1,0 +1,11 @@
+{
+  "id": "lightning-racer",
+  "name": "Firewisp — Lightning Racer",
+  "short_name": "Lightning Racer",
+  "description": "Drive the Lightning lanes, dodge spam barriers, charge the rails and finish each lap before the pace timer runs out.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#070510",
+  "theme_color": "#070510",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

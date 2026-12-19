@@ -67,8 +67,11 @@
       "title": "Satoshi Miner",
       "category": "miner",
       "categoryLabel": "Incremental",
-      "status": "planned",
-      "image": "v2/games/satoshi-miner.webp"
+      "status": "live",
+      "url": "satoshi-miner/",
+      "nappletUrl": "https://napplets.firewisp.de/satoshi-miner/",
+      "nappAddress": "nostr:naddr1qvzqqqyf8gpzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqdkv6tjv4mkjums94ekzar0wd5xjttdd9hx2u3ddeshquqxxgn5a",
+      "image": "media/satoshi-miner-cover.jpg"
     },
     {
       "id": "nostr-defense",
@@ -86,8 +89,11 @@
       "title": "Lightning Racer",
       "category": "racing",
       "categoryLabel": "Racing",
-      "status": "planned",
-      "image": "v2/games/lightning-racer.webp"
+      "status": "live",
+      "url": "lightning-racer/",
+      "nappletUrl": "https://napplets.firewisp.de/lightning-racer/",
+      "nappAddress": "nostr:naddr1qvzqqqyf8gpzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqwkv6tjv4mkjums94kxjemgw3hxjmn894exzcm9wgkkuctswqnwexmc",
+      "image": "media/lightning-racer-cover.jpg"
     },
     {
       "id": "proof-of-puzzle",

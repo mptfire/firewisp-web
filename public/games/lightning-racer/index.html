@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; manifest-src 'self'">
+  <meta name="theme-color" content="#070510">
+  <meta name="description" content="Charge the lanes. Ride the Lightning. Beat the pace car.">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="game.css">
+  <title>Firewisp — Lightning Racer</title>
+</head>
+<body>
+  <main class="webapp">
+    <header class="game-header">
+      <div class="brand"><span class="mark">➤</span><div><strong>LIGHTNING RACER</strong><small>FIREWISP ARCADE / RETRO RACING</small></div></div>
+      <div class="header-actions">
+        <button id="keyButton" class="small-button" type="button">PUBLIC KEY</button>
+        <button id="soundButton" class="small-button" type="button" aria-pressed="true">SOUND ON</button>
+        <button id="pauseButton" class="small-button" type="button">PAUSE</button>
+      </div>
+    </header>
+    <section class="race-layout">
+      <div class="cabinet">
+        <div class="canvas-wrap">
+          <canvas id="gameCanvas" tabindex="0" aria-label="Lightning Racer track"></canvas>
+          <div class="hud">
+            <div><span id="stageLabel">STAGE 01</span><strong id="lapLabel">LAP 1 / 3</strong></div>
+            <div class="pace"><span>PACE WINDOW</span><strong id="paceLabel">13.64</strong></div>
+            <div class="score"><span>VIRTUAL SATS</span><strong id="scoreLabel">000000</strong><small id="livesLabel">SIGNAL 3 / 3</small></div>
+          </div>
+          <div id="message" class="message" aria-live="polite">CHARGE THE LANES</div>
+          <div class="telemetry">
+            <span>SPEED <strong id="speedLabel">250</strong></span>
+            <div class="charge"><label>CHARGE <strong id="chargeLabel">70%</strong></label><div class="meter"><i id="chargeFill"></i></div></div>
+            <span>LAP <strong id="timeLabel">00:00.000</strong></span>
+          </div>
+          <section id="statusPanel" class="status-panel">
+            <span id="statusEyebrow">STAGE 01 / IGNITION CAUSEWAY</span>
+            <h1 id="statusTitle">RIDE THE LIGHTNING.</h1>
+            <p id="statusText">Three laps. Three Signal lives. Beat the pace car to every lap line.</p>
+            <button id="primaryButton" class="primary" type="button">START ENGINE</button>
+            <button id="newRouteButton" class="secondary" type="button" hidden>NEW SEEDED ROUTE</button>
+            <small>ARROWS / WASD · P PAUSE · R RESTART</small>
+          </section>
+        </div>
+        <div class="touch-controls" aria-label="Touch controls">
+          <button type="button" data-action="left" aria-label="Steer left">←<small>LEFT</small></button>
+          <button type="button" data-action="right" aria-label="Steer right">→<small>RIGHT</small></button>
+          <span>SWIPE TRACK TO STEER</span>
+          <button type="button" data-action="brake" class="brake" aria-label="Brake">▾<small>BRAKE</small></button>
+          <button type="button" data-action="boost" class="boost" aria-label="Boost">ϟ<small>BOOST</small></button>
+        </div>
+      </div>
+      <aside class="side-panel">
+        <section><h2>RUN SYSTEMS</h2><p>Collect cyan charge strips. Avoid rose spam barriers and dark oil. Gold sweeper warnings telegraph moving barriers.</p><dl><div><dt>BOOST</dt><dd>35 charge / s</dd></div><div><dt>STRIP</dt><dd>+25 · 10 sats</dd></div><div><dt>CLEAN LAP</dt><dd>+40 · +50 sats</dd></div><div><dt>BARRIER</dt><dd>−2 s · −25</dd></div></dl></section>
+        <section><h2>PERSONAL BEST</h2><div class="record"><span>BEST LAP</span><strong id="bestLap">--:--.---</strong></div><div class="record"><span>BEST STAGE</span><strong id="bestStage">—</strong></div><p>Guarded local records. Virtual sats only; no real Bitcoin or withdrawals.</p></section>
+        <section><h2>NOSTR SCORE NOTE</h2><p id="keyState">Guest play · no signer required</p><textarea id="scoreNote" readonly aria-label="Copyable Nostr score note"></textarea><button id="copyNote" class="secondary wide" type="button">COPY NOTE</button><p>Nothing is signed or published. Copy only.</p></section>
+      </aside>
+    </section>
+    <footer class="webapp-footer"><span>← → STEER · ↑ BOOST · ↓ BRAKE</span><span>SHARED CORE / SYNTH AUDIO / DPR CANVAS</span><span>VIRTUAL SATS ONLY</span></footer>
+  </main>
+  <script type="module" src="game.js"></script>
+</body>
+</html>
