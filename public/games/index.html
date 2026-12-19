@@ -8,21 +8,21 @@
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <title>Firewisp Arcade — Nostr games</title>
-  <meta name="description" content="Firewisp Arcade — small, sovereign browser games from Firewisp. Play Minefield and Relay Rush instantly, or open them as sandboxed NIP-5D napplets and Verdana NAPPs. No account, no tracking.">
+  <meta name="description" content="Firewisp Arcade — small, sovereign browser games. 9 games, 1 arcade: Minefield, Relay Rush, Relay Defenders and more. Play instantly in your browser, or open as sandboxed NIP-5D napplets and Verdana NAPPs.">
   <meta name="robots" content="index, follow">
-  <link rel="canonical" href="https://firewisp.de/games/">
+  <link rel="canonical" href="https://arcade.firewisp.de/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Firewisp">
   <meta property="og:title" content="Firewisp Arcade">
-  <meta property="og:description" content="Small, sovereign browser games. Play Minefield and Relay Rush instantly, or open them as NIP-5D napplets / Verdana NAPPs.">
-  <meta property="og:url" content="https://firewisp.de/games/">
-  <meta property="og:image" content="https://firewisp.de/games/media/minefield-cover.jpg">
+  <meta property="og:description" content="9 games. 1 arcade. Small games. Sovereign fun. Play in the browser, or open as NIP-5D napplets / Verdana NAPPs.">
+  <meta property="og:url" content="https://arcade.firewisp.de/">
+  <meta property="og:image" content="https://arcade.firewisp.de/assets/v2/arcade-og.jpg">
   <meta property="og:image:width" content="1200">
-  <meta property="og:image:height" content="750">
+  <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Firewisp Arcade">
-  <meta name="twitter:description" content="Small, sovereign browser games. Play Minefield and Relay Rush instantly, or open them as NIP-5D napplets / Verdana NAPPs.">
-  <meta name="twitter:image" content="https://firewisp.de/games/media/minefield-cover.jpg">
+  <meta name="twitter:description" content="9 games. 1 arcade. Small games. Sovereign fun.">
+  <meta name="twitter:image" content="https://arcade.firewisp.de/assets/v2/arcade-og.jpg">
   <link rel="stylesheet" href="styles.css">
   <script src="app.js" defer></script>
 </head>
@@ -44,20 +44,25 @@
     </a>
     <nav class="site-nav" aria-label="Site">
       <a href="/" aria-current="page">Arcade <span class="beta-badge">Beta</span></a>
-      <a href="https://firewisp.de/">Open Fire Wisp</a>
+      <a href="https://napplets.firewisp.de/">Napplets</a>
+      <a href="https://napp.firewisp.de/">NAPP</a>
+      <a href="https://firewisp.de/">Fire Wisp</a>
     </nav>
   </header>
 
   <main>
-    <section class="hero">
-      <p class="eyebrow">Firewisp Arcade</p>
-      <h1>Small games. Sovereign fun.</h1>
-      <p class="lede">Play instantly in your browser — no account, no tracking, no installs. Games here also run as sandboxed NIP-5D napplets on the open Nostr protocol and as NAPPs in the Verdana launcher.</p>
+    <section class="arcade-hero" aria-labelledby="hero-title">
+      <div class="hero-art" aria-hidden="true"></div>
+      <div class="hero-copy">
+        <p class="eyebrow">Firewisp Arcade · 9 games · 1 arcade</p>
+        <h1 id="hero-title">Small games.<br><span>Sovereign fun.</span></h1>
+        <p class="lede">Play instantly in your browser — no account, no tracking, no installs. Games here also run as sandboxed NIP-5D napplets on Nostr and as NAPPs in the Verdana launcher.</p>
+        <div class="hero-actions">
+          <a class="btn btn--primary" href="#games">Explore games</a>
+          <a class="btn btn--ghost" href="https://firewisp.de/">Open Fire Wisp</a>
+        </div>
+      </div>
     </section>
-
-    <a class="launch-banner" href="minefield/" aria-label="Play Minefield — Firewisp Edition">
-      <img src="media/minefield-banner.jpg" alt="Minefield — Firewisp Edition: 81 tiles, 10 mines, zero trust required. Play free at firewisp.de." width="1500" height="500" fetchpriority="high">
-    </a>
 
     <section class="games" aria-labelledby="games-title">
       <div class="section-head">
@@ -66,81 +71,133 @@
       </div>
 
       <div class="games-grid" id="games-grid">
-        <article class="game-card game-card--featured" data-game="minefield" data-category="puzzle">
+
+        <article class="game-card" data-game="minefield" data-category="puzzle">
           <a class="game-media" href="minefield/" aria-label="Play Minefield in your browser">
-            <img src="media/minefield-cover.jpg" alt="Minefield game board: a dark purple 9×9 grid with lightning markers and a personal best counter." width="1200" height="750" fetchpriority="high">
+            <img src="media/minefield-cover.jpg" alt="Minefield game board: a dark purple 9×9 grid with lightning markers and a personal best counter." width="1200" height="750" loading="lazy">
           </a>
           <div class="game-body">
             <div class="game-tags">
+              <span class="tag tag--live">Live</span>
               <span class="tag tag--primary">Puzzle</span>
-              <span class="tag">Logic</span>
-              <span class="tag">Firewisp Edition</span>
-              <span class="tag tag--gold">Firewisp Napplet Edition</span>
-              <span class="tag">Firewisp NAPP Edition</span>
+              <span class="tag tag--gold">Napplet + NAPP</span>
             </div>
             <h3>Minefield</h3>
-            <p class="game-desc">Minefield — <strong>Firewisp Edition</strong>: a premium dark take on the classic logic puzzle. Uncover 71 safe tiles on a 9×9 board while marking 10 hidden energy cores with lightning bolts. The first click is always safe, empty areas expand automatically, and your best time is saved locally.</p>
-            <ul class="game-meta">
-              <li>9 × 9 board</li>
-              <li>10 hidden cores</li>
-              <li>Safe first reveal</li>
-              <li>Timer + personal best</li>
-            </ul>
+            <p class="game-desc">Minefield — Firewisp Edition: a premium dark 9×9 minesweeper. 10 hidden energy cores, safe first reveal, lightning markers and a personal best.</p>
             <div class="game-actions">
               <a class="btn btn--primary" href="minefield/">Play Firewisp Edition</a>
-              <a class="btn btn--ghost" href="https://napplets.firewisp.de/minefield/">Open Napplet Edition</a>
-              <a class="btn btn--ghost" href="https://github.com/fiatjaf/verdana" target="_blank" rel="noopener noreferrer">Verdana ↗</a>
+              <a class="btn btn--ghost" href="https://napplets.firewisp.de/minefield/">Napplet Edition</a>
             </div>
             <div class="napp-install">
-              <button class="btn btn--napp" type="button" data-copy="nostr:naddr1qvzqqqyf8gpzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqtkv6tjv4mkjums94kkjmn9ve5k2mry94hxzurs9zc34y">Copy NAPP Edition address</button>
+              <button class="btn btn--napp" type="button" data-copy="nostr:naddr1qvzqqqyf8gpzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqtkv6tjv4mkjums94kkjmn9ve5k2mry94hxzurs9zc34y">Copy NAPP address</button>
               <span class="copy-status" role="status" aria-live="polite"></span>
             </div>
             <details class="napp-details">
-              <summary>Install in Verdana (NAPP Edition)</summary>
-              <p>Verdana runs NAPPs (kind 35130). Copy the address, paste it into Verdana's Open box on desktop or Android, then press <strong>Install</strong>.</p>
+              <summary>Minefield in Verdana (NAPP Edition)</summary>
+              <p>Copy the address, paste it into Verdana's Open box, press <strong>Install</strong>.</p>
               <code class="napp-address">nostr:naddr1qvzqqqyf8gpzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqtkv6tjv4mkjums94kkjmn9ve5k2mry94hxzurs9zc34y</code>
             </details>
-            <p class="fineprint"><strong>Firewisp Edition</strong> — instant browser game, any device, no account. <strong>Firewisp Napplet Edition</strong> — the same game as a sandboxed NIP-5D applet, verified and run in the Firewisp player (Firewisp relay + Blossom). On Android, Amethyst can also play napplets. <strong>Firewisp NAPP Edition</strong> — the same game packaged as a NAPP (kind 35130) for the Verdana launcher.</p>
           </div>
         </article>
 
-        <article class="game-card game-card--featured" data-game="relay-rush" data-category="arcade">
+        <article class="game-card" data-game="relay-rush" data-category="arcade">
           <a class="game-media" href="relay-rush/" aria-label="Play Relay Rush in your browser">
             <img src="media/relay-rush-cover.jpg" alt="Relay Rush — neon purple Nostr arcade survival game with a Firewisp, zaps and spam bots." width="1200" height="750" loading="lazy">
           </a>
           <div class="game-body">
             <div class="game-tags">
-              <span class="tag tag--primary">Arcade</span>
-              <span class="tag">Survival</span>
-              <span class="tag">Firewisp Edition</span>
-              <span class="tag tag--gold">Firewisp Napplet Edition</span>
-              <span class="tag">Firewisp NAPP Edition</span>
+              <span class="tag tag--live">Live</span>
+              <span class="tag tag--primary">Arcade Survival</span>
+              <span class="tag tag--gold">Napplet + NAPP</span>
             </div>
             <h3>Relay Rush</h3>
-            <p class="game-desc">Firewisp — <strong>Relay Rush</strong>, Firewisp Edition: keep the signal alive in a neon Nostr network. Collect ⚡ zaps, dodge red spam bots, touch purple relays to trigger a shield and beat your personal best. Virtual sats only — no real payments.</p>
-            <ul class="game-meta">
-              <li>Arcade survival</li>
-              <li>Keyboard + touch</li>
-              <li>Relay shields</li>
-              <li>Personal best</li>
-            </ul>
+            <p class="game-desc">Firewisp — Relay Rush, Firewisp Edition: keep the signal alive in a neon Nostr network. Collect zaps, dodge spam bots, trigger relay shields, beat your best. Virtual sats only.</p>
             <div class="game-actions">
               <a class="btn btn--primary" href="relay-rush/">Play Firewisp Edition</a>
-              <a class="btn btn--ghost" href="https://napplets.firewisp.de/relay-rush/">Open Napplet Edition</a>
-              <a class="btn btn--ghost" href="https://github.com/fiatjaf/verdana" target="_blank" rel="noopener noreferrer">Verdana ↗</a>
+              <a class="btn btn--ghost" href="https://napplets.firewisp.de/relay-rush/">Napplet Edition</a>
             </div>
             <div class="napp-install">
-              <button class="btn btn--napp" type="button" data-copy="nostr:naddr1qvzqqqyf8gpzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqvxv6tjv4mkjums94ex2mrp0ykhyatndqkkuctswq5mdams">Copy NAPP Edition address</button>
+              <button class="btn btn--napp" type="button" data-copy="nostr:naddr1qvzqqqyf8gpzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqvxv6tjv4mkjums94ex2mrp0ykhyatndqkkuctswq5mdams">Copy NAPP address</button>
               <span class="copy-status" role="status" aria-live="polite"></span>
             </div>
             <details class="napp-details">
-              <summary>Install in Verdana (NAPP Edition)</summary>
-              <p>Verdana runs NAPPs (kind 35130). Copy the address, paste it into Verdana's Open box on desktop or Android, then press <strong>Install</strong>.</p>
+              <summary>Relay Rush in Verdana (NAPP Edition)</summary>
+              <p>Copy the address, paste it into Verdana's Open box, press <strong>Install</strong>.</p>
               <code class="napp-address">nostr:naddr1qvzqqqyf8gpzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqvxv6tjv4mkjums94ex2mrp0ykhyatndqkkuctswq5mdams</code>
             </details>
-            <p class="fineprint"><strong>Firewisp Edition</strong> — instant browser arcade, any device, no account. <strong>Firewisp Napplet Edition</strong> — the same game as a sandboxed NIP-5D applet in the Firewisp player or other shells. <strong>Firewisp NAPP Edition</strong> — packaged as a NAPP (kind 35130) for the Verdana launcher.</p>
           </div>
         </article>
+
+        <article class="game-card" data-game="relay-defenders" data-category="shooter">
+          <div class="game-media placeholder" aria-hidden="true">
+            <img class="placeholder-icon" src="assets/v2/cat-shooter.svg" alt="" width="96" height="96">
+            <span>Coming next</span>
+          </div>
+          <div class="game-body">
+            <div class="game-tags">
+              <span class="tag tag--soon">Coming next</span>
+              <span class="tag tag--primary">Space Shooter</span>
+            </div>
+            <h3>Relay Defenders</h3>
+            <p class="game-desc">Defend the network. Destroy the spam. A retro fixed-screen shooter with guardian ship, three bot types, relay pulse and the Centralization Engine boss every 5th wave.</p>
+            <p class="fineprint">Firewisp Edition, Firewisp Napplet Edition and Firewisp NAPP Edition in the forge.</p>
+          </div>
+        </article>
+
+        <article class="game-card" data-game="zap-runner" data-category="runner">
+          <div class="game-media"><img src="assets/v2/games/zap-runner.webp" alt="Zap Runner key art: Firewisp sprinting across neon platforms toward a golden lightning bolt." width="1200" height="750" loading="lazy"></div>
+          <div class="game-body">
+            <div class="game-tags"><span class="tag">Planned</span><span class="tag tag--primary">Endless Runner</span></div>
+            <h3>Zap Runner</h3>
+            <p class="game-desc">Jump neon gaps, dodge obstacles and collect lightning bolts across a glowing purple skyline.</p>
+          </div>
+        </article>
+
+        <article class="game-card" data-game="satoshi-miner" data-category="miner">
+          <div class="game-media"><img src="assets/v2/games/satoshi-miner.webp" alt="Satoshi Miner key art: Firewisp in a mining helmet beside a glowing orange crystal." width="1200" height="750" loading="lazy"></div>
+          <div class="game-body">
+            <div class="game-tags"><span class="tag">Planned</span><span class="tag tag--primary">Incremental</span></div>
+            <h3>Satoshi Miner</h3>
+            <p class="game-desc">Mine virtual sats from a cosmic crystal cavern and upgrade your mining gear. Fantasy numbers only, no real mining.</p>
+          </div>
+        </article>
+
+        <article class="game-card" data-game="nostr-defense" data-category="defense">
+          <div class="game-media"><img src="assets/v2/games/nostr-defense.webp" alt="Nostr Defense key art: a purple relay tower with cyan shields and laser turrets." width="1200" height="750" loading="lazy"></div>
+          <div class="game-body">
+            <div class="game-tags"><span class="tag">Planned</span><span class="tag tag--primary">Tower Defense</span></div>
+            <h3>Nostr Defense</h3>
+            <p class="game-desc">Build shield, laser and energy towers along a curved relay network and stop the incoming drones.</p>
+          </div>
+        </article>
+
+        <article class="game-card" data-game="lightning-racer" data-category="racing">
+          <div class="game-media"><img src="assets/v2/games/lightning-racer.webp" alt="Lightning Racer key art: a cyan futuristic racer on a neon highway." width="1200" height="750" loading="lazy"></div>
+          <div class="game-body">
+            <div class="game-tags"><span class="tag">Planned</span><span class="tag tag--primary">Racing</span></div>
+            <h3>Lightning Racer</h3>
+            <p class="game-desc">Race a cyan-and-orange neon racer down an elevated digital highway and dodge traffic for the best distance.</p>
+          </div>
+        </article>
+
+        <article class="game-card" data-game="proof-of-puzzle" data-category="logic">
+          <div class="game-media"><img src="assets/v2/games/proof-of-puzzle.webp" alt="Proof of Puzzle key art: Firewisp in front of a glowing green and violet node grid." width="1200" height="750" loading="lazy"></div>
+          <div class="game-body">
+            <div class="game-tags"><span class="tag">Planned</span><span class="tag tag--primary">Logic Puzzle</span></div>
+            <h3>Proof of Puzzle</h3>
+            <p class="game-desc">Activate every node in a 5×5 holographic relay grid — each tap toggles its neighbours.</p>
+          </div>
+        </article>
+
+        <article class="game-card" data-game="relay-architect" data-category="strategy">
+          <div class="game-media"><img src="assets/v2/games/relay-architect.webp" alt="Relay Architect key art: a floating network blueprint with violet hubs and cyan circuit pathways." width="1200" height="750" loading="lazy"></div>
+          <div class="game-body">
+            <div class="game-tags"><span class="tag">Planned</span><span class="tag tag--primary">Network Strategy</span></div>
+            <h3>Relay Architect</h3>
+            <p class="game-desc">Rotate network tiles to connect every relay to the central hub and bring the whole grid online.</p>
+          </div>
+        </article>
+
       </div>
 
       <p class="empty-state" id="empty-state" hidden>No games in this category yet.</p>
@@ -151,19 +208,19 @@
       <div class="about-grid">
         <div class="about-card">
           <h3>Firewisp Edition</h3>
-          <p>Minefield — Firewisp Edition is one small self-contained web page. No download, no sign-up, no analytics, no third-party scripts or fonts. It works with mouse, keyboard, touch and long-press.</p>
+          <p>One small self-contained web page per game: no download, no sign-up, no analytics, no third-party scripts or fonts. Keyboard, mouse and touch supported.</p>
         </div>
         <div class="about-card">
           <h3>Firewisp Napplet Edition</h3>
-          <p>A napplet is a sandboxed web applet that runs inside a host shell. The Firewisp player verifies the signed NIP-5D manifest and content hash, then runs the game in a locked-down frame with no access to the surrounding page.</p>
+          <p>A sandboxed NIP-5D applet: the Firewisp player verifies the signed manifest and Blossom content hash before running it in a locked-down frame. Also runs in Amethyst and other NIP-5D shells.</p>
         </div>
         <div class="about-card">
           <h3>Firewisp NAPP Edition</h3>
-          <p>A NAPP is the Verdana launcher's app format (kind 35130): a folder of files installed by the launcher and run at its own origin. Copy the NAPP address into Verdana's Open box to install it; no browser shell required.</p>
+          <p>A NAPP (kind 35130) for the Verdana launcher on desktop and Android. Paste the <code>nostr:naddr…</code> address into Verdana's Open box and install.</p>
         </div>
         <div class="about-card">
           <h3>Built by Firewisp</h3>
-          <p>Firewisp Arcade is part of the Firewisp project — sovereign, privacy-first tools for the open web and Nostr. More games will appear here as they are finished.</p>
+          <p>Firewisp Arcade is part of the Firewisp project — sovereign, privacy-first tools for the open web and Nostr. 9 games planned; more may follow.</p>
         </div>
       </div>
     </section>
@@ -171,7 +228,7 @@
 
   <footer class="site-footer">
     <span>© Firewisp Arcade · <a href="https://firewisp.de/">firewisp.de</a></span>
-    <span><a href="https://firewisp.de/">Fire Wisp</a> · <a href="https://zapstore.dev/">Zapstore</a></span>
+    <span><a href="https://napplets.firewisp.de/">Napplets</a> · <a href="https://napp.firewisp.de/">NAPP</a> · <a href="https://firewisp.de/">Fire Wisp</a> · <a href="https://zapstore.dev/">Zapstore</a></span>
   </footer>
 </body>
 </html>

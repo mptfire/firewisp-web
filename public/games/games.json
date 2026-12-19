@@ -5,44 +5,88 @@
       "title": "Minefield",
       "category": "puzzle",
       "categoryLabel": "Puzzle",
-      "tags": [
-        "Logic",
-        "Napplet",
-        "Offline"
-      ],
+      "status": "live",
       "url": "minefield/",
       "nappletUrl": "https://napplets.firewisp.de/minefield/",
-      "nappUrl": "https://github.com/fiatjaf/verdana",
       "nappAddress": "nostr:naddr1qvzqqqyf8gpzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqtkv6tjv4mkjums94kkjmn9ve5k2mry94hxzurs9zc34y",
-      "image": "media/minefield-cover.jpg",
-      "description": "Minefield — Firewisp Edition: a premium dark 9×9 minesweeper with 10 hidden energy cores, safe first reveal, lightning markers and a personal best."
+      "image": "media/minefield-cover.jpg"
     },
     {
       "id": "relay-rush",
       "title": "Relay Rush",
       "category": "arcade",
-      "categoryLabel": "Arcade",
-      "tags": [
-        "Survival",
-        "Arcade",
-        "Firewisp Edition"
-      ],
+      "categoryLabel": "Arcade Survival",
+      "status": "live",
       "url": "relay-rush/",
-      "image": "media/relay-rush-cover.jpg",
-      "description": "Firewisp — Relay Rush, Firewisp Edition: a neon Nostr arcade survival game. Collect ⚡ zaps, dodge spam bots, trigger relay shields and keep the signal alive.",
       "nappletUrl": "https://napplets.firewisp.de/relay-rush/",
-      "nappUrl": "https://github.com/fiatjaf/verdana",
-      "nappAddress": "nostr:naddr1qvzqqqyf8gpzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqvxv6tjv4mkjums94ex2mrp0ykhyatndqkkuctswq5mdams"
+      "nappAddress": "nostr:naddr1qvzqqqyf8gpzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqvxv6tjv4mkjums94ex2mrp0ykhyatndqkkuctswq5mdams",
+      "image": "media/relay-rush-cover.jpg"
+    },
+    {
+      "id": "relay-defenders",
+      "title": "Relay Defenders",
+      "category": "shooter",
+      "categoryLabel": "Space Shooter",
+      "status": "coming-next"
+    },
+    {
+      "id": "zap-runner",
+      "title": "Zap Runner",
+      "category": "runner",
+      "categoryLabel": "Endless Runner",
+      "status": "planned",
+      "image": "assets/v2/games/zap-runner.webp"
+    },
+    {
+      "id": "satoshi-miner",
+      "title": "Satoshi Miner",
+      "category": "miner",
+      "categoryLabel": "Incremental",
+      "status": "planned",
+      "image": "assets/v2/games/satoshi-miner.webp"
+    },
+    {
+      "id": "nostr-defense",
+      "title": "Nostr Defense",
+      "category": "defense",
+      "categoryLabel": "Tower Defense",
+      "status": "planned",
+      "image": "assets/v2/games/nostr-defense.webp"
+    },
+    {
+      "id": "lightning-racer",
+      "title": "Lightning Racer",
+      "category": "racing",
+      "categoryLabel": "Racing",
+      "status": "planned",
+      "image": "assets/v2/games/lightning-racer.webp"
+    },
+    {
+      "id": "proof-of-puzzle",
+      "title": "Proof of Puzzle",
+      "category": "logic",
+      "categoryLabel": "Logic Puzzle",
+      "status": "planned",
+      "image": "assets/v2/games/proof-of-puzzle.webp"
+    },
+    {
+      "id": "relay-architect",
+      "title": "Relay Architect",
+      "category": "strategy",
+      "categoryLabel": "Network Strategy",
+      "status": "planned",
+      "image": "assets/v2/games/relay-architect.webp"
     }
   ],
   "categories": [
-    {
-      "id": "puzzle",
-      "label": "Puzzle"
-    },
-    {
-      "id": "arcade",
-      "label": "Arcade"
-    }
+    { "id": "puzzle", "label": "Puzzle" },
+    { "id": "arcade", "label": "Arcade" },
+    { "id": "shooter", "label": "Space Shooter" },
+    { "id": "runner", "label": "Endless Runner" },
+    { "id": "miner", "label": "Incremental" },
+    { "id": "defense", "label": "Tower Defense" },
+    { "id": "racing", "label": "Racing" },
+    { "id": "logic", "label": "Logic Puzzle" },
+    { "id": "strategy", "label": "Network Strategy" }
   ]
 }

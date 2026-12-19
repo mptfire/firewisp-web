@@ -458,6 +458,135 @@ h2 {
   .game-actions .btn { flex: 1 1 100%; }
 }
 
+/* ── Firewisp Arcade v2: hero + 9-game menu ───────────────────────── */
+
+.arcade-hero {
+  position: relative;
+  overflow: hidden;
+  margin: 8px 0 22px;
+  min-height: clamp(360px, 40vw, 500px);
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  background: #090711;
+}
+
+.hero-art {
+  position: absolute;
+  inset: 0;
+  background-image: url('assets/v2/arcade-hero-desktop.webp');
+  background-size: cover;
+  background-position: right center;
+  background-repeat: no-repeat;
+}
+
+.arcade-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(90deg, var(--bg) 0%, #090711ee 34%, #09071180 58%, transparent 78%);
+}
+
+.hero-copy {
+  position: relative;
+  z-index: 2;
+  max-width: 56%;
+  padding: 36px 32px;
+}
+
+.hero-copy .eyebrow {
+  margin-bottom: 12px;
+  color: #c48bff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 2.2px;
+  text-transform: uppercase;
+}
+
+.hero-copy h1 {
+  margin: 0 0 16px;
+  font-size: clamp(34px, 4.6vw, 58px);
+  line-height: 1.04;
+  letter-spacing: -0.055em;
+  font-weight: 850;
+  color: #faf5ff;
+}
+
+.hero-copy h1 span {
+  background: linear-gradient(100deg, #b260ff 1%, #d17bfe 35%, #ff7fa3 66%, #ff893e 95%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  padding-right: 5px;
+}
+
+.hero-copy .lede {
+  margin: 0 0 20px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.6;
+  max-width: 46ch;
+}
+
+.hero-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+
+.games-grid { align-items: stretch; }
+
+.game-card { height: 100%; }
+
+.game-media img { aspect-ratio: 16 / 10; object-fit: cover; }
+
+.game-card .game-actions .btn { flex: 1 1 auto; }
+
+.game-media.placeholder {
+  aspect-ratio: 16 / 10;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 10px;
+  background:
+    radial-gradient(ellipse at 50% 20%, #4c1d9555, transparent 70%),
+    linear-gradient(160deg, #1b1129, #0b0712);
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+}
+
+.placeholder-icon { width: 76px; height: 76px; opacity: 0.85; }
+
+.tag--live { color: #bbf7d0; border-color: #22c55e66; background: #062e1a; }
+.tag--soon { color: #fde68a; border-color: #fbbf2459; background: #2b1f0f; }
+
+@media (max-width: 760px) {
+  .arcade-hero {
+    min-height: 480px;
+    align-items: flex-end;
+  }
+
+  .hero-art {
+    background-image: url('assets/v2/arcade-hero-mobile.webp');
+    background-position: center top;
+    background-size: cover;
+  }
+
+  .arcade-hero::before {
+    background: linear-gradient(180deg, transparent 0%, #090711aa 46%, #090711f5 72%, #090711 100%);
+  }
+
+  .hero-copy {
+    max-width: 100%;
+    padding: 22px 18px;
+  }
+
+  .hero-copy h1 { font-size: clamp(30px, 9vw, 40px); }
+  .hero-copy .lede { font-size: 13px; margin-bottom: 14px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
