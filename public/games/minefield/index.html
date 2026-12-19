@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#090711">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="Minefield — Firewisp Napp. A premium dark minesweeper: 9×9 board, 10 hidden cores, safe first reveal, lightning markers, timer and personal best.">
+<title>Minefield — Firewisp Napp</title>
+
+<link rel="stylesheet" href="game.css">
+</head>
+
+<body>
+
+<svg class="sprite" width="0" height="0" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="wispFlame" x1="0%" y1="100%" x2="85%" y2="0%">
+      <stop offset="0%" stop-color="#6D28D9"/>
+      <stop offset="45%" stop-color="#A855F7"/>
+      <stop offset="100%" stop-color="#E9D5FF"/>
+    </linearGradient>
+    <linearGradient id="wispInner" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#EC4899"/>
+      <stop offset="100%" stop-color="#F5D0FE"/>
+    </linearGradient>
+  </defs>
+
+  <symbol id="icon-flame" viewBox="0 0 128 128">
+    <path d="M68 8C79 34 48 40 57 61C70 55 83 42 86 27C116 61 110 96 85 111C71 120 43 118 28 101C10 79 19 52 37 36C34 54 39 60 43 62C36 36 60 28 68 8Z" fill="url(#wispFlame)"/>
+    <path d="M65 57C66 73 44 79 49 96C53 110 76 111 84 98C96 83 78 70 81 58C74 68 66 73 65 57Z" fill="url(#wispInner)"/>
+    <path d="M70 64L53 88H64L59 103L80 78H69Z" fill="#FFFBEB"/>
+    <circle cx="97" cy="17" r="3" fill="#C084FC"/>
+    <circle cx="25" cy="22" r="2" fill="#A855F7"/>
+  </symbol>
+
+  <symbol id="icon-flag" viewBox="0 0 24 24">
+    <path d="M13.8 1L3.5 13.5H10L8.8 23L20.5 9.2H13.1Z" fill="currentColor" stroke="currentColor" stroke-width=".7" stroke-linejoin="round"/>
+  </symbol>
+
+  <symbol id="icon-mine" viewBox="0 0 24 24">
+    <g stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none">
+      <circle cx="12" cy="12" r="6.5"/>
+      <path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>
+      <circle cx="12" cy="12" r="2.8" fill="currentColor"/>
+    </g>
+  </symbol>
+
+  <symbol id="icon-clock" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+      <circle cx="12" cy="12" r="9"/>
+      <path d="M12 7v5l3 2"/>
+    </g>
+  </symbol>
+
+  <symbol id="icon-restart" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 11a9 9 0 1 1 2 7"/>
+      <path d="M3 4v7h7"/>
+    </g>
+  </symbol>
+
+  <symbol id="icon-trophy" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M7 3h10v7a5 5 0 0 1-10 0Z"/>
+      <path d="M7 5H3v3a4 4 0 0 0 4 4M17 5h4v3a4 4 0 0 1-4 4M12 15v5M7 21h10"/>
+    </g>
+  </symbol>
+
+  <symbol id="icon-reveal" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+      <rect x="3" y="3" width="7" height="7" rx="2"/>
+      <rect x="14" y="3" width="7" height="7" rx="2"/>
+      <rect x="3" y="14" width="7" height="7" rx="2"/>
+      <path d="m14 17 3 3 5-6"/>
+    </g>
+  </symbol>
+
+  <symbol id="icon-close" viewBox="0 0 24 24">
+    <path d="m6 6 12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+  </symbol>
+
+  <symbol id="icon-mouse" viewBox="0 0 24 24">
+    <g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+      <rect x="5" y="2" width="14" height="20" rx="7"/>
+      <path d="M12 2v8M5 10h14"/>
+    </g>
+  </symbol>
+
+  <symbol id="icon-nostr" viewBox="0 0 24 24">
+    <g stroke="currentColor" stroke-width="1.7" fill="none">
+      <path d="M5 5 12 12 19 5M5 19 12 12 19 19"/>
+      <circle cx="5" cy="5" r="2.3"/>
+      <circle cx="19" cy="5" r="2.3"/>
+      <circle cx="5" cy="19" r="2.3"/>
+      <circle cx="19" cy="19" r="2.3"/>
+      <circle cx="12" cy="12" r="2.6"/>
+    </g>
+  </symbol>
+</svg>
+
+<main class="app">
+
+  <header class="header">
+    <div class="brand">
+      <div class="logo">
+        <svg aria-hidden="true"><use href="#icon-flame"/></svg>
+      </div>
+      <div>
+        <h1>Minefield</h1>
+        <p class="subtitle">Firewisp Napp</p>
+      </div>
+    </div>
+    <div class="level"><span class="dot"></span>9 × 9</div>
+  </header>
+
+  <section class="panel" aria-label="Game area">
+
+    <div class="stats">
+      <div class="stat">
+        <div class="stat-icon flag">
+          <svg aria-hidden="true"><use href="#icon-flag"/></svg>
+        </div>
+        <div>
+          <div class="stat-label">Mines</div>
+          <div class="stat-value" id="mineCount">10</div>
+        </div>
+      </div>
+
+      <button class="restart" id="restart" type="button" title="Ignite again" aria-label="Ignite a new game">
+        <svg aria-hidden="true"><use href="#icon-restart"/></svg>
+      </button>
+
+      <div class="stat">
+        <div class="stat-icon time">
+          <svg aria-hidden="true"><use href="#icon-clock"/></svg>
+        </div>
+        <div>
+          <div class="stat-label">Time</div>
+          <div class="stat-value" id="timer">00:00</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="board-shell">
+      <div class="board" id="board" role="group" aria-label="Nine by nine game board"></div>
+    </div>
+
+    <div class="progress">
+      <div class="progress-info">
+        <span>Safe tiles</span>
+        <span id="progressText">0 / 71</span>
+      </div>
+      <div class="track" id="progressTrack" role="progressbar" aria-label="Revealed safe tiles" aria-valuemin="0" aria-valuemax="71" aria-valuenow="0">
+        <div class="bar" id="progressBar"></div>
+      </div>
+    </div>
+
+    <div id="status" class="status" role="status" aria-live="polite">
+      Reveal a tile to ignite the game.
+    </div>
+
+  </section>
+
+  <div class="mode-switch" role="group" aria-label="Choose an action">
+    <button class="mode active" type="button" data-mode="reveal" aria-pressed="true">
+      <svg aria-hidden="true"><use href="#icon-reveal"/></svg>
+      Reveal
+    </button>
+    <button class="mode" type="button" data-mode="flag" aria-pressed="false">
+      <svg aria-hidden="true"><use href="#icon-flag"/></svg>
+      Mark
+    </button>
+  </div>
+
+  <div class="best">
+    <div class="best-label">
+      <svg aria-hidden="true"><use href="#icon-trophy"/></svg>
+      Personal best
+    </div>
+    <span id="bestTime">--:--</span>
+  </div>
+
+  <div class="instructions desktop-help">
+    <div class="instruction">
+      <svg aria-hidden="true"><use href="#icon-mouse"/></svg>
+      Left click: Reveal
+    </div>
+    <div class="instruction">
+      <svg aria-hidden="true"><use href="#icon-flag"/></svg>
+      Right click: Mark
+    </div>
+  </div>
+
+  <div class="instructions mobile-help">
+    Tap to reveal · Hold to mark
+  </div>
+
+  <footer class="signature">
+    <span class="sig-label">MADE WITH 💜 BY</span>
+    <a class="sig-link" href="https://firewisp.de/" target="_blank" rel="noopener noreferrer" aria-label="Firewisp — firewisp.de">
+      <svg aria-hidden="true"><use href="#icon-flame"/></svg>
+      <span class="sig-name">firewisp</span>
+    </a>
+    <span class="sig-domain">firewisp.de</span>
+    <span class="nostr-badge">
+      <svg aria-hidden="true"><use href="#icon-nostr"/></svg>
+      NOSTR INSPIRED
+    </span>
+  </footer>
+
+  <div class="facts">81 TILES · 10 MINES · 1 GOAL</div>
+
+</main>
+
+<script src="game.js" defer></script>
+
+</body>
+</html>

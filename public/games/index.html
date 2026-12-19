@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#090711">
+  <meta name="color-scheme" content="dark">
+  <title>Games — Firewisp</title>
+  <meta name="description" content="Firewisp Games — small, sovereign browser games. Play Minefield instantly in your browser or open it as a sandboxed NIP-5D napplet. No account, no tracking.">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://firewisp.de/games/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Firewisp">
+  <meta property="og:title" content="Firewisp Games">
+  <meta property="og:description" content="Small, sovereign browser games. Play Minefield instantly, or open it as a sandboxed NIP-5D napplet. No account, no tracking.">
+  <meta property="og:url" content="https://firewisp.de/games/">
+  <meta property="og:image" content="https://firewisp.de/games/media/minefield-cover.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="750">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Firewisp Games">
+  <meta name="twitter:description" content="Small, sovereign browser games. Play Minefield instantly, or open it as a sandboxed NIP-5D napplet.">
+  <meta name="twitter:image" content="https://firewisp.de/games/media/minefield-cover.jpg">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="/" aria-label="Firewisp home">
+      <svg class="brand-flame" viewBox="0 0 128 128" aria-hidden="true">
+        <defs>
+          <linearGradient id="fwFlame" x1="0" y1="1" x2="0.85" y2="0">
+            <stop offset="0" stop-color="#6D28D9"/>
+            <stop offset="0.45" stop-color="#A855F7"/>
+            <stop offset="1" stop-color="#E9D5FF"/>
+          </linearGradient>
+        </defs>
+        <path d="M68 8C79 34 48 40 57 61C70 55 83 42 86 27C116 61 110 96 85 111C71 120 43 118 28 101C10 79 19 52 37 36C34 54 39 60 43 62C36 36 60 28 68 8Z" fill="url(#fwFlame)"/>
+        <path d="M70 64L53 88H64L59 103L80 78H69Z" fill="#FFFBEB"/>
+      </svg>
+      <span>Firewisp <span class="brand-sub">Games</span></span>
+    </a>
+    <nav class="site-nav" aria-label="Site">
+      <a href="/games/" aria-current="page">Games</a>
+      <a href="https://app.firewisp.de/">Open Fire Wisp</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <p class="eyebrow">Firewisp Games</p>
+      <h1>Small games. Sovereign fun.</h1>
+      <p class="lede">Play instantly in your browser — no account, no tracking, no installs. Prefer sandboxed applets? Minefield also runs as a NIP-5D napplet on the open Nostr protocol.</p>
+    </section>
+
+    <section class="games" aria-labelledby="games-title">
+      <div class="section-head">
+        <h2 id="games-title">Games</h2>
+        <div class="filters" id="filters" role="group" aria-label="Filter games by category"></div>
+      </div>
+
+      <div class="games-grid" id="games-grid">
+        <article class="game-card game-card--featured" data-game="minefield" data-category="puzzle">
+          <a class="game-media" href="minefield/" aria-label="Play Minefield in your browser">
+            <img src="media/minefield-cover.jpg" alt="Minefield game board: a dark purple 9×9 grid with lightning markers and a personal best counter." width="1200" height="750" fetchpriority="high">
+          </a>
+          <div class="game-body">
+            <div class="game-tags">
+              <span class="tag tag--primary">Puzzle</span>
+              <span class="tag">Logic</span>
+              <span class="tag tag--gold">Napplet</span>
+              <span class="tag">Offline</span>
+            </div>
+            <h3>Minefield</h3>
+            <p class="game-desc">A premium dark take on the classic logic puzzle: uncover 71 safe tiles on a 9×9 board while marking 10 hidden energy cores with lightning bolts. The first click is always safe, empty areas expand automatically, and your best time is saved locally.</p>
+            <ul class="game-meta">
+              <li>9 × 9 board</li>
+              <li>10 hidden cores</li>
+              <li>Safe first reveal</li>
+              <li>Timer + personal best</li>
+            </ul>
+            <div class="game-actions">
+              <a class="btn btn--primary" href="minefield/">Play in browser</a>
+              <a class="btn btn--ghost" href="play/?naddr=naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqfxv6tjv4mkjums94kkjmn9ve5k2mry70qlaz">Open as Napplet</a>
+            </div>
+            <p class="fineprint">Play in browser: instant, works on any device, no account. Napplet: runs in a sandboxed NIP-5D shell hosted on this site via the Firewisp relay and Blossom server. On Android, Amethyst can also play napplets.</p>
+          </div>
+        </article>
+      </div>
+
+      <p class="empty-state" id="empty-state" hidden>No games in this category yet.</p>
+    </section>
+
+    <section class="about" aria-labelledby="about-title">
+      <h2 id="about-title">How it works</h2>
+      <div class="about-grid">
+        <div class="about-card">
+          <h3>Play in your browser</h3>
+          <p>Minefield is one small self-contained web page. No download, no sign-up, no analytics, no third-party scripts or fonts. It works with mouse, keyboard, touch and long-press.</p>
+        </div>
+        <div class="about-card">
+          <h3>Open as a napplet</h3>
+          <p>A napplet is a sandboxed web applet that runs inside a host shell. The Firewisp player verifies the signed manifest and content hash, then runs the game in a locked-down frame with no access to the surrounding page.</p>
+        </div>
+        <div class="about-card">
+          <h3>Built by Firewisp</h3>
+          <p>Part of the Firewisp project — sovereign, privacy-first tools for the open web and Nostr. More games will appear here as they are finished.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <span>© Firewisp · <a href="/">firewisp.de</a></span>
+    <span><a href="https://app.firewisp.de/">Fire Wisp</a> · <a href="https://zapstore.dev/">Zapstore</a></span>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,9 @@
+c08c9b0b75ee950afc175d40aae3d0dd0ca8ac8d9d51d666d53e0e556564a749  /home/mynameissteve/.zcode/workspace/default/firewisp-web/public/games/play/index.html
+1a8803eacd5e3169e63c77dab841221d67711eaaa8e320fa134f76563d7e1882  /home/mynameissteve/.zcode/workspace/default/firewisp-web/public/games/play/__kehto/browser-host.js
+64e51894d385bf0ca72b23fce931c3ff27f97ef1f44cd6637cedeb1e3b1ba6a5  /home/mynameissteve/.zcode/workspace/default/firewisp-web/public/games/play/__kehto/config.json
+# Vendored Paja runtime (github.com/kehto/web, GitHub Pages build 2026-12-19)
+# Patches: title "Firewisp Napplet Player"; relay list -> wss://relay.firewisp.de;
+# pointer relays/blossom -> wss://relay.firewisp.de + https://firewisp.blossom.rtard.de;
+# theme title -> Firewisp Napplet Player; stripped dev chrome via injected CSS +
+# slim Firewisp bar with back-link to /games/.
+# Source: https://kehto.github.io/web/paja/ (index.html, __kehto/browser-host.js, __kehto/config.json)

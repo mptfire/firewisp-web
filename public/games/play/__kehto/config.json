@@ -1,0 +1,119 @@
+{
+  "version": 1,
+  "window": {
+    "id": "kehto-paja-window",
+    "dTag": "dev-target",
+    "aggregateHash": "paja"
+  },
+  "chrome": {
+    "topBar": true,
+    "bottomBar": true,
+    "sidePanels": false
+  },
+  "simulation": {
+    "capabilities": {
+      "domains": {
+        "shell": true,
+        "gamepad": true,
+        "relay": true,
+        "outbox": true,
+        "storage": true,
+        "identity": true,
+        "keys": true,
+        "config": true,
+        "resource": true,
+        "theme": true,
+        "notify": true,
+        "media": true,
+        "upload": true,
+        "intent": true,
+        "count": true,
+        "link": true,
+        "common": true,
+        "lists": true,
+        "serial": true,
+        "ble": true,
+        "webrtc": true,
+        "dm": true,
+        "fs": true,
+        "cvm": true,
+        "inc": true,
+        "llm": true
+      },
+      "disabledDomains": []
+    },
+    "acl": {
+      "mode": "allow"
+    },
+    "identity": {
+      "mode": "anonymous",
+      "pubkey": ""
+    },
+    "relay": {
+      "mode": "live",
+      "urls": [
+        "wss://relay.firewisp.de"
+      ],
+      "fixtures": []
+    },
+    "storage": {
+      "mode": "local"
+    },
+    "cache": {
+      "mode": "memory"
+    },
+    "upload": {
+      "mode": "memory",
+      "rail": "dev-memory",
+      "servers": [],
+      "discoverServers": false
+    },
+    "media": {
+      "enabled": true
+    },
+    "notifications": {
+      "enabled": true,
+      "grant": true
+    },
+    "config": {
+      "values": {
+        "runtime": "kehto paja",
+        "mode": "development",
+        "target": "single-window"
+      }
+    },
+    "theme": {
+      "mode": "dark",
+      "values": {
+        "title": "Firewisp Napplet Player"
+      }
+    },
+    "intent": {
+      "enabled": true
+    },
+    "cvm": {
+      "enabled": true
+    }
+  },
+  "target": {
+    "mode": "runtime-pointer",
+    "url": "about:blank",
+    "hmrStrategy": "none",
+    "pointer": {
+      "relays": [
+        "wss://relay.firewisp.de"
+      ],
+      "blossomServers": [
+        "https://firewisp.blossom.rtard.de"
+      ],
+      "maxWaitMs": 8000
+    }
+  },
+  "runtime": {
+    "host": "static",
+    "port": 0,
+    "readyTimeoutMs": 1,
+    "reloadToken": "reload-20260630T000000000Z",
+    "createdAt": "2026-06-30T00:00:00.000Z"
+  }
+}
