@@ -28,7 +28,7 @@
 </head>
 <body>
   <header class="site-header">
-    <a class="brand" href="/" aria-label="Firewisp home">
+    <a class="brand" href="https://firewisp.de/" aria-label="Firewisp home">
       <svg class="brand-flame" viewBox="0 0 128 128" aria-hidden="true">
         <defs>
           <linearGradient id="fwFlame" x1="0" y1="1" x2="0.85" y2="0">
@@ -43,8 +43,8 @@
       <span>Firewisp <span class="brand-sub">Arcade</span> <span class="beta-badge">Beta</span></span>
     </a>
     <nav class="site-nav" aria-label="Site">
-      <a href="/games/" aria-current="page">Arcade <span class="beta-badge">Beta</span></a>
-      <a href="/">Open Fire Wisp</a>
+      <a href="/" aria-current="page">Arcade <span class="beta-badge">Beta</span></a>
+      <a href="https://firewisp.de/">Open Fire Wisp</a>
     </nav>
   </header>
 
@@ -88,12 +88,12 @@
             </ul>
             <div class="game-actions">
               <a class="btn btn--primary" href="minefield/">Play Firewisp Edition</a>
-              <a class="btn btn--ghost" href="play/?naddr=naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqfxv6tjv4mkjums94kkjmn9ve5k2mry70qlaz">Open Napplet Edition</a>
+              <a class="btn btn--ghost" href="https://napplets.firewisp.de/minefield/">Open Napplet Edition</a>
               <a class="btn btn--ghost" href="https://github.com/fiatjaf/verdana" target="_blank" rel="noopener noreferrer">Verdana ↗</a>
             </div>
             <div class="napp-install">
               <button class="btn btn--napp" type="button" data-copy="nostr:naddr1qvzqqqyf8gpzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqtkv6tjv4mkjums94kkjmn9ve5k2mry94hxzurs9zc34y">Copy NAPP Edition address</button>
-              <span class="copy-status" id="napp-copy-status" role="status" aria-live="polite"></span>
+              <span class="copy-status" role="status" aria-live="polite"></span>
             </div>
             <details class="napp-details">
               <summary>Install in Verdana (NAPP Edition)</summary>
@@ -113,7 +113,8 @@
               <span class="tag tag--primary">Arcade</span>
               <span class="tag">Survival</span>
               <span class="tag">Firewisp Edition</span>
-              <span class="tag tag--gold">Napplet + NAPP editions next</span>
+              <span class="tag tag--gold">Firewisp Napplet Edition</span>
+              <span class="tag">Firewisp NAPP Edition</span>
             </div>
             <h3>Relay Rush</h3>
             <p class="game-desc">Firewisp — <strong>Relay Rush</strong>, Firewisp Edition: keep the signal alive in a neon Nostr network. Collect ⚡ zaps, dodge red spam bots, touch purple relays to trigger a shield and beat your personal best. Virtual sats only — no real payments.</p>
@@ -125,8 +126,19 @@
             </ul>
             <div class="game-actions">
               <a class="btn btn--primary" href="relay-rush/">Play Firewisp Edition</a>
+              <a class="btn btn--ghost" href="https://napplets.firewisp.de/relay-rush/">Open Napplet Edition</a>
+              <a class="btn btn--ghost" href="https://github.com/fiatjaf/verdana" target="_blank" rel="noopener noreferrer">Verdana ↗</a>
             </div>
-            <p class="fineprint"><strong>Firewisp Edition</strong> — instant browser arcade, no account, works with keyboard, mouse or touch. The <strong>Firewisp Napplet Edition</strong> and <strong>Firewisp NAPP Edition</strong> are coming next on the same shared engine.</p>
+            <div class="napp-install">
+              <button class="btn btn--napp" type="button" data-copy="nostr:naddr1qvzqqqyf8gpzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqvxv6tjv4mkjums94ex2mrp0ykhyatndqkkuctswq5mdams">Copy NAPP Edition address</button>
+              <span class="copy-status" role="status" aria-live="polite"></span>
+            </div>
+            <details class="napp-details">
+              <summary>Install in Verdana (NAPP Edition)</summary>
+              <p>Verdana runs NAPPs (kind 35130). Copy the address, paste it into Verdana's Open box on desktop or Android, then press <strong>Install</strong>.</p>
+              <code class="napp-address">nostr:naddr1qvzqqqyf8gpzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqvxv6tjv4mkjums94ex2mrp0ykhyatndqkkuctswq5mdams</code>
+            </details>
+            <p class="fineprint"><strong>Firewisp Edition</strong> — instant browser arcade, any device, no account. <strong>Firewisp Napplet Edition</strong> — the same game as a sandboxed NIP-5D applet in the Firewisp player or other shells. <strong>Firewisp NAPP Edition</strong> — packaged as a NAPP (kind 35130) for the Verdana launcher.</p>
           </div>
         </article>
       </div>
@@ -158,8 +170,8 @@
   </main>
 
   <footer class="site-footer">
-    <span>© Firewisp Arcade · <a href="/">firewisp.de</a></span>
-    <span><a href="/">Fire Wisp</a> · <a href="https://zapstore.dev/">Zapstore</a></span>
+    <span>© Firewisp Arcade · <a href="https://firewisp.de/">firewisp.de</a></span>
+    <span><a href="https://firewisp.de/">Fire Wisp</a> · <a href="https://zapstore.dev/">Zapstore</a></span>
   </footer>
 </body>
 </html>

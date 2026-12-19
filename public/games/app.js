@@ -54,10 +54,9 @@
   }
 
   function setupCopyButtons() {
-    const status = document.getElementById('napp-copy-status');
-
     for (const button of document.querySelectorAll('[data-copy]')) {
       button.addEventListener('click', async () => {
+        const status = button.closest('.napp-install')?.querySelector('.copy-status') ?? null;
         const text = button.getAttribute('data-copy') || '';
         try {
           await navigator.clipboard.writeText(text);
