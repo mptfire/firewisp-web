@@ -357,9 +357,18 @@ export async function uploadToBlossom(
   let lastError: Error = new Error('No Blossom servers available')
   // Cache BUD-11 auth headers per server AND action (never replay across fallback hosts)
   const authHeaderCache = new Map<string, string>()
+  // Per-server failure diagnostics (which candidate was tried and what it answered) — surfaced in
+  // the encrypted-upload error so a user can see whether their own Blossom server was tried.
+  const serverFailureReasons = new Map<string, string>()
 
   const recordFailure = (server: string, reason: string) => {
     lastError = new Error(reason)
+    const compact = (reason.startsWith(server) ? reason.slice(server.length) : reason)
+      .replace(/^[/:]+/, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 80)
+    serverFailureReasons.set(server, compact || 'upload failed')
     if (server === primaryServer) {
       primaryError = reason.startsWith(server) ? reason.slice(server.length) : reason
     }
@@ -508,11 +517,21 @@ export async function uploadToBlossom(
   }
 
   if (isEncryptedBlob) {
+    // List every candidate tried with what it answered (e.g. "blossom.mptfire.de (upload: 415 …)").
+    const failureSummary = [...serverFailureReasons.entries()]
+      .map(([server, why]) => `${formatBlossomHost(server)} (${why})`)
+      .join('; ')
+    const baseMessage =
+      'Current Blossom servers do not accept encrypted binary uploads (application/octet-stream).'
     const encErr = new Error(
-      'Current Blossom servers do not accept encrypted binary uploads (application/octet-stream).',
-    ) as Error & { code?: string; detail?: string }
+      failureSummary ? `${baseMessage} Tried: ${failureSummary}` : baseMessage,
+    ) as Error & { code?: string; detail?: string; failures?: Array<{ server: string; reason: string }> }
     encErr.code = BLOSSOM_OCTET_STREAM_UNSUPPORTED_CODE
     encErr.detail = lastError.message
+    encErr.failures = [...serverFailureReasons.entries()].map(([server, reason]) => ({
+      server,
+      reason,
+    }))
     throw encErr
   }
   throw lastError

@@ -120,7 +120,14 @@ describe('encrypted (application/octet-stream) Blossom upload fix', () => {
       }
       expect(caught).toBeInstanceOf(Error)
       expect((caught as Error).message).toContain('do not accept encrypted binary uploads')
+      // diagnostic detail: every candidate tried is listed with what it answered
+      expect((caught as Error).message).toContain('Tried:')
+      expect((caught as Error).message).toContain('blossom.nostr.build')
+      expect((caught as Error).message).toContain('blossom.primal.net')
+      expect((caught as Error).message).toContain('blossom.ditto.pub')
+      expect((caught as Error).message).toContain('File type not allowed')
       expect((caught as { code?: string }).code).toBe(BLOSSOM_OCTET_STREAM_UNSUPPORTED_CODE)
+      expect((caught as { failures?: Array<{ server: string }> }).failures?.length).toBe(3)
       expect(isEncryptedBlobUploadUnsupportedError(caught)).toBe(true)
       expect(isEncryptedBlobUploadUnsupportedError(new Error('x'))).toBe(false)
     } finally {
