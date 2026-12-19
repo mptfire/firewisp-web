@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { verifyEvent, type Event } from 'nostr-tools/pure'
 import { FIREWISP_RELAY } from '../constants'
 import { nostrPool } from '../nostr/pool'
-import { getCachedLnurlNostrPubkey } from '../nostr/nip57'
+import { getLnurlPubkeyResolution } from '../nostr/nip57'
 import { isValidHex64, sanitizePublicRelayUrl } from '../sanitize'
 import {
   MAX_LIVE_CHAT_RELAYS,
@@ -2080,8 +2080,13 @@ export const useLiveStore = create<LiveState>((set, get) => ({
       aParts.length >= 3 && isValidHex64(aParts[1]) ? aParts[1].toLowerCase() : undefined
     const strictOnly = useSettingsStore.getState().strictRelayOnly
     const hostLud16 = hostPubkey ? ns.profiles[hostPubkey]?.lud16 : undefined
+    // Explicit LNURL cache contract (audit run-2 batch A): distinguish an authoritative
+    // "resolved, no nostrPubkey" from a transient lookup failure (`failed`, 60 s backoff) —
+    // a failed lookup is NOT treated as an authoritative negative.
+    const lnurlResolution =
+      !strictOnly && hostLud16 ? getLnurlPubkeyResolution(hostLud16) : { status: 'unknown' as const }
     const cachedLnurlPubkey =
-      !strictOnly && hostLud16 ? (getCachedLnurlNostrPubkey(hostLud16) ?? undefined) : undefined
+      lnurlResolution.status === 'resolved' ? (lnurlResolution.pubkey ?? undefined) : undefined
 
     for (const ev of events) {
       if (!ev || ev.kind !== 9735 || seenBatch.has(ev.id)) continue

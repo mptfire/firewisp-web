@@ -91,6 +91,102 @@ export function resolveLud16ToUrl(lud16: string): string | null {
   return sanitizePublicHttpsUrl(`https://${domain}/.well-known/lnurlp/${encodeURIComponent(name)}`)
 }
 
+/**
+ * LNURL fetch hardening (audit run-2 batch A):
+ * - `lightning.lb2.lnurl-fetch-no-timeout-nobodycap`: every metadata/callback fetch is bounded by an
+ *   AbortController timeout AND a streamed body-size cap before parsing (no unbounded resp.json()).
+ */
+export const LNURL_FETCH_TIMEOUT_MS = 10_000
+export const LNURL_MAX_RESPONSE_BYTES = 64 * 1024
+
+async function readResponseTextWithCap(resp: Response, maxBytes: number): Promise<string> {
+  const body = resp.body as ReadableStream<Uint8Array> | null | undefined
+  if (body && typeof (body as ReadableStream<Uint8Array>).getReader === 'function') {
+    const reader = body.getReader()
+    const chunks: Uint8Array[] = []
+    let total = 0
+    try {
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        if (value) {
+          total += value.byteLength
+          if (total > maxBytes) {
+            try {
+              await reader.cancel()
+            } catch {
+              // ignore cancel errors
+            }
+            throw new Error('Lightning provider response too large')
+          }
+          chunks.push(value)
+        }
+      }
+    } finally {
+      try {
+        reader.releaseLock()
+      } catch {
+        // ignore
+      }
+    }
+    const buf = new Uint8Array(total)
+    let off = 0
+    for (const chunk of chunks) {
+      buf.set(chunk, off)
+      off += chunk.byteLength
+    }
+    return new TextDecoder().decode(buf)
+  }
+  if (typeof resp.text === 'function') {
+    const text = await resp.text()
+    if (new TextEncoder().encode(text).byteLength > maxBytes) {
+      throw new Error('Lightning provider response too large')
+    }
+    return text
+  }
+  return JSON.stringify(await resp.json())
+}
+
+async function fetchLnurlJson(url: string, fetchImpl: typeof fetch): Promise<unknown> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), LNURL_FETCH_TIMEOUT_MS)
+  try {
+    const resp = await fetchImpl(url, {
+      headers: { Accept: 'application/json' },
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+      redirect: 'error',
+      signal: controller.signal,
+    })
+    if (!resp.ok) throw new Error(`Lightning provider returned HTTP ${resp.status}`)
+    const text = await readResponseTextWithCap(resp, LNURL_MAX_RESPONSE_BYTES)
+    try {
+      return JSON.parse(text)
+    } catch {
+      throw new Error('Lightning provider returned invalid JSON')
+    }
+  } catch (err) {
+    if (err instanceof Error && (err.name === 'AbortError' || err.name === 'TimeoutError')) {
+      throw new Error('Lightning provider request timed out')
+    }
+    throw err
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/** Strict LNURL millisatoshi bound parsing (audit run-2 lb2.metadata-number-coercion). */
+function parseLnurlMillisatBound(raw: unknown, fallback: number): number {
+  const n =
+    typeof raw === 'number'
+      ? raw
+      : typeof raw === 'string' && raw.trim() !== ''
+        ? Number(raw)
+        : Number.NaN
+  if (!Number.isFinite(n) || n < 1 || n > 1e15) return fallback
+  return Math.round(n)
+}
+
 export async function fetchLnurlPayMetadata(
   lud16: string,
   fetchImpl: typeof fetch = fetch,
@@ -98,14 +194,11 @@ export async function fetchLnurlPayMetadata(
   const url = resolveLud16ToUrl(lud16)
   if (!url) throw new Error('Invalid or unsafe Lightning Address')
 
-  const resp = await fetchImpl(url, {
-    headers: { Accept: 'application/json' },
-    credentials: 'omit',
-    referrerPolicy: 'no-referrer',
-    redirect: 'error',
-  })
-  if (!resp.ok) throw new Error(`Lightning provider returned HTTP ${resp.status}`)
-  const data = (await resp.json()) as Partial<LnurlPayMetadata> & { status?: string; reason?: string }
+  const raw = await fetchLnurlJson(url, fetchImpl)
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    throw new Error('Lightning provider returned invalid metadata')
+  }
+  const data = raw as Partial<LnurlPayMetadata> & { status?: string; reason?: string }
   if (data.status === 'ERROR') {
     throw new Error(data.reason || 'Lightning provider returned an error')
   }
@@ -119,31 +212,71 @@ export async function fetchLnurlPayMetadata(
       : undefined
   return {
     callback: safeCallback,
-    minSendable: Number(data.minSendable) || 1000,
-    maxSendable: Number(data.maxSendable) || 100_000_000_000,
-    allowsNostr: Boolean(data.allowsNostr),
+    // lb2.metadata-number-coercion: strict numeric bounds (no Number()/Boolean() truthy coercion —
+    // a negative minSendable or the string 'false' for allowsNostr no longer weakens the bounds check).
+    minSendable: parseLnurlMillisatBound(data.minSendable, 1000),
+    maxSendable: parseLnurlMillisatBound(data.maxSendable, 100_000_000_000),
+    allowsNostr: data.allowsNostr === true,
     nostrPubkey: cleanNostrPubkey,
   }
 }
 
 const LNURL_KEY_CACHE_TTL_MS = 30 * 60 * 1000
+/** Short backoff for transient lookup FAILURES (audit run-2 lb2.negcache-failopen-receipt-binding). */
+export const LNURL_KEY_FAILURE_TTL_MS = 60 * 1000
 const MAX_LNURL_KEY_CACHE = 200
-const lnurlNostrPubkeyCache = new Map<string, { pubkey: string | null; checkedAt: number }>()
+interface LnurlNostrPubkeyCacheEntry {
+  pubkey: string | null
+  checkedAt: number
+  /** true = the lookup FAILED (transient); false/absent = authoritative resolution (pubkey or legit none). */
+  failed?: boolean
+}
+const lnurlNostrPubkeyCache = new Map<string, LnurlNostrPubkeyCacheEntry>()
 
 export function clearLnurlNostrPubkeyCacheForTests(): void {
   lnurlNostrPubkeyCache.clear()
 }
 
-export function getCachedLnurlNostrPubkey(lud16?: string | null): string | null | undefined {
-  const key = lud16?.trim().toLowerCase()
-  if (!key) return undefined
+function readLnurlKeyCacheEntry(key: string, now = Date.now()): LnurlNostrPubkeyCacheEntry | undefined {
   const cached = lnurlNostrPubkeyCache.get(key)
   if (!cached) return undefined
-  if (Date.now() - cached.checkedAt >= LNURL_KEY_CACHE_TTL_MS) {
+  const ttl = cached.failed ? LNURL_KEY_FAILURE_TTL_MS : LNURL_KEY_CACHE_TTL_MS
+  if (now - cached.checkedAt >= ttl) {
     lnurlNostrPubkeyCache.delete(key)
     return undefined
   }
+  return cached
+}
+
+export function getCachedLnurlNostrPubkey(lud16?: string | null): string | null | undefined {
+  const key = lud16?.trim().toLowerCase()
+  if (!key) return undefined
+  const cached = readLnurlKeyCacheEntry(key)
+  if (!cached) return undefined
+  // Failure entries are NOT authoritative negatives — callers must treat them as unresolved.
+  if (cached.failed) return undefined
   return cached.pubkey
+}
+
+export type LnurlPubkeyResolution =
+  | { status: 'resolved'; pubkey: string | null }
+  | { status: 'failed' }
+  | { status: 'unknown' }
+
+/**
+ * Explicit cache contract (audit run-2 batch A; default-deny consumption lands in batch D):
+ * - `resolved` + pubkey string → LNURL provider's nostr signing pubkey
+ * - `resolved` + null           → authoritative negative (provider legitimately advertises no nostrPubkey)
+ * - `failed`                    → transient lookup failure (60 s backoff; NOT an authoritative negative)
+ * - `unknown`                   → never looked up / expired
+ */
+export function getLnurlPubkeyResolution(lud16?: string | null): LnurlPubkeyResolution {
+  const key = lud16?.trim().toLowerCase()
+  if (!key) return { status: 'unknown' }
+  const cached = readLnurlKeyCacheEntry(key)
+  if (!cached) return { status: 'unknown' }
+  if (cached.failed) return { status: 'failed' }
+  return { status: 'resolved', pubkey: cached.pubkey }
 }
 
 export async function resolveLnurlNostrPubkey(
@@ -152,18 +285,20 @@ export async function resolveLnurlNostrPubkey(
 ): Promise<string | null> {
   const key = lud16.trim().toLowerCase()
   if (!key) return null
-  const cached = getCachedLnurlNostrPubkey(key)
-  if (cached !== undefined) return cached
+  const cachedResolution = getLnurlPubkeyResolution(key)
+  if (cachedResolution.status === 'resolved') return cachedResolution.pubkey
 
   let resolved: string | null = null
+  let failed = false
   try {
     const meta = await fetchLnurlPayMetadata(key, fetchImpl)
     resolved = meta.allowsNostr && meta.nostrPubkey && isValidHex64(meta.nostrPubkey) ? meta.nostrPubkey : null
   } catch {
     resolved = null
+    failed = true
   }
   if (lnurlNostrPubkeyCache.has(key)) lnurlNostrPubkeyCache.delete(key)
-  lnurlNostrPubkeyCache.set(key, { pubkey: resolved, checkedAt: Date.now() })
+  lnurlNostrPubkeyCache.set(key, { pubkey: resolved, checkedAt: Date.now(), failed })
   if (lnurlNostrPubkeyCache.size > MAX_LNURL_KEY_CACHE) {
     const oldest = lnurlNostrPubkeyCache.keys().next().value
     if (oldest !== undefined) lnurlNostrPubkeyCache.delete(oldest)
@@ -249,13 +384,11 @@ export async function requestZapInvoice(params: {
     cbUrl.searchParams.set('comment', params.comment.trim().slice(0, 200))
   }
 
-  const resp = await fetchFn(cbUrl.toString(), {
-    credentials: 'omit',
-    referrerPolicy: 'no-referrer',
-    redirect: 'error',
-  })
-  if (!resp.ok) throw new Error(`Invoice fetch failed (HTTP ${resp.status})`)
-  const data = (await resp.json()) as { pr?: string; status?: string; reason?: string }
+  const rawInvoice = await fetchLnurlJson(cbUrl.toString(), fetchFn)
+  if (!rawInvoice || typeof rawInvoice !== 'object' || Array.isArray(rawInvoice)) {
+    throw new Error('Lightning provider returned invalid invoice response')
+  }
+  const data = rawInvoice as { pr?: string; status?: string; reason?: string }
   if (data.status === 'ERROR' || !data.pr) {
     throw new Error(data.reason || 'Lightning provider did not return an invoice')
   }
