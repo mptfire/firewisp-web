@@ -201,8 +201,8 @@ describe('Step 3 auth, NIP-07/NIP-49 hardening & multi-account', () => {
   it('isolates private mutes and per-pubkey NWC URIs when switching accounts', async () => {
     const pk1 = getPublicKey(generateSecretKey())
     const pk2 = getPublicKey(generateSecretKey())
-    const nwc1 = `nostr+walletconnect://${'1'.repeat(64)}?relay=wss://relay.one&secret=${'a'.repeat(64)}`
-    const nwc2 = `nostr+walletconnect://${'2'.repeat(64)}?relay=wss://relay.two&secret=${'b'.repeat(64)}`
+    const nwc1 = `nostr+walletconnect://${'1a'.repeat(32)}?relay=wss://relay.one&secret=${'a'.repeat(64)}`
+    const nwc2 = `nostr+walletconnect://${'2b'.repeat(32)}?relay=wss://relay.two&secret=${'b'.repeat(64)}`
 
     await useAuthStore.getState().loginWithKeyInput(nip19.npubEncode(pk1))
     useSettingsStore.getState().setNwcUri(nwc1, true)

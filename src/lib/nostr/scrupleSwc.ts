@@ -153,7 +153,12 @@ export interface CachedNwcInspection {
 
 const inspectionCache = new Map<string, CachedNwcInspection>()
 const inspectionInFlight = new Map<string, Promise<CachedNwcInspection>>()
-const INSPECTION_TTL_MS = 5 * 60_000
+/**
+ * Success TTL shortened from 5 min to 60 s (audit run-2 batch E, lb12.13194-cache-stale-rail-window):
+ * a wallet that revoked `scruple_l1` was still routed as SWC-capable for up to 5 minutes; 60 s bounds
+ * the stale window while keeping one relay sweep per minute per URI (callers fail safe on stale).
+ */
+export const INSPECTION_TTL_MS = 60_000
 /** A failed inspection is only a transient relay miss until proven otherwise: short TTL + 1 retry. */
 const FAILURE_TTL_MS = 15_000
 const FAILURE_RETRY_DELAY_MS = 500

@@ -27,12 +27,26 @@ import { useAuthStore } from '../../lib/store/useAuthStore'
 import { useNostrStore } from '../../lib/store/useNostrStore'
 import { isPrivateOrLocalRelayUrl } from '../../lib/sanitize'
 import { useScrupleStore } from '../../lib/store/useScrupleStore'
-import { useSettingsStore } from '../../lib/store/useSettingsStore'
+import {
+  clearUnscopedLegacyWalletUri,
+  peekUnscopedLegacyWalletUri,
+  useSettingsStore,
+} from '../../lib/store/useSettingsStore'
 import { SettingsSection } from './SettingsSection'
 
 interface WalletSectionProps {
   isOpen: boolean
   onToggle: (id: string) => void
+}
+
+/** Shows only the wallet pubkey prefix (never the secret) for a legacy unscoped URI prompt. */
+function formatNwcHostLabel(uri: string): string {
+  try {
+    const u = new URL(uri.trim().replace('nostr+walletconnect://', 'https://'))
+    return `${u.hostname.slice(0, 8)}…`
+  } catch {
+    return 'saved connection'
+  }
 }
 
 /** NIP-47 Nostr Wallet Connect (NWC) configuration for one-click Lightning zaps. */
@@ -61,6 +75,12 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
   const [nwcStatus, setNwcStatus] = useState<string | null>(null)
   const [swcInput, setSwcInput] = useState(swcUri)
   const [swcStatus, setSwcStatus] = useState<string | null>(null)
+  // Audit run-2 batch E (lb12.unscoped-secret-first-login-claim): a wallet URI saved while signed
+  // out is NOT silently claimed by the first account that logs in — the user is asked here.
+  const [legacyUnscoped, setLegacyUnscoped] = useState<{
+    nwc: { uri: string; remember: boolean } | null
+    swc: { uri: string; remember: boolean } | null
+  }>({ nwc: null, swc: null })
   const [backupBusy, setBackupBusy] = useState<'publish' | 'restore' | null>(null)
   const [foundBackup, setFoundBackup] = useState<RestoredNwcBackup | null>(null)
   const [scrupleInput, setScrupleInput] = useState('')
@@ -110,7 +130,10 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
   }, [isOpen, nwcUri])
 
   // Inspect each saved URI's kind:13194 info event to learn which rail(s) it speaks.
+  // Audit run-2 batch E (lb12.13194-inspection-egress-ungated-on-mount): the inspection opens relay
+  // sockets, so it is gated on the section being open (a collapsed Settings section must not egress).
   useEffect(() => {
+    if (!isOpen) return
     if (!nwcUri) {
       setNwcCapabilities(null)
       return
@@ -136,9 +159,10 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
     return () => {
       active = false
     }
-  }, [nwcUri])
+  }, [isOpen, nwcUri])
 
   useEffect(() => {
+    if (!isOpen) return
     if (!swcUri) {
       setSwcCapabilities(null)
       return
@@ -164,7 +188,46 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
     return () => {
       active = false
     }
-  }, [swcUri])
+  }, [isOpen, swcUri])
+
+  useEffect(() => {
+    if (!isOpen || !pubkey) return
+    setLegacyUnscoped({
+      nwc: nwcUri ? null : peekUnscopedLegacyWalletUri('nwc'),
+      swc: swcUri ? null : peekUnscopedLegacyWalletUri('swc'),
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, pubkey, nwcUri, swcUri])
+
+  const claimLegacyUnscoped = (kind: 'nwc' | 'swc') => {
+    const legacy = legacyUnscoped[kind]
+    if (!legacy) return
+    const ok = kind === 'nwc' ? setNwcUri(legacy.uri, legacy.remember) : setSwcUri(legacy.uri, legacy.remember)
+    if (ok) clearUnscopedLegacyWalletUri(kind)
+    if (kind === 'nwc') setNwcStatus(ok ? 'Wallet connection moved to this account' : 'Could not save the wallet connection')
+    else setSwcStatus(ok ? 'SWC connection moved to this account' : 'Could not save the SWC connection')
+    setLegacyUnscoped((prev) => ({ ...prev, [kind]: null }))
+  }
+  const discardLegacyUnscoped = (kind: 'nwc' | 'swc') => {
+    clearUnscopedLegacyWalletUri(kind)
+    setLegacyUnscoped((prev) => ({ ...prev, [kind]: null }))
+  }
+
+  // SWC local/LAN relay warning for the SWC draft (strict parseSWCUri rejects these on save; the
+  // warning surfaces the reason before the user hits Save). Audit run-2 lb12.swc-field-...
+  const swcLocalRelays = useMemo(() => {
+    const raw = (swcInput || swcUri || '').trim()
+    if (!raw.startsWith('nostr+walletconnect://')) return []
+    try {
+      const url = new URL(raw.replace('nostr+walletconnect://', 'https://'))
+      return url.searchParams
+        .getAll('relay')
+        .map((r) => r.trim())
+        .filter((r) => r && isPrivateOrLocalRelayUrl(r))
+    } catch {
+      return []
+    }
+  }, [swcInput, swcUri])
 
   useEffect(() => {
     if (!isOpen || !pubkey) return
@@ -247,6 +310,59 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
         capabilities, so the two rails never cross-fire. Best practice: use spending-capped budget
         URIs.
       </p>
+      {(legacyUnscoped.nwc || legacyUnscoped.swc) && (
+        <div
+          data-testid="legacy-unscoped-wallet-prompt"
+          className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-fw-warning-text space-y-1.5"
+        >
+          <div>
+            A wallet connection was saved while signed out. It is not attached to any account until you
+            choose below.
+          </div>
+          {legacyUnscoped.nwc && (
+            <div className="flex items-center gap-2 flex-wrap">
+              <span>NWC URI ({formatNwcHostLabel(legacyUnscoped.nwc.uri)})</span>
+              <button
+                type="button"
+                data-testid="legacy-unscoped-nwc-claim"
+                onClick={() => claimLegacyUnscoped('nwc')}
+                className="px-2 py-0.5 rounded-md border border-fw-outline-variant font-semibold cursor-pointer"
+              >
+                Use for this account
+              </button>
+              <button
+                type="button"
+                data-testid="legacy-unscoped-nwc-discard"
+                onClick={() => discardLegacyUnscoped('nwc')}
+                className="px-2 py-0.5 rounded-md border border-fw-outline-variant cursor-pointer"
+              >
+                Discard
+              </button>
+            </div>
+          )}
+          {legacyUnscoped.swc && (
+            <div className="flex items-center gap-2 flex-wrap">
+              <span>SWC URI ({formatNwcHostLabel(legacyUnscoped.swc.uri)})</span>
+              <button
+                type="button"
+                data-testid="legacy-unscoped-swc-claim"
+                onClick={() => claimLegacyUnscoped('swc')}
+                className="px-2 py-0.5 rounded-md border border-fw-outline-variant font-semibold cursor-pointer"
+              >
+                Use for this account
+              </button>
+              <button
+                type="button"
+                data-testid="legacy-unscoped-swc-discard"
+                onClick={() => discardLegacyUnscoped('swc')}
+                className="px-2 py-0.5 rounded-md border border-fw-outline-variant cursor-pointer"
+              >
+                Discard
+              </button>
+            </div>
+          )}
+        </div>
+      )}
       <div className="flex gap-2">
         <input
           data-testid="nwc-uri-input"
@@ -276,11 +392,13 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
             }
             invalidateNwcInspectionCache(nwcInput.trim())
             invalidateNwcInspectionCache(nwcUri)
-            setNwcUri(nwcInput, nwcRememberDevice)
+            const savedOk = setNwcUri(nwcInput, nwcRememberDevice)
             setNwcStatus(
-              nwcRememberDevice
-                ? 'NWC wallet saved on this device until you remove it'
-                : 'NWC wallet saved for this browser tab session',
+              !savedOk
+                ? 'Could not persist the NWC wallet in browser storage (quota or private mode) — the session copy may be incomplete'
+                : nwcRememberDevice
+                  ? 'NWC wallet saved on this device until you remove it'
+                  : 'NWC wallet saved for this browser tab session',
             )
           }}
           className="px-3.5 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-xs font-semibold cursor-pointer"
@@ -363,17 +481,27 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
               setSwcStatus('Cleared SWC connection')
               return
             }
-            if (!parseNwcUri(swcInput)) {
-              setSwcStatus('Invalid nostr+walletconnect:// URI')
+            // Audit run-2 batch E (lb12.swc-field-validated-with-lightning-parser): the SWC field
+            // is validated with the strict SWC/SSRF parser (wss public relays only), not parseNwcUri.
+            try {
+              parseSWCUri(swcInput)
+            } catch (err) {
+              setSwcStatus(
+                err instanceof Error && err.message
+                  ? `Invalid SWC URI: ${err.message}`
+                  : 'Invalid nostr+walletconnect:// SWC URI',
+              )
               return
             }
             invalidateNwcInspectionCache(swcInput.trim())
             invalidateNwcInspectionCache(swcUri)
-            setSwcUri(swcInput, swcRememberDevice)
+            const swcSavedOk = setSwcUri(swcInput, swcRememberDevice)
             setSwcStatus(
-              swcRememberDevice
-                ? 'SWC wallet saved on this device until you remove it'
-                : 'SWC wallet saved for this browser tab session',
+              !swcSavedOk
+                ? 'Could not persist the SWC wallet in browser storage (quota or private mode)'
+                : swcRememberDevice
+                  ? 'SWC wallet saved on this device until you remove it'
+                  : 'SWC wallet saved for this browser tab session',
             )
           }}
           className="px-3.5 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-xs font-semibold cursor-pointer"
@@ -434,6 +562,15 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
         <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-fw-warning-text">
           SWC URI is stored persistently in this browser&apos;s storage. Use a spending-capped budget
           URI, or uncheck &quot;Remember SWC wallet on this device&quot; to limit it to this tab session.
+        </div>
+      )}
+      {swcLocalRelays.length > 0 && (
+        <div
+          data-testid="swc-local-relay-warning"
+          className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-fw-warning-text"
+        >
+          This SWC URI uses a local or LAN relay ({swcLocalRelays.join(', ')}). SWC requires public
+          wss:// relays — saving will be rejected.
         </div>
       )}
       {swcStatus && <p className="text-xs text-fw-accent-text">{swcStatus}</p>}

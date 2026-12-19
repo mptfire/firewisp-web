@@ -139,7 +139,7 @@ describe('GHSA-7628-949c-vp9q Batch 1 security & privacy remediations', () => {
     const { useSettingsStore: freshSettings } = await import('../store/useSettingsStore')
     expect(freshSettings.getState().nwcRememberDevice).toBe(false)
 
-    const sampleUri = `nostr+walletconnect://${'1'.repeat(64)}?relay=${encodeURIComponent('wss://relay.damus.io')}&secret=${'2'.repeat(64)}`
+    const sampleUri = `nostr+walletconnect://${'1a'.repeat(32)}?relay=${encodeURIComponent('wss://relay.damus.io')}&secret=${'2b'.repeat(32)}`
     freshSettings.getState().setNwcUri(sampleUri, freshSettings.getState().nwcRememberDevice)
     expect(freshSs.getItem('firewisp_nwc_v1')).toBe(sampleUri)
     expect(freshLs.getItem('firewisp_nwc_v1')).toBeNull()

@@ -45,8 +45,8 @@ describe('Settings store — separate SWC URI (coexists with Lightning NWC URI)'
   })
 
   it('stores nwcUri and swcUri independently (both can be set at the same time)', () => {
-    const nwc = `nostr+walletconnect://${'11'.repeat(32)}?relay=wss://relay.one&secret=${'aa'.repeat(32)}`
-    const swc = `nostr+walletconnect://${'22'.repeat(32)}?relay=wss://relay.two&secret=${'bb'.repeat(32)}`
+    const nwc = `nostr+walletconnect://${'1a'.repeat(32)}?relay=wss://relay.one&secret=${'aa'.repeat(32)}`
+    const swc = `nostr+walletconnect://${'2b'.repeat(32)}?relay=wss://relay.two&secret=${'bb'.repeat(32)}`
     useSettingsStore.getState().setNwcUri(nwc, true)
     useSettingsStore.getState().setSwcUri(swc, true)
     const st = useSettingsStore.getState()
@@ -65,7 +65,7 @@ describe('Settings store — separate SWC URI (coexists with Lightning NWC URI)'
   })
 
   it('keeps the SWC URI session-only unless "remember" is checked, and moves it on toggle', () => {
-    const swc = `nostr+walletconnect://${'33'.repeat(32)}?relay=wss://relay.two&secret=${'cc'.repeat(32)}`
+    const swc = `nostr+walletconnect://${'3c'.repeat(32)}?relay=wss://relay.two&secret=${'cc'.repeat(32)}`
     useSettingsStore.getState().setSwcUri(swc, false)
     expect(ss.getItem('firewisp_swc_v1')).toBe(swc)
     expect(ls.getItem('firewisp_swc_v1')).toBeNull()
@@ -78,10 +78,10 @@ describe('Settings store — separate SWC URI (coexists with Lightning NWC URI)'
   })
 
   it('scopes the SWC URI per account and clears it on account removal', () => {
-    const pk1 = '11'.repeat(32)
-    const pk2 = '22'.repeat(32)
-    const uri1 = `nostr+walletconnect://${'44'.repeat(32)}?relay=wss://relay.one&secret=${'dd'.repeat(32)}`
-    const uri2 = `nostr+walletconnect://${'55'.repeat(32)}?relay=wss://relay.two&secret=${'ee'.repeat(32)}`
+    const pk1 = '1a'.repeat(32)
+    const pk2 = '2b'.repeat(32)
+    const uri1 = `nostr+walletconnect://${'4d'.repeat(32)}?relay=wss://relay.one&secret=${'dd'.repeat(32)}`
+    const uri2 = `nostr+walletconnect://${'5e'.repeat(32)}?relay=wss://relay.two&secret=${'ee'.repeat(32)}`
     useSettingsStore.getState().switchSettingsAccount(pk1)
     useSettingsStore.getState().setSwcUri(uri1, true)
     expect(useSettingsStore.getState().swcUri).toBe(uri1)

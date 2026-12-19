@@ -7,7 +7,8 @@ import {
   DEFAULT_RELAYS,
   type RelayEntry,
 } from '../constants'
-import { isValidHex64, sanitizeBlossomUrl, sanitizeRelayUrl } from '../sanitize'
+import { isValidHex64, sanitizeBlossomUrl, sanitizePublicRelayUrl, sanitizeRelayUrl } from '../sanitize'
+import { parseSWCUri } from '../nostr/swc-core'
 import { isAppStateDTag, isListFeedKey, type ListFeedKey } from '../nostr/followSets'
 import {
   isInterestFeedKey,
@@ -157,39 +158,127 @@ function loadStoredUri(baseKey: string, pubkey?: string | null): { uri: string; 
       const session = sessionStorage.getItem(scopedKey)?.trim()
       if (session) return { uri: session, remember: false }
     }
-    // One-time migration from an unscoped legacy key for the first authenticated account
-    if (scopedKey !== baseKey) {
-      const legacy = loadStoredUri(baseKey, null)
-      if (legacy.uri) {
-        saveStoredUri(baseKey, legacy.uri, legacy.remember, pubkey)
-        saveStoredUri(baseKey, '', legacy.remember, null)
-        return legacy
-      }
+  } catch {
+    // ignore storage access errors
+  }
+  // Audit run-2 batch E (lb12.unscoped-secret-first-login-claim): an unscoped (signed-out) wallet
+  // URI is NO LONGER silently claimed by the first account that logs in. The legacy value stays
+  // in place until the user explicitly confirms it in Settings → Wallets (peek/claim helpers below).
+  return { uri: '', remember: false }
+}
+
+/**
+ * Reads a wallet URI saved while signed out (unscoped legacy key) WITHOUT claiming it.
+ * The UI must ask the user before `claimUnscopedLegacyWalletUri` moves it under an account.
+ */
+export function peekUnscopedLegacyWalletUri(kind: 'nwc' | 'swc'): { uri: string; remember: boolean } | null {
+  const baseKey = kind === 'nwc' ? NWC_STORAGE_KEY : SWC_STORAGE_KEY
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const persisted = localStorage.getItem(baseKey)?.trim()
+      if (persisted) return { uri: persisted, remember: true }
+    }
+    if (typeof sessionStorage !== 'undefined') {
+      const session = sessionStorage.getItem(baseKey)?.trim()
+      if (session) return { uri: session, remember: false }
     }
   } catch {
     // ignore storage access errors
   }
-  return { uri: '', remember: false }
+  return null
 }
 
-function saveStoredUri(baseKey: string, uri: string, remember: boolean, pubkey?: string | null) {
+/** Removes the unscoped legacy wallet URI (user explicitly discarded it or claimed it). */
+export function clearUnscopedLegacyWalletUri(kind: 'nwc' | 'swc'): void {
+  const baseKey = kind === 'nwc' ? NWC_STORAGE_KEY : SWC_STORAGE_KEY
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.removeItem(baseKey)
+    if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(baseKey)
+  } catch {
+    // ignore
+  }
+}
+
+/** Moves an unscoped legacy wallet URI under the current account (after explicit user confirm). */
+export function claimUnscopedLegacyWalletUri(kind: 'nwc' | 'swc', pubkey: string): boolean {
+  const legacy = peekUnscopedLegacyWalletUri(kind)
+  if (!legacy) return false
+  const baseKey = kind === 'nwc' ? NWC_STORAGE_KEY : SWC_STORAGE_KEY
+  const ok = saveStoredUri(baseKey, legacy.uri, legacy.remember, pubkey)
+  if (ok) clearUnscopedLegacyWalletUri(kind)
+  return ok
+}
+
+function storageSet(storage: Storage | undefined, key: string, value: string): boolean {
+  if (!storage) return true
+  try {
+    storage.setItem(key, value)
+    return true
+  } catch {
+    return false
+  }
+}
+
+function storageRemove(storage: Storage | undefined, key: string): boolean {
+  if (!storage) return true
+  try {
+    storage.removeItem(key)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Persists a wallet URI and returns whether the operation fully succeeded.
+ * Audit run-2 batch E (lb12.save-stored-uri-partial-failure-failopen): the stale copy in the OTHER
+ * storage is removed FIRST and independently of the setItem, so a quota/private-mode failure can
+ * never leave a persistent (localStorage) secret copy behind while the UI says "session only".
+ */
+function saveStoredUri(baseKey: string, uri: string, remember: boolean, pubkey?: string | null): boolean {
   const clean = uri.trim()
   const scopedKey = scopedUriStorageKey(baseKey, pubkey)
+  const local = typeof localStorage !== 'undefined' ? localStorage : undefined
+  const session = typeof sessionStorage !== 'undefined' ? sessionStorage : undefined
+  if (!clean) {
+    const a = storageRemove(local, scopedKey)
+    const b = storageRemove(session, scopedKey)
+    return a && b
+  }
+  if (remember) {
+    const removed = storageRemove(session, scopedKey)
+    const written = storageSet(local, scopedKey, clean)
+    return removed && written
+  }
+  const removed = storageRemove(local, scopedKey)
+  const written = storageSet(session, scopedKey, clean)
+  return removed && written
+}
+
+/** Store-boundary NWC URI validation (mirrors parseNwcUri without importing nip57 — avoids a cycle). */
+function isValidNwcUriShape(raw: string): boolean {
+  const trimmed = raw.trim()
+  if (!trimmed.startsWith('nostr+walletconnect://')) return false
   try {
-    if (!clean) {
-      if (typeof localStorage !== 'undefined') localStorage.removeItem(scopedKey)
-      if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(scopedKey)
-      return
-    }
-    if (remember) {
-      if (typeof localStorage !== 'undefined') localStorage.setItem(scopedKey, clean)
-      if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(scopedKey)
-    } else {
-      if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(scopedKey, clean)
-      if (typeof localStorage !== 'undefined') localStorage.removeItem(scopedKey)
-    }
+    const url = new URL(trimmed.replace('nostr+walletconnect://', 'https://'))
+    if (!isValidHex64(url.hostname.toLowerCase())) return false
+    const secretHex = (url.searchParams.get('secret') || '').toLowerCase()
+    if (!isValidHex64(secretHex)) return false
+    return url.searchParams
+      .getAll('relay')
+      .some((r) => Boolean(sanitizePublicRelayUrl(r)))
   } catch {
-    // ignore quota/private-mode errors
+    return false
+  }
+}
+
+/** Store-boundary SWC URI validation: strict SWC parser (wss public relays only). */
+function isValidSwcUriShape(raw: string): boolean {
+  try {
+    parseSWCUri(raw)
+    return true
+  } catch {
+    return false
   }
 }
 
@@ -198,8 +287,8 @@ function loadStoredNwc(pubkey?: string | null): { nwcUri: string; remember: bool
   return { nwcUri: stored.uri, remember: stored.remember }
 }
 
-function saveStoredNwc(uri: string, remember: boolean, pubkey?: string | null) {
-  saveStoredUri(NWC_STORAGE_KEY, uri, remember, pubkey)
+function saveStoredNwc(uri: string, remember: boolean, pubkey?: string | null): boolean {
+  return saveStoredUri(NWC_STORAGE_KEY, uri, remember, pubkey)
 }
 
 /** Separate Scruple Wallet Connect (SWC) URI — lets Lightning NWC and Scruple L1 live side by side. */
@@ -208,8 +297,8 @@ function loadStoredSwc(pubkey?: string | null): { swcUri: string; remember: bool
   return { swcUri: stored.uri, remember: stored.remember }
 }
 
-function saveStoredSwc(uri: string, remember: boolean, pubkey?: string | null) {
-  saveStoredUri(SWC_STORAGE_KEY, uri, remember, pubkey)
+function saveStoredSwc(uri: string, remember: boolean, pubkey?: string | null): boolean {
+  return saveStoredUri(SWC_STORAGE_KEY, uri, remember, pubkey)
 }
 
 function loadAllAccountRelays(): Record<string, RelayEntry[]> {
@@ -595,9 +684,9 @@ export interface SettingsState {
   setNip85ProviderPubkey: (raw: string) => boolean
   setNip85RelayUrl: (raw: string) => boolean
   setNip85MinRank: (rank: number) => void
-  setNwcUri: (uri: string, remember?: boolean) => void
+  setNwcUri: (uri: string, remember?: boolean) => boolean
   setNwcRememberDevice: (remember: boolean) => void
-  setSwcUri: (uri: string, remember?: boolean) => void
+  setSwcUri: (uri: string, remember?: boolean) => boolean
   setSwcRememberDevice: (remember: boolean) => void
 
   getReadRelays: () => string[]
@@ -2118,9 +2207,12 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   },
   setNwcUri: (nwcUri, remember) => {
     const clean = nwcUri.trim()
+    // Audit run-2 batch E (lb12.setnwcuri-unvalidated-store-api): validate at the store boundary.
+    if (clean && !isValidNwcUriShape(clean)) return false
     const shouldRemember = remember !== undefined ? remember : get().nwcRememberDevice
-    saveStoredNwc(clean, shouldRemember, get().activeAccountPubkey)
+    const saved = saveStoredNwc(clean, shouldRemember, get().activeAccountPubkey)
     set({ nwcUri: clean, nwcRememberDevice: shouldRemember })
+    return saved
   },
   setNwcRememberDevice: (remember) => {
     const currentUri = get().nwcUri
@@ -2131,9 +2223,13 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   },
   setSwcUri: (swcUri, remember) => {
     const clean = swcUri.trim()
+    // Audit run-2 batch E: SWC URIs are validated with the strict SWC/SSRF parser (wss public
+    // relays only), not the lenient Lightning NWC parser.
+    if (clean && !isValidSwcUriShape(clean)) return false
     const shouldRemember = remember !== undefined ? remember : get().swcRememberDevice
-    saveStoredSwc(clean, shouldRemember, get().activeAccountPubkey)
+    const saved = saveStoredSwc(clean, shouldRemember, get().activeAccountPubkey)
     set({ swcUri: clean, swcRememberDevice: shouldRemember })
+    return saved
   },
   setSwcRememberDevice: (remember) => {
     const currentUri = get().swcUri
