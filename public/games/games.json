@@ -34,6 +34,17 @@
       "image": "media/mempool-drifter-cover.jpg"
     },
     {
+      "id": "zap-maze",
+      "title": "Zap Maze",
+      "category": "maze",
+      "categoryLabel": "Maze Chase",
+      "status": "live",
+      "url": "zap-maze/",
+      "nappletUrl": "https://napplets.firewisp.de/zap-maze/",
+      "nappAddress": "nostr:naddr1qvzqqqyf8gpzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqtxv6tjv4mkjums94axzupdd4sh5efddeshquqt3j3f0",
+      "image": "media/zap-maze-cover.jpg"
+    },
+    {
       "id": "relay-defenders",
       "title": "Relay Defenders",
       "category": "shooter",
@@ -101,6 +112,10 @@
     {
       "id": "shooter",
       "label": "Space Shooter"
+    },
+    {
+      "id": "maze",
+      "label": "Maze Chase"
     },
     {
       "id": "runner",
