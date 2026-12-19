@@ -239,18 +239,23 @@ describe('GHSA-7628-949c-vp9q Batch 1 security & privacy remediations', () => {
     const poll = parseZapPollEvent(pollEv)!
     const preimageBytes = new Uint8Array(32).fill(7)
     const paymentHash = bytesToHex(sha256(preimageBytes))
-    const descJson = JSON.stringify({
-      kind: 9734,
-      pubkey: signer.pubkey,
-      created_at: 1_750_000_001,
-      tags: [
-        ['amount', '21000'],
-        ['p', authorPk],
-        ['e', pollEv.id],
-        ['poll_option', '0'],
-      ],
-      content: '',
-    })
+    // Batch D: the inner kind:9734 zap request must be a validly signed event (verifyEvent).
+    const descJson = JSON.stringify(
+      finalizeEvent(
+        {
+          kind: 9734,
+          created_at: 1_750_000_001,
+          tags: [
+            ['amount', '21000'],
+            ['p', authorPk],
+            ['e', pollEv.id],
+            ['poll_option', '0'],
+          ],
+          content: '',
+        },
+        senderSk,
+      ),
+    )
     const descHash = bytesToHex(sha256(new TextEncoder().encode(descJson)))
     const goodInvoice = encodeBolt11ForTests({
       amountMsats: 21_000,
@@ -343,19 +348,21 @@ describe('GHSA-7628-949c-vp9q Batch 1 security & privacy remediations', () => {
     const providerSk = generateSecretKey()
     const providerPk = getPublicKey(providerSk)
     const rogueSk = generateSecretKey()
-    const zapReq = JSON.stringify({
-      id: '1'.repeat(64),
-      pubkey: getPublicKey(generateSecretKey()),
-      created_at: 1_750_000_000,
-      kind: 9734,
-      tags: [
-        ['relays', 'wss://relay.example'],
-        ['amount', '21000'],
-        ['p', recipientPk],
-      ],
-      content: '',
-      sig: '2'.repeat(128),
-    })
+    // Batch D: signed inner kind:9734 zap request (verifyEvent required).
+    const zapReqEvent = finalizeEvent(
+      {
+        kind: 9734,
+        created_at: 1_750_000_000,
+        tags: [
+          ['relays', 'wss://relay.example'],
+          ['amount', '21000'],
+          ['p', recipientPk],
+        ],
+        content: '',
+      },
+      generateSecretKey(),
+    )
+    const zapReq = JSON.stringify(zapReqEvent)
     const goodHash = bytesToHex(sha256(new TextEncoder().encode(zapReq)))
     const mkReceipt = (bolt11: string, sk: Uint8Array) =>
       finalizeEvent(

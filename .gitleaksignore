@@ -5,7 +5,7 @@ src/lib/__tests__/scrapOptimistic.test.ts:generic-api-key:11
 src/lib/store/useTranslationSettingsStore.ts:generic-api-key:15
 src/lib/store/useScrapStore.ts:generic-api-key:19
 src/lib/store/useAuthStore.ts:generic-api-key:45
-src/lib/store/useNostrStore.ts:generic-api-key:477
+src/lib/store/useNostrStore.ts:generic-api-key:478
 src/lib/store/useSettingsStore.ts:generic-api-key:50
 public/napplets/play/__kehto/browser-host.js:generic-api-key:38533
 dist/napplets/play/__kehto/browser-host.js:generic-api-key:38533

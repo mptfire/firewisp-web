@@ -43,23 +43,31 @@ function makeSignedEvent(
 
 function signStreamZap(
   skRelay: Uint8Array,
-  senderPk: string,
+  senderSk: Uint8Array,
   hostPk: string,
   activityEventId: string,
   sats: number,
   comment: string,
   createdAt = 1_700_000_200,
 ): Event {
+  const senderPk = getPublicKey(senderSk)
   const amountMsats = sats * 1000
-  const descJson = JSON.stringify({
-    pubkey: senderPk,
-    content: comment,
-    tags: [
-      ['amount', String(amountMsats)],
-      ['p', hostPk],
-      ['e', activityEventId],
-    ],
-  })
+  // Batch D: the inner kind:9734 zap request is a signed event (verifyEvent required).
+  const descJson = JSON.stringify(
+    finalizeEvent(
+      {
+        kind: 9734,
+        created_at: createdAt,
+        content: comment,
+        tags: [
+          ['amount', String(amountMsats)],
+          ['p', hostPk],
+          ['e', activityEventId],
+        ],
+      },
+      senderSk,
+    ),
+  )
   const descHash = bytesToHex(sha256(new TextEncoder().encode(descJson)))
   return finalizeEvent(
     {
@@ -204,7 +212,8 @@ describe('Live Stream chat comment zaps & mini-player chat parity', () => {
     const skHost = generateSecretKey()
     const hostPk = getPublicKey(skHost)
     const skRelay = generateSecretKey()
-    const senderPk = getPublicKey(generateSecretKey())
+    const senderSk = generateSecretKey()
+    const senderPk = getPublicKey(senderSk)
     const aTag = `30311:${hostPk}:stream-1`
 
     // Seed 260 focused chat messages and verify openMiniPlayer keeps MAX_MINI_CHAT_MESSAGES (250)
@@ -270,7 +279,7 @@ describe('Live Stream chat comment zaps & mini-player chat parity', () => {
       )
       expect(zapEventSub).toBeDefined()
 
-      const zapEv = signStreamZap(skRelay, senderPk, hostPk, activityEv.id, 420, 'mini zap works')
+      const zapEv = signStreamZap(skRelay, senderSk, hostPk, activityEv.id, 420, 'mini zap works')
       zapEventSub!.onevent(zapEv)
 
       const miniMsgs = useLiveStore.getState().miniChatByATag[aTag] || []

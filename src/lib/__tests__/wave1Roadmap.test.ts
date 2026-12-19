@@ -105,19 +105,27 @@ describe('Wave 1 roadmap features', () => {
 
   it('extracts blockheight from kind-9735 description tags and propagates across live/profile zaps', () => {
     const relaySk = generateSecretKey()
-    const senderPk = getPublicKey(generateSecretKey())
+    const senderSk = generateSecretKey()
+    const senderPk = getPublicKey(senderSk)
     const recipientPk = getPublicKey(generateSecretKey())
     const now = Math.floor(Date.now() / 1000)
 
-    const validDesc = JSON.stringify({
-      pubkey: senderPk,
-      content: 'stacking blocks',
-      tags: [
-        ['amount', '21000'],
-        ['p', recipientPk],
-        ['blockheight', '978241'],
-      ],
-    })
+    // Batch D: inner kind:9734 zap request must be a validly signed event (verifyEvent required).
+    const validDesc = JSON.stringify(
+      finalizeEvent(
+        {
+          kind: 9734,
+          created_at: now - 31,
+          content: 'stacking blocks',
+          tags: [
+            ['amount', '21000'],
+            ['p', recipientPk],
+            ['blockheight', '978241'],
+          ],
+        },
+        senderSk,
+      ),
+    )
     const validZap = finalizeEvent(
       {
         kind: 9735,

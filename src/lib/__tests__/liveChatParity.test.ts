@@ -25,7 +25,7 @@ import { useSettingsStore } from '../store/useSettingsStore'
 
 function signZap(
   skRelay: Uint8Array,
-  senderPk: string,
+  senderSk: Uint8Array,
   hostPk: string,
   aTag: string,
   sats: number,
@@ -33,16 +33,24 @@ function signZap(
   createdAt = 1_700_000_000,
   overrideDescAmountMsats?: number,
 ): Event {
+  const senderPk = getPublicKey(senderSk)
   const amountMsats = overrideDescAmountMsats ?? sats * 1000
-  const descJson = JSON.stringify({
-    pubkey: senderPk,
-    content: comment,
-    tags: [
-      ['amount', String(amountMsats)],
-      ['p', hostPk],
-      ['a', aTag],
-    ],
-  })
+  // Batch D: the inner kind:9734 zap request is a signed event (verifyEvent required).
+  const descJson = JSON.stringify(
+    finalizeEvent(
+      {
+        kind: 9734,
+        created_at: createdAt,
+        content: comment,
+        tags: [
+          ['amount', String(amountMsats)],
+          ['p', hostPk],
+          ['a', aTag],
+        ],
+      },
+      senderSk,
+    ),
+  )
   const descHash = bytesToHex(sha256(new TextEncoder().encode(descJson)))
   return finalizeEvent(
     {
@@ -79,7 +87,8 @@ describe('live stream zap ingestion and relay capacity', () => {
   it('ingestLiveZapEvents appends verified stream zaps to focused + mini chat, dedupes duplicates, and drops mismatched amounts', () => {
     const skRelay = generateSecretKey()
     const hostPk = getPublicKey(generateSecretKey())
-    const senderPk = getPublicKey(generateSecretKey())
+    const senderSk = generateSecretKey()
+    const senderPk = getPublicKey(senderSk)
     const aTag = `30311:${hostPk}:stream-1`
 
     useLiveStore.setState({
@@ -96,8 +105,8 @@ describe('live stream zap ingestion and relay capacity', () => {
       ],
     })
 
-    const validZap = signZap(skRelay, senderPk, hostPk, aTag, 21, 'gamestr', 2_000)
-    const bogusZap = signZap(skRelay, senderPk, hostPk, aTag, 21, 'tampered', 2_100, 9_999_000)
+    const validZap = signZap(skRelay, senderSk, hostPk, aTag, 21, 'gamestr', 2_000)
+    const bogusZap = signZap(skRelay, senderSk, hostPk, aTag, 21, 'tampered', 2_100, 9_999_000)
 
     useLiveStore.getState().ingestLiveZapEvents(aTag, [validZap, bogusZap, validZap])
 
@@ -312,7 +321,8 @@ describe('live chat mute handling, Top Zappers filtering, and dynamic #e zap syn
 
     const relaySk = generateSecretKey()
     const hostPk = getPublicKey(generateSecretKey())
-    const senderPk = getPublicKey(generateSecretKey())
+    const senderSk2 = generateSecretKey()
+    const senderPk = getPublicKey(senderSk2)
     const dTag = 'cold-load-stream'
     const aTag = `30311:${hostPk}:${dTag}`
     const evId1 = '1'.repeat(64)
@@ -347,7 +357,7 @@ describe('live chat mute handling, Top Zappers filtering, and dynamic #e zap syn
     expect(subCalls[2].filter).toMatchObject({ kinds: [9735], '#e': [evId1] })
 
     // Verify receipts arriving via dynamic #e sub ingest into streamZapTotal + chat
-    const zap1 = signZap(relaySk, senderPk, hostPk, aTag, 42, 'late #e zap', 2_500)
+    const zap1 = signZap(relaySk, senderSk2, hostPk, aTag, 42, 'late #e zap', 2_500)
     subCalls[2].onEvent?.(zap1)
     expect(useLiveStore.getState().streamZapTotal).toBe(42)
 
@@ -387,7 +397,8 @@ describe('live chat mute handling, Top Zappers filtering, and dynamic #e zap syn
   it('ingestLiveZapEvents retains muted-sender zaps in raw chat state for UI toggle/unmute recovery while still dropping deleted events', () => {
     const skRelay = generateSecretKey()
     const hostPk = getPublicKey(generateSecretKey())
-    const mutedSenderPk = getPublicKey(generateSecretKey())
+    const mutedSenderSk = generateSecretKey()
+    const mutedSenderPk = getPublicKey(mutedSenderSk)
     const aTag = `30311:${hostPk}:stream-mute`
 
     useSettingsStore.setState({ mutedPubkeys: [mutedSenderPk] })
@@ -400,8 +411,8 @@ describe('live chat mute handling, Top Zappers filtering, and dynamic #e zap syn
       miniChatByATag: {},
     })
 
-    const mutedZap = signZap(skRelay, mutedSenderPk, hostPk, aTag, 50, 'hello', 3_000)
-    const deletedZap = signZap(skRelay, mutedSenderPk, hostPk, aTag, 25, 'deleted', 3_100)
+    const mutedZap = signZap(skRelay, mutedSenderSk, hostPk, aTag, 50, 'hello', 3_000)
+    const deletedZap = signZap(skRelay, mutedSenderSk, hostPk, aTag, 25, 'deleted', 3_100)
     useNostrStore.setState({ confirmedDeletedIds: { [deletedZap.id]: true } })
 
     useLiveStore.getState().ingestLiveZapEvents(aTag, [mutedZap, deletedZap])
@@ -660,10 +671,10 @@ describe('Live chat & note #fragment media parsing', () => {
 
     // Isolated zap chat streams stay keyed per stream
     const skRelay = generateSecretKey()
-    const pk1 = getPublicKey(generateSecretKey())
-    const pk2 = getPublicKey(generateSecretKey())
-    store.ingestLiveZapEvents(s2.aTag, [signZap(skRelay, pk1, '2'.repeat(64), s2.aTag, 100, 'for s2', 4_000)])
-    store.ingestLiveZapEvents(s3.aTag, [signZap(skRelay, pk2, '3'.repeat(64), s3.aTag, 250, 'for s3', 4_100)])
+    const sk1 = generateSecretKey()
+    const sk2 = generateSecretKey()
+    store.ingestLiveZapEvents(s2.aTag, [signZap(skRelay, sk1, '2'.repeat(64), s2.aTag, 100, 'for s2', 4_000)])
+    store.ingestLiveZapEvents(s3.aTag, [signZap(skRelay, sk2, '3'.repeat(64), s3.aTag, 250, 'for s3', 4_100)])
     expect(useLiveStore.getState().miniChatByATag[s2.aTag]?.map((m) => m.content)).toEqual(['for s2'])
     expect(useLiveStore.getState().miniChatByATag[s3.aTag]?.map((m) => m.content)).toEqual(['for s3'])
 

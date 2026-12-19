@@ -42,6 +42,29 @@ import {
 } from '../blockClock'
 
 export const MAX_FOCUSED_CHAT_MESSAGES = 1500
+
+/**
+ * Persistent seen-zap-id set for stream zap TOTALS (audit run-2 lab8.ingest-dedupe-window-capped-chat,
+ * needs_validation → fixture-validated 2026-12-19). Freshness must NOT be derived from the capped
+ * 1500-message chat array: the #e kind:9735 subscription has no `since`, so on reconnect replay an
+ * old zap whose message fell out of the cap would be double-counted into streamZapTotal/streamZappers.
+ * Bounded FIFO (5000 entries) keyed `${aTag}:${eventId}`.
+ */
+const STREAM_ZAP_SEEN_MAX = 5000
+const streamZapTotalsSeen = new Set<string>()
+export function clearStreamZapTotalsSeenForTests(): void {
+  streamZapTotalsSeen.clear()
+}
+function markStreamZapTotalSeen(aTag: string, eventId: string): boolean {
+  const key = `${aTag}:${eventId}`
+  if (streamZapTotalsSeen.has(key)) return false
+  streamZapTotalsSeen.add(key)
+  if (streamZapTotalsSeen.size > STREAM_ZAP_SEEN_MAX) {
+    const first = streamZapTotalsSeen.values().next().value
+    if (first !== undefined) streamZapTotalsSeen.delete(first)
+  }
+  return true
+}
 export const MAX_MINI_CHAT_MESSAGES = 250
 export const MAX_MINI_PLAYERS = 2
 export type LiveAudioOwner = 'main' | string
@@ -1349,7 +1372,8 @@ export const useLiveStore = create<LiveState>((set, get) => ({
                 const zapKey = `zap-${ev.id}`
                 if (seenIds.has(zapKey)) continue
                 seenIds.add(zapKey)
-                const info = parseZapReceiptInfo(ev)
+                // Batch D: bind the receipt to this stream's host pubkey (expected recipient).
+                const info = parseZapReceiptInfo(ev, { expectedRecipientPubkey: cleanHost })
                 if (info.sats <= 0) continue
                 queueProfile(info.senderPubkey)
                 zapEvents.push({
@@ -1493,6 +1517,11 @@ export const useLiveStore = create<LiveState>((set, get) => ({
     const state = get()
     const aTag = state.focusedChatATag
     if (!aTag || state.loadingOlderChat || state.noMoreOlderChat) return
+    const olderATagParts = aTag.split(':')
+    const olderHostPubkey =
+      olderATagParts.length >= 3 && isValidHex64(olderATagParts[1])
+        ? olderATagParts[1].toLowerCase()
+        : undefined
     const current = state.currentChatMessages
     if (current.length === 0) return
     if (current.length >= MAX_FOCUSED_CHAT_MESSAGES) {
@@ -1564,7 +1593,11 @@ export const useLiveStore = create<LiveState>((set, get) => ({
           })
         } else if (ev.kind === 9735) {
           const zapKey = `zap-${ev.id}`
-          const info = parseZapReceiptInfo(ev)
+          // Batch D: bind the receipt to the focused stream's host pubkey (derived from the a-tag).
+          const info = parseZapReceiptInfo(
+            ev,
+            olderHostPubkey ? { expectedRecipientPubkey: olderHostPubkey } : undefined,
+          )
           if (info.sats <= 0) continue
           senderPks.add(info.senderPubkey)
           olderZaps.push({
@@ -1753,7 +1786,11 @@ export const useLiveStore = create<LiveState>((set, get) => ({
           const zapKey = `zap-${ev.id}`
           if (seenIds.has(zapKey)) continue
           seenIds.add(zapKey)
-          const info = parseZapReceiptInfo(ev)
+          // Batch D: bind the receipt to the mini-chat's host pubkey.
+          const info = parseZapReceiptInfo(
+            ev,
+            isValidHex64(hostPubkey) ? { expectedRecipientPubkey: hostPubkey.toLowerCase() } : undefined,
+          )
           if (info.sats <= 0) continue
           queueProfile(info.senderPubkey)
           added.push({
@@ -2131,7 +2168,11 @@ export const useLiveStore = create<LiveState>((set, get) => ({
 
       if (s.focusedChatATag === aTag) {
         const existingSet = new Set(s.currentChatMessages.map((m) => m.id))
-        const fresh = parsedZaps.filter((z) => !existingSet.has(z.id))
+        // Freshness for TOTALS comes from the persistent seen-set (not the capped chat array);
+        // `existingSet` still prevents duplicate chat messages.
+        const fresh = parsedZaps.filter(
+          (z) => !existingSet.has(z.id) && markStreamZapTotalSeen(aTag, z.id),
+        )
         if (fresh.length > 0) {
           next.currentChatMessages = [...s.currentChatMessages, ...fresh.map((f) => f.msg)]
             .sort((a, b) => a.createdAt - b.createdAt)

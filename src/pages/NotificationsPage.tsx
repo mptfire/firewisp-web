@@ -79,7 +79,9 @@ export function NotificationsPage() {
       const ev = events[id]
       if (!ev || isEventDeleted(ev) || isEventMuted(ev)) return false
       const actorPk =
-        ev.kind === 9735 ? parseZapReceiptInfo(ev).senderPubkey.toLowerCase() : ev.pubkey.toLowerCase()
+        ev.kind === 9735
+          ? parseZapReceiptInfo(ev, pubkey ? { expectedRecipientPubkey: pubkey } : undefined).senderPubkey.toLowerCase()
+          : ev.pubkey.toLowerCase()
       if (allMutedPks.includes(actorPk)) return false
       if (ev.kind === 1 || ev.kind === 1111) {
         const refs = extractReplyRefs(ev)
@@ -257,10 +259,13 @@ export function NotificationsPage() {
           if (!ev) return null
           // Defensive: invalid/unsettled receipts are dropped at ingest; skip any stragglers.
           if (ev.kind === 9735) {
-            const zi = parseZapReceiptInfo(ev)
+            const zi = parseZapReceiptInfo(ev, pubkey ? { expectedRecipientPubkey: pubkey } : undefined)
             if (!zi.sats || zi.sats <= 0) return null
           }
-          const zapInfo = ev.kind === 9735 ? parseZapReceiptInfo(ev) : null
+          const zapInfo =
+            ev.kind === 9735
+              ? parseZapReceiptInfo(ev, pubkey ? { expectedRecipientPubkey: pubkey } : undefined)
+              : null
           const actorPubkey = zapInfo ? zapInfo.senderPubkey : ev.pubkey
           const p = profiles[actorPubkey]
           const name = p?.display_name || p?.name || `${actorPubkey.slice(0, 10)}…`

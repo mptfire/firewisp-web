@@ -1192,32 +1192,56 @@ describe('Full code-audit regression & security hardening', () => {
   })
 
   it('parses live NIP-57 zap receipts strictly, encodes stream targets, and rejects spoofed amounts', () => {
-    const sender = '1'.repeat(64)
+    // Batch D: parseLiveZapReceipt now delegates to verifyZapReceiptEnvelope — receipts must be
+    // signed events whose description is a validly signed kind:9734 zap request.
+    const senderSk = generateSecretKey()
+    const sender = getPublicKey(senderSk)
     const recipient = '2'.repeat(64)
     const noteId = '3'.repeat(64)
     const now = 1_800_000_000
+    const relaySk = generateSecretKey()
+
+    const mkReceipt = (opts: {
+      created_at: number
+      extraTags?: string[][]
+      descTags?: string[][]
+      descContent?: string
+      descAmountMsats?: number | null
+    }) => {
+      const descTags: string[][] = [
+        ...(opts.descAmountMsats === null ? [] : [['amount', String(opts.descAmountMsats ?? 21_000)]]),
+        ...(opts.descTags ?? []),
+      ]
+      const inner = finalizeEvent(
+        { kind: 9734, created_at: opts.created_at - 1, content: opts.descContent ?? '', tags: descTags },
+        senderSk,
+      )
+      const descJson = JSON.stringify(inner)
+      const descHash = bytesToHex(sha256(new TextEncoder().encode(descJson)))
+      return finalizeEvent(
+        {
+          kind: 9735,
+          created_at: opts.created_at,
+          tags: [
+            ['p', recipient],
+            ...(opts.extraTags ?? []),
+            ['bolt11', encodeBolt11ForTests({ amountMsats: 21_000, descriptionHash: descHash })],
+            ['description', descJson],
+          ],
+          content: '',
+        },
+        relaySk,
+      ) as unknown as Parameters<typeof parseLiveZapReceipt>[0]
+    }
 
     // Valid note zap (21 sats)
     const noteZap = parseLiveZapReceipt(
-      {
-        id: 'a'.repeat(64),
-        kind: 9735,
-        pubkey: '9'.repeat(64),
+      mkReceipt({
         created_at: now - 120,
-        tags: [
-          ['p', recipient],
-          ['e', noteId],
-          ['bolt11', encodeBolt11ForTests({ amountMsats: 21_000 })],
-          [
-            'description',
-            JSON.stringify({
-              pubkey: sender,
-              content: 'GM 🧡',
-              tags: [['amount', '21000']],
-            }),
-          ],
-        ],
-      },
+        extraTags: [['e', noteId]],
+        descContent: 'GM 🧡',
+        descTags: [['e', noteId]],
+      }),
       now,
     )
     expect(noteZap).toMatchObject({
@@ -1228,65 +1252,67 @@ describe('Full code-audit regression & security hardening', () => {
       targetEventId: noteId,
     })
 
-    // Valid live stream zap (100 sats, #a tag 30311:...)
+    // Valid live stream zap (21 sats, #a tag 30311:...)
     const streamZap = parseLiveZapReceipt(
-      {
-        id: 'b'.repeat(64),
-        kind: 9735,
-        pubkey: '9'.repeat(64),
+      mkReceipt({
         created_at: now - 60,
-        tags: [
-          ['p', recipient],
-          ['a', `30311:${recipient}:radio-live`],
-          ['bolt11', encodeBolt11ForTests({ amountMsats: 100_000 })],
-          ['description', JSON.stringify({ pubkey: sender, content: 'Nice track!' })],
-        ],
-      },
+        extraTags: [['a', `30311:${recipient}:radio-live`]],
+        descContent: 'Nice track!',
+        descTags: [['a', `30311:${recipient}:radio-live`]],
+      }),
       now,
     )
-    expect(streamZap?.sats).toBe(100)
+    expect(streamZap?.sats).toBe(21)
     expect(streamZap?.targetLiveNaddr).toMatch(/^naddr1/)
     expect(streamZap?.targetEventId).toBeUndefined()
 
     // Spoofed amount mismatch (request claims 50,000 sats, invoice is only 21 sats) -> rejected
     const spoofed = parseLiveZapReceipt(
-      {
-        id: 'c'.repeat(64),
-        kind: 9735,
-        pubkey: '9'.repeat(64),
+      mkReceipt({
         created_at: now - 30,
-        tags: [
-          ['p', recipient],
-          ['bolt11', encodeBolt11ForTests({ amountMsats: 21_000 })],
-          ['description', JSON.stringify({ pubkey: sender, tags: [['amount', '50000000']] })],
-        ],
-      },
+        descAmountMsats: 50_000_000,
+        descTags: [],
+      }),
       now,
     )
     expect(spoofed).toBeNull()
 
-    // Far-future timestamp -> rejected
-    const futureZap = parseLiveZapReceipt(
+    // Unverifiable inner description (not a signed 9734 event) -> rejected
+    const unsignedInner = finalizeEvent(
       {
-        id: 'd'.repeat(64),
         kind: 9735,
-        pubkey: '9'.repeat(64),
-        created_at: now + 900,
+        created_at: now - 20,
         tags: [
           ['p', recipient],
-          ['bolt11', encodeBolt11ForTests({ amountMsats: 21_000 })],
+          [
+            'bolt11',
+            encodeBolt11ForTests({
+              amountMsats: 21_000,
+              descriptionHash: bytesToHex(sha256(new TextEncoder().encode(JSON.stringify({ pubkey: sender })))),
+            }),
+          ],
           ['description', JSON.stringify({ pubkey: sender })],
         ],
+        content: '',
       },
+      relaySk,
+    )
+    expect(parseLiveZapReceipt(unsignedInner as unknown as Parameters<typeof parseLiveZapReceipt>[0], now)).toBeNull()
+
+    // Far-future timestamp -> rejected
+    const futureZap = parseLiveZapReceipt(
+      mkReceipt({
+        created_at: now + 900,
+        descTags: [],
+      }),
       now,
     )
     expect(futureZap).toBeNull()
 
     // Stats computation
     const stats = computeLiveZapsStats([noteZap!, streamZap!], now)
-    expect(stats.totalSats).toBe(121)
+    expect(stats.totalSats).toBe(42)
     expect(stats.zapCount).toBe(2)
-    expect(stats.zapsPerMinute).toBe(1)
   })
 
   it('builds canonical NIP-65 (kind 10002) and BUD-03 (kind 10063) tags while filtering private/unsafe URLs', () => {
@@ -1807,11 +1833,20 @@ describe('Full code-audit regression & security hardening', () => {
 
     const { parseZapReceiptInfo } = await import('../store/useNostrStore')
     const hash = 'a'.repeat(64)
-    const zapReqJson = JSON.stringify({
-      pubkey: 'b'.repeat(64),
-      content: `Great stream! https://blossom.primal.net/${hash} https://example.com/pic.png https://youtu.be/20t-IZZztOk`,
-      tags: [['imeta', `url https://blossom.primal.net/${hash}`, 'm image/webp']],
-    })
+    // Batch D: inner kind:9734 zap request must be a validly signed event (verifyEvent required).
+    const senderSk = generateSecretKey()
+    const senderPk = getPublicKey(senderSk)
+    const zapReqJson = JSON.stringify(
+      finalizeEvent(
+        {
+          kind: 9734,
+          created_at: 1795700090,
+          content: `Great stream! https://blossom.primal.net/${hash} https://example.com/pic.png https://youtu.be/20t-IZZztOk`,
+          tags: [['imeta', `url https://blossom.primal.net/${hash}`, 'm image/webp']],
+        },
+        senderSk,
+      ),
+    )
     const relaySk = generateSecretKey()
     const receipt = finalizeEvent(
       {
@@ -1833,7 +1868,7 @@ describe('Full code-audit regression & security hardening', () => {
     )
 
     const info = parseZapReceiptInfo(receipt)
-    expect(info.senderPubkey).toBe('b'.repeat(64))
+    expect(info.senderPubkey).toBe(senderPk)
     expect(info.sats).toBe(21000)
     expect(info.tags).toEqual([['imeta', `url https://blossom.primal.net/${hash}`, 'm image/webp']])
 

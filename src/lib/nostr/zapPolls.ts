@@ -197,10 +197,10 @@ export function tallyZapPollVotes(
 
     if (!verified.targetEventId || verified.targetEventId !== poll.eventId) continue
 
-    const outerOption = ev.tags
-      .find((t) => t[0] === 'poll_option' && typeof t[1] === 'string')?.[1]
-      ?.trim()
-    const optionId = verified.pollOption ?? outerOption
+    // Batch D (audit run-2 lb8.poll-option-outer-tag-fallback): the vote option must come from the
+    // signed zap request inside the verified description. An unbound outer receipt poll_option tag
+    // is attacker-controllable and is no longer accepted as a fallback.
+    const optionId = verified.pollOption
     if (!optionId || !optionSet.has(optionId)) continue
 
     if (poll.valueMinimum !== null && verified.sats < poll.valueMinimum) continue

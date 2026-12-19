@@ -229,7 +229,10 @@ export function Layout({ children }: { children: ReactNode }) {
       if (readNotificationIds[id]) continue
       if (isEventDeleted(ev) || isEventMuted(ev)) continue
       if (ev.kind === 9735) {
-        const actorPk = parseZapReceiptInfo(ev).senderPubkey.toLowerCase()
+        const actorPk = parseZapReceiptInfo(
+          ev,
+          pubkey ? { expectedRecipientPubkey: pubkey } : undefined,
+        ).senderPubkey.toLowerCase()
         if (allMutedPks.includes(actorPk)) continue
       } else if (
         spamFilterEnabled &&

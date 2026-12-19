@@ -17,7 +17,7 @@ import { useSettingsStore } from '../store/useSettingsStore'
 
 function makeZapReceipt(params: {
   relaySk: Uint8Array
-  senderPk: string
+  senderSk: Uint8Array
   recipientPk: string
   pollEventId: string
   optionId: string
@@ -27,6 +27,7 @@ function makeZapReceipt(params: {
   descTagsExtra?: string[][]
   outerPollOption?: boolean
 }) {
+  const senderPk = getPublicKey(params.senderSk)
   const descTags: string[][] = [
     ['amount', String(params.descAmountMsats)],
     ['p', params.recipientPk],
@@ -34,17 +35,22 @@ function makeZapReceipt(params: {
     ...(params.outerPollOption ? [] : [['poll_option', params.optionId]]),
     ...(params.descTagsExtra ?? []),
   ]
-  const descJson = JSON.stringify({
-    kind: 9734,
-    pubkey: params.senderPk,
-    created_at: params.createdAt - 1,
-    content: '',
-    tags: descTags,
-  })
+  // Batch D: inner kind:9734 zap request must be a validly signed event (verifyEvent required).
+  const descJson = JSON.stringify(
+    finalizeEvent(
+      {
+        kind: 9734,
+        created_at: params.createdAt - 1,
+        content: '',
+        tags: descTags,
+      },
+      params.senderSk,
+    ),
+  )
   const descHash = bytesToHex(sha256(new TextEncoder().encode(descJson)))
   const tags: string[][] = [
     ['p', params.recipientPk],
-    ['P', params.senderPk],
+    ['P', senderPk],
     ['e', params.pollEventId],
     ['bolt11', encodeBolt11ForTests({ amountMsats: params.amountMsats, descriptionHash: descHash })],
     ...(params.outerPollOption ? [['poll_option', params.optionId]] : []),
@@ -198,9 +204,12 @@ describe('NIP-69 Zap Polls (kind 6969)', () => {
     const authorSk = generateSecretKey()
     const recipientPk = getPublicKey(authorSk)
     const lnurlRelaySk = generateSecretKey()
-    const voter1Pk = getPublicKey(generateSecretKey())
-    const voter2Pk = getPublicKey(generateSecretKey())
-    const voter3Pk = getPublicKey(generateSecretKey())
+    const voter1Sk = generateSecretKey()
+    const voter1Pk = getPublicKey(voter1Sk)
+    const voter2Sk = generateSecretKey()
+    const voter2Pk = getPublicKey(voter2Sk)
+    const voter3Sk = generateSecretKey()
+    const voter3Pk = getPublicKey(voter3Sk)
     const now = 1_750_000_000
 
     const pollEvent = finalizeEvent(
@@ -223,7 +232,7 @@ describe('NIP-69 Zap Polls (kind 6969)', () => {
     // Valid 21 sat vote from voter1 on option 0
     const valid1 = makeZapReceipt({
       relaySk: lnurlRelaySk,
-      senderPk: voter1Pk,
+      senderSk: voter1Sk,
       recipientPk,
       pollEventId: pollEvent.id,
       optionId: '0',
@@ -232,16 +241,30 @@ describe('NIP-69 Zap Polls (kind 6969)', () => {
       createdAt: now + 100,
     })
 
-    // Valid 100 sat vote from voter2 on option 1 (poll_option on outer tag fallback)
+    // Valid 100 sat vote from voter2 on option 1
     const valid2 = makeZapReceipt({
       relaySk: lnurlRelaySk,
-      senderPk: voter2Pk,
+      senderSk: voter2Sk,
       recipientPk,
       pollEventId: pollEvent.id,
       optionId: '1',
       amountMsats: 100_000,
       descAmountMsats: 100_000,
       createdAt: now + 200,
+    })
+
+    // Batch D (lb8.poll-option-outer-tag-fallback): a receipt whose ONLY poll_option is the
+    // unbound outer tag (absent from the signed zap request) must NOT be counted.
+    const outerOnlyVoterSk = generateSecretKey()
+    const outerOnly = makeZapReceipt({
+      relaySk: lnurlRelaySk,
+      senderSk: outerOnlyVoterSk,
+      recipientPk,
+      pollEventId: pollEvent.id,
+      optionId: '1',
+      amountMsats: 42_000,
+      descAmountMsats: 42_000,
+      createdAt: now + 210,
       outerPollOption: true,
     })
 
@@ -250,7 +273,7 @@ describe('NIP-69 Zap Polls (kind 6969)', () => {
       JSON.stringify(
         makeZapReceipt({
           relaySk: lnurlRelaySk,
-          senderPk: voter3Pk,
+          senderSk: voter3Sk,
           recipientPk,
           pollEventId: pollEvent.id,
           optionId: '1',
@@ -268,7 +291,7 @@ describe('NIP-69 Zap Polls (kind 6969)', () => {
     // Spoofed amount mismatch between bolt11 (21 sats) and description (500 sats)
     const spoofedAmount = makeZapReceipt({
       relaySk: lnurlRelaySk,
-      senderPk: voter3Pk,
+      senderSk: voter3Sk,
       recipientPk,
       pollEventId: pollEvent.id,
       optionId: '1',
@@ -280,7 +303,7 @@ describe('NIP-69 Zap Polls (kind 6969)', () => {
     // Below minimum (5 sats < 21 sats)
     const belowMin = makeZapReceipt({
       relaySk: lnurlRelaySk,
-      senderPk: voter3Pk,
+      senderSk: voter3Sk,
       recipientPk,
       pollEventId: pollEvent.id,
       optionId: '0',
@@ -292,7 +315,7 @@ describe('NIP-69 Zap Polls (kind 6969)', () => {
     // Above maximum (1000 sats > 500 sats)
     const aboveMax = makeZapReceipt({
       relaySk: lnurlRelaySk,
-      senderPk: voter3Pk,
+      senderSk: voter3Sk,
       recipientPk,
       pollEventId: pollEvent.id,
       optionId: '0',
@@ -304,7 +327,7 @@ describe('NIP-69 Zap Polls (kind 6969)', () => {
     // Cast after closed_at
     const afterClose = makeZapReceipt({
       relaySk: lnurlRelaySk,
-      senderPk: voter3Pk,
+      senderSk: voter3Sk,
       recipientPk,
       pollEventId: pollEvent.id,
       optionId: '1',
@@ -315,7 +338,7 @@ describe('NIP-69 Zap Polls (kind 6969)', () => {
 
     const tally = tallyZapPollVotes(
       poll,
-      [valid1, valid1, valid2, tampered, spoofedAmount, belowMin, aboveMax, afterClose],
+      [valid1, valid1, valid2, outerOnly, tampered, spoofedAmount, belowMin, aboveMax, afterClose],
       voter1Pk,
     )
 
@@ -346,7 +369,8 @@ describe('NIP-69 Zap Polls (kind 6969)', () => {
     const authorSk = generateSecretKey()
     const recipientPk = getPublicKey(authorSk)
     const relaySk = generateSecretKey()
-    const voter1Pk = getPublicKey(generateSecretKey())
+    const voter1Sk = generateSecretKey()
+    const voter1Pk = getPublicKey(voter1Sk)
     const now = 1_750_000_000
 
     const singleEvent = finalizeEvent(
@@ -367,7 +391,7 @@ describe('NIP-69 Zap Polls (kind 6969)', () => {
     // voter1 votes 100 sats for A, then switches to B with 21 sats + tops up B with 100 sats
     const vA = makeZapReceipt({
       relaySk,
-      senderPk: voter1Pk,
+      senderSk: voter1Sk,
       recipientPk,
       pollEventId: singleEvent.id,
       optionId: '0',
@@ -377,7 +401,7 @@ describe('NIP-69 Zap Polls (kind 6969)', () => {
     })
     const vB1 = makeZapReceipt({
       relaySk,
-      senderPk: voter1Pk,
+      senderSk: voter1Sk,
       recipientPk,
       pollEventId: singleEvent.id,
       optionId: '1',
@@ -387,7 +411,7 @@ describe('NIP-69 Zap Polls (kind 6969)', () => {
     })
     const vB2 = makeZapReceipt({
       relaySk,
-      senderPk: voter1Pk,
+      senderSk: voter1Sk,
       recipientPk,
       pollEventId: singleEvent.id,
       optionId: '1',
@@ -420,7 +444,7 @@ describe('NIP-69 Zap Polls (kind 6969)', () => {
 
     const mA = makeZapReceipt({
       relaySk,
-      senderPk: voter1Pk,
+      senderSk: voter1Sk,
       recipientPk,
       pollEventId: multiEvent.id,
       optionId: '0',
@@ -430,7 +454,7 @@ describe('NIP-69 Zap Polls (kind 6969)', () => {
     })
     const mB = makeZapReceipt({
       relaySk,
-      senderPk: voter1Pk,
+      senderSk: voter1Sk,
       recipientPk,
       pollEventId: multiEvent.id,
       optionId: '1',

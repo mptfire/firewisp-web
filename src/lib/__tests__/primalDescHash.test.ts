@@ -170,19 +170,22 @@ describe('Primal static description_hash compatibility (NIP-57 SHOULD vs Primal 
 
   it('verifyZapReceiptEnvelope accepts static-hash mismatch only from Primal provider pubkey, rejects others', () => {
     const recipientPk = 'aa'.repeat(32)
-    const zapReq = JSON.stringify({
-      id: '1'.repeat(64),
-      pubkey: 'bb'.repeat(32),
-      created_at: 1_750_000_000,
-      kind: 9734,
-      tags: [
-        ['relays', 'wss://relay.example'],
-        ['amount', '21000'],
-        ['p', recipientPk],
-      ],
-      content: '',
-      sig: '2'.repeat(128),
-    })
+    // Batch D: inner kind:9734 zap request must be a validly signed event (verifyEvent).
+    const zapReq = JSON.stringify(
+      finalizeEvent(
+        {
+          kind: 9734,
+          created_at: 1_750_000_000,
+          tags: [
+            ['relays', 'wss://relay.example'],
+            ['amount', '21000'],
+            ['p', recipientPk],
+          ],
+          content: '',
+        },
+        generateSecretKey(),
+      ),
+    )
 
     const mkReceipt = (pubkey: string, sk: Uint8Array | null) => {
       const base = {
@@ -223,18 +226,20 @@ describe('Primal static description_hash compatibility (NIP-57 SHOULD vs Primal 
 
     // Primal exception path still requires the zap request `amount` tag (hash no longer binds
     // invoice amount): a Primal receipt whose description omits `amount` is rejected.
-    const noAmountZapReq = JSON.stringify({
-      id: '1'.repeat(64),
-      pubkey: 'bb'.repeat(32),
-      created_at: 1_750_000_000,
-      kind: 9734,
-      tags: [
-        ['relays', 'wss://relay.example'],
-        ['p', recipientPk],
-      ],
-      content: '',
-      sig: '2'.repeat(128),
-    })
+    const noAmountZapReq = JSON.stringify(
+      finalizeEvent(
+        {
+          kind: 9734,
+          created_at: 1_750_000_000,
+          tags: [
+            ['relays', 'wss://relay.example'],
+            ['p', recipientPk],
+          ],
+          content: '',
+        },
+        generateSecretKey(),
+      ),
+    )
     const primalNoAmount = {
       ...finalizeEvent(
         {

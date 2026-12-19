@@ -883,22 +883,36 @@ export function verifyZapReceiptEnvelope(
   let descAmountMsats: number | null = null
 
   try {
-    const parsed = JSON.parse(desc) as {
-      kind?: unknown
-      pubkey?: unknown
-      content?: unknown
-      tags?: unknown
+    const parsed = JSON.parse(desc) as unknown
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null
+    const inner = parsed as Partial<Event> & { tags?: unknown }
+    // audit run-2 lb8.inner-zap-request-signature-unverified: the inner kind:9734 zap request is a
+    // signed Nostr event — parse it as one and require a valid signature (verifyEvent checks id+sig)
+    // instead of trusting pubkey/content/tags from unsigned JSON.
+    if (inner.kind !== 9734) return null
+    if (
+      typeof inner.pubkey !== 'string' ||
+      !isValidHex64(inner.pubkey) ||
+      typeof inner.id !== 'string' ||
+      !isValidHex64(inner.id) ||
+      typeof inner.sig !== 'string' ||
+      !/^[0-9a-f]{128}$/i.test(inner.sig) ||
+      typeof inner.created_at !== 'number' ||
+      !Number.isFinite(inner.created_at) ||
+      typeof inner.content !== 'string' ||
+      !Array.isArray(inner.tags)
+    ) {
+      return null
     }
-    if (parsed.kind !== undefined && parsed.kind !== 9734) return null
-    if (typeof parsed.pubkey !== 'string' || !isValidHex64(parsed.pubkey)) return null
-    senderPubkey = parsed.pubkey.trim().toLowerCase()
+    if (!verifyEvent(inner as Event)) return null
+    senderPubkey = inner.pubkey.trim().toLowerCase()
 
-    if (typeof parsed.content === 'string' && parsed.content.trim()) {
-      comment = parsed.content.trim()
+    if (inner.content.trim()) {
+      comment = inner.content.trim()
     }
 
-    if (Array.isArray(parsed.tags)) {
-      cleanTags = parsed.tags.filter(
+    if (Array.isArray(inner.tags)) {
+      cleanTags = inner.tags.filter(
         (t): t is string[] =>
           Array.isArray(t) && t.length > 0 && t.every((item) => typeof item === 'string'),
       )
@@ -925,15 +939,21 @@ export function verifyZapReceiptEnvelope(
     return null
   }
 
-  if (expectedRecipient && isValidHex64(expectedRecipient) && descHasPTag && !descRecipientMatch) {
-    return null
+  if (expectedRecipient && isValidHex64(expectedRecipient)) {
+    // audit run-2 lb8.desc-p-tag-binding-optional: a caller-supplied expected recipient requires the
+    // signed zap request to carry a matching p tag — previously a p-tag-less description silently
+    // skipped recipient binding.
+    if (!descHasPTag || !descRecipientMatch) return null
   }
 
-  // When the Primal static description_hash exception is relied on, the hash no longer binds
-  // the invoice to the zap request. Enforce the remaining NIP-57 amount binding explicitly:
-  // the description MUST carry an `amount` tag equal to the invoice's exact msats (checked in
-  // the tag loop above) so the invoice amount cannot differ from the signed request.
-  if (primalStaticHashException && descAmountMsats === null) {
+  // audit run-2 lb8.desc-amount-binding-optional: whenever the invoice does NOT commit to the
+  // description hash (description-only invoice, or the Primal static-hash exception), the signed
+  // zap request MUST carry an `amount` tag equal to the invoice's exact msats (checked in the tag
+  // loop above) so the invoice amount cannot differ from the signed request.
+  // Live-sample note (2026-12-19): 43/257 recent real receipts omit the desc amount tag (17 Primal,
+  // 26 non-Primal) — they remain accepted ONLY when the description hash binding holds.
+  const hashBound = Boolean(decoded.descriptionHash && decoded.descriptionHash === expectedDescHash)
+  if (!hashBound && descAmountMsats === null) {
     return null
   }
 

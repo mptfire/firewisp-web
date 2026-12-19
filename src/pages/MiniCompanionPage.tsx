@@ -490,7 +490,9 @@ export function MiniCompanionPage() {
             ) : (
               visibleAlerts.map((ev) => {
                 const isZap = ev.kind === 9735
-                const zapInfo = isZap ? parseZapReceiptInfo(ev) : null
+                const zapInfo = isZap
+                  ? parseZapReceiptInfo(ev, pubkey ? { expectedRecipientPubkey: pubkey } : undefined)
+                  : null
                 const actorPk = (zapInfo?.senderPubkey || ev.pubkey).toLowerCase()
                 const prof = profiles[actorPk]
                 const actorLabel = prof?.display_name || prof?.name || `${actorPk.slice(0, 10)}…`

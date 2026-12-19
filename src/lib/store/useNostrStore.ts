@@ -24,6 +24,7 @@ import {
   publishWithOutboxFanout,
 } from '../nostr/publishOutbox'
 import { isValidNotificationScrapReceipt, scrapOutpointKeyOf } from '../nostr/notificationClassifier'
+import { verifyZapReceiptEnvelope } from '../nostr/nip57'
 import {
   applyDeletionEvent,
   createEmptyDeletionState,
@@ -1939,10 +1940,13 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       }
 
       if (purged.kind === 9735) {
-        const targetId = purged.tags.find((t) => t[0] === 'e' && t[1])?.[1]
-        const bolt11 = purged.tags.find((t) => t[0] === 'bolt11' && t[1])?.[1]
-        if (!targetId || !bolt11) return
-        const sats = parseBolt11Sats(bolt11)
+        // Batch D (lb8.note-feed-zap-totals-unverified): decrement only for a fully verified receipt
+        // (event signature, signed inner kind:9734 description, desc-hash/amount binding) with a
+        // hex-validated, lowercased target id — same basis as the increment path.
+        const verified = verifyZapReceiptEnvelope(purged)
+        const targetId = verified?.targetEventId
+        if (!verified || !targetId) return
+        const sats = verified.sats
         if (sats > 0) {
           const prevSats = (nextZapTotalsSats ?? state.zapTotalsSats)[targetId] || 0
           if (prevSats > 0) {
@@ -2149,14 +2153,15 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       if (event.kind === 9735) {
         if (zapSeen.has(event.id)) continue
         zapSeen.add(event.id)
-        const targetId = event.tags.find((t) => t[0] === 'e' && t[1])?.[1]
-        const bolt11 = event.tags.find((t) => t[0] === 'bolt11' && t[1])?.[1]
-        if (!targetId || !bolt11) continue
-        const sats = parseBolt11Sats(bolt11)
-        if (sats <= 0) continue
+        // Batch D (lb8.note-feed-zap-totals-unverified): note-feed totals are credited ONLY for a
+        // fully verified receipt (verifyZapReceiptEnvelope: event signature, signed inner kind:9734,
+        // description-hash or desc-amount binding, exact amount, hex-validated target id).
+        const verified = verifyZapReceiptEnvelope(event)
+        const targetId = verified?.targetEventId
+        if (!verified || !targetId) continue
         ensureEvents()[event.id] = event
         nextZapTotalsSats ??= { ...state.zapTotalsSats }
-        nextZapTotalsSats[targetId] = (nextZapTotalsSats[targetId] || 0) + sats
+        nextZapTotalsSats[targetId] = (nextZapTotalsSats[targetId] || 0) + verified.sats
         continue
       }
 
@@ -4724,7 +4729,8 @@ export const useNostrStore = create<NostrState>((set, get) => ({
           const ev = rawEv as Event
           if (ev.kind === 9735) {
             // Forged/malformed/unsettled receipts never enter the notification inbox.
-            const zapInfo = parseZapReceiptInfo(ev)
+            // Batch D: bind the receipt to the signed-in recipient (cleanPk).
+            const zapInfo = parseZapReceiptInfo(ev, { expectedRecipientPubkey: cleanPk })
             if (!zapInfo.sats || zapInfo.sats <= 0) return
           }
           if (ev.kind === 9323) {
@@ -4744,7 +4750,9 @@ export const useNostrStore = create<NostrState>((set, get) => ({
             if (outpoint) notificationScrapOutpoints.add(outpoint)
           }
           const actorPubkey =
-            ev.kind === 9735 ? parseZapReceiptInfo(ev).senderPubkey : ev.pubkey.toLowerCase()
+            ev.kind === 9735
+              ? parseZapReceiptInfo(ev, { expectedRecipientPubkey: cleanPk }).senderPubkey
+              : ev.pubkey.toLowerCase()
           if (actorPubkey === cleanPk) return
           if (get().isEventMuted(ev) || get().isEventDeleted(ev)) return
           enqueueStreamingEvent(ev, (batch) => get().ingestEventsBatch(batch))
@@ -4816,7 +4824,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       for (const rawEv of fetched) {
         if (rawEv.created_at < minFetchedSec) minFetchedSec = rawEv.created_at
         if (rawEv.kind === 9735) {
-          const zi = parseZapReceiptInfo(rawEv)
+          const zi = parseZapReceiptInfo(rawEv, { expectedRecipientPubkey: cleanPk })
           if (!zi.sats || zi.sats <= 0) continue
         }
         if (rawEv.kind === 9323) {
@@ -4836,7 +4844,9 @@ export const useNostrStore = create<NostrState>((set, get) => ({
           if (outpoint) notificationScrapOutpoints.add(outpoint)
         }
         const actorPubkey =
-          rawEv.kind === 9735 ? parseZapReceiptInfo(rawEv).senderPubkey.toLowerCase() : rawEv.pubkey.toLowerCase()
+          rawEv.kind === 9735
+            ? parseZapReceiptInfo(rawEv, { expectedRecipientPubkey: cleanPk }).senderPubkey.toLowerCase()
+            : rawEv.pubkey.toLowerCase()
         if (actorPubkey === cleanPk) continue
         if (get().isEventMuted(rawEv) || get().isEventDeleted(rawEv)) continue
         kept.push(rawEv)
