@@ -132,6 +132,27 @@ h1 {
   max-width: 56ch;
 }
 
+.launch-banner {
+  display: block;
+  margin: 0 0 22px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: #0b0712;
+  box-shadow: 0 24px 70px #00000040;
+}
+
+.launch-banner img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 1;
+  object-fit: cover;
+  transition: opacity 0.2s;
+}
+
+.launch-banner:hover img { opacity: 0.92; }
+
 .section-head {
   display: flex;
   align-items: center;
