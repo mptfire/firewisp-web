@@ -669,7 +669,8 @@ export function Layout({ children }: { children: ReactNode }) {
               >
                 <span className="flex items-center gap-3 min-w-0">
                   <Gamepad2 className="w-4 h-4 shrink-0" />
-                  <span className="truncate">Games</span>
+                  <span className="truncate">Arcade</span>
+                  <span className="px-1.5 py-0.5 rounded-md border border-[#c084fc]/45 bg-[#c084fc]/10 text-[9px] font-bold uppercase tracking-wider text-[#c084fc] leading-none">Beta</span>
                 </span>
               </a>
             </nav>
@@ -1277,7 +1278,8 @@ export function Layout({ children }: { children: ReactNode }) {
                 className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl border bg-fw-surface-2 hover:bg-fw-surface-3 border-fw-outline-variant text-[#c084fc] text-xs font-semibold"
               >
                 <Gamepad2 className="w-4 h-4 shrink-0" />
-                <span>Games</span>
+                <span>Arcade</span>
+                <span className="ml-auto px-1.5 py-0.5 rounded-md border border-[#c084fc]/45 bg-[#c084fc]/10 text-[9px] font-bold uppercase tracking-wider text-[#c084fc] leading-none">Beta</span>
               </a>
               {pubkey && (
                 <NavLink

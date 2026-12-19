@@ -16,6 +16,8 @@
 
 * { box-sizing: border-box; }
 
+[hidden] { display: none !important; }
+
 html { -webkit-text-size-adjust: 100%; }
 
 body {
@@ -67,6 +69,22 @@ img { max-width: 100%; height: auto; display: block; }
 
 .brand:hover { color: #fff; }
 .brand-sub { color: var(--muted); font-weight: 600; }
+
+.beta-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid #c084fc66;
+  background: #c084fc1a;
+  color: #d8b4fe;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  line-height: 1.4;
+  vertical-align: middle;
+}
 
 .brand-flame {
   width: 26px;
