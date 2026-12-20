@@ -55,6 +55,20 @@ export function buildEmojiMapFromRecord(
   return map
 }
 
+/**
+ * Merges two emoji maps into a NEW Map, with `override` winning on shortcode
+ * conflicts. Returns a real Map — never object-spread Maps ({...mapA, ...mapB}
+ * produces an empty plain object, which crashes `tokenizeTextWithEmotes`).
+ */
+export function mergeEmojiMaps(
+  base: ReadonlyMap<string, string>,
+  override: ReadonlyMap<string, string>,
+): Map<string, string> {
+  const merged = new Map(base)
+  for (const [shortcode, url] of override) merged.set(shortcode, url)
+  return merged
+}
+
 export type EmoteToken =
   | { type: 'text'; value: string }
   | { type: 'emoji'; shortcode: string; url: string }
@@ -63,7 +77,9 @@ export function tokenizeTextWithEmotes(
   text: string,
   eventEmojiMap: ReadonlyMap<string, string>,
 ): EmoteToken[] {
-  if (!text || eventEmojiMap.size === 0) {
+  // Runtime hardening: a non-Map (e.g. a plain object produced by a bad merge)
+  // has no .get/.size — degrade to text-only instead of crashing the render tree.
+  if (!text || !(eventEmojiMap instanceof Map) || eventEmojiMap.size === 0) {
     return text ? [{ type: 'text', value: text }] : []
   }
 

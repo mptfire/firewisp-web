@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { Eye } from 'lucide-react'
-import { extractNip30EmojiMap } from '../../lib/emotes/nip30'
+import { extractNip30EmojiMap, mergeEmojiMaps } from '../../lib/emotes/nip30'
 import { buildEmojiMapFromText } from '../../lib/nostr/customEmotes'
 import {
   parseNoteContent,
@@ -44,11 +44,10 @@ export function ChatMessageContent({
   onOpenLightbox,
   mediaGateLabel = 'external',
 }: ChatMessageContentProps) {
+  // NIP-30 event tags win over text-derived lookups (same precedence the
+  // object spread intended) — but merged as real Maps, never via {...spread}.
   const emojiMap = useMemo(
-    () => ({
-      ...buildEmojiMapFromText(content),
-      ...extractNip30EmojiMap(tags),
-    }),
+    () => mergeEmojiMaps(buildEmojiMapFromText(content), extractNip30EmojiMap(tags)),
     [content, tags],
   )
   const parsed = useMemo(() => parseNoteContent({ content, tags }), [content, tags])

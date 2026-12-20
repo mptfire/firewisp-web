@@ -13,6 +13,7 @@ import {
   extractProfileNip30Emojis,
   MAX_NIP30_TAGS_PER_EVENT,
   MAX_PROFILE_NIP30_EMOJIS,
+  mergeEmojiMaps,
   parseNip30Reaction,
   tokenizeTextWithEmotes,
 } from '../emotes/nip30'
@@ -143,6 +144,37 @@ describe('Fire Wisp Wave 3 — Unicode-Only Universal Emoticons & Inbound NIP-30
     expect(tokenizeTextWithEmotes('hello :firewisp: :fire:', new Map())).toEqual([
       { type: 'text', value: 'hello :firewisp: :fire:' },
     ])
+  })
+
+  it('tokenizeTextWithEmotes degrades to text-only when the emoji map is not a Map (regression: ChatMessageContent spread crash, live firewisp.de 2026-12-21)', () => {
+    // What the object-spread bug produced in ChatMessageContent: a plain object
+    const notAMap = { pepebruh: 'https://firewisp.de/emotes/standard/PepeBruh.webp' } as unknown as ReadonlyMap<string, string>
+
+    expect(tokenizeTextWithEmotes(':pepebruh:  added Pepe icons :)', notAMap)).toEqual([
+      { type: 'text', value: ':pepebruh:  added Pepe icons :)' },
+    ])
+    expect(tokenizeTextWithEmotes('gm', notAMap)).toEqual([{ type: 'text', value: 'gm' }])
+    expect(tokenizeTextWithEmotes('', notAMap)).toEqual([])
+  })
+
+  it('mergeEmojiMaps merges into a real Map with override winning and without mutating inputs', () => {
+    const base = new Map([['fw_gm', '/emotes/fw_gm.webp']])
+    const override = new Map([
+      ['fw_gm', '/emotes/other.webp'],
+      ['pepebruh', 'https://firewisp.de/emotes/standard/PepeBruh.webp'],
+    ])
+
+    const merged = mergeEmojiMaps(base, override)
+    expect(merged instanceof Map).toBe(true)
+    expect(merged.get('fw_gm')).toBe('/emotes/other.webp')
+    expect(merged.get('pepebruh')).toBe('https://firewisp.de/emotes/standard/PepeBruh.webp')
+
+    // inputs untouched
+    expect(base.get('fw_gm')).toBe('/emotes/fw_gm.webp')
+    expect(override.get('fw_gm')).toBe('/emotes/other.webp')
+
+    expect(mergeEmojiMaps(new Map(), override).size).toBe(2)
+    expect(mergeEmojiMaps(base, new Map()).size).toBe(1)
   })
 
   // 3. Safe raw ASCII auto-convert + fixed inline backtick & fenced code guards
