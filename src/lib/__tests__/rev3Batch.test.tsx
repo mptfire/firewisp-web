@@ -76,7 +76,7 @@ describe('rev3 source pins', () => {
     expect(page).toContain('prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]')
     const icon = read('src/components/NotifMetricIcon.tsx')
     expect(icon).toContain('#38BDF8') // replies
-    expect(icon).toContain('#FB7185') // reactions
+    expect(icon).toContain('#22C55E') // reactions (green heart)
     expect(icon).toContain('#FF9800') // zaps
     expect(icon).toContain('#34D399') // reposts
     expect(icon).toContain('#A78BFA') // mentions/quotes
@@ -99,5 +99,30 @@ describe('standard animated Pepe emotes (Standard pack)', () => {
     const catalog = read('src/lib/emotes/catalog.ts')
     expect(catalog).toContain('STANDARD_PEPE_EMOTE_DEFS')
     expect(read('src/components/emotes/EmotePicker.tsx')).toContain('STANDARD_PEPE_EMOTE_DEFS')
+  })
+})
+
+describe('round 6 fixes', () => {
+  it('live chat + mini chat merge the built-in emoji map (standard Pepe renders without NIP-30 tags)', () => {
+    const live = read('src/pages/LiveStreamPage.tsx')
+    expect(live).toContain('...buildEmojiMapFromText(msg.content)')
+    expect(live).toContain('...extractNip30EmojiMap(msg.tags || [])')
+    const mini = read('src/components/FloatingStreamPlayer.tsx')
+    expect(mini).toContain('...buildEmojiMapFromText(msg.content)')
+    expect(mini).toContain('...extractNip30EmojiMap(msg.tags)')
+  })
+  it('notification icons: reactions green, quotes white, mentions white @ on violet halo', () => {
+    const icon = read('src/components/NotifMetricIcon.tsx')
+    expect(icon).toContain("reactions: '#22C55E'")
+    expect(icon).toContain("quotes: '#FFFFFF'")
+    expect(icon).toContain('stroke="#FFFFFF"')
+    expect(icon).not.toContain('greenHeart')
+    const page = read('src/pages/NotificationsPage.tsx')
+    expect(page).not.toContain('greenHeart')
+    // timeframe lives in the header next to WoT
+    const hdrIdx = page.indexOf('aria-pressed={wotFilterNotifications}')
+    const tfIdx = page.indexOf('data-testid={`notif-timeframe-${tf.key}`}')
+    expect(tfIdx).toBeGreaterThan(0)
+    expect(tfIdx).toBeLessThan(hdrIdx)
   })
 })

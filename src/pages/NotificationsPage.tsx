@@ -370,7 +370,6 @@ export function NotificationsPage() {
                 >
                   <NotifMetricIcon
                     type={spec.key}
-                    greenHeart={active && spec.key === 'reactions'}
                     className={`w-7 h-7 shrink-0 transition ${active ? '' : 'grayscale opacity-40'}`}
                   />
                   <span

@@ -8,23 +8,20 @@ import type { NotificationChartType } from '../lib/nostr/notificationChart'
 
 export const NOTIF_METRIC_ACCENTS: Record<NotificationChartType, string> = {
   replies: '#38BDF8',
-  reactions: '#FB7185',
+  reactions: '#22C55E',
   zaps: '#FF9800',
   reposts: '#34D399',
   mentions: '#A78BFA',
-  quotes: '#2DD4BF',
+  quotes: '#FFFFFF',
   scraps: '#E8590C',
 }
 
 export function NotifMetricIcon({
   type,
   className = 'w-6 h-6',
-  greenHeart = false,
 }: {
   type: NotificationChartType
   className?: string
-  /** Reactions: when selected the heart turns green (owner review round 5). */
-  greenHeart?: boolean
 }) {
   const common = {
     viewBox: '0 0 24 24',
@@ -63,17 +60,17 @@ export function NotifMetricIcon({
       <svg {...common}>
         <path
           d="M12,20.5 L4,12.5 L4,7.5 L6.5,5 L9.8,5 L12,7.4 L14.2,5 L17.5,5 L20,7.5 L20,12.5 Z"
-          fill={greenHeart ? '#3022C55E' : '#30FB7185'}
+          fill="#3022C55E"
         />
         <path
           d="M12,20.5 L4,12.5 L4,7.5 L6.5,5 L9.8,5 L12,7.4 L14.2,5 L17.5,5 L20,7.5 L20,12.5 Z"
-          stroke={greenHeart ? '#22C55E' : '#FB7185'}
+          stroke="#22C55E"
           strokeWidth="1.9"
           strokeLinejoin="miter"
         />
         <path
           d="M6.2,10.5 L6.2,8.2 L7.8,6.7"
-          stroke={greenHeart ? '#86EFAC' : '#FDA4AF'}
+          stroke="#86EFAC"
           strokeWidth="1.4"
           strokeLinecap="round"
         />
@@ -120,11 +117,11 @@ export function NotifMetricIcon({
   if (type === 'mentions') {
     return (
       <svg {...common}>
-        <circle cx="12" cy="12" r="6.5" fill="#26A78BFA" />
-        <circle cx="12" cy="12" r="3.6" stroke="#A78BFA" strokeWidth="1.9" />
+        <circle cx="12" cy="12" r="9.5" fill="#26A78BFA" />
+        <circle cx="12" cy="12" r="3.4" stroke="#FFFFFF" strokeWidth="1.9" />
         <path
-          d="M15.6,8.4 L15.6,13.4 C15.6,15 16.9,16 18.2,15.5 C20,14.8 21,13.2 21,11.2 A9,9 0 1,0 14.6,20.1"
-          stroke="#A78BFA"
+          d="M15.4,8.6 V13.4 A2.7,2.7 0 0,0 20.8,13.4 V11.6 A8.8,8.8 0 1,0 16.4,19.3"
+          stroke="#FFFFFF"
           strokeWidth="1.9"
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -138,15 +135,15 @@ export function NotifMetricIcon({
       <svg {...common}>
         <path
           d="M9.5,5.5 H5.5 A2,2 0 0,0 3.5,7.5 V12 A2,2 0 0,0 5.5,14 H7.5 V15.5 A2,2 0 0,1 5.5,17.5 A1,1 0 0,0 4.5,18.5 V20 A1,1 0 0,0 5.5,21 6.5,6.5 0 0,0 12,14.5 V8 A2.5,2.5 0 0,0 9.5,5.5 Z"
-          fill="#262DD4BF"
-          stroke="#2DD4BF"
+          fill="#26FFFFFF"
+          stroke="#FFFFFF"
           strokeWidth="1.7"
           strokeLinejoin="round"
         />
         <path
           d="M20.5,5.5 H16.5 A2,2 0 0,0 14.5,7.5 V12 A2,2 0 0,0 16.5,14 H18.5 V15.5 A2,2 0 0,1 16.5,17.5 A1,1 0 0,0 15.5,18.5 V20 A1,1 0 0,0 16.5,21 6.5,6.5 0 0,0 23,14.5 V8 A2.5,2.5 0 0,0 20.5,5.5 Z"
-          fill="#262DD4BF"
-          stroke="#2DD4BF"
+          fill="#26FFFFFF"
+          stroke="#FFFFFF"
           strokeWidth="1.7"
           strokeLinejoin="round"
         />
