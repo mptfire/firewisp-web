@@ -15,6 +15,7 @@ import {
   getNotificationActionText,
   getNotificationReactionSuffix,
 } from '../lib/nostr/notificationClassifier'
+import { notificationLinkTarget } from '../lib/nostr/notificationLink'
 import { fmtGrainsK } from '../lib/store/useScrapStore'
 import { evaluateNoteSpam, isFastReplyBot } from '../lib/nostr/spamFilter'
 import { evaluateWotStatus } from '../lib/nostr/wot'
@@ -270,14 +271,7 @@ export function NotificationsPage() {
           const p = profiles[actorPubkey]
           const name = p?.display_name || p?.name || `${actorPubkey.slice(0, 10)}…`
           const cls = classifyNotification(ev, { ownPubkey: pubkey, events })
-          const linkTarget =
-            ev.kind === 1 || ev.kind === 1111
-              ? `/e/${ev.id}`
-              : cls.targetEventId
-                ? `/e/${cls.targetEventId}`
-                : cls.streamCoordinate
-                  ? `/live/${cls.streamCoordinate}`
-                  : `/p/${actorPubkey}`
+          const linkTarget = notificationLinkTarget(ev, cls, events, actorPubkey)
 
           const quoteInfo = isQuoteNotification(ev, pubkey, events)
           const Icon =

@@ -45,6 +45,21 @@ export function buildLiveATag(hostPubkey: string, dTag: string): string {
   return `${KIND_LIVE_ACTIVITY}:${hostPubkey.toLowerCase()}:${dTag}`
 }
 
+/**
+ * Decodes a kind:30311 addressable `a` tag (`30311:<hostPubkey>:<dTag>`) into a live `naddr`.
+ * Used to route notifications about live-stream chat messages (kind:1311) to the live stream chat
+ * instead of an empty `/e/<id>` note thread.
+ */
+export function liveNaddrFromATag(aTag?: string | null): string | null {
+  const raw = (aTag || '').trim()
+  const parts = raw.split(':')
+  if (parts.length < 3 || parts[0] !== String(KIND_LIVE_ACTIVITY)) return null
+  const host = parts[1].toLowerCase()
+  const dTag = parts.slice(2).join(':').trim()
+  if (!isValidHex64(host) || !dTag) return null
+  return encodeLiveNaddr(host, dTag)
+}
+
 export function parseLiveActivity(event: Pick<Event, 'id' | 'kind' | 'pubkey' | 'tags' | 'created_at'>): LiveActivity | null {
   if (event.kind !== KIND_LIVE_ACTIVITY) return null
   const dTag = event.tags.find((t) => t[0] === 'd' && t[1])?.[1]?.trim()

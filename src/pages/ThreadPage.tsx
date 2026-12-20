@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useLocation, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import type { Event } from 'nostr-tools/pure'
 import { ArrowLeft, Loader2, Radio, Search, ShieldCheck } from 'lucide-react'
 import { PROFILE_INDEXER_RELAYS } from '../lib/constants'
 import { nostrPool } from '../lib/nostr/pool'
 import { extractReplyRefs } from '../lib/nostr/content'
+import { KIND_LIVE_CHAT_MESSAGE, liveNaddrFromATag } from '../lib/nostr/nip53'
 import { parseNip65RelayListEvent, type CachedRelayList } from '../lib/nostr/relayHealth'
 import { evaluateNoteSpam, isFastReplyBot } from '../lib/nostr/spamFilter'
 import {
@@ -33,6 +34,15 @@ export function ThreadPage() {
   const navHintRelays = navState?.hintRelays
   const navHintAuthors = navState?.hintAuthors
   const focusEvent = useNostrStore((s) => (eventId ? s.events[eventId] : undefined))
+  // Live-stream chat messages (NIP-53 kind:1311) are not notes and have no note-thread history —
+  // their conversation lives in the live stream chat. Detect the stream `a` tag so we can point there.
+  const focusLiveChatNaddr = useMemo(
+    () =>
+      focusEvent && focusEvent.kind === KIND_LIVE_CHAT_MESSAGE
+        ? liveNaddrFromATag(focusEvent.tags.find((t) => t[0] === 'a')?.[1])
+        : null,
+    [focusEvent],
+  )
   const parentRef = useMemo(() => (focusEvent ? extractReplyRefs(focusEvent) : {}), [focusEvent])
   const rootEvent = useNostrStore((s) =>
     parentRef.rootId && parentRef.rootId !== parentRef.replyId && parentRef.rootId !== eventId
@@ -493,6 +503,21 @@ export function ThreadPage() {
         </button>
         <h1 className="font-bold text-base">Thread</h1>
       </div>
+
+      {focusLiveChatNaddr && (
+        <div
+          data-testid="thread-live-chat-notice"
+          className="px-4 py-2.5 border-b border-fw-outline-variant bg-fw-surface-1 flex items-center justify-between gap-2 flex-wrap text-xs text-fw-text-secondary"
+        >
+          <span>This is a live-stream chat message — its conversation is in the stream chat.</span>
+          <Link
+            to={`/live/${focusLiveChatNaddr}`}
+            className="px-2.5 py-1 rounded-lg bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary font-semibold"
+          >
+            Open live stream chat
+          </Link>
+        </div>
+      )}
 
       {rootEvent && (
         <div className="opacity-75 border-l-2 border-fw-primary/40 ml-4">

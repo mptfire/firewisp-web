@@ -45,6 +45,7 @@ import {
   isStreamFollowed,
   liveActivityToAudioSpace,
   sortLiveStreams,
+  liveNaddrFromATag,
 } from '../lib/nostr/nip53'
 import { selectActiveMusicListeners } from '../lib/nostr/nip38'
 import { containsNsecSecret, NSEC_BLOCK_MESSAGE } from '../lib/nostr/nsecGuard'
@@ -498,6 +499,12 @@ export function MiniCompanionPage() {
                 const actorLabel = prof?.display_name || prof?.name || `${actorPk.slice(0, 10)}…`
                 const refs = extractReplyRefs(ev)
                 const targetId = refs.replyId || refs.rootId || ev.id
+                // Live-stream chat messages (kind:1311) have no note thread — route to the stream chat.
+                const targetEventForLink = events[targetId]
+                const targetLiveNaddr =
+                  targetEventForLink?.kind === 1311
+                    ? liveNaddrFromATag(targetEventForLink.tags.find((t) => t[0] === 'a')?.[1])
+                    : null
                 const isUnread =
                   notificationsLastSeenAt > 0 &&
                   ev.created_at > notificationsLastSeenAt &&
@@ -528,7 +535,7 @@ export function MiniCompanionPage() {
                 return (
                   <Link
                     key={ev.id}
-                    to={`/e/${targetId}`}
+                    to={targetLiveNaddr ? `/live/${targetLiveNaddr}` : `/e/${targetId}`}
                     onClick={() => {
                       if (pubkey) markNotificationRead(pubkey, ev.id)
                     }}
