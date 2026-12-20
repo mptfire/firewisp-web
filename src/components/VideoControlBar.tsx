@@ -2,10 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import {
   Check,
   Headphones,
-  Maximize,
-  Minimize,
   Pause,
-  PictureInPicture2,
   Play,
   Radio,
   Settings2,
@@ -215,6 +212,8 @@ export function VideoControlBar({
   const sliderPct = Math.round(effectiveVol * 100)
   const isBoosted = !muted && effectiveVol > 1.005
   const fillPercent = Math.min(100, (sliderPct / sliderMax) * 100)
+  // Fullscreen toolbar: 200% taller, volume slider 5x longer (owner 2026-12-21)
+  const big = isFullscreen && !compact
 
   const wheelBoxRef = useRef<HTMLDivElement | null>(null)
   const wheelHandlerRef = useRef<(e: WheelEvent) => void>(() => {})
@@ -270,7 +269,11 @@ export function VideoControlBar({
           : 'opacity-0 pointer-events-none'
       }`}
     >
-      <div className="bg-gradient-to-t from-black/92 via-black/72 to-transparent pt-7 pb-2 px-2.5 sm:px-3 space-y-1.5">
+      <div
+        className={`bg-gradient-to-t from-black/92 via-black/72 to-transparent ${
+          big ? 'pt-14 pb-4 px-4 sm:px-6 space-y-2.5' : 'pt-7 pb-2 px-2.5 sm:px-3 space-y-1.5'
+        }`}
+      >
         {/* VOD Seek Bar */}
         {!isLive && duration > 0 && onSeek && (
           <div
@@ -301,7 +304,7 @@ export function VideoControlBar({
         )}
 
         {/* Controls Row */}
-        <div className="flex items-center justify-between gap-1.5 text-white">
+        <div className={`flex items-center justify-between text-white ${big ? 'gap-3' : 'gap-1.5'}`}>
           {/* Left: Play/Pause + Live/Time + Audio Bar */}
           <div className="flex items-center gap-1.5 min-w-0 flex-1">
             <button
@@ -309,12 +312,14 @@ export function VideoControlBar({
               onClick={onTogglePlay}
               title={playing ? 'Pause (Space)' : 'Play (Space)'}
               aria-label={playing ? 'Pause' : 'Play'}
-              className="p-1.5 rounded-lg bg-white/10 hover:bg-[#e8590c] text-white transition cursor-pointer shrink-0"
+              className={`rounded-lg bg-white/10 hover:bg-[#e8590c] text-white transition cursor-pointer shrink-0 ${
+                big ? 'p-3' : 'p-1.5'
+              }`}
             >
               {playing ? (
-                <Pause className="w-3.5 h-3.5 fill-current" />
+                <Pause className={`${big ? 'w-7 h-7' : 'w-3.5 h-3.5'} fill-current`} />
               ) : (
-                <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
+                <Play className={`${big ? 'w-7 h-7' : 'w-3.5 h-3.5'} fill-current ml-0.5`} />
               )}
             </button>
 
@@ -330,8 +335,8 @@ export function VideoControlBar({
                   <span>Go Live</span>
                 </button>
               ) : (
-                <span className="px-1.5 py-0.5 rounded bg-red-600/90 text-[9px] font-bold uppercase tracking-wider flex items-center gap-1 shrink-0 select-none">
-                  <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
+                <span className={`rounded bg-red-600/90 font-bold uppercase tracking-wider flex items-center gap-1 shrink-0 select-none ${big ? 'px-2.5 py-1 text-xs' : 'px-1.5 py-0.5 text-[9px]'}`}>
+                  <span className={`rounded-full bg-white animate-pulse ${big ? 'w-2 h-2' : 'w-1.5 h-1.5'}`} />
                   LIVE
                 </span>
               )
@@ -345,7 +350,7 @@ export function VideoControlBar({
             {/* Dedicated Fire Wisp Audio Bar: Mute + Slider (0..200% boost) + % + Live VU */}
             <div
               ref={wheelBoxRef}
-              className="flex items-center gap-1 px-1.5 py-1 rounded-lg bg-black/55 border border-white/10 min-w-0"
+              className={`flex items-center rounded-lg bg-black/55 border border-white/10 min-w-0 ${big ? 'gap-2 px-2.5 py-2' : 'gap-1 px-1.5 py-1'}`}
               title={
                 canBoost
                   ? 'Volume (0–100% normal, 101–200% loudness boost · scroll wheel adjusts)'
@@ -365,11 +370,11 @@ export function VideoControlBar({
                       : 'text-[#ece9e1] hover:text-[#ff922b]'
                 }`}
               >
-                <VolumeIcon className="w-3.5 h-3.5" />
+                <VolumeIcon className={big ? 'w-6 h-6' : 'w-3.5 h-3.5'} />
               </button>
 
               {!hideVolumeSlider && (
-                <div className={`relative flex items-center ${compact ? 'w-14 sm:w-16' : 'w-20 sm:w-28'}`}>
+                <div className={`relative flex items-center ${compact ? 'w-[84px] sm:w-24' : big ? 'w-[400px] max-w-[46vw] sm:w-[560px]' : 'w-20 sm:w-28'}`}>
                   {canBoost && (
                     <span
                       aria-hidden="true"
@@ -395,14 +400,14 @@ export function VideoControlBar({
                           : '#e8590c 0%, #ff922b ' + fillPercent + '%'
                       }, rgba(255,255,255,0.2) ${fillPercent}%, rgba(255,255,255,0.2) 100%)`,
                     }}
-                    className="fw-vol-slider w-full h-1.5 rounded-full appearance-none cursor-pointer"
+                    className={`fw-vol-slider w-full rounded-full appearance-none cursor-pointer ${big ? 'h-3' : 'h-1.5'}`}
                   />
                 </div>
               )}
 
               {!compact && !hideVolumeSlider && (
                 <span
-                  className={`text-[10px] font-mono font-semibold tabular-nums w-8 text-right shrink-0 select-none ${
+                  className={`font-mono font-semibold tabular-nums text-right shrink-0 select-none ${big ? 'text-sm w-12' : 'text-[10px] w-8'} ${
                     isBoosted
                       ? 'text-[#ffd43b]'
                       : muted || sliderPct === 0
@@ -545,31 +550,6 @@ export function VideoControlBar({
               </div>
             )}
 
-            {onPopOut && (
-              <button
-                type="button"
-                onClick={onPopOut}
-                title="Pop out mini-player"
-                aria-label="Pop out mini-player"
-                className="p-1.5 rounded-lg bg-black/55 hover:bg-[#e8590c] border border-white/10 text-white transition cursor-pointer"
-              >
-                <PictureInPicture2 className="w-3.5 h-3.5" />
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={onToggleFullscreen}
-              title={isFullscreen ? 'Exit fullscreen (F)' : 'Fullscreen (F)'}
-              aria-label={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
-              className="p-1.5 rounded-lg bg-black/55 hover:bg-white/15 border border-white/10 text-white transition cursor-pointer"
-            >
-              {isFullscreen ? (
-                <Minimize className="w-3.5 h-3.5" />
-              ) : (
-                <Maximize className="w-3.5 h-3.5" />
-              )}
-            </button>
           </div>
         </div>
       </div>

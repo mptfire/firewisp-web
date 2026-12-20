@@ -46,7 +46,6 @@ import { useListsStore } from '../lib/store/useListsStore'
 import { useNostrStore, type FeedTab } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { useWotStore } from '../lib/store/useWotStore'
-import { Composer } from '../components/Composer'
 import { FeedGalleryGrid } from '../components/FeedGalleryGrid'
 import { LiveNowRow } from '../components/LiveNowRow'
 import { LiveZapsCard } from '../components/LiveZapsCard'
@@ -133,14 +132,14 @@ export function FeedPage() {
   const showZappedTab = useSettingsStore((s) => s.showZappedTab)
   const forYouIncludeFollows = useSettingsStore((s) => s.forYouIncludeFollows)
   const forYouIncludeExtended = useSettingsStore((s) => s.forYouIncludeExtended)
-  const forYouIncludeTopics = useSettingsStore((s) => s.forYouIncludeTopics)
   const forYouIncludeWotZapped = useSettingsStore((s) => s.forYouIncludeWotZapped)
   const forYouIncludeTrending = useSettingsStore((s) => s.forYouIncludeTrending)
   const setForYouIncludeFollows = useSettingsStore((s) => s.setForYouIncludeFollows)
   const setForYouIncludeExtended = useSettingsStore((s) => s.setForYouIncludeExtended)
-  const setForYouIncludeTopics = useSettingsStore((s) => s.setForYouIncludeTopics)
   const setForYouIncludeWotZapped = useSettingsStore((s) => s.setForYouIncludeWotZapped)
   const setForYouIncludeTrending = useSettingsStore((s) => s.setForYouIncludeTrending)
+  const forYouTopicOverrides = useSettingsStore((s) => s.forYouTopicOverrides)
+  const setForYouTopicOverride = useSettingsStore((s) => s.setForYouTopicOverride)
   const wotFilterZapped = useSettingsStore((s) => s.wotFilterZapped)
   const setWotFilterZapped = useSettingsStore((s) => s.setWotFilterZapped)
   const wotFilterExplore = useSettingsStore((s) => s.wotFilterExplore)
@@ -162,6 +161,19 @@ export function FeedPage() {
   const mutedWords = useSettingsStore((s) => s.mutedWords)
   const privateMutedPubkeys = useSettingsStore((s) => s.privateMutedPubkeys)
   const privateMutedHashtags = useSettingsStore((s) => s.privateMutedHashtags)
+  // Per-hashtag For You topic chips: followed hashtags minus muted ones (public + private mutes).
+  const forYouTopicTags = useMemo(() => {
+    const muted = new Set(
+      [...mutedHashtags, ...privateMutedHashtags].map((t) => String(t || '').trim().toLowerCase()),
+    )
+    const out: string[] = []
+    for (const raw of followedHashtags) {
+      const tag = String(raw || '').trim().toLowerCase()
+      if (tag && !muted.has(tag) && !out.includes(tag)) out.push(tag)
+    }
+    return out
+  }, [followedHashtags, mutedHashtags, privateMutedHashtags])
+  const forYouEnabledTopicCount = forYouTopicTags.filter((t) => forYouTopicOverrides[t] !== false).length
   const privateMutedWords = useSettingsStore((s) => s.privateMutedWords)
   const setSpamFilterEnabled = useSettingsStore((s) => s.setSpamFilterEnabled)
 
@@ -190,16 +202,13 @@ export function FeedPage() {
                     : ['trending', 'Trending', TrendingUp]
 
     const hasFavorites = (listsMap[FAVORITES_LIST_DTAG]?.members.length ?? 0) > 0
+    // Favorites = heart-icon-only tab placed BEFORE Follows (owner 2026-12-21)
     const list: [FeedTab, string, typeof Flame][] = [
       ['foryou', 'For You', Sparkles],
-      ['following', 'Follows', Users],
       ...(hasFavorites
-        ? ([[makeListFeedKey(FAVORITES_LIST_DTAG), 'Favorites', Heart]] as [
-            FeedTab,
-            string,
-            typeof Flame,
-          ][])
+        ? ([[makeListFeedKey(FAVORITES_LIST_DTAG), '', Heart]] as [FeedTab, string, typeof Flame][])
         : []),
+      ['following', 'Follows', Users],
       thirdTab,
     ]
     const seen = new Set<FeedTab>(list.map(([id]) => id))
@@ -564,6 +573,7 @@ export function FeedPage() {
       {/* Sticky Feed Tabs */}
       <div data-fw-feed-tabs="" className="sticky top-[calc(52px+env(safe-area-inset-top,0px))] md:top-0 z-20 bg-fw-surface-0/90 backdrop-blur-md border-b border-fw-outline-variant flex overflow-x-auto text-xs sm:text-sm font-medium">
         {visibleTabs.map(([id, label, Icon]) => {
+          const isFavoritesIconTab = id === makeListFeedKey(FAVORITES_LIST_DTAG) && label === ''
           const isCustomTab = isAnyCustomFeedKey(id)
           const inactiveAccent = isInterestFeedKey(id)
             ? 'text-fw-warning-text'
@@ -583,18 +593,22 @@ export function FeedPage() {
                   window.scrollTo({ top: 0, behavior: 'smooth' })
                 }
               }}
-              className={`flex-1 min-w-[74px] py-3.5 px-2.5 flex items-center justify-center gap-1.5 border-b-2 transition whitespace-nowrap cursor-pointer ${
+              aria-label={isFavoritesIconTab ? 'Fire Wisp Favorites' : undefined}
+              title={isFavoritesIconTab ? 'Fire Wisp Favorites — your favorites list feed' : undefined}
+              className={`${
+                isFavoritesIconTab ? 'flex-none min-w-0 px-3.5' : 'flex-1 min-w-[74px] px-2.5'
+              } py-3.5 flex items-center justify-center gap-1.5 border-b-2 transition whitespace-nowrap cursor-pointer ${
                 tab === id
                   ? 'border-fw-primary text-fw-text'
                   : 'border-transparent text-fw-muted hover:text-fw-text'
               }`}
             >
               <Icon
-                className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${
-                  tab === id ? 'text-fw-accent-text' : inactiveAccent
-                }`}
+                className={`${
+                  isFavoritesIconTab ? 'w-4 h-4 sm:w-[18px] sm:h-[18px]' : 'w-3.5 h-3.5 sm:w-4 sm:h-4'
+                } shrink-0 ${tab === id ? 'text-fw-accent-text' : inactiveAccent}`}
               />
-              <span className="max-w-[140px] truncate">{label}</span>
+              {!isFavoritesIconTab && <span className="max-w-[140px] truncate">{label}</span>}
             </button>
           )
         })}
@@ -704,29 +718,42 @@ export function FeedPage() {
                     />
                     <span>+ Trending</span>
                   </button>
-                  <button
-                    type="button"
-                    aria-pressed={forYouIncludeTopics}
-                    onClick={() => {
-                      setForYouIncludeTopics(!forYouIncludeTopics)
-                      clearFeedTab('foryou')
-                    }}
-                    title="Include notes matching your NIP-51 kind-10015 & kind-30015 followed hashtags"
-                    className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold border transition cursor-pointer ${
-                      forYouIncludeTopics
-                        ? 'bg-emerald-600/20 border-emerald-500/50 text-fw-success-text'
-                        : 'bg-fw-surface-0 border-fw-outline-variant text-fw-muted hover:text-fw-text-secondary'
-                    }`}
-                  >
-                    <span
-                      className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                        forYouIncludeTopics ? 'bg-emerald-400' : 'bg-fw-surface-3'
-                      }`}
-                    />
-                    <span>
-                      + Topics{followedHashtags.length > 0 ? ` (${followedHashtags.length})` : ''}
-                    </span>
-                  </button>
+                  {forYouTopicTags.map((tag) => {
+                    const enabled = forYouTopicOverrides[tag] !== false
+                    return (
+                      <button
+                        key={tag}
+                        type="button"
+                        aria-pressed={enabled}
+                        onClick={() => {
+                          setForYouTopicOverride(tag, !enabled)
+                          clearFeedTab('foryou')
+                        }}
+                        title={`Include notes tagged #${tag} in For You (NIP-51 kind-10015 / 30015 followed topic)`}
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border transition cursor-pointer ${
+                          enabled
+                            ? 'bg-emerald-600/20 border-emerald-500/50 text-fw-success-text'
+                            : 'bg-fw-surface-0 border-fw-outline-variant text-fw-muted hover:text-fw-text-secondary'
+                        }`}
+                      >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                            enabled ? 'bg-emerald-400' : 'bg-fw-surface-3'
+                          }`}
+                        />
+                        <span>#{tag}</span>
+                      </button>
+                    )
+                  })}
+                  {forYouTopicTags.length > 0 && (
+                    <Link
+                      to="/lists?tab=interests"
+                      title="Open your Topics (hashtag interest sets) in Lists"
+                      className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border border-fw-outline-variant bg-fw-surface-0 text-fw-accent-text hover:text-fw-text transition"
+                    >
+                      View Topics
+                    </Link>
+                  )}
                 </div>
               )}
             </>
@@ -918,13 +945,13 @@ export function FeedPage() {
               aria-pressed={feedViewMode === 'list'}
               title="List view"
               aria-label="List view"
-              className={`p-1 rounded transition cursor-pointer ${
+              className={`p-1.5 rounded-lg transition cursor-pointer ${
                 feedViewMode === 'list'
                   ? 'bg-fw-primary/25 text-fw-accent-text'
                   : 'text-fw-muted hover:text-fw-text'
               }`}
             >
-              <LayoutList className="w-3 h-3" />
+              <LayoutList className="w-[18px] h-[18px]" />
             </button>
             <button
               type="button"
@@ -932,13 +959,13 @@ export function FeedPage() {
               aria-pressed={feedViewMode === 'grid'}
               title="Gallery grid view (media posts)"
               aria-label="Gallery grid view"
-              className={`p-1 rounded transition cursor-pointer ${
+              className={`p-1.5 rounded-lg transition cursor-pointer ${
                 feedViewMode === 'grid'
                   ? 'bg-fw-primary/25 text-fw-accent-text'
                   : 'text-fw-muted hover:text-fw-text'
               }`}
             >
-              <LayoutGrid className="w-3 h-3" />
+              <LayoutGrid className="w-[18px] h-[18px]" />
             </button>
             <button
               type="button"
@@ -946,13 +973,13 @@ export function FeedPage() {
               aria-pressed={feedViewMode === 'masonry'}
               title="Masonry gallery view (natural aspect ratios)"
               aria-label="Masonry gallery view"
-              className={`p-1 rounded transition cursor-pointer ${
+              className={`p-1.5 rounded-lg transition cursor-pointer ${
                 feedViewMode === 'masonry'
                   ? 'bg-fw-primary/25 text-fw-accent-text'
                   : 'text-fw-muted hover:text-fw-text'
               }`}
             >
-              <Columns3 className="w-3 h-3" />
+              <Columns3 className="w-[18px] h-[18px]" />
             </button>
           </div>
           {pubkey && (
@@ -1005,7 +1032,6 @@ export function FeedPage() {
         </div>
       )}
 
-      <Composer />
 
       {/* Jumble-style buffered new-notes pill (zero scroll jumping while reading!) */}
       {pendingCount > 0 && (
@@ -1057,7 +1083,7 @@ export function FeedPage() {
                           !forYouIncludeExtended &&
                           !forYouIncludeWotZapped &&
                           !forYouIncludeTrending &&
-                          (!forYouIncludeTopics || followedHashtags.length === 0)
+                          (forYouEnabledTopicCount === 0)
                         ? 'All For You sources are turned off. Click any source pill above to enable it.'
                         : 'No notes received from your configured relays yet.'}
           </p>

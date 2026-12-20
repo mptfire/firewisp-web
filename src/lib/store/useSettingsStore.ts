@@ -517,6 +517,8 @@ export interface SettingsState {
   forYouIncludeFollows: boolean
   forYouIncludeExtended: boolean
   forYouIncludeTopics: boolean
+  /** Per-hashtag For You topic toggles (false = user turned this topic off; absent/true = on unless muted). */
+  forYouTopicOverrides: Record<string, boolean>
   forYouIncludeWotZapped: boolean
   forYouIncludeTrending: boolean
   showLiveNowBar: boolean
@@ -640,6 +642,7 @@ export interface SettingsState {
   setForYouIncludeFollows: (enabled: boolean) => void
   setForYouIncludeExtended: (enabled: boolean) => void
   setForYouIncludeTopics: (enabled: boolean) => void
+  setForYouTopicOverride: (tag: string, enabled: boolean) => void
   setForYouIncludeWotZapped: (enabled: boolean) => void
   setForYouIncludeTrending: (enabled: boolean) => void
   setShowLiveNowBar: (enabled: boolean) => void
@@ -731,6 +734,7 @@ interface PersistedSettings {
   forYouIncludeFollows: boolean
   forYouIncludeExtended: boolean
   forYouIncludeTopics: boolean
+  forYouTopicOverrides: Record<string, boolean>
   forYouIncludeWotZapped: boolean
   forYouIncludeTrending: boolean
   showLiveNowBar: boolean
@@ -851,6 +855,7 @@ function loadInitial(): PersistedSettings & {
     forYouIncludeFollows: true,
     forYouIncludeExtended: true,
     forYouIncludeTopics: false,
+    forYouTopicOverrides: {},
     forYouIncludeWotZapped: true,
     forYouIncludeTrending: true,
     showLiveNowBar: true,
@@ -1141,9 +1146,20 @@ function loadInitial(): PersistedSettings & {
         ? parsed.feedViewMode
         : 'list'
 
+    const forYouTopicOverrides: Record<string, boolean> = (() => {
+      const raw = (parsed as { forYouTopicOverrides?: unknown }).forYouTopicOverrides
+      const out: Record<string, boolean> = {}
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out
+      for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+        const tag = k.trim().toLowerCase()
+        if (tag && v === false) out[tag] = false
+      }
+      return out
+    })()
     const merged = {
       ...defaults,
       ...parsed,
+      forYouTopicOverrides,
       relays: sanitizedRelays.length > 0 ? sanitizedRelays : DEFAULT_RELAYS,
       archivalRelay,
       blossomServers,
@@ -1258,6 +1274,7 @@ function persist(state: SettingsState) {
     forYouIncludeFollows: state.forYouIncludeFollows,
     forYouIncludeExtended: state.forYouIncludeExtended,
     forYouIncludeTopics: state.forYouIncludeTopics,
+    forYouTopicOverrides: state.forYouTopicOverrides,
     forYouIncludeWotZapped: state.forYouIncludeWotZapped,
     forYouIncludeTrending: state.forYouIncludeTrending,
     showLiveNowBar: state.showLiveNowBar,
@@ -1985,6 +2002,17 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     set({ forYouIncludeExtended })
     persist(get())
   },
+  setForYouTopicOverride: (tag, enabled) => {
+    const key = tag.trim().toLowerCase()
+    if (!key) return
+    set((s) => {
+      const next = { ...s.forYouTopicOverrides }
+      if (enabled) delete next[key]
+      else next[key] = false
+      return { forYouTopicOverrides: next }
+    })
+    persist(get())
+  },
   setForYouIncludeTopics: (forYouIncludeTopics) => {
     set({ forYouIncludeTopics })
     persist(get())
@@ -2242,3 +2270,25 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   getReadRelays: () => get().relays.filter((r) => r.read).map((r) => r.url),
   getWriteRelays: () => get().relays.filter((r) => r.write).map((r) => r.url),
 }))
+
+/**
+ * Enabled For You topic tags: followed hashtags minus muted hashtags (public + private mutes)
+ * and minus per-hashtag overrides the user switched off (forYouTopicOverrides[tag] === false).
+ * Default: a followed hashtag is ON unless muted or explicitly disabled.
+ */
+export function selectEnabledForYouTopicTags(followedHashtags: readonly string[]): string[] {
+  const s = useSettingsStore.getState()
+  const muted = new Set(
+    [...s.mutedHashtags, ...s.privateMutedHashtags]
+      .map((t) => String(t || '').trim().toLowerCase())
+      .filter(Boolean),
+  )
+  const out: string[] = []
+  for (const raw of followedHashtags) {
+    const tag = String(raw || '').trim().toLowerCase()
+    if (!tag || muted.has(tag)) continue
+    if (s.forYouTopicOverrides[tag] === false) continue
+    if (!out.includes(tag)) out.push(tag)
+  }
+  return out
+}

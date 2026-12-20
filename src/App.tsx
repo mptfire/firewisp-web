@@ -4,7 +4,7 @@ import { parseSharedQueryParams } from './lib/shareTarget'
 import { getListFeedDTag } from './lib/nostr/followSets'
 import { getInterestFeedDTag, getRelaySetFeedDTag } from './lib/nostr/nip51Sets'
 import { getWotAuthorsForThreshold } from './lib/nostr/wot'
-import { useStableFeedSubscription } from './hooks/useStableFeedSubscription'
+import { hashStringSet, useStableFeedSubscription } from './hooks/useStableFeedSubscription'
 import { useAuthStore } from './lib/store/useAuthStore'
 import { useListsStore } from './lib/store/useListsStore'
 import { useLiveStore } from './lib/store/useLiveStore'
@@ -195,14 +195,30 @@ export function App() {
   const forYouIncludeTopics = useSettingsStore((s) => s.forYouIncludeTopics)
   const forYouIncludeWotZapped = useSettingsStore((s) => s.forYouIncludeWotZapped)
   const forYouIncludeTrending = useSettingsStore((s) => s.forYouIncludeTrending)
+  const forYouTopicOverrides = useSettingsStore((s) => s.forYouTopicOverrides)
+  const mutedHashtags = useSettingsStore((s) => s.mutedHashtags)
+  const privateMutedHashtags = useSettingsStore((s) => s.privateMutedHashtags)
   const wotMinVouches = useSettingsStore((s) => s.wotMinVouches)
   const outboxRoutingEnabled = useSettingsStore((s) => s.outboxRoutingEnabled)
   const wotEntries = useWotStore((s) => s.entries)
   const wotHydrated = useWotStore((s) => s.hydrated)
   const wotUpdatedAt = useWotStore((s) => s.updatedAt)
+  // Enabled For You topic tags (per-hashtag chips; muted hashtags always excluded) — part of the
+  // mix key so toggling a topic re-subscribes the feed query.
+  const forYouTopicKey = useMemo(() => {
+    if (activeFeedTab !== 'foryou') return ''
+    const muted = new Set(
+      [...mutedHashtags, ...privateMutedHashtags].map((t) => String(t || '').trim().toLowerCase()),
+    )
+    const enabled = followedHashtags.filter((raw) => {
+      const tag = String(raw || '').trim().toLowerCase()
+      return Boolean(tag) && !muted.has(tag) && forYouTopicOverrides[tag] !== false
+    })
+    return hashStringSet(enabled)
+  }, [activeFeedTab, followedHashtags, mutedHashtags, privateMutedHashtags, forYouTopicOverrides])
   const forYouMixKey =
     activeFeedTab === 'foryou'
-      ? `${forYouIncludeFollows}:${forYouIncludeExtended}:${forYouIncludeTopics}:${forYouIncludeWotZapped}:${forYouIncludeTrending}`
+      ? `${forYouIncludeFollows}:${forYouIncludeExtended}:${forYouIncludeWotZapped}:${forYouIncludeTrending}:${forYouTopicKey}`
       : ''
   const toastMessage = useNostrStore((s) => s.toastMessage)
   const setToast = useNostrStore((s) => s.setToast)

@@ -130,7 +130,7 @@ import { createScopedRelayAuthHandler } from '../nostr/nip42'
 import { extractDmRelayUrls } from '../nostr/dmView'
 import { useAuthStore } from './useAuthStore'
 import { useListsStore } from './useListsStore'
-import { useSettingsStore, type SidebarFeedMode } from './useSettingsStore'
+import { selectEnabledForYouTopicTags, useSettingsStore, type SidebarFeedMode } from './useSettingsStore'
 import { useWotStore } from './useWotStore'
 import { FAVORITES_LIST_DTAG, getListFeedDTag, isListFeedKey } from '../nostr/followSets'
 import {
@@ -3826,10 +3826,12 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     const {
       forYouIncludeFollows,
       forYouIncludeExtended,
-      forYouIncludeTopics,
       forYouIncludeWotZapped,
       forYouIncludeTrending,
     } = useSettingsStore.getState()
+    // Per-hashtag For You topics: followed hashtags minus muted ones and minus per-topic overrides
+    // switched off (the old aggregate forYouIncludeTopics pill is retired).
+    const forYouTopicTags = tab === 'foryou' ? selectEnabledForYouTopicTags(followedHashtags) : []
 
     if (
       tab === 'foryou' &&
@@ -4100,7 +4102,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       (!myPubkey ||
         (Boolean(wotForYouAuthors && wotForYouAuthors.size > 0) && forYouIncludeWotZapped) ||
         forYouIncludeTrending ||
-        (forYouIncludeTopics && followedHashtags.length > 0))
+        forYouTopicTags.length > 0)
 
     if (!hasPrimaryFeedQueries && !hasForYouSupp) {
       set({ loadingFeed: false })
@@ -4572,16 +4574,17 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         )
       }
 
-      if (forYouIncludeTopics && followedHashtags.length > 0) {
+      if (forYouTopicTags.length > 0) {
         // nostr.wine removed: it is paywalled with created_at_upper_limit: 300, so it
         // could not contribute to a since: since24h hashtag query anyway.
+        // Query ALL enabled topic tags (was capped at the first 20 of 40).
         const curatedTagRelays = [FIREWISP_RELAY]
-        for (let i = 0; i < Math.min(followedHashtags.length, 20); i += 10) {
+        for (let i = 0; i < forYouTopicTags.length; i += 10) {
           suppQueries.push(
             nostrPool
               .queryFast(
                 curatedTagRelays,
-                [{ kinds: [1], '#t': followedHashtags.slice(i, i + 10), since: since24h, limit: 20 }],
+                [{ kinds: [1], '#t': forYouTopicTags.slice(i, i + 10), since: since24h, limit: 20 }],
                 { maxWaitMs: 3500, eoseGraceMs: 300, signal: feedSignal },
               )
               .then((evs) => filterCleanSupp(evs, 5)),

@@ -59,6 +59,8 @@ import { LiveNowRow } from './LiveNowRow'
 import { LiveZapsCard } from './LiveZapsCard'
 import { QuickSearchBar } from './QuickSearchBar'
 import { ThemeBrandLogo } from './ThemeBrandLogo'
+import { NewPostModal } from './NewPostModal'
+import { SquarePen } from 'lucide-react'
 import { ProfileHoverCard } from './ProfileHoverCard'
 import { StreamTopZappersCard } from './StreamTopZappersCard'
 import { TrendingSidebar } from './TrendingSidebar'
@@ -79,6 +81,8 @@ export function Layout({ children }: { children: ReactNode }) {
   const location = useLocation()
   const navigate = useNavigate()
   const isMiniRoute = location.pathname === '/mini' || location.pathname.startsWith('/mini/')
+  const isFeedPage = location.pathname === '/'
+  const [newPostOpen, setNewPostOpen] = useState(false)
   const isTheaterMode = location.pathname.startsWith('/live/')
   const profileRouteMatch = matchPath('/p/:pubkey', location.pathname)
   const sidebarProfilePubkey = useMemo(
@@ -593,6 +597,18 @@ export function Layout({ children }: { children: ReactNode }) {
                   </Link>
                   <BlockClock enabled={showBlockClock} />
                 </div>
+                {isFeedPage && (
+                  <button
+                    type="button"
+                    onClick={() => setNewPostOpen(true)}
+                    aria-label="New post"
+                    title="New post (N)"
+                    data-testid="new-post-button"
+                    className="ml-auto shrink-0 w-10 h-10 rounded-full bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary flex items-center justify-center shadow-md shadow-black/25 transition focus-visible:ring-2 focus-visible:ring-fw-primary/40 cursor-pointer"
+                  >
+                    <SquarePen className="w-[18px] h-[18px]" />
+                  </button>
+                )}
               </div>
             </div>
 
@@ -990,6 +1006,18 @@ export function Layout({ children }: { children: ReactNode }) {
                 <span data-fw-brand="" className="font-bold text-base">Fire Wisp</span>
               </Link>
               <div className="flex items-center gap-2">
+                {isFeedPage && (
+                  <button
+                    type="button"
+                    onClick={() => setNewPostOpen(true)}
+                    aria-label="New post"
+                    title="New post (N)"
+                    data-testid="new-post-button-mobile"
+                    className="shrink-0 w-9 h-9 rounded-full bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary flex items-center justify-center shadow-md shadow-black/25 transition focus-visible:ring-2 focus-visible:ring-fw-primary/40 cursor-pointer"
+                  >
+                    <SquarePen className="w-[18px] h-[18px]" />
+                  </button>
+                )}
                 {isIos ? (
                   !isStandalonePwa && (
                     <button
@@ -1562,6 +1590,13 @@ export function Layout({ children }: { children: ReactNode }) {
         className={`fw-screen-gold-frame ${
           screenGoldSats > 100 ? 'fw-screen-gold-active' : ''
         } ${screenGoldSats >= 1000 ? 'fw-screen-gold-mega' : ''}`}
+      />
+      <NewPostModal
+        open={newPostOpen}
+        onClose={() => setNewPostOpen(false)}
+        onPublished={() => {
+          if (location.pathname === '/') window.scrollTo({ top: 0, behavior: 'smooth' })
+        }}
       />
     </div>
   )

@@ -1281,17 +1281,6 @@ function FloatingMiniWindow({
               )}
               <span>{currentPresetLabel}</span>
             </button>
-            {(stream.naddr || stream.notePath) && (
-              <Link
-                to={stream.naddr ? `/live/${stream.naddr}` : stream.notePath!}
-                data-no-drag
-                title={stream.naddr ? 'Open full stream & chat' : 'Open note thread'}
-                aria-label={stream.naddr ? 'Open full stream & chat' : 'Open note thread'}
-                className="p-1 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-3"
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-              </Link>
-            )}
             <button
               type="button"
               onClick={() => {
@@ -1314,7 +1303,35 @@ function FloatingMiniWindow({
         </div>
 
         {/* Persistent video / stream / YouTube player */}
-        <div className={`shrink-0 ${showChatPanel ? 'overflow-hidden' : 'overflow-hidden rounded-b-2xl'}`}>
+        <div className={`relative shrink-0 ${showChatPanel ? 'overflow-hidden' : 'overflow-hidden rounded-b-2xl'}`}>
+          {/* Centre actions (floating mini player, owner 2026-12-21): big yellow Full stream & chat +
+              red Mini player docked. No fullscreen option from the mini player. */}
+          <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center gap-2">
+            {(stream.naddr || stream.notePath) && (
+              <Link
+                to={stream.naddr ? `/live/${stream.naddr}` : stream.notePath!}
+                data-no-drag
+                title={stream.naddr ? 'Open full stream & chat' : 'Open note thread'}
+                aria-label={stream.naddr ? 'Open full stream & chat' : 'Open note thread'}
+                className="pointer-events-auto px-4 py-2.5 rounded-full bg-yellow-400 hover:bg-yellow-300 text-black border-2 border-yellow-200/70 shadow-2xl shadow-black/60 text-xs font-extrabold transition hover:scale-105"
+              >
+                Full stream &amp; chat
+              </Link>
+            )}
+            <button
+              type="button"
+              data-no-drag
+              onClick={(e) => {
+                e.stopPropagation()
+                setPos(null)
+              }}
+              title="Dock the mini player back to its corner"
+              aria-label="Mini player docked"
+              className="pointer-events-auto px-3 py-2 rounded-full bg-red-600 hover:bg-red-500 text-white border-2 border-red-300/70 shadow-2xl shadow-black/60 text-[11px] font-bold transition hover:scale-105 cursor-pointer"
+            >
+              Mini player docked
+            </button>
+          </div>
           {stream.kind === 'youtube' ? (
             <div className="w-full aspect-video bg-black">
               <iframe
@@ -1355,6 +1372,7 @@ function FloatingMiniWindow({
               autoStart
               compact
               forceMuted={!miniHasAudio}
+              centerOverlay={<></>}
               onRequestFocus={() => setAudioOwner(stream.aTag)}
               onVideoElement={handleVideoElement}
               onPlaybackReady={() => markStreamOnline(stream.aTag)}

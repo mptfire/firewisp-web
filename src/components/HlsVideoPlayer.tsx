@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, Headphones, Loader2, Play, Radio, Shield } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { AlertTriangle, Headphones, Loader2, Maximize, Play, Radio, Shield } from 'lucide-react'
 import type Hls from 'hls.js'
 import {
   applyVideoAudioLevel,
@@ -43,6 +43,8 @@ interface HlsVideoPlayerProps {
   onRequestFocus?: () => void
   onVideoElement?: (el: HTMLVideoElement | null) => void
   onStreamOffline?: () => void
+  /** Custom centre overlay actions (e.g. floating mini player: Full stream & chat / Mini player docked). */
+  centerOverlay?: ReactNode
 }
 
 export function HlsVideoPlayer({
@@ -61,6 +63,7 @@ export function HlsVideoPlayer({
   onRequestFocus,
   onVideoElement,
   onStreamOffline,
+  centerOverlay,
 }: HlsVideoPlayerProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const videoRef = useRef<HTMLVideoElement | null>(null)
@@ -889,6 +892,57 @@ export function HlsVideoPlayer({
               onToggleFullscreen={handleToggleFullscreen}
               onInteract={bumpControlsVisibility}
             />
+          )}
+
+          {/* Centre actions: Full (or Dock in fullscreen) + Mini pop-out — shown ONLY with the controls
+              (owner 2026-12-21). A custom centerOverlay (floating mini player) replaces the default pair. */}
+          {centerOverlay ? (
+            <div className="absolute inset-0 z-20 flex items-center justify-center pointer-events-none">
+              {centerOverlay}
+            </div>
+          ) : (
+            <div
+              data-testid="hls-center-actions"
+              className={`absolute inset-0 z-20 flex items-center justify-center gap-2.5 pointer-events-none transition-opacity duration-200 ${
+                controlsVisible && !error ? 'opacity-100' : 'opacity-0'
+              }`}
+            >
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  handleToggleFullscreen()
+                }}
+                title={isFullscreen ? 'Back to docked view' : 'Fullscreen'}
+                aria-label={isFullscreen ? 'Dock (exit fullscreen)' : 'Fullscreen'}
+                className={`w-14 h-14 rounded-full bg-yellow-400 hover:bg-yellow-300 text-black border-2 border-yellow-200/70 shadow-2xl shadow-black/60 flex flex-col items-center justify-center gap-0.5 transition hover:scale-105 cursor-pointer ${
+                  controlsVisible ? 'pointer-events-auto' : 'pointer-events-none'
+                }`}
+              >
+                <Maximize className="w-[18px] h-[18px]" />
+                <span className="text-[9px] font-extrabold leading-none tracking-tight">
+                  {isFullscreen ? 'Dock' : 'Full'}
+                </span>
+              </button>
+              {onPopOut && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    if (isFullscreen) handleToggleFullscreen()
+                    onPopOut()
+                  }}
+                  title="Open in Mini-player"
+                  aria-label="Open in mini-player"
+                  className={`w-11 h-11 rounded-full bg-red-600 hover:bg-red-500 text-white border-2 border-red-300/70 shadow-2xl shadow-black/60 flex flex-col items-center justify-center gap-0.5 transition hover:scale-105 cursor-pointer ${
+                    controlsVisible ? 'pointer-events-auto' : 'pointer-events-none'
+                  }`}
+                >
+                  <Play className="w-3.5 h-3.5 fill-white" />
+                  <span className="text-[8px] font-bold leading-none">Mini</span>
+                </button>
+              )}
+            </div>
           )}
 
           {buffering && !error && (
