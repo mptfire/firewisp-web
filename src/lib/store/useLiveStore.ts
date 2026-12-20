@@ -55,6 +55,41 @@ const streamZapTotalsSeen = new Set<string>()
 export function clearStreamZapTotalsSeenForTests(): void {
   streamZapTotalsSeen.clear()
 }
+/**
+ * Expected zap-recipient pubkey for a live stream (NIP-53). Some services publish the kind:30311
+ * activity under a service account with the real host in a `p … host` tag (`streamerPubkey`) —
+ * e.g. streamstr.net (zap.stream) authors the activity as `streamstr` while zaps pay the host.
+ * Receipts must be bound to the host (`streamerPubkey`), falling back to the activity author
+ * (`hostPubkey`) and finally the aTag author. (Live bug 2026-12-20: every zap receipt on a
+ * streamstr-hosted stream was dropped because the verifier expected the service author.)
+ */
+function expectedStreamZapRecipient(
+  activity: Pick<LiveActivity, 'hostPubkey' | 'streamerPubkey'> | null | undefined,
+  fallbackAuthor?: string | null,
+): string | undefined {
+  const candidate = (activity?.streamerPubkey || activity?.hostPubkey || fallbackAuthor || '')
+    .trim()
+    .toLowerCase()
+  return candidate && isValidHex64(candidate) ? candidate : undefined
+}
+
+function zapRecipientOptionsForStream(
+  state: {
+    liveStreams: Record<string, LiveStreamEntry>
+    activeATag?: string | null
+    activeActivity?: LiveActivity | null
+  },
+  aTag: string | undefined,
+  fallbackAuthor?: string | null,
+): { expectedRecipientPubkey: string } | undefined {
+  const activity = aTag
+    ? (state.liveStreams[aTag]?.activity ??
+      (state.activeATag === aTag ? state.activeActivity ?? null : null))
+    : null
+  const expected = expectedStreamZapRecipient(activity, fallbackAuthor)
+  return expected ? { expectedRecipientPubkey: expected } : undefined
+}
+
 function markStreamZapTotalSeen(aTag: string, eventId: string): boolean {
   const key = `${aTag}:${eventId}`
   if (streamZapTotalsSeen.has(key)) return false
@@ -1372,8 +1407,13 @@ export const useLiveStore = create<LiveState>((set, get) => ({
                 const zapKey = `zap-${ev.id}`
                 if (seenIds.has(zapKey)) continue
                 seenIds.add(zapKey)
-                // Batch D: bind the receipt to this stream's host pubkey (expected recipient).
-                const info = parseZapReceiptInfo(ev, { expectedRecipientPubkey: cleanHost })
+                // Bind the receipt to the stream's declared host (streamerPubkey) — service-authored
+                // activities like streamstr.net author the 30311 under their own key; fall back to the
+                // aTag author. (see expectedStreamZapRecipient)
+                const info = parseZapReceiptInfo(
+                  ev,
+                  zapRecipientOptionsForStream(get(), aTag, cleanHost),
+                )
                 if (info.sats <= 0) continue
                 queueProfile(info.senderPubkey)
                 zapEvents.push({
@@ -1596,7 +1636,7 @@ export const useLiveStore = create<LiveState>((set, get) => ({
           // Batch D: bind the receipt to the focused stream's host pubkey (derived from the a-tag).
           const info = parseZapReceiptInfo(
             ev,
-            olderHostPubkey ? { expectedRecipientPubkey: olderHostPubkey } : undefined,
+            zapRecipientOptionsForStream(get(), aTag, olderHostPubkey),
           )
           if (info.sats <= 0) continue
           senderPks.add(info.senderPubkey)
@@ -1786,10 +1826,10 @@ export const useLiveStore = create<LiveState>((set, get) => ({
           const zapKey = `zap-${ev.id}`
           if (seenIds.has(zapKey)) continue
           seenIds.add(zapKey)
-          // Batch D: bind the receipt to the mini-chat's host pubkey.
+          // Bind the receipt to the stream's declared host (streamerPubkey), falling back to the author.
           const info = parseZapReceiptInfo(
             ev,
-            isValidHex64(hostPubkey) ? { expectedRecipientPubkey: hostPubkey.toLowerCase() } : undefined,
+            zapRecipientOptionsForStream(get(), aTag, hostPubkey),
           )
           if (info.sats <= 0) continue
           queueProfile(info.senderPubkey)
@@ -2115,8 +2155,16 @@ export const useLiveStore = create<LiveState>((set, get) => ({
     const aParts = aTag.split(':')
     const hostPubkey =
       aParts.length >= 3 && isValidHex64(aParts[1]) ? aParts[1].toLowerCase() : undefined
+    // The zap recipient is the stream's declared host (streamerPubkey) or the author — not always
+    // the aTag author (see expectedStreamZapRecipient). Use it for both the recipient binding and
+    // the LNURL provider (authorizedReceiptPubkey) resolution.
+    const expectedRecipient = expectedStreamZapRecipient(
+      get().liveStreams[aTag]?.activity ??
+        (get().activeATag === aTag ? get().activeActivity ?? null : null),
+      hostPubkey,
+    )
     const strictOnly = useSettingsStore.getState().strictRelayOnly
-    const hostLud16 = hostPubkey ? ns.profiles[hostPubkey]?.lud16 : undefined
+    const hostLud16 = expectedRecipient ? ns.profiles[expectedRecipient]?.lud16 : undefined
     // Explicit LNURL cache contract (audit run-2 batch A): distinguish an authoritative
     // "resolved, no nostrPubkey" from a transient lookup failure (`failed`, 60 s backoff) —
     // a failed lookup is NOT treated as an authoritative negative.
@@ -2131,7 +2179,7 @@ export const useLiveStore = create<LiveState>((set, get) => ({
       if (!verifyEvent(ev)) continue
       if (ns.isEventDeleted(ev)) continue
       const info = parseZapReceiptInfo(ev, {
-        ...(hostPubkey ? { expectedRecipientPubkey: hostPubkey } : {}),
+        ...(expectedRecipient ? { expectedRecipientPubkey: expectedRecipient } : {}),
         ...(cachedLnurlPubkey ? { authorizedReceiptPubkey: cachedLnurlPubkey } : {}),
       })
       if (info.sats <= 0) continue
