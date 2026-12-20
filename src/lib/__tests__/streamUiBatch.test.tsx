@@ -82,8 +82,10 @@ describe('stream/feed UI source pins', () => {
     expect(bar).not.toContain('aria-label={isFullscreen ? \'Exit fullscreen\' : \'Fullscreen\'}')
     // fullscreen toolbar sizing + volume 5x + compact slider +50%
     expect(bar).toContain('const big = isFullscreen && !compact')
-    expect(bar).toContain("w-[84px] sm:w-24")
-    expect(bar).toContain("w-[400px] max-w-[46vw] sm:w-[560px]")
+    // owner round 7: volume sliders doubled (100% wider)
+    expect(bar).toContain("w-[168px] sm:w-48")
+    expect(bar).toContain("w-[800px] max-w-[92vw] sm:w-[1120px]")
+    expect(bar).toContain("w-40 sm:w-56")
     const hls = read('src/components/HlsVideoPlayer.tsx')
     expect(hls).toContain('data-testid="hls-center-actions"')
     expect(hls).toContain('controlsVisible && !error')
