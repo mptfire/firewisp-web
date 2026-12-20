@@ -16,6 +16,19 @@ import {
   getNotificationReactionSuffix,
 } from '../lib/nostr/notificationClassifier'
 import { notificationLinkTarget } from '../lib/nostr/notificationLink'
+import {
+  NOTIFICATION_CHART_TYPES,
+  NOTIFICATION_TIMEFRAMES,
+  bucketNotificationActivity,
+  chartTypeForNotification,
+  chartTypeSpec,
+  formatNotificationChartValue,
+  summariseNotificationActivity,
+  type NotificationChartItem,
+  type NotificationChartType,
+  type NotificationTimeframe,
+} from '../lib/nostr/notificationChart'
+import { NotificationActivityChart } from '../components/NotificationActivityChart'
 import { fmtGrainsK } from '../lib/store/useScrapStore'
 import { evaluateNoteSpam, isFastReplyBot } from '../lib/nostr/spamFilter'
 import { evaluateWotStatus } from '../lib/nostr/wot'
@@ -27,6 +40,8 @@ import { ReactionEmote } from '../components/ReactionEmote'
 
 export function NotificationsPage() {
   const navigate = useNavigate()
+  const [chartType, setChartType] = useState<NotificationChartType | null>(null)
+  const [activityTimeframe, setActivityTimeframe] = useState<NotificationTimeframe>('24h')
   const pubkey = useAuthStore((s) => s.pubkey)
   const openAuthModal = useAuthStore((s) => s.openAuthModal)
   const notificationIds = useNostrStore((s) => s.notificationIds)
@@ -176,6 +191,58 @@ export function NotificationsPage() {
     return count
   }, [visibleNotificationIds, events, notificationsLastSeenAt, readNotificationIds])
 
+  // Activity summary + chart data (Android parity). Classification is computed per item once here
+  // and reused for the metric cells, the chart, and the list isolation filter.
+  const chartNowSec = Math.floor(Date.now() / 1000)
+  const chartItems = useMemo<NotificationChartItem[]>(() => {
+    if (!pubkey) return []
+    const out: NotificationChartItem[] = []
+    for (const id of visibleNotificationIds) {
+      const ev = events[id]
+      if (!ev) continue
+      if (ev.kind === 9735) {
+        const zi = parseZapReceiptInfo(ev, { expectedRecipientPubkey: pubkey })
+        if (!zi.sats || zi.sats <= 0) continue
+      }
+      const cls = classifyNotification(ev, { ownPubkey: pubkey, events })
+      const sats =
+        ev.kind === 9735
+          ? parseZapReceiptInfo(ev, { expectedRecipientPubkey: pubkey }).sats || 0
+          : undefined
+      out.push({ id, ts: ev.created_at, type: cls.type, sats })
+    }
+    return out
+  }, [visibleNotificationIds, events, pubkey])
+  const chartTypeById = useMemo(() => {
+    const map = new Map<string, NotificationChartType | null>()
+    for (const it of chartItems) {
+      if (it.id) map.set(it.id, chartTypeForNotification(it.type))
+    }
+    return map
+  }, [chartItems])
+  const activitySummary = useMemo(
+    () => summariseNotificationActivity(chartItems, activityTimeframe, chartNowSec),
+    [chartItems, activityTimeframe, chartNowSec],
+  )
+  const activityBuckets = useMemo(
+    () =>
+      chartType
+        ? bucketNotificationActivity(chartItems, {
+            chartType,
+            timeframe: activityTimeframe,
+            nowSec: chartNowSec,
+          })
+        : null,
+    [chartItems, chartType, activityTimeframe, chartNowSec],
+  )
+  const displayedNotificationIds = useMemo(
+    () =>
+      chartType && pubkey
+        ? visibleNotificationIds.filter((id) => chartTypeById.get(id) === chartType)
+        : visibleNotificationIds,
+    [visibleNotificationIds, chartType, chartTypeById, pubkey],
+  )
+
   if (!pubkey) {
     return (
       <div className="p-10 text-center space-y-3">
@@ -234,13 +301,83 @@ export function NotificationsPage() {
         </div>
       </div>
 
+      {visibleNotificationIds.length > 0 && (
+        <div
+          data-testid="notif-summary-bar"
+          className="px-4 pt-3 pb-2 border-b border-fw-outline-variant/60"
+        >
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div
+              role="group"
+              aria-label="Activity timeframe"
+              className="inline-flex rounded-lg border border-fw-outline-variant overflow-hidden text-[10px] font-semibold mr-1"
+            >
+              {NOTIFICATION_TIMEFRAMES.map((tf) => (
+                <button
+                  key={tf.key}
+                  type="button"
+                  aria-pressed={activityTimeframe === tf.key}
+                  onClick={() => setActivityTimeframe(tf.key)}
+                  className={`px-2 py-1 transition cursor-pointer ${
+                    activityTimeframe === tf.key
+                      ? 'bg-fw-primary text-fw-on-primary'
+                      : 'bg-fw-surface-1 text-fw-muted hover:text-fw-text hover:bg-fw-surface-2'
+                  }`}
+                >
+                  {tf.label}
+                </button>
+              ))}
+            </div>
+            {NOTIFICATION_CHART_TYPES.map((spec) => {
+              const summary = activitySummary[spec.key]
+              const active = chartType === spec.key
+              return (
+                <button
+                  key={spec.key}
+                  type="button"
+                  aria-pressed={active}
+                  data-testid={`notif-metric-${spec.key}`}
+                  onClick={() => setChartType(active ? null : spec.key)}
+                  title={`Show ${spec.label.toLowerCase()} activity (${spec.label} count · click to isolate + chart)`}
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-full border text-[10px] font-semibold transition cursor-pointer ${
+                    active
+                      ? 'bg-fw-primary-container border-fw-primary/60 text-fw-accent-text'
+                      : 'bg-fw-surface-1 border-fw-outline-variant text-fw-text-secondary hover:text-fw-text hover:bg-fw-surface-2'
+                  }`}
+                >
+                  <span>{spec.label}</span>
+                  <span className="tabular-nums opacity-80">
+                    {spec.key === 'zaps'
+                      ? formatNotificationChartValue(summary.sats, 'sats')
+                      : summary.count}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
+
+      {chartType && activityBuckets && (
+        <NotificationActivityChart
+          chartType={chartType}
+          timeframe={activityTimeframe}
+          buckets={activityBuckets}
+          onClose={() => setChartType(null)}
+        />
+      )}
+
       {loading && visibleNotificationIds.length === 0 ? (
         <div className="py-16 flex justify-center">
           <Loader2 className="w-6 h-6 animate-spin text-fw-accent-text" />
         </div>
-      ) : visibleNotificationIds.length === 0 ? (
+      ) : displayedNotificationIds.length === 0 ? (
         <div className="p-12 text-center space-y-3">
-          <div className="text-sm text-fw-muted">No notifications yet.</div>
+          <div className="text-sm text-fw-muted">
+            {chartType
+              ? `No ${chartTypeSpec(chartType).label.toLowerCase()} notifications in this timeframe.`
+              : 'No notifications yet.'}
+          </div>
           {notificationIds.length > 0 && !noMoreOlderNotifications && (
             <button
               type="button"
@@ -255,7 +392,7 @@ export function NotificationsPage() {
         </div>
       ) : (
         <>
-          {visibleNotificationIds.map((id) => {
+          {displayedNotificationIds.map((id) => {
           const ev = events[id]
           if (!ev) return null
           // Defensive: invalid/unsettled receipts are dropped at ingest; skip any stragglers.

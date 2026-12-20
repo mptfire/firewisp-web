@@ -516,6 +516,7 @@ export interface SettingsState {
   showZappedTab: boolean
   forYouIncludeFollows: boolean
   forYouIncludeExtended: boolean
+  forYouIncludeFavorites: boolean
   forYouIncludeTopics: boolean
   /** Per-hashtag For You topic toggles (false = user turned this topic off; absent/true = on unless muted). */
   forYouTopicOverrides: Record<string, boolean>
@@ -641,6 +642,7 @@ export interface SettingsState {
   setShowZappedTab: (enabled: boolean) => void
   setForYouIncludeFollows: (enabled: boolean) => void
   setForYouIncludeExtended: (enabled: boolean) => void
+  setForYouIncludeFavorites: (enabled: boolean) => void
   setForYouIncludeTopics: (enabled: boolean) => void
   setForYouTopicOverride: (tag: string, enabled: boolean) => void
   setForYouIncludeWotZapped: (enabled: boolean) => void
@@ -733,6 +735,7 @@ interface PersistedSettings {
   showZappedTab: boolean
   forYouIncludeFollows: boolean
   forYouIncludeExtended: boolean
+  forYouIncludeFavorites: boolean
   forYouIncludeTopics: boolean
   forYouTopicOverrides: Record<string, boolean>
   forYouIncludeWotZapped: boolean
@@ -854,6 +857,7 @@ function loadInitial(): PersistedSettings & {
     showZappedTab: false,
     forYouIncludeFollows: true,
     forYouIncludeExtended: true,
+    forYouIncludeFavorites: true,
     forYouIncludeTopics: false,
     forYouTopicOverrides: {},
     forYouIncludeWotZapped: true,
@@ -1092,6 +1096,10 @@ function loadInitial(): PersistedSettings & {
       typeof parsed.forYouIncludeExtended === 'boolean'
         ? parsed.forYouIncludeExtended
         : defaults.forYouIncludeExtended
+    const forYouIncludeFavorites =
+      typeof (parsed as { forYouIncludeFavorites?: unknown }).forYouIncludeFavorites === 'boolean'
+        ? (parsed as { forYouIncludeFavorites: boolean }).forYouIncludeFavorites
+        : defaults.forYouIncludeFavorites
     const replyBotFilterEnabled =
       typeof parsed.replyBotFilterEnabled === 'boolean'
         ? parsed.replyBotFilterEnabled
@@ -1180,6 +1188,7 @@ function loadInitial(): PersistedSettings & {
       blockHeightTagEnabled,
       forYouIncludeFollows,
       forYouIncludeExtended,
+      forYouIncludeFavorites,
       replyBotFilterEnabled,
       replyBotMaxSeconds,
       subscribedWordLists,
@@ -1273,6 +1282,7 @@ function persist(state: SettingsState) {
     showZappedTab: state.showZappedTab,
     forYouIncludeFollows: state.forYouIncludeFollows,
     forYouIncludeExtended: state.forYouIncludeExtended,
+    forYouIncludeFavorites: state.forYouIncludeFavorites,
     forYouIncludeTopics: state.forYouIncludeTopics,
     forYouTopicOverrides: state.forYouTopicOverrides,
     forYouIncludeWotZapped: state.forYouIncludeWotZapped,
@@ -2000,6 +2010,10 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   },
   setForYouIncludeExtended: (forYouIncludeExtended) => {
     set({ forYouIncludeExtended })
+    persist(get())
+  },
+  setForYouIncludeFavorites: (forYouIncludeFavorites) => {
+    set({ forYouIncludeFavorites })
     persist(get())
   },
   setForYouTopicOverride: (tag, enabled) => {

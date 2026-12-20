@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom'
 import { formatChatTime } from '../lib/format'
 import {
   CornerDownRight,
-  ExternalLink,
   GripVertical,
   ImagePlus,
   Loader2,
@@ -11,6 +10,7 @@ import {
   MessageCircle,
   Minimize2,
   PictureInPicture2,
+  Play,
   Radio,
   Send,
   Smile,
@@ -1119,7 +1119,7 @@ function FloatingMiniWindow({
               ? { bottom: `${clampedDockBottomPx}px` }
               : {}),
         }}
-        className={`fixed ${isFront ? 'z-[42]' : 'z-40'} rounded-2xl overflow-visible bg-fw-surface-1/95 backdrop-blur-md border shadow-2xl shadow-black/75 max-w-[calc(100vw-16px)] max-h-[calc(100dvh-16px)] flex flex-col ${
+        className={`group/mini fixed ${isFront ? 'z-[42]' : 'z-40'} rounded-2xl overflow-visible bg-fw-surface-1/95 backdrop-blur-md border shadow-2xl shadow-black/75 max-w-[calc(100vw-16px)] max-h-[calc(100dvh-16px)] flex flex-col ${
           pos
             ? ''
             : clampedDockBottomPx !== undefined
@@ -1269,20 +1269,6 @@ function FloatingMiniWindow({
             )}
             <button
               type="button"
-              onClick={handleCycleSizePreset}
-              title={`Resize mini-player (Current: ${currentPresetLabel} · Click for S / M / L or drag corners)`}
-              aria-label={`Resize mini-player (current size ${currentPresetLabel})`}
-              className="inline-flex items-center gap-0.5 px-1.5 py-1 rounded-lg text-[10px] font-semibold text-fw-muted hover:text-fw-text hover:bg-fw-surface-3 cursor-pointer"
-            >
-              {currentPresetIdx === 2 ? (
-                <Minimize2 className="w-3 h-3" />
-              ) : (
-                <Maximize2 className="w-3 h-3" />
-              )}
-              <span>{currentPresetLabel}</span>
-            </button>
-            <button
-              type="button"
               onClick={() => {
                 if (
                   typeof document !== 'undefined' &&
@@ -1304,18 +1290,21 @@ function FloatingMiniWindow({
 
         {/* Persistent video / stream / YouTube player */}
         <div className={`relative shrink-0 ${showChatPanel ? 'overflow-hidden' : 'overflow-hidden rounded-b-2xl'}`}>
-          {/* Centre actions (floating mini player, owner 2026-12-21): big yellow Full stream & chat +
-              red Mini player docked. No fullscreen option from the mini player. */}
-          <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center gap-2">
+          {/* Centre actions (floating mini player, owner 2026-12-21 rev2): round-circle trio in the
+              same style as the feed cards — yellow Full (play triangle + "Full"), red Mini (play +
+              "Mini", dock back), green screen-size toggler (icon + S/M/L letter). Revealed on
+              hover/focus only on desktop; always visible on touch widths. No fullscreen here. */}
+          <div className="pointer-events-none opacity-100 sm:opacity-0 sm:group-hover/mini:opacity-100 sm:group-hover/mini:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto transition absolute inset-0 z-20 flex items-center justify-center gap-2">
             {(stream.naddr || stream.notePath) && (
               <Link
                 to={stream.naddr ? `/live/${stream.naddr}` : stream.notePath!}
                 data-no-drag
                 title={stream.naddr ? 'Open full stream & chat' : 'Open note thread'}
                 aria-label={stream.naddr ? 'Open full stream & chat' : 'Open note thread'}
-                className="pointer-events-auto px-4 py-2.5 rounded-full bg-yellow-400 hover:bg-yellow-300 text-black border-2 border-yellow-200/70 shadow-2xl shadow-black/60 text-xs font-extrabold transition hover:scale-105"
+                className="pointer-events-auto w-11 h-11 rounded-full bg-yellow-400/95 hover:bg-yellow-300 text-black flex flex-col items-center justify-center gap-[1px] border border-yellow-200/70 shadow-lg transition hover:scale-105"
               >
-                Full stream &amp; chat
+                <Play className="w-4 h-4 fill-black ml-0.5" />
+                <span className="text-[8.5px] font-extrabold leading-none tracking-tight">Full</span>
               </Link>
             )}
             <button
@@ -1327,9 +1316,28 @@ function FloatingMiniWindow({
               }}
               title="Dock the mini player back to its corner"
               aria-label="Mini player docked"
-              className="pointer-events-auto px-3 py-2 rounded-full bg-red-600 hover:bg-red-500 text-white border-2 border-red-300/70 shadow-2xl shadow-black/60 text-[11px] font-bold transition hover:scale-105 cursor-pointer"
+              className="pointer-events-auto w-9 h-9 rounded-full bg-red-600/90 hover:bg-red-500 border border-red-300/50 text-white flex flex-col items-center justify-center gap-[1px] shadow-lg transition hover:scale-105 cursor-pointer"
             >
-              Mini player docked
+              <Play className="w-3 h-3 fill-white ml-0.5" />
+              <span className="text-[8px] font-bold leading-none tracking-tight">Mini</span>
+            </button>
+            <button
+              type="button"
+              data-no-drag
+              onClick={(e) => {
+                e.stopPropagation()
+                handleCycleSizePreset()
+              }}
+              title={`Screen size: ${currentPresetLabel} (click for S / M / L)`}
+              aria-label={`Screen size ${currentPresetLabel} — click to change`}
+              className="pointer-events-auto w-9 h-9 rounded-full bg-emerald-500/95 hover:bg-emerald-400 border border-emerald-200/70 text-black flex flex-col items-center justify-center gap-[1px] shadow-lg transition hover:scale-105 cursor-pointer"
+            >
+              {currentPresetIdx === 2 ? (
+                <Minimize2 className="w-3 h-3" />
+              ) : (
+                <Maximize2 className="w-3 h-3" />
+              )}
+              <span className="text-[8px] font-extrabold leading-none tracking-tight">{currentPresetLabel}</span>
             </button>
           </div>
           {stream.kind === 'youtube' ? (

@@ -375,19 +375,60 @@ export function FireWispVideoPlayer({
         className={`block cursor-pointer ${videoClassName}`}
       />
 
-      {/* Center Play overlay when paused — keep backdrop pointer-events-none so right-click Save video as works on <video> */}
-      {!playing && !buffering && (
-        <div className="absolute inset-0 flex items-center justify-center bg-black/20 pointer-events-none z-10">
-          <button
-            type="button"
-            onClick={togglePlay}
-            aria-label="Play video"
-            className={`${
-              compact ? 'w-11 h-11' : 'w-14 h-14'
-            } pointer-events-auto cursor-pointer rounded-full bg-[#e8590c]/92 hover:bg-[#e8590c] hover:scale-105 text-white shadow-2xl flex items-center justify-center transition`}
-          >
-            <Play className={`${compact ? 'w-5 h-5' : 'w-6 h-6'} fill-white ml-0.5`} />
-          </button>
+      {/* Centre overlay (owner 2026-12-21 rev2): big orange Play when paused + the same round-circle
+          Full / Mini pair as the live player and feed cards (shown while the controls are visible).
+          pointer-events-none backdrop so right-click Save video as still reaches the <video>. */}
+      {controlsVisible && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 bg-black/15 pointer-events-none z-20">
+          {!playing && !buffering && (
+            <button
+              type="button"
+              onClick={togglePlay}
+              aria-label="Play video"
+              className={`${
+                compact ? 'w-11 h-11' : 'w-14 h-14'
+              } pointer-events-auto cursor-pointer rounded-full bg-[#e8590c]/92 hover:bg-[#e8590c] hover:scale-105 text-white shadow-2xl flex items-center justify-center transition`}
+            >
+              <Play className={`${compact ? 'w-5 h-5' : 'w-6 h-6'} fill-white ml-0.5`} />
+            </button>
+          )}
+          <div data-testid="video-center-actions" className="flex items-center gap-2 pointer-events-none">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation()
+                toggleFullscreen()
+              }}
+              title={isFullscreen ? 'Back to docked view' : 'Fullscreen'}
+              aria-label={isFullscreen ? 'Dock (exit fullscreen)' : 'Fullscreen'}
+              className={`${
+                compact ? 'w-9 h-9' : 'w-11 h-11'
+              } pointer-events-auto rounded-full bg-yellow-400 hover:bg-yellow-300 text-black flex flex-col items-center justify-center gap-[1px] border border-yellow-200/70 shadow-lg transition hover:scale-105 cursor-pointer`}
+            >
+              <Play className={`${compact ? 'w-3 h-3' : 'w-4 h-4'} fill-black ml-0.5`} />
+              <span className="text-[8.5px] font-extrabold leading-none tracking-tight">
+                {isFullscreen ? 'Dock' : 'Full'}
+              </span>
+            </button>
+            {!disablePopOut && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  if (isFullscreen) toggleFullscreen()
+                  handlePopOut()
+                }}
+                title="Open in Mini-player"
+                aria-label="Open in mini-player"
+                className={`${
+                  compact ? 'w-8 h-8' : 'w-9 h-9'
+                } pointer-events-auto rounded-full bg-red-600/90 hover:bg-red-500 text-white border border-red-300/50 flex flex-col items-center justify-center gap-[1px] shadow-lg transition hover:scale-105 cursor-pointer`}
+              >
+                <Play className={`${compact ? 'w-2.5 h-2.5' : 'w-3 h-3'} fill-white ml-0.5`} />
+                <span className="text-[8px] font-bold leading-none tracking-tight">Mini</span>
+              </button>
+            )}
+          </div>
         </div>
       )}
 

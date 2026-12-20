@@ -192,6 +192,7 @@ export function App() {
   const userReadRelays = useNostrStore((s) => s.userReadRelays)
   const forYouIncludeFollows = useSettingsStore((s) => s.forYouIncludeFollows)
   const forYouIncludeExtended = useSettingsStore((s) => s.forYouIncludeExtended)
+  const forYouIncludeFavorites = useSettingsStore((s) => s.forYouIncludeFavorites)
   const forYouIncludeTopics = useSettingsStore((s) => s.forYouIncludeTopics)
   const forYouIncludeWotZapped = useSettingsStore((s) => s.forYouIncludeWotZapped)
   const forYouIncludeTrending = useSettingsStore((s) => s.forYouIncludeTrending)
@@ -218,7 +219,7 @@ export function App() {
   }, [activeFeedTab, followedHashtags, mutedHashtags, privateMutedHashtags, forYouTopicOverrides])
   const forYouMixKey =
     activeFeedTab === 'foryou'
-      ? `${forYouIncludeFollows}:${forYouIncludeExtended}:${forYouIncludeWotZapped}:${forYouIncludeTrending}:${forYouTopicKey}`
+      ? `${forYouIncludeFollows}:${forYouIncludeExtended}:${forYouIncludeFavorites}:${forYouIncludeWotZapped}:${forYouIncludeTrending}:${forYouTopicKey}`
       : ''
   const toastMessage = useNostrStore((s) => s.toastMessage)
   const setToast = useNostrStore((s) => s.setToast)

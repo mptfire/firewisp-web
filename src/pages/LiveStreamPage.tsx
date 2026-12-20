@@ -1008,8 +1008,10 @@ export function LiveStreamPage() {
     useScrapStore.getState().queueScrapLookupForCoordinate(focusedATag)
   }, [focusedATag, hostScrupleAddress])
 
-  const handlePopOutMiniPlayer = () => {
-    const useCompanion = activeAudioSlot === 'companion' && Boolean(companionPlayableUrl && companion)
+  const handlePopOutMiniPlayer = (slot?: 'primary' | 'companion') => {
+    const useCompanion = slot
+      ? slot === 'companion' && Boolean(companionPlayableUrl && companion)
+      : activeAudioSlot === 'companion' && Boolean(companionPlayableUrl && companion)
     const targetUrl = useCompanion ? companionPlayableUrl : playableUrl
     if (!targetUrl) return
     const targetPub = useCompanion && companion ? companion.hostPubkey : decoded.hostPubkey
@@ -1202,7 +1204,7 @@ export function LiveStreamPage() {
           {(activeAudioSlot === 'companion' ? companionPlayableUrl : playableUrl) && (
             <button
               type="button"
-              onClick={handlePopOutMiniPlayer}
+              onClick={() => handlePopOutMiniPlayer()}
               title="Pop out mini-player and keep watching while browsing Fire Wisp"
               className="px-2.5 py-1.5 rounded-lg bg-fw-primary/15 hover:bg-fw-primary border border-fw-primary/40 text-xs font-medium text-fw-accent-text hover:text-fw-text flex items-center gap-1.5 transition cursor-pointer"
             >
@@ -1328,7 +1330,7 @@ export function LiveStreamPage() {
                     st.setAudioOwner('main')
                     st.setActiveInlineStream(null)
                   }}
-                  onPopOut={isSplitView ? undefined : handlePopOutMiniPlayer}
+                  onPopOut={isSplitView ? () => handlePopOutMiniPlayer('primary') : handlePopOutMiniPlayer}
                   onPlaybackReady={() => markStreamOnline(aTag)}
                   onStreamOffline={() => markStreamOffline(aTag)}
                 />
@@ -1466,6 +1468,7 @@ export function LiveStreamPage() {
                     }}
                     onPlaybackReady={() => markStreamOnline(companionATag)}
                     onStreamOffline={() => markStreamOffline(companionATag)}
+                    onPopOut={() => handlePopOutMiniPlayer('companion')}
                   />
                 ) : (
                   <div className="w-full aspect-video bg-fw-surface-1 flex flex-col items-center justify-center p-6 text-center gap-2">

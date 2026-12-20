@@ -164,6 +164,23 @@ export const YouTubeCard = memo(function YouTubeCard({
         </button>
       )}
 
+      {!playing && canPlayInline && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation()
+            handlePopOut()
+          }}
+          title="Open in Mini-player"
+          aria-label="Open YouTube video in mini-player"
+          data-testid="youtube-mini-button"
+          className="absolute bottom-2 right-2 z-10 w-9 h-9 rounded-full bg-red-600/90 hover:bg-red-500 border border-red-300/50 text-white flex flex-col items-center justify-center gap-[1px] shadow-lg transition hover:scale-105 cursor-pointer"
+        >
+          <Play className="w-3 h-3 fill-white ml-0.5" />
+          <span className="text-[8px] font-bold leading-none tracking-tight">Mini</span>
+        </button>
+      )}
+
       <div
         className={`${
           compact ? 'px-2.5 py-2' : 'px-3 py-2.5'

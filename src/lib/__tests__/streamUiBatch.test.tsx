@@ -39,13 +39,22 @@ describe('For You topics — per-hashtag selection', () => {
 })
 
 describe('stream/feed UI source pins', () => {
-  it('FeedPage: heart Favorites tab before Follows, topic chips + View Topics, 18px view buttons, no Composer', () => {
+  it('FeedPage: heart toggle before the Follows pill, collapsible Topics menu, 18px view buttons, no Composer', () => {
     const feed = read('src/pages/FeedPage.tsx')
-    const favIdx = feed.indexOf("makeListFeedKey(FAVORITES_LIST_DTAG), '', Heart")
-    const followIdx = feed.indexOf("['following', 'Follows', Users]")
-    expect(favIdx).toBeGreaterThan(0)
-    expect(followIdx).toBeGreaterThan(favIdx)
-    expect(feed).toContain('aria-label={isFavoritesIconTab')
+    // Favorites is a heart toggle before the "N Follows" pill; the Favorites feed tab is normal again.
+    const heartIdx = feed.indexOf('aria-label="Include Fire Wisp Favorites in For You"')
+    const followsIdx = feed.indexOf("<span>{follows.length.toLocaleString()} Follows</span>")
+    expect(heartIdx).toBeGreaterThan(0)
+    expect(followsIdx).toBeGreaterThan(heartIdx)
+    expect(feed).toContain("makeListFeedKey(FAVORITES_LIST_DTAG), 'Favorites', Heart")
+    expect(feed).not.toContain('isFavoritesIconTab')
+    // Topics are a collapsible menu button (after the "+ Trending" pill) that expands the chips.
+    const trendingIdx = feed.indexOf('+ Trending')
+    const topicsBtnIdx = feed.indexOf('data-testid="topics-menu-button"')
+    expect(trendingIdx).toBeGreaterThan(0)
+    expect(topicsBtnIdx).toBeGreaterThan(trendingIdx)
+    expect(feed).toContain('data-testid="topics-menu"')
+    expect(feed).toContain('aria-expanded={topicsMenuOpen}')
     expect(feed).toContain('forYouTopicOverrides[tag] !== false')
     expect(feed).toContain('to="/lists?tab=interests"')
     expect(feed).toContain('View Topics')
@@ -81,14 +90,44 @@ describe('stream/feed UI source pins', () => {
     expect(hls).toContain('onPopOut && (')
   })
 
-  it('floating mini player: centre Full stream & chat + Mini player docked, no top-right external link, no fullscreen', () => {
+  it('floating mini player: round Full / Mini / green size trio, hover-revealed, no external link, no fullscreen', () => {
     const mini = read('src/components/FloatingStreamPlayer.tsx')
-    expect(mini).toContain('Full stream &amp; chat')
-    expect(mini).toContain('Mini player docked')
+    expect(mini).toContain('group/mini')
+    expect(mini).toContain('sm:opacity-0 sm:group-hover/mini:opacity-100')
+    expect(mini).toContain('>Full</span>')
+    expect(mini).toContain('>Mini</span>')
+    expect(mini).toContain('aria-label="Mini player docked"')
+    expect(mini).toContain('bg-emerald-500/95') // green screen-size toggler
+    expect(mini).toContain('handleCycleSizePreset()')
     expect(mini).toContain('setPos(null)')
     expect(mini).not.toContain('<ExternalLink className="w-3.5 h-3.5" />')
     expect(mini).toContain('centerOverlay={<></>}')
     // mini chat toggle + panel kept
     expect(mini).toContain('Hide mini chat')
+  })
+
+  it('split (Watch With) view: both panes carry the red Mini pop-out', () => {
+    const live = read('src/pages/LiveStreamPage.tsx')
+    expect(live).toContain("onPopOut={isSplitView ? () => handlePopOutMiniPlayer('primary') : handlePopOutMiniPlayer}")
+    expect(live).toContain("onPopOut={() => handlePopOutMiniPlayer('companion')}")
+  })
+
+  it('note videos + YouTube: centre Full / Mini round pair restored (video) and Mini on YouTube cover', () => {
+    const vp = read('src/components/FireWispVideoPlayer.tsx')
+    expect(vp).toContain('data-testid="video-center-actions"')
+    expect(vp).toContain('handlePopOut()')
+    expect(vp).toContain('toggleFullscreen()')
+    const yt = read('src/components/YouTubeCard.tsx')
+    expect(yt).toContain('data-testid="youtube-mini-button"')
+  })
+
+  it('Layout: round Post button sits in the nav below Live Streams (desktop) and in the bottom nav (mobile)', () => {
+    const layout = read('src/components/Layout.tsx')
+    const liveIdx = layout.indexOf("to === '/live' && isFeedPage")
+    expect(liveIdx).toBeGreaterThan(0)
+    expect(layout).toContain('data-testid="new-post-button"')
+    expect(layout).toContain('data-testid="new-post-button-mobile"')
+    // Post nav button comes after the Live Streams nav item in the navItems array
+    expect(layout.indexOf("label: t('nav.live')")).toBeLessThan(layout.indexOf('data-testid="new-post-button"'))
   })
 })

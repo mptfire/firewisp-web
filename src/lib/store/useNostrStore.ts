@@ -3826,6 +3826,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     const {
       forYouIncludeFollows,
       forYouIncludeExtended,
+      forYouIncludeFavorites,
       forYouIncludeWotZapped,
       forYouIncludeTrending,
     } = useSettingsStore.getState()
@@ -3875,7 +3876,10 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       tab === 'foryou' && myPubkey
         ? prioritizeAndChunkAuthors({
             ownPubkey: forYouIncludeFollows ? myPubkey : null,
-            directFollows: forYouIncludeFollows ? follows : [],
+            directFollows: [
+              ...(forYouIncludeFollows ? follows : []),
+              ...(forYouIncludeFavorites ? (listState.lists[FAVORITES_LIST_DTAG]?.members ?? []) : []),
+            ],
             extendedAuthors: forYouIncludeExtended ? extendedAuthors.slice(0, 150) : [],
           })
         : null
@@ -4039,7 +4043,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
             outboxLimitPerRelay = 80
             return planOutboxFeedRouting({
               ownPubkey: forYouIncludeFollows ? myPubkey : null,
-              favoriteFollows: forYouIncludeFollows ? favoriteFollows : [],
+              favoriteFollows: forYouIncludeFavorites ? favoriteFollows : [],
               directFollows: forYouIncludeFollows ? follows : [],
               extendedAuthors: forYouIncludeExtended ? extendedAuthors.slice(0, 150) : [],
               mutedPubkeys: getCompiledMuteSets().mutedPubkeys,

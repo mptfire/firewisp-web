@@ -132,10 +132,12 @@ export function FeedPage() {
   const showZappedTab = useSettingsStore((s) => s.showZappedTab)
   const forYouIncludeFollows = useSettingsStore((s) => s.forYouIncludeFollows)
   const forYouIncludeExtended = useSettingsStore((s) => s.forYouIncludeExtended)
+  const forYouIncludeFavorites = useSettingsStore((s) => s.forYouIncludeFavorites)
   const forYouIncludeWotZapped = useSettingsStore((s) => s.forYouIncludeWotZapped)
   const forYouIncludeTrending = useSettingsStore((s) => s.forYouIncludeTrending)
   const setForYouIncludeFollows = useSettingsStore((s) => s.setForYouIncludeFollows)
   const setForYouIncludeExtended = useSettingsStore((s) => s.setForYouIncludeExtended)
+  const setForYouIncludeFavorites = useSettingsStore((s) => s.setForYouIncludeFavorites)
   const setForYouIncludeWotZapped = useSettingsStore((s) => s.setForYouIncludeWotZapped)
   const setForYouIncludeTrending = useSettingsStore((s) => s.setForYouIncludeTrending)
   const forYouTopicOverrides = useSettingsStore((s) => s.forYouTopicOverrides)
@@ -174,6 +176,11 @@ export function FeedPage() {
     return out
   }, [followedHashtags, mutedHashtags, privateMutedHashtags])
   const forYouEnabledTopicCount = forYouTopicTags.filter((t) => forYouTopicOverrides[t] !== false).length
+  const favoritesMembers = useMemo(
+    () => new Set((listsMap[FAVORITES_LIST_DTAG]?.members ?? []).map((m) => m.toLowerCase())),
+    [listsMap],
+  )
+  const [topicsMenuOpen, setTopicsMenuOpen] = useState(false)
   const privateMutedWords = useSettingsStore((s) => s.privateMutedWords)
   const setSpamFilterEnabled = useSettingsStore((s) => s.setSpamFilterEnabled)
 
@@ -202,13 +209,16 @@ export function FeedPage() {
                     : ['trending', 'Trending', TrendingUp]
 
     const hasFavorites = (listsMap[FAVORITES_LIST_DTAG]?.members.length ?? 0) > 0
-    // Favorites = heart-icon-only tab placed BEFORE Follows (owner 2026-12-21)
     const list: [FeedTab, string, typeof Flame][] = [
       ['foryou', 'For You', Sparkles],
-      ...(hasFavorites
-        ? ([[makeListFeedKey(FAVORITES_LIST_DTAG), '', Heart]] as [FeedTab, string, typeof Flame][])
-        : []),
       ['following', 'Follows', Users],
+      ...(hasFavorites
+        ? ([[makeListFeedKey(FAVORITES_LIST_DTAG), 'Favorites', Heart]] as [
+            FeedTab,
+            string,
+            typeof Flame,
+          ][])
+        : []),
       thirdTab,
     ]
     const seen = new Set<FeedTab>(list.map(([id]) => id))
@@ -385,7 +395,8 @@ export function FeedPage() {
         const evAuthor = ev.pubkey.toLowerCase()
         const allowedFollow = forYouIncludeFollows && (evAuthor === myPk || followSet.has(evAuthor))
         const allowedExtended = forYouIncludeExtended && extendedSet.has(evAuthor)
-        if (!allowedFollow && !allowedExtended && !forYouSuppIds[ev.id]) {
+        const allowedFavorites = forYouIncludeFavorites && favoritesMembers.has(evAuthor)
+        if (!allowedFollow && !allowedExtended && !allowedFavorites && !forYouSuppIds[ev.id]) {
           return null
         }
       }
@@ -527,6 +538,8 @@ export function FeedPage() {
     extendedAuthors,
     forYouIncludeFollows,
     forYouIncludeExtended,
+    forYouIncludeFavorites,
+    favoritesMembers,
     forYouSuppIds,
     wotFilterZapped,
     wotFilterExplore,
@@ -573,7 +586,6 @@ export function FeedPage() {
       {/* Sticky Feed Tabs */}
       <div data-fw-feed-tabs="" className="sticky top-[calc(52px+env(safe-area-inset-top,0px))] md:top-0 z-20 bg-fw-surface-0/90 backdrop-blur-md border-b border-fw-outline-variant flex overflow-x-auto text-xs sm:text-sm font-medium">
         {visibleTabs.map(([id, label, Icon]) => {
-          const isFavoritesIconTab = id === makeListFeedKey(FAVORITES_LIST_DTAG) && label === ''
           const isCustomTab = isAnyCustomFeedKey(id)
           const inactiveAccent = isInterestFeedKey(id)
             ? 'text-fw-warning-text'
@@ -593,22 +605,16 @@ export function FeedPage() {
                   window.scrollTo({ top: 0, behavior: 'smooth' })
                 }
               }}
-              aria-label={isFavoritesIconTab ? 'Fire Wisp Favorites' : undefined}
-              title={isFavoritesIconTab ? 'Fire Wisp Favorites — your favorites list feed' : undefined}
-              className={`${
-                isFavoritesIconTab ? 'flex-none min-w-0 px-3.5' : 'flex-1 min-w-[74px] px-2.5'
-              } py-3.5 flex items-center justify-center gap-1.5 border-b-2 transition whitespace-nowrap cursor-pointer ${
+              className={`flex-1 min-w-[74px] px-2.5 py-3.5 flex items-center justify-center gap-1.5 border-b-2 transition whitespace-nowrap cursor-pointer ${
                 tab === id
                   ? 'border-fw-primary text-fw-text'
                   : 'border-transparent text-fw-muted hover:text-fw-text'
               }`}
             >
               <Icon
-                className={`${
-                  isFavoritesIconTab ? 'w-4 h-4 sm:w-[18px] sm:h-[18px]' : 'w-3.5 h-3.5 sm:w-4 sm:h-4'
-                } shrink-0 ${tab === id ? 'text-fw-accent-text' : inactiveAccent}`}
+                className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${tab === id ? 'text-fw-accent-text' : inactiveAccent}`}
               />
-              {!isFavoritesIconTab && <span className="max-w-[140px] truncate">{label}</span>}
+              <span className="max-w-[140px] truncate">{label}</span>
             </button>
           )
         })}
@@ -627,6 +633,25 @@ export function FeedPage() {
               </span>
               {pubkey && (
                 <div className="inline-flex flex-wrap items-center gap-1 ml-1">
+                  {favoritesMembers.size > 0 && (
+                    <button
+                      type="button"
+                      aria-pressed={forYouIncludeFavorites}
+                      onClick={() => {
+                        setForYouIncludeFavorites(!forYouIncludeFavorites)
+                        clearFeedTab('foryou')
+                      }}
+                      aria-label="Include Fire Wisp Favorites in For You"
+                      title={`Include Fire Wisp Favorites (${favoritesMembers.size}) in For You`}
+                      className={`inline-flex items-center justify-center w-6 h-5 rounded-full border transition cursor-pointer ${
+                        forYouIncludeFavorites
+                          ? 'bg-rose-500/20 border-rose-400/60 text-rose-400'
+                          : 'bg-fw-surface-0 border-fw-outline-variant text-fw-muted hover:text-fw-text-secondary'
+                      }`}
+                    >
+                      <Heart className={`w-3 h-3 ${forYouIncludeFavorites ? 'fill-current' : ''}`} />
+                    </button>
+                  )}
                   <button
                     type="button"
                     aria-pressed={forYouIncludeFollows}
@@ -718,41 +743,83 @@ export function FeedPage() {
                     />
                     <span>+ Trending</span>
                   </button>
-                  {forYouTopicTags.map((tag) => {
-                    const enabled = forYouTopicOverrides[tag] !== false
-                    return (
+                  {forYouTopicTags.length > 0 && (
+                    <div className="relative">
                       <button
-                        key={tag}
                         type="button"
-                        aria-pressed={enabled}
-                        onClick={() => {
-                          setForYouTopicOverride(tag, !enabled)
-                          clearFeedTab('foryou')
-                        }}
-                        title={`Include notes tagged #${tag} in For You (NIP-51 kind-10015 / 30015 followed topic)`}
+                        aria-expanded={topicsMenuOpen}
+                        aria-haspopup="menu"
+                        data-testid="topics-menu-button"
+                        onClick={() => setTopicsMenuOpen((v) => !v)}
+                        title="Choose which followed topics appear in For You"
                         className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border transition cursor-pointer ${
-                          enabled
+                          forYouEnabledTopicCount > 0
                             ? 'bg-emerald-600/20 border-emerald-500/50 text-fw-success-text'
                             : 'bg-fw-surface-0 border-fw-outline-variant text-fw-muted hover:text-fw-text-secondary'
                         }`}
                       >
                         <span
                           className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                            enabled ? 'bg-emerald-400' : 'bg-fw-surface-3'
+                            forYouEnabledTopicCount > 0 ? 'bg-emerald-400' : 'bg-fw-surface-3'
                           }`}
                         />
-                        <span>#{tag}</span>
+                        <span>Topics{forYouEnabledTopicCount > 0 ? ` (${forYouEnabledTopicCount})` : ''}</span>
+                        <ChevronDown
+                          className={`w-3 h-3 transition-transform ${topicsMenuOpen ? 'rotate-180' : ''}`}
+                        />
                       </button>
-                    )
-                  })}
-                  {forYouTopicTags.length > 0 && (
-                    <Link
-                      to="/lists?tab=interests"
-                      title="Open your Topics (hashtag interest sets) in Lists"
-                      className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border border-fw-outline-variant bg-fw-surface-0 text-fw-accent-text hover:text-fw-text transition"
-                    >
-                      View Topics
-                    </Link>
+                      {topicsMenuOpen && (
+                        <>
+                          <button
+                            type="button"
+                            aria-label="Close topics menu"
+                            className="fixed inset-0 z-20 cursor-default"
+                            onClick={() => setTopicsMenuOpen(false)}
+                          />
+                          <div
+                            role="menu"
+                            data-testid="topics-menu"
+                            className="absolute left-0 top-full mt-1 z-30 w-64 max-h-72 overflow-y-auto rounded-xl bg-fw-surface-1 border border-fw-outline-variant shadow-2xl p-2 flex flex-wrap gap-1"
+                          >
+                            {forYouTopicTags.map((tag) => {
+                              const enabled = forYouTopicOverrides[tag] !== false
+                              return (
+                                <button
+                                  key={tag}
+                                  type="button"
+                                  aria-pressed={enabled}
+                                  onClick={() => {
+                                    setForYouTopicOverride(tag, !enabled)
+                                    clearFeedTab('foryou')
+                                  }}
+                                  title={`Include notes tagged #${tag} in For You (NIP-51 kind-10015 / 30015 followed topic)`}
+                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border transition cursor-pointer ${
+                                    enabled
+                                      ? 'bg-emerald-600/20 border-emerald-500/50 text-fw-success-text'
+                                      : 'bg-fw-surface-0 border-fw-outline-variant text-fw-muted hover:text-fw-text-secondary'
+                                  }`}
+                                >
+                                  <span
+                                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                      enabled ? 'bg-emerald-400' : 'bg-fw-surface-3'
+                                    }`}
+                                  />
+                                  <span>#{tag}</span>
+                                </button>
+                              )
+                            })}
+                            <Link
+                              to="/lists?tab=interests"
+                              onClick={() => setTopicsMenuOpen(false)}
+                              title="Open your Topics (hashtag interest sets) in Lists"
+                              className="inline-flex w-full items-center justify-center px-2 py-1 mt-1 rounded-full text-[10px] font-semibold border border-fw-outline-variant bg-fw-surface-0 text-fw-accent-text hover:text-fw-text transition"
+                            >
+                              View Topics →
+                            </Link>
+                          </div>
+                        </>
+                      )}
+                    </div>
                   )}
                 </div>
               )}
