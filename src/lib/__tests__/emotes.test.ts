@@ -318,7 +318,14 @@ describe('Fire Wisp Wave 3 — Unicode-Only Universal Emoticons & Inbound NIP-30
 
     expect(manifest).toHaveLength(34)
     expect(CUSTOM_REACTION_EMOTES).toHaveLength(34)
-    expect(FIREWISP_EMOTES).toHaveLength(34)
+    // 34 fw_ + 7 animated Pepe built-ins folded into the FireWisp inventory (owner round 8)
+    expect(FIREWISP_EMOTES).toHaveLength(41)
+    for (const name of ['PepeLaugh', 'PepeHands', 'PepeWhy', 'PepeBruh', 'PepeMoney', 'peepoHey', 'peepoClap']) {
+      const emote = FIREWISP_EMOTES.find((e) => e.shortcode === name.toLowerCase())
+      expect(emote, `pepe :${name.toLowerCase()}: in FireWisp inventory`).toBeTruthy()
+      expect(emote?.localSrc).toBe(`/emotes/standard/${name}.webp`)
+      expect(emote?.category).toBe('firewisp')
+    }
     expect(CUSTOM_REACTION_EMOTES.filter((e) => e.group === 'Reactions')).toHaveLength(20)
     expect(CUSTOM_REACTION_EMOTES.filter((e) => e.group === 'Words')).toHaveLength(9)
     expect(CUSTOM_REACTION_EMOTES.filter((e) => e.group === 'Originals')).toHaveLength(5)

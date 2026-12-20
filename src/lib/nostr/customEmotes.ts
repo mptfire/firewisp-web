@@ -150,27 +150,21 @@ const LEGACY_REACTION_EMOTES: readonly CustomReactionEmote[] = [
 ] as const
 
 /**
- * Standard animated Pepe emotes (BetterTTV "pepe" set — the ones nostr users tag in notes via
- * NIP-30 emoji tags, e.g. :PepeLaugh:, :peepoHey:). Hosted locally under /emotes/standard and
- * exposed in the Standard emoji pack so every reader renders them out of the box.
+ * Animated Pepe emotes (BetterTTV "pepe" set — the ones nostr users tag in notes via
+ * NIP-30 emoji tags, e.g. :PepeLaugh:, :peepoHey:). Hosted locally under /emotes/standard
+ * and folded into the FireWisp emote inventory (owner decision: no separate Standard pack).
  */
-const STANDARD_PEPE_MANIFEST: readonly (readonly [string, string, string])[] = [
+const PEPE_REACTION_MANIFEST: readonly (readonly [string, string, string])[] = [
   ['PepeLaugh', 'Pepe laugh', 'pepe laugh lol haha'],
   ['PepeHands', 'Pepe hands', 'pepe sad hands cry'],
-  ['PepePls', 'Pepe please', 'pepe pls pray beg'],
-  ['pepeJam', 'pepe Jam', 'pepe dance jam music'],
   ['PepeWhy', 'Pepe why', 'pepe why confused'],
   ['PepeBruh', 'Pepe bruh', 'pepe bruh moment'],
   ['PepeMoney', 'Pepe money', 'pepe money rich cash'],
   ['peepoHey', 'peepo hey', 'peepo hey hello wave'],
   ['peepoClap', 'peepo clap', 'peepo clap applause'],
-  ['peepoLeave', 'peepo leave', 'peepo leave bye door'],
-  ['peepoDJ', 'peepo DJ', 'peepo dj music rave'],
-  ['peepoArrive', 'peepo arrive', 'peepo arrive hi enter'],
-  ['Pepega', 'Pepega', 'pepega stupid derp'],
 ]
 
-export const STANDARD_PEPE_EMOTES: readonly CustomReactionEmote[] = STANDARD_PEPE_MANIFEST.map(
+export const PEPE_REACTION_EMOTES: readonly CustomReactionEmote[] = PEPE_REACTION_MANIFEST.map(
   ([name, label, keywords]) => ({
     id: `std_${name.toLowerCase()}`,
     shortcode: name.toLowerCase(),
@@ -187,21 +181,21 @@ export const STANDARD_PEPE_EMOTES: readonly CustomReactionEmote[] = STANDARD_PEP
   }),
 )
 
-const STANDARD_PEPE_SHORTCODES = new Set(STANDARD_PEPE_EMOTES.map((e) => e.shortcode))
+const PEPE_REACTION_SHORTCODES = new Set(PEPE_REACTION_EMOTES.map((e) => e.shortcode))
 
 function isLocalBuiltinShortcode(shortcode: string): boolean {
-  return shortcode.startsWith('fw_') || STANDARD_PEPE_SHORTCODES.has(shortcode.toLowerCase())
+  return shortcode.startsWith('fw_') || PEPE_REACTION_SHORTCODES.has(shortcode.toLowerCase())
 }
 
 const BUILTIN_BY_KEY = new Map<string, CustomReactionEmote>(
-  [...CUSTOM_REACTION_EMOTES, ...LEGACY_REACTION_EMOTES, ...STANDARD_PEPE_EMOTES].map((emote) => [
+  [...CUSTOM_REACTION_EMOTES, ...LEGACY_REACTION_EMOTES, ...PEPE_REACTION_EMOTES].map((emote) => [
     emote.key,
     emote,
   ]),
 )
 
 const BUILTIN_BY_SHORTCODE = new Map<string, CustomReactionEmote>(
-  [...CUSTOM_REACTION_EMOTES, ...LEGACY_REACTION_EMOTES, ...STANDARD_PEPE_EMOTES].map((emote) => [
+  [...CUSTOM_REACTION_EMOTES, ...LEGACY_REACTION_EMOTES, ...PEPE_REACTION_EMOTES].map((emote) => [
     emote.shortcode.toLowerCase(),
     emote,
   ]),

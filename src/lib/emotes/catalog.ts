@@ -1,6 +1,7 @@
 import {
   CUSTOM_REACTION_EMOTES,
-  STANDARD_PEPE_EMOTES,
+  PEPE_REACTION_EMOTES,
+  type CustomReactionEmote,
   type FireWispEmoteGroup,
 } from '../nostr/customEmotes'
 import type { UserNip30Pack } from './userEmojiPacks'
@@ -323,8 +324,8 @@ export const NOTE_REACTION_QUICK_TEXTS: readonly { token: string; label: string 
   { token: 'NGMI', label: 'NGMI' },
 ] as const
 
-export const FIREWISP_EMOTES: readonly CustomEmoteDef[] = CUSTOM_REACTION_EMOTES.map(
-  (em) => ({
+function toFirewispEmoteDef(em: CustomReactionEmote): CustomEmoteDef {
+  return {
     kind: 'custom',
     id: em.id,
     shortcode: em.shortcode,
@@ -338,25 +339,14 @@ export const FIREWISP_EMOTES: readonly CustomEmoteDef[] = CUSTOM_REACTION_EMOTES
     publicUrl: em.publicUrl,
     category: 'firewisp',
     keywords: em.keywords,
-  }),
-)
+  }
+}
 
-/** Standard pack: animated Pepe emotes (shown under Animals & Nature when the Standard pack is on). */
-export const STANDARD_PEPE_EMOTE_DEFS: readonly CustomEmoteDef[] = STANDARD_PEPE_EMOTES.map((em) => ({
-  kind: 'custom',
-  id: em.id,
-  shortcode: em.shortcode,
-  label: em.label,
-  fallback: em.fallback,
-  group: em.group,
-  width: em.width,
-  height: em.height,
-  localSrc: em.localSrc,
-  smallSrc: em.smallSrc,
-  publicUrl: em.publicUrl,
-  category: 'animals',
-  keywords: em.keywords,
-}))
+export const FIREWISP_EMOTES: readonly CustomEmoteDef[] = [
+  ...CUSTOM_REACTION_EMOTES.map(toFirewispEmoteDef),
+  // Animated Pepe built-ins (BetterTTV set) live in the FireWisp inventory — no separate pack.
+  ...PEPE_REACTION_EMOTES.map(toFirewispEmoteDef),
+]
 
 export const UNICODE_EMOTES: readonly UnicodeEmoteDef[] = RAW_UNICODE_TUPLES.map(
   ([shortcode, unicode, label, category, keywords]) => ({
@@ -372,7 +362,6 @@ export const UNICODE_EMOTES: readonly UnicodeEmoteDef[] = RAW_UNICODE_TUPLES.map
 export const ALL_EMOTES: readonly EmoteDef[] = [
   ...FIREWISP_EMOTES,
   ...UNICODE_EMOTES,
-  ...STANDARD_PEPE_EMOTE_DEFS,
 ]
 
 export function userPacksToEmoteDefs(packs: readonly UserNip30Pack[]): CustomEmoteDef[] {

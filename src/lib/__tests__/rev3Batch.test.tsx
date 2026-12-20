@@ -83,21 +83,26 @@ describe('rev3 source pins', () => {
   })
 })
 
-describe('standard animated Pepe emotes (Standard pack)', () => {
-  const names = ['PepeLaugh', 'PepeHands', 'PepePls', 'pepeJam', 'PepeWhy', 'PepeBruh', 'PepeMoney', 'peepoHey', 'peepoClap', 'peepoLeave', 'peepoDJ', 'peepoArrive', 'Pepega']
-  it('registers the BetterTTV pepe set as built-in standard emotes with local assets', () => {
-    for (const name of names) {
+describe('animated Pepe emotes (folded into the FireWisp inventory)', () => {
+  const kept = ['PepeLaugh', 'PepeHands', 'PepeWhy', 'PepeBruh', 'PepeMoney', 'peepoHey', 'peepoClap']
+  const dropped = ['PepePls', 'pepeJam', 'peepoLeave', 'peepoDJ', 'peepoArrive', 'Pepega']
+  it('registers the 7 BetterTTV pepe built-ins with local assets inside the FireWisp inventory (no separate Standard pack)', () => {
+    for (const name of kept) {
       const emote = getBuiltinEmoteByKey(`:${name.toLowerCase()}:`)
-      expect(emote, `standard emote :${name}:`).toBeTruthy()
+      expect(emote, `pepe emote :${name}:`).toBeTruthy()
       expect(emote!.localSrc).toBe(`/emotes/standard/${name}.webp`)
       expect(existsSync(resolve(root, `public/emotes/standard/${name}.webp`))).toBe(true)
       expect(existsSync(resolve(root, `public/emotes/standard/small/${name}.webp`))).toBe(true)
+    }
+    for (const name of dropped) {
+      expect(getBuiltinEmoteByKey(`:${name.toLowerCase()}:`), `dropped :${name}: must be gone`).toBeFalsy()
     }
     const map = buildBuiltinEmojiMapFromText('hi :PepeLaugh: :peepoHey:')
     expect(map.get('PepeLaugh')).toBe('/emotes/standard/PepeLaugh.webp')
     expect(map.get('peepoHey')).toBe('/emotes/standard/peepoHey.webp')
     const catalog = read('src/lib/emotes/catalog.ts')
-    expect(catalog).toContain('STANDARD_PEPE_EMOTE_DEFS')
-    expect(read('src/components/emotes/EmotePicker.tsx')).toContain('STANDARD_PEPE_EMOTE_DEFS')
+    expect(catalog).not.toContain('STANDARD_PEPE_EMOTE_DEFS')
+    expect(catalog).toContain('PEPE_REACTION_EMOTES')
+    expect(read('src/components/emotes/EmotePicker.tsx')).not.toContain('STANDARD_PEPE_EMOTE_DEFS')
   })
 })
