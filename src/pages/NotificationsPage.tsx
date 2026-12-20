@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Coins, Ban, Bell, CheckCheck, Heart, Quote, Repeat2, MessageCircle, Zap, Loader2, UserPlus, UserMinus, ShieldCheck } from 'lucide-react'
+import { AtSign, Coins, Ban, Bell, CheckCheck, Heart, Quote, Repeat2, MessageCircle, Zap, Loader2, UserPlus, UserMinus, ShieldCheck } from 'lucide-react'
 import { formatRelativeTime } from '../lib/format'
 import { extractEventBlockHeight, extractZapReceiptBlockHeight } from '../lib/blockClock'
 import { useAuthStore } from '../lib/store/useAuthStore'
@@ -37,6 +37,16 @@ import { useWotStore } from '../lib/store/useWotStore'
 import { AddToListButton } from '../components/AddToListButton'
 import { Avatar } from '../components/Avatar'
 import { ReactionEmote } from '../components/ReactionEmote'
+
+const NOTIF_METRIC_ICONS: Record<NotificationChartType, typeof Heart> = {
+  replies: MessageCircle,
+  reactions: Heart,
+  zaps: Zap,
+  reposts: Repeat2,
+  mentions: AtSign,
+  quotes: Quote,
+  scraps: Coins,
+}
 
 export function NotificationsPage() {
   const navigate = useNavigate()
@@ -331,6 +341,7 @@ export function NotificationsPage() {
             {NOTIFICATION_CHART_TYPES.map((spec) => {
               const summary = activitySummary[spec.key]
               const active = chartType === spec.key
+              const MetricIcon = NOTIF_METRIC_ICONS[spec.key]
               return (
                 <button
                   key={spec.key}
@@ -345,6 +356,7 @@ export function NotificationsPage() {
                       : 'bg-fw-surface-1 border-fw-outline-variant text-fw-text-secondary hover:text-fw-text hover:bg-fw-surface-2'
                   }`}
                 >
+                  <MetricIcon className="w-3 h-3 shrink-0" />
                   <span>{spec.label}</span>
                   <span className="tabular-nums opacity-80">
                     {spec.key === 'zaps'

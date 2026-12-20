@@ -1,4 +1,4 @@
-import { Fragment, Suspense, lazy, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { Link, NavLink, matchPath, useLocation, useNavigate } from 'react-router-dom'
 import {
   Smartphone,
@@ -597,6 +597,18 @@ export function Layout({ children }: { children: ReactNode }) {
                   </Link>
                   <BlockClock enabled={showBlockClock} />
                 </div>
+                {isFeedPage && (
+                  <button
+                    type="button"
+                    onClick={() => setNewPostOpen(true)}
+                    aria-label="New post"
+                    title="New post (N)"
+                    data-testid="new-post-button"
+                    className="ml-auto shrink-0 w-10 h-10 rounded-full bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary flex items-center justify-center shadow-md shadow-black/25 transition focus-visible:ring-2 focus-visible:ring-fw-primary/40 cursor-pointer"
+                  >
+                    <SquarePen className="w-[18px] h-[18px]" />
+                  </button>
+                )}
               </div>
             </div>
 
@@ -638,8 +650,8 @@ export function Layout({ children }: { children: ReactNode }) {
 
             <nav data-fw-nav="" className="space-y-1">
               {navItems.map(({ to, label, icon: Icon, end, badge, badgeTone }) => (
-                <Fragment key={to}>
                 <NavLink
+                  key={to}
                   to={to}
                   end={end}
                   onClick={(e) => scrollTopIfCurrent(e, to)}
@@ -669,22 +681,6 @@ export function Layout({ children }: { children: ReactNode }) {
                     </span>
                   )}
                 </NavLink>
-                {to === '/live' && isFeedPage && (
-                  <button
-                    type="button"
-                    onClick={() => setNewPostOpen(true)}
-                    aria-label="New post"
-                    title="New post (N)"
-                    data-testid="new-post-button"
-                    className="mt-1 flex w-full items-center gap-3 px-3.5 py-2 rounded-xl border border-transparent hover:bg-fw-surface-3 text-fw-text transition cursor-pointer"
-                  >
-                    <span className="shrink-0 w-8 h-8 rounded-full bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary flex items-center justify-center shadow-md shadow-black/25">
-                      <SquarePen className="w-4 h-4" />
-                    </span>
-                    <span className="text-sm font-medium">Post</span>
-                  </button>
-                )}
-                </Fragment>
               ))}
               <a
                 href="https://arcade.firewisp.de/" target="_blank" rel="noopener noreferrer"
@@ -1010,6 +1006,18 @@ export function Layout({ children }: { children: ReactNode }) {
                 <span data-fw-brand="" className="font-bold text-base">Fire Wisp</span>
               </Link>
               <div className="flex items-center gap-2">
+                {isFeedPage && (
+                  <button
+                    type="button"
+                    onClick={() => setNewPostOpen(true)}
+                    aria-label="New post"
+                    title="New post (N)"
+                    data-testid="new-post-button-mobile"
+                    className="shrink-0 w-9 h-9 rounded-full bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary flex items-center justify-center shadow-md shadow-black/25 transition focus-visible:ring-2 focus-visible:ring-fw-primary/40 cursor-pointer"
+                  >
+                    <SquarePen className="w-[18px] h-[18px]" />
+                  </button>
+                )}
                 {isIos ? (
                   !isStandalonePwa && (
                     <button
@@ -1151,8 +1159,8 @@ export function Layout({ children }: { children: ReactNode }) {
             tone: 'green' as const,
           },
         ].map(({ to, icon: Icon, label, end, badge, badgeLabel, tone }) => (
-          <Fragment key={to}>
           <NavLink
+            key={to}
             to={to}
             end={end}
             aria-label={badgeLabel ? `${label}, ${badgeLabel}` : label}
@@ -1185,22 +1193,6 @@ export function Layout({ children }: { children: ReactNode }) {
             </span>
             <span className="truncate max-w-[68px]">{label}</span>
           </NavLink>
-          {to === '/live' && isFeedPage && (
-            <button
-              type="button"
-              onClick={() => setNewPostOpen(true)}
-              aria-label="New post"
-              title="New post (N)"
-              data-testid="new-post-button-mobile"
-              className="flex flex-col items-center gap-0.5 text-[10px] px-2 py-0.5 min-w-0 text-fw-accent-text cursor-pointer"
-            >
-              <span className="w-6 h-6 rounded-full bg-fw-primary text-fw-on-primary flex items-center justify-center">
-                <SquarePen className="w-3.5 h-3.5" />
-              </span>
-              <span>Post</span>
-            </button>
-          )}
-          </Fragment>
         ))}
 
         <button

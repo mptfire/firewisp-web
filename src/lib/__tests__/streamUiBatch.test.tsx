@@ -43,6 +43,7 @@ describe('stream/feed UI source pins', () => {
     const feed = read('src/pages/FeedPage.tsx')
     // Favorites is a heart toggle before the "N Follows" pill; the Favorites feed tab is normal again.
     const heartIdx = feed.indexOf('aria-label="Include Fire Wisp Favorites in For You"')
+    expect(feed).toContain('{favoritesMembers.size}') // number next to the heart
     const followsIdx = feed.indexOf("<span>{follows.length.toLocaleString()} Follows</span>")
     expect(heartIdx).toBeGreaterThan(0)
     expect(followsIdx).toBeGreaterThan(heartIdx)
@@ -90,19 +91,28 @@ describe('stream/feed UI source pins', () => {
     expect(hls).toContain('onPopOut && (')
   })
 
-  it('floating mini player: round Full / Mini / green size trio, hover-revealed, no external link, no fullscreen', () => {
+  it('floating mini player: round Fullscreen / Live-dock / green size trio, hover-revealed, PiP parks it', () => {
     const mini = read('src/components/FloatingStreamPlayer.tsx')
     expect(mini).toContain('group/mini')
     expect(mini).toContain('sm:opacity-0 sm:group-hover/mini:opacity-100')
-    expect(mini).toContain('>Full</span>')
-    expect(mini).toContain('>Mini</span>')
-    expect(mini).toContain('aria-label="Mini player docked"')
-    expect(mini).toContain('bg-emerald-500/95') // green screen-size toggler
-    expect(mini).toContain('handleCycleSizePreset()')
-    expect(mini).toContain('setPos(null)')
-    expect(mini).not.toContain('<ExternalLink className="w-3.5 h-3.5" />')
+    // round circles: yellow Fullscreen (Maximize icon), red back-to-Live dock, green size M/L/XL
+    expect(mini).toContain('data-testid="mini-fullscreen-button"')
+    expect(mini).toContain('data-testid="mini-dock-live-button"')
+    expect(mini).toContain('data-testid="mini-size-button"')
+    expect(mini).toContain('toggleMiniFullscreen()')
+    expect(mini).toContain('>Live</span>')
+    expect(mini).toContain('bg-emerald-500/95')
+    expect(mini).toContain("{ label: 'M', width: 350, chatHeight: 176 }")
+    expect(mini).toContain("{ label: 'XL', width: 680, chatHeight: 320 }")
+    expect(mini).not.toContain("label: 'S'")
+    // overlay must not swallow the video click (click-to-pause): pointer-events-none container
+    expect(mini).toContain('pointer-events-none absolute inset-0 z-20 flex items-center justify-center')
+    // native browser PiP parks the in-page mini player
+    expect(mini).toContain('nativePipActive')
+    expect(mini).toContain('enterpictureinpicture')
+    expect(mini).toContain('leavepictureinpicture')
+    expect(mini).toContain("data-native-pip={nativePipActive ? 'active' : undefined}")
     expect(mini).toContain('centerOverlay={<></>}')
-    // mini chat toggle + panel kept
     expect(mini).toContain('Hide mini chat')
   })
 
@@ -121,13 +131,14 @@ describe('stream/feed UI source pins', () => {
     expect(yt).toContain('data-testid="youtube-mini-button"')
   })
 
-  it('Layout: round Post button sits in the nav below Live Streams (desktop) and in the bottom nav (mobile)', () => {
+  it('Layout: round icon-only Post button in the sidebar header (desktop) + mobile top bar, Feed only', () => {
     const layout = read('src/components/Layout.tsx')
-    const liveIdx = layout.indexOf("to === '/live' && isFeedPage")
-    expect(liveIdx).toBeGreaterThan(0)
     expect(layout).toContain('data-testid="new-post-button"')
     expect(layout).toContain('data-testid="new-post-button-mobile"')
-    // Post nav button comes after the Live Streams nav item in the navItems array
-    expect(layout.indexOf("label: t('nav.live')")).toBeLessThan(layout.indexOf('data-testid="new-post-button"'))
+    expect(layout).toContain('ml-auto shrink-0 w-10 h-10 rounded-full bg-fw-primary')
+    expect(layout).toContain('SquarePen className="w-[18px] h-[18px]"')
+    // no "Post" text label on the button (icon-only round circle, agreed plan E)
+    expect(layout).not.toContain('>Post</span>')
+    expect(layout).not.toContain("to === '/live' && isFeedPage")
   })
 })

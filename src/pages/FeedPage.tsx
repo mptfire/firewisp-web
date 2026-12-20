@@ -643,13 +643,14 @@ export function FeedPage() {
                       }}
                       aria-label="Include Fire Wisp Favorites in For You"
                       title={`Include Fire Wisp Favorites (${favoritesMembers.size}) in For You`}
-                      className={`inline-flex items-center justify-center w-6 h-5 rounded-full border transition cursor-pointer ${
+                      className={`inline-flex items-center gap-1 px-1.5 h-5 rounded-full border transition cursor-pointer ${
                         forYouIncludeFavorites
                           ? 'bg-rose-500/20 border-rose-400/60 text-rose-400'
                           : 'bg-fw-surface-0 border-fw-outline-variant text-fw-muted hover:text-fw-text-secondary'
                       }`}
                     >
                       <Heart className={`w-3 h-3 ${forYouIncludeFavorites ? 'fill-current' : ''}`} />
+                      <span className="text-[10px] font-bold tabular-nums">{favoritesMembers.size}</span>
                     </button>
                   )}
                   <button

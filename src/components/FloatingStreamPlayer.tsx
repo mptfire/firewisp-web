@@ -6,6 +6,7 @@ import {
   GripVertical,
   ImagePlus,
   Loader2,
+  Maximize,
   Maximize2,
   MessageCircle,
   Minimize2,
@@ -82,10 +83,10 @@ const MIN_CHAT_HEIGHT = 96
 const MAX_CHAT_HEIGHT = 480
 const EMPTY_MINI_CHAT: LiveChatMessage[] = []
 
-const SIZE_PRESETS: Array<{ label: 'S' | 'M' | 'L'; width: number; chatHeight: number }> = [
-  { label: 'S', width: 300, chatHeight: 160 },
-  { label: 'M', width: 420, chatHeight: 224 },
-  { label: 'L', width: 560, chatHeight: 280 },
+const SIZE_PRESETS: Array<{ label: 'M' | 'L' | 'XL'; width: number; chatHeight: number }> = [
+  { label: 'M', width: 350, chatHeight: 176 },
+  { label: 'L', width: 480, chatHeight: 240 },
+  { label: 'XL', width: 680, chatHeight: 320 },
 ]
 
 function clampSize(width: number, chatHeight: number): MiniPlayerSize {
@@ -655,6 +656,8 @@ function FloatingMiniWindow({
   const [chatZapTarget, setChatZapTarget] = useState<ChatZapTarget | null>(null)
   const [nativePipSupported, setNativePipSupported] = useState(false)
   const [pos, setPos] = useState<DragPosition | null>(null)
+  const [nativePipActive, setNativePipActive] = useState(false)
+  const [miniFullscreen, setMiniFullscreen] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [resizing, setResizing] = useState(false)
 
@@ -976,11 +979,45 @@ function FloatingMiniWindow({
     try {
       if (document.pictureInPictureElement === video) {
         await document.exitPictureInPicture()
+        setNativePipActive(false)
       } else if (typeof video.requestPictureInPicture === 'function') {
         await video.requestPictureInPicture()
+        setNativePipActive(true)
       }
     } catch {
       // Browser may block PiP until metadata is ready; user can retry once playing
+    }
+  }
+
+  // Browser PiP (native Picture-in-Picture window): while it is open, park the in-page floating
+  // mini player off-screen so the user never gets two floating players at once.
+  useEffect(() => {
+    const onEnter = () => {
+      if (videoElRef.current && document.pictureInPictureElement === videoElRef.current) {
+        setNativePipActive(true)
+      }
+    }
+    const onLeave = () => setNativePipActive(false)
+    document.addEventListener('enterpictureinpicture', onEnter, true)
+    document.addEventListener('leavepictureinpicture', onLeave, true)
+    return () => {
+      document.removeEventListener('enterpictureinpicture', onEnter, true)
+      document.removeEventListener('leavepictureinpicture', onLeave, true)
+    }
+  }, [])
+
+  // Mini-player fullscreen (yellow Full button)
+  useEffect(() => {
+    const onFs = () => setMiniFullscreen(document.fullscreenElement === containerRef.current)
+    document.addEventListener('fullscreenchange', onFs)
+    return () => document.removeEventListener('fullscreenchange', onFs)
+  }, [])
+
+  const toggleMiniFullscreen = () => {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => {})
+    } else if (containerRef.current?.requestFullscreen) {
+      void containerRef.current.requestFullscreen().catch(() => {})
     }
   }
 
@@ -1087,7 +1124,7 @@ function FloatingMiniWindow({
     setResizing(true)
   }
 
-  const currentPresetIdx = size.width <= 355 ? 0 : size.width <= 485 ? 1 : 2
+  const currentPresetIdx = size.width <= 380 ? 0 : size.width <= 520 ? 1 : 2
   const currentPresetLabel = SIZE_PRESETS[currentPresetIdx].label
   const handleCycleSizePreset = () => {
     const nextPreset = SIZE_PRESETS[(currentPresetIdx + 1) % SIZE_PRESETS.length]
@@ -1118,7 +1155,12 @@ function FloatingMiniWindow({
             : clampedDockBottomPx !== undefined
               ? { bottom: `${clampedDockBottomPx}px` }
               : {}),
+          ...(nativePipActive
+            ? { left: '-10000px', top: '-10000px', opacity: 0, pointerEvents: 'none' as const }
+            : {}),
         }}
+        aria-hidden={nativePipActive || undefined}
+        data-native-pip={nativePipActive ? 'active' : undefined}
         className={`group/mini fixed ${isFront ? 'z-[42]' : 'z-40'} rounded-2xl overflow-visible bg-fw-surface-1/95 backdrop-blur-md border shadow-2xl shadow-black/75 max-w-[calc(100vw-16px)] max-h-[calc(100dvh-16px)] flex flex-col ${
           pos
             ? ''
@@ -1290,55 +1332,76 @@ function FloatingMiniWindow({
 
         {/* Persistent video / stream / YouTube player */}
         <div className={`relative shrink-0 ${showChatPanel ? 'overflow-hidden' : 'overflow-hidden rounded-b-2xl'}`}>
-          {/* Centre actions (floating mini player, owner 2026-12-21 rev2): round-circle trio in the
-              same style as the feed cards — yellow Full (play triangle + "Full"), red Mini (play +
-              "Mini", dock back), green screen-size toggler (icon + S/M/L letter). Revealed on
-              hover/focus only on desktop; always visible on touch widths. No fullscreen here. */}
-          <div className="pointer-events-none opacity-100 sm:opacity-0 sm:group-hover/mini:opacity-100 sm:group-hover/mini:pointer-events-auto focus-within:opacity-100 focus-within:pointer-events-auto transition absolute inset-0 z-20 flex items-center justify-center gap-2">
-            {(stream.naddr || stream.notePath) && (
-              <Link
-                to={stream.naddr ? `/live/${stream.naddr}` : stream.notePath!}
+          {/* Centre actions (floating mini player, owner 2026-12-21 rev3): round-circle trio in the
+              feed-card style, revealed on hover/focus on desktop (always on touch). The overlay is
+              pointer-events-none so clicking the video still toggles play/pause — only the three
+              circles capture clicks. Yellow = Fullscreen (Maximize icon), red = back to Live Streams
+              docked (closes the mini), green = screen size M / L / XL (icon + letter). No browser-PiP
+              control here (it lives in the header). */}
+          <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
+            <div className="flex items-center gap-2 pointer-events-auto sm:pointer-events-none sm:opacity-0 sm:group-hover/mini:opacity-100 sm:group-hover/mini:pointer-events-auto focus-within:opacity-100 sm:focus-within:pointer-events-auto transition">
+              <button
+                type="button"
                 data-no-drag
-                title={stream.naddr ? 'Open full stream & chat' : 'Open note thread'}
-                aria-label={stream.naddr ? 'Open full stream & chat' : 'Open note thread'}
-                className="pointer-events-auto w-11 h-11 rounded-full bg-yellow-400/95 hover:bg-yellow-300 text-black flex flex-col items-center justify-center gap-[1px] border border-yellow-200/70 shadow-lg transition hover:scale-105"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  toggleMiniFullscreen()
+                }}
+                title={miniFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+                aria-label={miniFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+                data-testid="mini-fullscreen-button"
+                className="pointer-events-auto w-11 h-11 rounded-full bg-yellow-400/95 hover:bg-yellow-300 text-black flex flex-col items-center justify-center gap-[1px] border border-yellow-200/70 shadow-lg transition hover:scale-105 cursor-pointer"
               >
-                <Play className="w-4 h-4 fill-black ml-0.5" />
-                <span className="text-[8.5px] font-extrabold leading-none tracking-tight">Full</span>
-              </Link>
-            )}
-            <button
-              type="button"
-              data-no-drag
-              onClick={(e) => {
-                e.stopPropagation()
-                setPos(null)
-              }}
-              title="Dock the mini player back to its corner"
-              aria-label="Mini player docked"
-              className="pointer-events-auto w-9 h-9 rounded-full bg-red-600/90 hover:bg-red-500 border border-red-300/50 text-white flex flex-col items-center justify-center gap-[1px] shadow-lg transition hover:scale-105 cursor-pointer"
-            >
-              <Play className="w-3 h-3 fill-white ml-0.5" />
-              <span className="text-[8px] font-bold leading-none tracking-tight">Mini</span>
-            </button>
-            <button
-              type="button"
-              data-no-drag
-              onClick={(e) => {
-                e.stopPropagation()
-                handleCycleSizePreset()
-              }}
-              title={`Screen size: ${currentPresetLabel} (click for S / M / L)`}
-              aria-label={`Screen size ${currentPresetLabel} — click to change`}
-              className="pointer-events-auto w-9 h-9 rounded-full bg-emerald-500/95 hover:bg-emerald-400 border border-emerald-200/70 text-black flex flex-col items-center justify-center gap-[1px] shadow-lg transition hover:scale-105 cursor-pointer"
-            >
-              {currentPresetIdx === 2 ? (
-                <Minimize2 className="w-3 h-3" />
-              ) : (
-                <Maximize2 className="w-3 h-3" />
+                {miniFullscreen ? (
+                  <Minimize2 className="w-4 h-4" />
+                ) : (
+                  <Maximize className="w-4 h-4" />
+                )}
+                <span className="text-[8.5px] font-extrabold leading-none tracking-tight">
+                  {miniFullscreen ? 'Exit' : 'Full'}
+                </span>
+              </button>
+              {(stream.naddr || stream.notePath) && (
+                <Link
+                  to={stream.naddr ? `/live/${stream.naddr}` : stream.notePath!}
+                  data-no-drag
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    if (suppressNextLinkClickRef.current) {
+                      e.preventDefault()
+                      return
+                    }
+                    closeMiniPlayer(stream.aTag)
+                  }}
+                  title={stream.naddr ? 'Back to Live Streams (docked)' : 'Open note thread (docked)'}
+                  aria-label={stream.naddr ? 'Back to Live Streams docked' : 'Open note thread'}
+                  data-testid="mini-dock-live-button"
+                  className="pointer-events-auto w-9 h-9 rounded-full bg-red-600/90 hover:bg-red-500 border border-red-300/50 text-white flex flex-col items-center justify-center gap-[1px] shadow-lg transition hover:scale-105"
+                >
+                  <Radio className="w-3 h-3" />
+                  <span className="text-[8px] font-bold leading-none tracking-tight">Live</span>
+                </Link>
               )}
-              <span className="text-[8px] font-extrabold leading-none tracking-tight">{currentPresetLabel}</span>
-            </button>
+              <button
+                type="button"
+                data-no-drag
+                onClick={(e) => {
+                  e.stopPropagation()
+                  handleCycleSizePreset()
+                }}
+                title={`Screen size: ${currentPresetLabel} (click for M / L / XL)`}
+                aria-label={`Screen size ${currentPresetLabel} — click to change`}
+                data-testid="mini-size-button"
+                className="pointer-events-auto w-9 h-9 rounded-full bg-emerald-500/95 hover:bg-emerald-400 border border-emerald-200/70 text-black flex flex-col items-center justify-center gap-[1px] shadow-lg transition hover:scale-105 cursor-pointer"
+              >
+                {currentPresetIdx === 2 ? (
+                  <Minimize2 className="w-3 h-3" />
+                ) : (
+                  <Maximize2 className="w-3 h-3" />
+                )}
+                <span className="text-[8px] font-extrabold leading-none tracking-tight">{currentPresetLabel}</span>
+              </button>
+            </div>
           </div>
           {stream.kind === 'youtube' ? (
             <div className="w-full aspect-video bg-black">

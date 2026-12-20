@@ -30,14 +30,14 @@ export function NewPostModal({
   return createPortal(
     <div
       data-testid="new-post-modal"
-      className="fixed inset-0 z-[95] bg-black/70 backdrop-blur-sm flex items-start justify-center p-3 sm:p-6 overflow-y-auto"
+      className="fixed inset-0 z-[95] bg-black/35 backdrop-blur-[2px] flex items-start justify-center p-3 sm:p-6 overflow-y-auto"
       onClick={onClose}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label="New post"
-        className="w-full max-w-xl mt-[6vh] rounded-2xl bg-fw-surface-1 border border-fw-outline-variant shadow-2xl"
+        className="w-full max-w-2xl sm:max-w-3xl mt-[5vh] min-h-[320px] sm:min-h-[380px] rounded-2xl bg-fw-surface-1 border border-fw-outline-variant shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-4 py-3 border-b border-fw-outline-variant">
@@ -51,7 +51,7 @@ export function NewPostModal({
             <X className="w-4 h-4" />
           </button>
         </div>
-        <div className="p-1 sm:p-2">
+        <div className="p-1 sm:p-2 [&_textarea]:min-h-[180px] sm:[&_textarea]:min-h-[220px]">
           <Composer
             onPublished={() => {
               onPublished?.()
