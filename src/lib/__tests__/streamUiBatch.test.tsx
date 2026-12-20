@@ -64,15 +64,15 @@ describe('stream/feed UI source pins', () => {
     expect(feed).not.toContain('aria-pressed={forYouIncludeTopics}')
   })
 
-  it('Layout posts: round Post button (feed page only) opens NewPostModal with the Composer', () => {
+  it('Post button opens the inline composer in the feed (useComposerUiStore)', () => {
     const layout = read('src/components/Layout.tsx')
     expect(layout).toContain('new-post-button')
-    expect(layout).toContain('bg-fw-primary hover:bg-fw-primary-hover')
     expect(layout).toContain('SquarePen')
-    expect(layout).toContain('<NewPostModal')
-    const modal = read('src/components/NewPostModal.tsx')
-    expect(modal).toContain('<Composer')
-    expect(modal).toContain('aria-label="New post"')
+    expect(layout).toContain('useComposerUiStore')
+    expect(layout).toContain('onClick={openNewPost}')
+    const feed = read('src/pages/FeedPage.tsx')
+    expect(feed).toContain('data-testid="inline-composer"')
+    expect(feed).toContain('<Composer')
   })
 
   it('player: bottom-right fullscreen / pop-out buttons removed; centre Full/Dock + Mini only with controls', () => {
@@ -134,13 +134,18 @@ describe('stream/feed UI source pins', () => {
     expect(yt).toContain('data-testid="youtube-mini-button"')
   })
 
-  it('Layout: Ditto-style floating Post FAB (80 px) bottom-right of the feed column, Feed only', () => {
+  it('Layout: floating Post FAB (80 px) at the right edge of the feed column, raised to audio-bar level (md:bottom-[38vh])', () => {
     const layout = read('src/components/Layout.tsx')
     expect(layout).toContain('data-testid="new-post-fab-wrap"')
     expect(layout).toContain('data-testid="new-post-button"')
-    expect(layout).toContain('sticky bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))]')
+    expect(layout).toContain('md:bottom-[38vh]')
     expect(layout).toContain('w-20 h-20 rounded-full bg-fw-primary')
     expect(layout).toContain('SquarePen className="w-9 h-9"')
     expect(layout).not.toContain('data-testid="new-post-button-mobile"')
+    // inline composer docked in the feed column (same shape/position as the old docked composer)
+    const feed = read('src/pages/FeedPage.tsx')
+    expect(feed).toContain('data-testid="inline-composer"')
+    expect(feed).toContain('<Composer')
+    expect(feed).toContain('onCancel={closeNewPost}')
   })
 })

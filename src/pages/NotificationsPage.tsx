@@ -339,6 +339,8 @@ export function NotificationsPage() {
                 </button>
               ))}
             </div>
+          </div>
+          <div className="grid grid-cols-7 gap-1 mt-1.5">
             {NOTIFICATION_CHART_TYPES.map((spec) => {
               const summary = activitySummary[spec.key]
               const active = selectedChartTypes.includes(spec.key)
@@ -356,7 +358,7 @@ export function NotificationsPage() {
                   data-testid={`notif-metric-${spec.key}`}
                   onClick={() => toggleChartType(spec.key)}
                   title={`${spec.label} (${value}) — click to ${active ? 'remove from' : 'add to'} the filter`}
-                  className={`inline-flex flex-col items-center justify-center min-w-[44px] px-2 py-1.5 rounded-lg border transition cursor-pointer ${
+                  className={`w-full inline-flex flex-col items-center justify-center gap-0.5 px-1 py-1.5 rounded-lg border transition cursor-pointer ${
                     active ? '' : 'border-fw-outline-variant bg-fw-surface-1 hover:bg-fw-surface-2'
                   }`}
                   style={
@@ -365,9 +367,14 @@ export function NotificationsPage() {
                       : undefined
                   }
                 >
-                  <NotifMetricIcon type={spec.key} className="w-7 h-7 shrink-0" />
+                  <NotifMetricIcon
+                    type={spec.key}
+                    className={`w-7 h-7 shrink-0 transition ${active ? '' : 'grayscale opacity-40'}`}
+                  />
                   <span
-                    className="mt-0.5 text-[10px] font-bold tabular-nums leading-none"
+                    className={`mt-0.5 text-[10px] font-bold tabular-nums leading-none ${
+                      active ? '' : 'text-fw-muted'
+                    }`}
                     style={{ color: active ? accent : undefined }}
                   >
                     {value}

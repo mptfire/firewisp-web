@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { requeueScheduledPost, takeDueScheduledPosts } from '../lib/scheduledPosts'
-import { InAppBrowserModal } from './InAppBrowserModal'
+import { useComposerUiStore } from '../lib/store/useComposerUiStore'
 import { Link, NavLink, matchPath, useLocation, useNavigate } from 'react-router-dom'
 import {
   Smartphone,
@@ -61,7 +61,6 @@ import { LiveNowRow } from './LiveNowRow'
 import { LiveZapsCard } from './LiveZapsCard'
 import { QuickSearchBar } from './QuickSearchBar'
 import { ThemeBrandLogo } from './ThemeBrandLogo'
-import { NewPostModal } from './NewPostModal'
 import { SquarePen } from 'lucide-react'
 import { ProfileHoverCard } from './ProfileHoverCard'
 import { StreamTopZappersCard } from './StreamTopZappersCard'
@@ -84,36 +83,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const navigate = useNavigate()
   const isMiniRoute = location.pathname === '/mini' || location.pathname.startsWith('/mini/')
   const isFeedPage = location.pathname === '/'
-  const [newPostOpen, setNewPostOpen] = useState(false)
-  const [inAppBrowserUrl, setInAppBrowserUrl] = useState<string | null>(null)
-
-  // External links open smoothly inside Fire Wisp (in-app browser panel) instead of a new tab.
-  useEffect(() => {
-    const onClick = (e: globalThis.MouseEvent) => {
-      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
-        return
-      }
-      const target = e.target as Element | null
-      const a = target?.closest?.('a[href]') as HTMLAnchorElement | null
-      if (!a) return
-      if (a.dataset.inApp === 'false') return
-      if (a.hasAttribute('download')) return
-      if (a.target && a.target !== '_blank') return
-      let u: URL
-      try {
-        u = new URL(a.href, window.location.href)
-      } catch {
-        return
-      }
-      if (u.protocol !== 'http:' && u.protocol !== 'https:') return
-      if (u.origin === window.location.origin) return
-      e.preventDefault()
-      e.stopPropagation()
-      setInAppBrowserUrl(u.toString())
-    }
-    document.addEventListener('click', onClick, true)
-    return () => document.removeEventListener('click', onClick, true)
-  }, [])
+  const openNewPost = useComposerUiStore((st) => st.openNewPost)
   const isTheaterMode = location.pathname.startsWith('/live/')
   const profileRouteMatch = matchPath('/p/:pubkey', location.pathname)
   const sidebarProfilePubkey = useMemo(
@@ -1098,12 +1068,12 @@ export function Layout({ children }: { children: ReactNode }) {
           {isFeedPage && (
             <div
               data-testid="new-post-fab-wrap"
-              className="sticky bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] md:bottom-6 z-30 pointer-events-none"
+              className="sticky bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] md:bottom-[38vh] z-30 pointer-events-none"
             >
-              <div className="flex justify-end pr-4">
+              <div className="flex justify-end pr-2">
                 <button
                   type="button"
-                  onClick={() => setNewPostOpen(true)}
+                  onClick={openNewPost}
                   aria-label="New post"
                   title="New post (N)"
                   data-testid="new-post-button"
@@ -1642,14 +1612,6 @@ export function Layout({ children }: { children: ReactNode }) {
           screenGoldSats > 100 ? 'fw-screen-gold-active' : ''
         } ${screenGoldSats >= 1000 ? 'fw-screen-gold-mega' : ''}`}
       />
-      <NewPostModal
-        open={newPostOpen}
-        onClose={() => setNewPostOpen(false)}
-        onPublished={() => {
-          if (location.pathname === '/') window.scrollTo({ top: 0, behavior: 'smooth' })
-        }}
-      />
-      <InAppBrowserModal url={inAppBrowserUrl} onClose={() => setInAppBrowserUrl(null)} />
     </div>
   )
 }

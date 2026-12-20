@@ -20,6 +20,8 @@ import {
   ChevronDown,
   ChevronUp,
   Heart,
+  Clock,
+  X,
   Columns3,
   LayoutGrid,
   LayoutList,
@@ -50,6 +52,9 @@ import { FeedGalleryGrid } from '../components/FeedGalleryGrid'
 import { LiveNowRow } from '../components/LiveNowRow'
 import { LiveZapsCard } from '../components/LiveZapsCard'
 import { NoteCard } from '../components/NoteCard'
+import { Composer } from '../components/Composer'
+import { useComposerUiStore } from '../lib/store/useComposerUiStore'
+import { listScheduledPosts, removeScheduledPost, type ScheduledPost } from '../lib/scheduledPosts'
 
 const EMPTY_IDS: string[] = []
 
@@ -82,6 +87,12 @@ export function FeedPage() {
   const activeRelaySetDTag = getRelaySetFeedDTag(tab)
   const customStorageKey = isAnyCustomFeedKey(tab) ? getCustomFeedStorageKey(tab) : null
   const listsMap = useListsStore((s) => s.lists)
+  const newPostOpen = useComposerUiStore((s) => s.newPostOpen)
+  const closeNewPost = useComposerUiStore((s) => s.closeNewPost)
+  const [scheduledPosts, setScheduledPosts] = useState<ScheduledPost[]>([])
+  useEffect(() => {
+    if (newPostOpen) setScheduledPosts(listScheduledPosts())
+  }, [newPostOpen])
   const interestSets = useListsStore((s) => s.interestSets)
   const relaySets = useListsStore((s) => s.relaySets)
   const listsLoading = useListsStore((s) => s.loading)
@@ -1100,6 +1111,54 @@ export function FeedPage() {
         </div>
       )}
 
+
+      {/* New-post composer — rendered inline, docked exactly where the composer used to sit. */}
+      {newPostOpen && (
+        <div data-testid="inline-composer" className="px-4 pt-3 pb-1">
+          <Composer
+            onCancel={closeNewPost}
+            onScheduled={() => {
+              setScheduledPosts(listScheduledPosts())
+              closeNewPost()
+            }}
+            onPublished={() => {
+              closeNewPost()
+              window.scrollTo({ top: 0, behavior: 'smooth' })
+            }}
+          />
+          {scheduledPosts.length > 0 && (
+            <div data-testid="scheduled-posts-list" className="mt-2 space-y-1.5">
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-fw-muted">
+                <Clock className="w-3 h-3" />
+                Scheduled posts ({scheduledPosts.length})
+                <span className="font-normal">— publish while Fire Wisp is open</span>
+              </div>
+              {scheduledPosts.map((p) => (
+                <div
+                  key={p.id}
+                  className="flex items-center justify-between gap-2 rounded-lg bg-fw-surface-1 border border-fw-outline-variant px-2.5 py-1.5"
+                >
+                  <div className="min-w-0">
+                    <div className="text-[11px] text-fw-muted tabular-nums">
+                      {new Date(p.scheduledFor * 1000).toLocaleString()}
+                    </div>
+                    <div className="text-xs text-fw-text truncate">{p.text}</div>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Cancel scheduled post"
+                    title="Cancel scheduled post"
+                    onClick={() => setScheduledPosts(removeScheduledPost(p.id))}
+                    className="p-1 rounded-lg text-fw-muted hover:text-fw-error-text hover:bg-fw-surface-3 cursor-pointer shrink-0"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Jumble-style buffered new-notes pill (zero scroll jumping while reading!) */}
       {pendingCount > 0 && (
