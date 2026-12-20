@@ -1,168 +1,237 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#090611">
-<meta name="color-scheme" content="dark">
-<title>Firewisp Napplets — NIP-5D applets</title>
-<meta name="description" content="Firewisp Napplets — sandboxed NIP-5D applets for Nostr: 11 Firewisp Arcade games, each a single-file NIP-5D applet. Verify the signed manifest, run in the Firewisp Player or any NIP-5D shell.">
-<link rel="canonical" href="https://napplets.firewisp.de/">
-<link rel="icon" type="image/svg+xml" href="v2/favicon.svg">
-<link rel="apple-touch-icon" href="v2/apple-touch-icon.png">
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="Firewisp">
-<meta property="og:title" content="Firewisp Napplets">
-<meta property="og:description" content="Sandboxed Nostr applets — verify, run, stay sovereign. Play Firewisp NIP-5D napplets directly in the Firewisp Player.">
-<meta property="og:url" content="https://napplets.firewisp.de/">
-<meta property="og:image" content="https://napplets.firewisp.de/v2/napplets-og.jpg">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Firewisp Napplets">
-<meta name="twitter:description" content="Sandboxed Nostr applets — verify, run, stay sovereign.">
-<meta name="twitter:image" content="https://napplets.firewisp.de/v2/napplets-og.jpg">
-<link rel="stylesheet" href="styles.css">
-<script src="app.js" defer></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#090611">
+  <meta name="color-scheme" content="dark">
+  <title>Firewisp Napplets — NIP-5D applets</title>
+  <meta name="description" content="Firewisp Napplets — sandboxed NIP-5D applets for Nostr: 11 Firewisp Arcade games, each a single-file NIP-5D applet. Verify the signed manifest, run in the Firewisp Player or any NIP-5D shell.">
+  <link rel="canonical" href="https://napplets.firewisp.de/">
+  <link rel="icon" type="image/svg+xml" href="v2/favicon.svg">
+  <link rel="apple-touch-icon" href="v2/apple-touch-icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Firewisp">
+  <meta property="og:title" content="Firewisp Napplets">
+  <meta property="og:description" content="Sandboxed Nostr applets — verify, run, stay sovereign. Play Firewisp NIP-5D napplets directly in the Firewisp Player.">
+  <meta property="og:url" content="https://napplets.firewisp.de/">
+  <meta property="og:image" content="https://napplets.firewisp.de/v2/napplets-og.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Firewisp Napplets">
+  <meta name="twitter:description" content="Sandboxed Nostr applets — verify, run, stay sovereign.">
+  <meta name="twitter:image" content="https://napplets.firewisp.de/v2/napplets-og.jpg">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
 </head>
 <body>
-<header class="site-header"><a class="brand" href="https://firewisp.de/"><img class="brand-mark" src="v2/napplets-mark.svg" alt="" width="26" height="26"><span>Firewisp <span class="brand-sub">Napplets</span> <span class="beta">Beta</span></span></a><nav class="site-nav" aria-label="Site">
+  <header class="site-header"><a class="brand" href="https://firewisp.de/"><img class="brand-mark" src="v2/napplets-mark.svg" alt="" width="26" height="26"><span>Firewisp <span class="brand-sub">Napplets</span> <span class="beta">Beta</span></span></a><nav class="site-nav" aria-label="Site">
       <a href="/" aria-current="page">Napplets <span class="beta">Beta</span></a>
       <a href="https://arcade.firewisp.de/">Arcade</a>
       <a href="https://napp.firewisp.de/">NAPP</a>
       <a href="https://firewisp.de/">Fire Wisp</a>
     </nav></header>
-<main>
-  <section class="arcade-hero" aria-labelledby="hero-title">
-    <div class="hero-art" aria-hidden="true"></div>
-    <div class="hero-copy">
-      <p class="eyebrow">Firewisp Napplets · NIP-5D</p>
-      <h1 id="hero-title">Sandboxed Nostr applets.</h1>
-      <p class="lede">Verify. Run. Stay sovereign. A napplet is a single-file web applet whose signed manifest and content hash are checked before it runs in a locked-down frame. Play here or in any NIP-5D shell.</p>
-      <div class="hero-actions">
-        <a class="btn primary" href="#catalog">Browse napplets</a>
-        <a class="btn ghost" href="play/">Open Firewisp Player</a>
-      </div>
-    </div>
-  </section>
-  <section class="cards" id="catalog" aria-label="Firewisp napplets"><article class="card">
-        <div class="card-head"><img class="card-icon" src="media/minefield.png" alt="" width="52" height="52"><div><h2 class="card-title">Minefield</h2><p class="card-sub">Firewisp Napplet Edition · NIP-5D</p></div></div>
-        <p>A premium dark 9×9 minesweeper. 10 hidden energy cores, safe first reveal, lightning markers and a personal best — sandboxed, hash-verified, no account.</p>
-        <div class="actions">
-          <a class="btn primary" href="play/?naddr=naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqfxv6tjv4mkjums94kkjmn9ve5k2mry70qlaz">Open in Firewisp Player</a>
-          <a class="btn ghost" href="https://napplet.soy/n/naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqfxv6tjv4mkjums94kkjmn9ve5k2mry70qlaz" target="_blank" rel="noopener noreferrer">napplet.soy ↗</a>
-          <a class="btn ghost" href="minefield/">Details</a>
-        </div>
-        <div class="actions"><button class="btn ghost" type="button" data-copy="naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqfxv6tjv4mkjums94kkjmn9ve5k2mry70qlaz" data-msg="naddr copied — paste it into Firewisp Player or a NIP-5D shell.">Copy naddr</button><span class="copy-status" role="status" aria-live="polite"></span></div>
-      </article>
-      <article class="card">
-        <div class="card-head"><img class="card-icon" src="media/relay-rush.png" alt="" width="52" height="52"><div><h2 class="card-title">Relay Rush</h2><p class="card-sub">Firewisp Napplet Edition · NIP-5D</p></div></div>
-        <p>A neon Nostr arcade survival game. Collect ⚡ zaps, dodge spam bots, trigger relay shields and keep the signal alive — playable in the sandboxed player.</p>
-        <div class="actions">
-          <a class="btn primary" href="play/?naddr=naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qy28wumn8ghj7un9d3shjtnyv9kh2uewd9hsz9nhwden5te0wfjkccte9ec8y6tdv9kzumn9wsqpxenfwfjhw6tnwqkhyetvv9uj6un4wd5qx6j63w">Open in Firewisp Player</a>
-          <a class="btn ghost" href="https://napplet.soy/n/naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qy28wumn8ghj7un9d3shjtnyv9kh2uewd9hsz9nhwden5te0wfjkccte9ec8y6tdv9kzumn9wsqpxenfwfjhw6tnwqkhyetvv9uj6un4wd5qx6j63w" target="_blank" rel="noopener noreferrer">napplet.soy ↗</a>
-          <a class="btn ghost" href="relay-rush/">Details</a>
-        </div>
-        <div class="actions"><button class="btn ghost" type="button" data-copy="naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qy28wumn8ghj7un9d3shjtnyv9kh2uewd9hsz9nhwden5te0wfjkccte9ec8y6tdv9kzumn9wsqpxenfwfjhw6tnwqkhyetvv9uj6un4wd5qx6j63w" data-msg="naddr copied — paste it into Firewisp Player or a NIP-5D shell.">Copy naddr</button><span class="copy-status" role="status" aria-live="polite"></span></div>
-      </article>
-      <article class="card">
-        <div class="card-head"><img class="card-icon" src="media/mempool-drifter.png" alt="" width="52" height="52"><div><h2 class="card-title">Mempool Drifter</h2><p class="card-sub">Firewisp Napplet Edition · NIP-5D</p></div></div>
-        <p>A neon vector Asteroids-style shooter. Blast splitting spam blobs, dodge surveillance drones, warp through relays and collect Lightning zaps.</p>
-        <div class="actions">
-          <a class="btn primary" href="play/?naddr=naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qy28wumn8ghj7un9d3shjtnyv9kh2uewd9hsz9nhwden5te0wfjkccte9ec8y6tdv9kzumn9wsqpsenfwfjhw6tnwqkk6etdwphk7mpdv3exjen5v4eq89ywjw">Open in Firewisp Player</a>
-          <a class="btn ghost" href="https://napplet.soy/n/naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qy28wumn8ghj7un9d3shjtnyv9kh2uewd9hsz9nhwden5te0wfjkccte9ec8y6tdv9kzumn9wsqpsenfwfjhw6tnwqkk6etdwphk7mpdv3exjen5v4eq89ywjw" target="_blank" rel="noopener noreferrer">napplet.soy ↗</a>
-          <a class="btn ghost" href="mempool-drifter/">Details</a>
-        </div>
-        <div class="actions"><button class="btn ghost" type="button" data-copy="naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qy28wumn8ghj7un9d3shjtnyv9kh2uewd9hsz9nhwden5te0wfjkccte9ec8y6tdv9kzumn9wsqpsenfwfjhw6tnwqkk6etdwphk7mpdv3exjen5v4eq89ywjw" data-msg="naddr copied — paste it into Firewisp Player or a NIP-5D shell.">Copy naddr</button><span class="copy-status" role="status" aria-live="polite"></span></div>
-      </article>
-      <article class="card">
-        <div class="card-head"><img class="card-icon" src="media/zap-maze.png" alt="" width="52" height="52"><div><h2 class="card-title">Zap Maze</h2><p class="card-sub">Firewisp Napplet Edition · NIP-5D</p></div></div>
-        <p>Clear the relay grid, collect Zap Shards and evade four hunting spam programs. Trigger Relay Surge nodes to purge hunters back to the firewall chamber.</p>
-        <div class="actions">
-          <a class="btn primary" href="play/?naddr=naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqgkv6tjv4mkjums94axzupdd4sh5egw2tpqx">Open in Firewisp Player</a>
-          <a class="btn ghost" href="https://napplet.soy/n/naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqgkv6tjv4mkjums94axzupdd4sh5egw2tpqx" target="_blank" rel="noopener noreferrer">napplet.soy ↗</a>
-          <a class="btn ghost" href="zap-maze/">Details</a>
-        </div>
-        <div class="actions"><button class="btn ghost" type="button" data-copy="naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqgkv6tjv4mkjums94axzupdd4sh5egw2tpqx" data-msg="naddr copied — paste it into Firewisp Player or a NIP-5D shell.">Copy naddr</button><span class="copy-status" role="status" aria-live="polite"></span></div>
-      </article>
-      <article class="card">
-        <div class="card-head"><img class="card-icon" src="media/zap-runner.png" alt="" width="52" height="52"><div><h2 class="card-title">Zap Runner</h2><p class="card-sub">Firewisp Napplet Edition · NIP-5D</p></div></div>
-        <p>Run the relay lanes at ever-increasing speed, collect Zap Shards and virtual sats, and dodge the noise.</p>
-        <div class="actions">
-          <a class="btn primary" href="play/?naddr=naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqfkv6tjv4mkjums94axzupdwf6kumn9wg2zudx0">Open in Firewisp Player</a>
-          <a class="btn ghost" href="https://napplet.soy/n/naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqfkv6tjv4mkjums94axzupdwf6kumn9wg2zudx0" target="_blank" rel="noopener noreferrer">napplet.soy ↗</a>
-          <a class="btn ghost" href="zap-runner/">Details</a>
-        </div>
-        <div class="actions"><button class="btn ghost" type="button" data-copy="naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqfkv6tjv4mkjums94axzupdwf6kumn9wg2zudx0" data-msg="naddr copied — paste it into Firewisp Player or a NIP-5D shell.">Copy naddr</button><span class="copy-status" role="status" aria-live="polite"></span></div>
-      </article>
-      <article class="card">
-        <div class="card-head"><img class="card-icon" src="media/nostr-defense.png" alt="" width="52" height="52"><div><h2 class="card-title">Nostr Defense</h2><p class="card-sub">Firewisp Napplet Edition · NIP-5D</p></div></div>
-        <p>Build relay towers beside the wire, funnel waves of events and spam packets, and keep the client synced.</p>
-        <div class="actions">
-          <a class="btn primary" href="play/?naddr=naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqtxv6tjv4mkjums94hx7um5wgkkgetxv4h8xeg2xpd2z">Open in Firewisp Player</a>
-          <a class="btn ghost" href="https://napplet.soy/n/naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqtxv6tjv4mkjums94hx7um5wgkkgetxv4h8xeg2xpd2z" target="_blank" rel="noopener noreferrer">napplet.soy ↗</a>
-          <a class="btn ghost" href="nostr-defense/">Details</a>
-        </div>
-        <div class="actions"><button class="btn ghost" type="button" data-copy="naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqtxv6tjv4mkjums94hx7um5wgkkgetxv4h8xeg2xpd2z" data-msg="naddr copied — paste it into Firewisp Player or a NIP-5D shell.">Copy naddr</button><span class="copy-status" role="status" aria-live="polite"></span></div>
-      </article>
-      <article class="card">
-        <div class="card-head"><img class="card-icon" src="media/proof-of-puzzle.png" alt="" width="52" height="52"><div><h2 class="card-title">Proof of Puzzle</h2><p class="card-sub">Firewisp Napplet Edition · NIP-5D</p></div></div>
-        <p>Rotate circuit tiles to connect the Firewisp source to every relay target on a daily seeded board.</p>
-        <div class="actions">
-          <a class="btn primary" href="play/?naddr=naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqxv6tjv4mkjums94c8ymm0vckk7e3dwp6h57nvv5t3asy4">Open in Firewisp Player</a>
-          <a class="btn ghost" href="https://napplet.soy/n/naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqxv6tjv4mkjums94c8ymm0vckk7e3dwp6h57nvv5t3asy4" target="_blank" rel="noopener noreferrer">napplet.soy ↗</a>
-          <a class="btn ghost" href="proof-of-puzzle/">Details</a>
-        </div>
-        <div class="actions"><button class="btn ghost" type="button" data-copy="naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqxv6tjv4mkjums94c8ymm0vckk7e3dwp6h57nvv5t3asy4" data-msg="naddr copied — paste it into Firewisp Player or a NIP-5D shell.">Copy naddr</button><span class="copy-status" role="status" aria-live="polite"></span></div>
-      </article>
-      <article class="card">
-        <div class="card-head"><img class="card-icon" src="media/relay-architect.png" alt="" width="52" height="52"><div><h2 class="card-title">Relay Architect</h2><p class="card-sub">Firewisp Napplet Edition · NIP-5D</p></div></div>
-        <p>Design relay topologies on a grid, link nodes, connect clients and keep the mesh alive through traffic stress.</p>
-        <div class="actions">
-          <a class="btn primary" href="play/?naddr=naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqvxv6tjv4mkjums94ex2mrp0ykkzunrdp5hgetrwsxkdk38">Open in Firewisp Player</a>
-          <a class="btn ghost" href="https://napplet.soy/n/naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqvxv6tjv4mkjums94ex2mrp0ykkzunrdp5hgetrwsxkdk38" target="_blank" rel="noopener noreferrer">napplet.soy ↗</a>
-          <a class="btn ghost" href="relay-architect/">Details</a>
-        </div>
-        <div class="actions"><button class="btn ghost" type="button" data-copy="naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqvxv6tjv4mkjums94ex2mrp0ykkzunrdp5hgetrwsxkdk38" data-msg="naddr copied — paste it into Firewisp Player or a NIP-5D shell.">Copy naddr</button><span class="copy-status" role="status" aria-live="polite"></span></div>
-      </article>
-      <article class="card">
-        <div class="card-head"><img class="card-icon" src="media/satoshi-miner.png" alt="" width="52" height="52"><div><h2 class="card-title">Satoshi Miner</h2><p class="card-sub">Firewisp Napplet Edition · NIP-5D</p></div></div>
-        <p>Tap the miner, buy rigs and upgrades, and mine toward the 21,000,000 virtual sat cap — halvings included.</p>
-        <div class="actions">
-          <a class="btn primary" href="play/?naddr=naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqtxv6tjv4mkjums94ekzar0wd5xjttdd9hx2uspvmksa">Open in Firewisp Player</a>
-          <a class="btn ghost" href="https://napplet.soy/n/naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqtxv6tjv4mkjums94ekzar0wd5xjttdd9hx2uspvmksa" target="_blank" rel="noopener noreferrer">napplet.soy ↗</a>
-          <a class="btn ghost" href="satoshi-miner/">Details</a>
-        </div>
-        <div class="actions"><button class="btn ghost" type="button" data-copy="naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqtxv6tjv4mkjums94ekzar0wd5xjttdd9hx2uspvmksa" data-msg="naddr copied — paste it into Firewisp Player or a NIP-5D shell.">Copy naddr</button><span class="copy-status" role="status" aria-live="polite"></span></div>
-      </article>
-      <article class="card">
-        <div class="card-head"><img class="card-icon" src="media/lightning-racer.png" alt="" width="52" height="52"><div><h2 class="card-title">Lightning Racer</h2><p class="card-sub">Firewisp Napplet Edition · NIP-5D</p></div></div>
-        <p>Steer the Lightning lanes, boost with charge, dodge spam barriers and beat the pace car across three laps.</p>
-        <div class="actions">
-          <a class="btn primary" href="play/?naddr=naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqvxv6tjv4mkjums94kxjemgw3hxjmn894exzcm9wgkff028">Open in Firewisp Player</a>
-          <a class="btn ghost" href="https://napplet.soy/n/naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqvxv6tjv4mkjums94kxjemgw3hxjmn894exzcm9wgkff028" target="_blank" rel="noopener noreferrer">napplet.soy ↗</a>
-          <a class="btn ghost" href="lightning-racer/">Details</a>
-        </div>
-        <div class="actions"><button class="btn ghost" type="button" data-copy="naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqvxv6tjv4mkjums94kxjemgw3hxjmn894exzcm9wgkff028" data-msg="naddr copied — paste it into Firewisp Player or a NIP-5D shell.">Copy naddr</button><span class="copy-status" role="status" aria-live="polite"></span></div>
-      </article>
-      <article class="card">
-        <div class="card-head"><img class="card-icon" src="media/relay-defenders.png" alt="" width="52" height="52"><div><h2 class="card-title">Relay Defenders</h2><p class="card-sub">Firewisp Napplet Edition · NIP-5D</p></div></div>
-        <p>Defend the Nostr network against waves of spam bots, scraper drones and signal jammers — and the Centralization Engine every fifth wave.</p>
-        <div class="actions">
-          <a class="btn primary" href="play/?naddr=naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqvxv6tjv4mkjums94ex2mrp0ykkgetxv4hxgetjwvnya4qz">Open in Firewisp Player</a>
-          <a class="btn ghost" href="https://napplet.soy/n/naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqvxv6tjv4mkjums94ex2mrp0ykkgetxv4hxgetjwvnya4qz" target="_blank" rel="noopener noreferrer">napplet.soy ↗</a>
-          <a class="btn ghost" href="relay-defenders/">Details</a>
-        </div>
-        <div class="actions"><button class="btn ghost" type="button" data-copy="naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqvxv6tjv4mkjums94ex2mrp0ykkgetxv4hxgetjwvnya4qz" data-msg="naddr copied — paste it into Firewisp Player or a NIP-5D shell.">Copy naddr</button><span class="copy-status" role="status" aria-live="polite"></span></div>
-      </article>
-  </section>
-  <figure class="play-steps">
-    <img src="v2/napplets-play-steps.svg" alt="Verify. Run. Stay sovereign. — choose a napplet, open in Firewisp Player, verify manifest and hash, play sandboxed." width="1600" height="400" loading="lazy">
-  </figure>
 
-  <p class="note">How it works: the Firewisp Player resolves the naddr, verifies the NIP-5D manifest signature and the Blossom artifact hash, then runs the applet with <code>sandbox="allow-scripts"</code>. Optional storage, theme, keys, identity and outbox are brokered by the shell. On Android, Amethyst can also play napplets; the same naddr works in napplet.soy, Paja and other NIP-5D shells.</p>
-</main>
-<footer class="site-footer">
+  <main>
+    <section class="arcade-hero" aria-labelledby="hero-title">
+      <div class="hero-art" aria-hidden="true"></div>
+      <div class="hero-copy">
+        <p class="eyebrow">Firewisp Napplets · NIP-5D</p>
+        <h1 id="hero-title">Sandboxed Nostr applets.</h1>
+        <p class="lede">Verify. Run. Stay sovereign. A napplet is a single-file web applet whose signed manifest and content hash are checked before it runs in a locked-down frame. Play here or in any NIP-5D shell.</p>
+        <div class="hero-actions">
+          <a class="btn primary" href="#catalog">Browse napplets</a>
+          <a class="btn ghost" href="play/">Open Firewisp Player</a>
+        </div>
+      </div>
+    </section>
+
+    <section class="cards carousel" id="catalog" aria-labelledby="catalog-title" aria-roledescription="carousel">
+      <div class="carousel-top">
+        <div>
+          <h2 class="carousel-heading" id="catalog-title">The napplet collection</h2>
+          <p class="carousel-sub">11 verified editions · choose one to play</p>
+        </div>
+        <div class="carousel-nav carousel-only" role="group" aria-label="Carousel controls">
+          <button class="carousel-arrow" type="button" data-prev aria-label="Previous napplet" aria-controls="napplet-track" disabled>‹</button>
+          <button class="carousel-arrow" type="button" data-next aria-label="Next napplet" aria-controls="napplet-track">›</button>
+        </div>
+      </div>
+      <p class="sr-only" id="carousel-help">Swipe or scroll horizontally. When focused here, use Left and Right Arrow to move one napplet, or Home and End to jump to the first or last.</p>
+
+      <div class="track" id="napplet-track" tabindex="0" role="region" aria-label="Napplets" aria-describedby="carousel-help">
+        <article class="card slide" role="group" aria-roledescription="slide" aria-label="1 of 11 — Minefield">
+          <div class="card-head">
+            <img class="card-icon" src="media/minefield.png" alt="" width="52" height="52">
+            <div class="card-heading"><h3 class="card-title">Minefield</h3><p class="card-sub">Firewisp Napplet Edition · NIP-5D</p></div>
+          </div>
+          <p class="card-description">A premium dark 9×9 minesweeper. 10 hidden energy cores, safe first reveal, lightning markers and a personal best — sandboxed, hash-verified, no account.</p>
+          <div class="actions">
+            <div class="action-row action-primary"><a class="btn primary" href="play/?naddr=naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqfxv6tjv4mkjums94kkjmn9ve5k2mry70qlaz">Open in Firewisp Player</a><button class="btn ghost copy-btn" type="button" data-copy="naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqfxv6tjv4mkjums94kkjmn9ve5k2mry70qlaz">Copy naddr</button></div>
+            <div class="action-row"><a class="btn ghost" href="https://napplet.soy/n/naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqfxv6tjv4mkjums94kkjmn9ve5k2mry70qlaz" target="_blank" rel="noopener noreferrer">napplet.soy ↗</a><a class="btn ghost" href="minefield/">Details</a></div>
+          </div>
+          <span class="copy-status" aria-live="polite"></span>
+        </article>
+
+        <article class="card slide" role="group" aria-roledescription="slide" aria-label="2 of 11 — Relay Rush">
+          <div class="card-head">
+            <img class="card-icon" src="media/relay-rush.png" alt="" width="52" height="52">
+            <div class="card-heading"><h3 class="card-title">Relay Rush</h3><p class="card-sub">Firewisp Napplet Edition · NIP-5D</p></div>
+          </div>
+          <p class="card-description">A neon Nostr arcade survival game. Collect ⚡ zaps, dodge spam bots, trigger relay shields and keep the signal alive — playable in the sandboxed player.</p>
+          <div class="actions">
+            <div class="action-row action-primary"><a class="btn primary" href="play/?naddr=naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qy28wumn8ghj7un9d3shjtnyv9kh2uewd9hsz9nhwden5te0wfjkccte9ec8y6tdv9kzumn9wsqpxenfwfjhw6tnwqkhyetvv9uj6un4wd5qx6j63w">Open in Firewisp Player</a><button class="btn ghost copy-btn" type="button" data-copy="naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qy28wumn8ghj7un9d3shjtnyv9kh2uewd9hsz9nhwden5te0wfjkccte9ec8y6tdv9kzumn9wsqpxenfwfjhw6tnwqkhyetvv9uj6un4wd5qx6j63w">Copy naddr</button></div>
+            <div class="action-row"><a class="btn ghost" href="https://napplet.soy/n/naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qy28wumn8ghj7un9d3shjtnyv9kh2uewd9hsz9nhwden5te0wfjkccte9ec8y6tdv9kzumn9wsqpxenfwfjhw6tnwqkhyetvv9uj6un4wd5qx6j63w" target="_blank" rel="noopener noreferrer">napplet.soy ↗</a><a class="btn ghost" href="relay-rush/">Details</a></div>
+          </div>
+          <span class="copy-status" aria-live="polite"></span>
+        </article>
+
+        <article class="card slide" role="group" aria-roledescription="slide" aria-label="3 of 11 — Mempool Drifter">
+          <div class="card-head">
+            <img class="card-icon" src="media/mempool-drifter.png" alt="" width="52" height="52">
+            <div class="card-heading"><h3 class="card-title">Mempool Drifter</h3><p class="card-sub">Firewisp Napplet Edition · NIP-5D</p></div>
+          </div>
+          <p class="card-description">A neon vector Asteroids-style shooter. Blast splitting spam blobs, dodge surveillance drones, warp through relays and collect Lightning zaps.</p>
+          <div class="actions">
+            <div class="action-row action-primary"><a class="btn primary" href="play/?naddr=naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qy28wumn8ghj7un9d3shjtnyv9kh2uewd9hsz9nhwden5te0wfjkccte9ec8y6tdv9kzumn9wsqpsenfwfjhw6tnwqkk6etdwphk7mpdv3exjen5v4eq89ywjw">Open in Firewisp Player</a><button class="btn ghost copy-btn" type="button" data-copy="naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qy28wumn8ghj7un9d3shjtnyv9kh2uewd9hsz9nhwden5te0wfjkccte9ec8y6tdv9kzumn9wsqpsenfwfjhw6tnwqkk6etdwphk7mpdv3exjen5v4eq89ywjw">Copy naddr</button></div>
+            <div class="action-row"><a class="btn ghost" href="https://napplet.soy/n/naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qy28wumn8ghj7un9d3shjtnyv9kh2uewd9hsz9nhwden5te0wfjkccte9ec8y6tdv9kzumn9wsqpsenfwfjhw6tnwqkk6etdwphk7mpdv3exjen5v4eq89ywjw" target="_blank" rel="noopener noreferrer">napplet.soy ↗</a><a class="btn ghost" href="mempool-drifter/">Details</a></div>
+          </div>
+          <span class="copy-status" aria-live="polite"></span>
+        </article>
+
+        <article class="card slide" role="group" aria-roledescription="slide" aria-label="4 of 11 — Zap Maze">
+          <div class="card-head">
+            <img class="card-icon" src="media/zap-maze.png" alt="" width="52" height="52">
+            <div class="card-heading"><h3 class="card-title">Zap Maze</h3><p class="card-sub">Firewisp Napplet Edition · NIP-5D</p></div>
+          </div>
+          <p class="card-description">Clear the relay grid, collect Zap Shards and evade four hunting spam programs. Trigger Relay Surge nodes to purge hunters back to the firewall chamber.</p>
+          <div class="actions">
+            <div class="action-row action-primary"><a class="btn primary" href="play/?naddr=naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqgkv6tjv4mkjums94axzupdd4sh5egw2tpqx">Open in Firewisp Player</a><button class="btn ghost copy-btn" type="button" data-copy="naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqgkv6tjv4mkjums94axzupdd4sh5egw2tpqx">Copy naddr</button></div>
+            <div class="action-row"><a class="btn ghost" href="https://napplet.soy/n/naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqgkv6tjv4mkjums94axzupdd4sh5egw2tpqx" target="_blank" rel="noopener noreferrer">napplet.soy ↗</a><a class="btn ghost" href="zap-maze/">Details</a></div>
+          </div>
+          <span class="copy-status" aria-live="polite"></span>
+        </article>
+
+        <article class="card slide" role="group" aria-roledescription="slide" aria-label="5 of 11 — Zap Runner">
+          <div class="card-head">
+            <img class="card-icon" src="media/zap-runner.png" alt="" width="52" height="52">
+            <div class="card-heading"><h3 class="card-title">Zap Runner</h3><p class="card-sub">Firewisp Napplet Edition · NIP-5D</p></div>
+          </div>
+          <p class="card-description">Run the relay lanes at ever-increasing speed, collect Zap Shards and virtual sats, and dodge the noise.</p>
+          <div class="actions">
+            <div class="action-row action-primary"><a class="btn primary" href="play/?naddr=naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqfkv6tjv4mkjums94axzupdwf6kumn9wg2zudx0">Open in Firewisp Player</a><button class="btn ghost copy-btn" type="button" data-copy="naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqfkv6tjv4mkjums94axzupdwf6kumn9wg2zudx0">Copy naddr</button></div>
+            <div class="action-row"><a class="btn ghost" href="https://napplet.soy/n/naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqfkv6tjv4mkjums94axzupdwf6kumn9wg2zudx0" target="_blank" rel="noopener noreferrer">napplet.soy ↗</a><a class="btn ghost" href="zap-runner/">Details</a></div>
+          </div>
+          <span class="copy-status" aria-live="polite"></span>
+        </article>
+
+        <article class="card slide" role="group" aria-roledescription="slide" aria-label="6 of 11 — Nostr Defense">
+          <div class="card-head">
+            <img class="card-icon" src="media/nostr-defense.png" alt="" width="52" height="52">
+            <div class="card-heading"><h3 class="card-title">Nostr Defense</h3><p class="card-sub">Firewisp Napplet Edition · NIP-5D</p></div>
+          </div>
+          <p class="card-description">Build relay towers beside the wire, funnel waves of events and spam packets, and keep the client synced.</p>
+          <div class="actions">
+            <div class="action-row action-primary"><a class="btn primary" href="play/?naddr=naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqtxv6tjv4mkjums94hx7um5wgkkgetxv4h8xeg2xpd2z">Open in Firewisp Player</a><button class="btn ghost copy-btn" type="button" data-copy="naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqtxv6tjv4mkjums94hx7um5wgkkgetxv4h8xeg2xpd2z">Copy naddr</button></div>
+            <div class="action-row"><a class="btn ghost" href="https://napplet.soy/n/naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqtxv6tjv4mkjums94hx7um5wgkkgetxv4h8xeg2xpd2z" target="_blank" rel="noopener noreferrer">napplet.soy ↗</a><a class="btn ghost" href="nostr-defense/">Details</a></div>
+          </div>
+          <span class="copy-status" aria-live="polite"></span>
+        </article>
+
+        <article class="card slide" role="group" aria-roledescription="slide" aria-label="7 of 11 — Proof of Puzzle">
+          <div class="card-head">
+            <img class="card-icon" src="media/proof-of-puzzle.png" alt="" width="52" height="52">
+            <div class="card-heading"><h3 class="card-title">Proof of Puzzle</h3><p class="card-sub">Firewisp Napplet Edition · NIP-5D</p></div>
+          </div>
+          <p class="card-description">Rotate circuit tiles to connect the Firewisp source to every relay target on a daily seeded board.</p>
+          <div class="actions">
+            <div class="action-row action-primary"><a class="btn primary" href="play/?naddr=naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqxv6tjv4mkjums94c8ymm0vckk7e3dwp6h57nvv5t3asy4">Open in Firewisp Player</a><button class="btn ghost copy-btn" type="button" data-copy="naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqxv6tjv4mkjums94c8ymm0vckk7e3dwp6h57nvv5t3asy4">Copy naddr</button></div>
+            <div class="action-row"><a class="btn ghost" href="https://napplet.soy/n/naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqxv6tjv4mkjums94c8ymm0vckk7e3dwp6h57nvv5t3asy4" target="_blank" rel="noopener noreferrer">napplet.soy ↗</a><a class="btn ghost" href="proof-of-puzzle/">Details</a></div>
+          </div>
+          <span class="copy-status" aria-live="polite"></span>
+        </article>
+
+        <article class="card slide" role="group" aria-roledescription="slide" aria-label="8 of 11 — Relay Architect">
+          <div class="card-head">
+            <img class="card-icon" src="media/relay-architect.png" alt="" width="52" height="52">
+            <div class="card-heading"><h3 class="card-title">Relay Architect</h3><p class="card-sub">Firewisp Napplet Edition · NIP-5D</p></div>
+          </div>
+          <p class="card-description">Design relay topologies on a grid, link nodes, connect clients and keep the mesh alive through traffic stress.</p>
+          <div class="actions">
+            <div class="action-row action-primary"><a class="btn primary" href="play/?naddr=naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqvxv6tjv4mkjums94ex2mrp0ykkzunrdp5hgetrwsxkdk38">Open in Firewisp Player</a><button class="btn ghost copy-btn" type="button" data-copy="naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqvxv6tjv4mkjums94ex2mrp0ykkzunrdp5hgetrwsxkdk38">Copy naddr</button></div>
+            <div class="action-row"><a class="btn ghost" href="https://napplet.soy/n/naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqvxv6tjv4mkjums94ex2mrp0ykkzunrdp5hgetrwsxkdk38" target="_blank" rel="noopener noreferrer">napplet.soy ↗</a><a class="btn ghost" href="relay-architect/">Details</a></div>
+          </div>
+          <span class="copy-status" aria-live="polite"></span>
+        </article>
+
+        <article class="card slide" role="group" aria-roledescription="slide" aria-label="9 of 11 — Satoshi Miner">
+          <div class="card-head">
+            <img class="card-icon" src="media/satoshi-miner.png" alt="" width="52" height="52">
+            <div class="card-heading"><h3 class="card-title">Satoshi Miner</h3><p class="card-sub">Firewisp Napplet Edition · NIP-5D</p></div>
+          </div>
+          <p class="card-description">Tap the miner, buy rigs and upgrades, and mine toward the 21,000,000 virtual sat cap — halvings included.</p>
+          <div class="actions">
+            <div class="action-row action-primary"><a class="btn primary" href="play/?naddr=naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqtxv6tjv4mkjums94ekzar0wd5xjttdd9hx2uspvmksa">Open in Firewisp Player</a><button class="btn ghost copy-btn" type="button" data-copy="naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqtxv6tjv4mkjums94ekzar0wd5xjttdd9hx2uspvmksa">Copy naddr</button></div>
+            <div class="action-row"><a class="btn ghost" href="https://napplet.soy/n/naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqtxv6tjv4mkjums94ekzar0wd5xjttdd9hx2uspvmksa" target="_blank" rel="noopener noreferrer">napplet.soy ↗</a><a class="btn ghost" href="satoshi-miner/">Details</a></div>
+          </div>
+          <span class="copy-status" aria-live="polite"></span>
+        </article>
+
+        <article class="card slide" role="group" aria-roledescription="slide" aria-label="10 of 11 — Lightning Racer">
+          <div class="card-head">
+            <img class="card-icon" src="media/lightning-racer.png" alt="" width="52" height="52">
+            <div class="card-heading"><h3 class="card-title">Lightning Racer</h3><p class="card-sub">Firewisp Napplet Edition · NIP-5D</p></div>
+          </div>
+          <p class="card-description">Steer the Lightning lanes, boost with charge, dodge spam barriers and beat the pace car across three laps.</p>
+          <div class="actions">
+            <div class="action-row action-primary"><a class="btn primary" href="play/?naddr=naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqvxv6tjv4mkjums94kxjemgw3hxjmn894exzcm9wgkff028">Open in Firewisp Player</a><button class="btn ghost copy-btn" type="button" data-copy="naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqvxv6tjv4mkjums94kxjemgw3hxjmn894exzcm9wgkff028">Copy naddr</button></div>
+            <div class="action-row"><a class="btn ghost" href="https://napplet.soy/n/naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqvxv6tjv4mkjums94kxjemgw3hxjmn894exzcm9wgkff028" target="_blank" rel="noopener noreferrer">napplet.soy ↗</a><a class="btn ghost" href="lightning-racer/">Details</a></div>
+          </div>
+          <span class="copy-status" aria-live="polite"></span>
+        </article>
+
+        <article class="card slide" role="group" aria-roledescription="slide" aria-label="11 of 11 — Relay Defenders">
+          <div class="card-head">
+            <img class="card-icon" src="media/relay-defenders.png" alt="" width="52" height="52">
+            <div class="card-heading"><h3 class="card-title">Relay Defenders</h3><p class="card-sub">Firewisp Napplet Edition · NIP-5D</p></div>
+          </div>
+          <p class="card-description">Defend the Nostr network against waves of spam bots, scraper drones and signal jammers — and the Centralization Engine every fifth wave.</p>
+          <div class="actions">
+            <div class="action-row action-primary"><a class="btn primary" href="play/?naddr=naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqvxv6tjv4mkjums94ex2mrp0ykkgetxv4hxgetjwvnya4qz">Open in Firewisp Player</a><button class="btn ghost copy-btn" type="button" data-copy="naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqvxv6tjv4mkjums94ex2mrp0ykkgetxv4hxgetjwvnya4qz">Copy naddr</button></div>
+            <div class="action-row"><a class="btn ghost" href="https://napplet.soy/n/naddr1qvzqqqyf8ypzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qqvxv6tjv4mkjums94ex2mrp0ykkgetxv4hxgetjwvnya4qz" target="_blank" rel="noopener noreferrer">napplet.soy ↗</a><a class="btn ghost" href="relay-defenders/">Details</a></div>
+          </div>
+          <span class="copy-status" aria-live="polite"></span>
+        </article>
+      </div>
+
+      <div class="carousel-footer carousel-only">
+        <div class="carousel-dots" role="group" aria-label="Choose a napplet">
+          <button type="button" data-dot="0" aria-label="Go to napplet 1: Minefield" aria-controls="napplet-track" aria-current="true"></button>
+          <button type="button" data-dot="1" aria-label="Go to napplet 2: Relay Rush" aria-controls="napplet-track"></button>
+          <button type="button" data-dot="2" aria-label="Go to napplet 3: Mempool Drifter" aria-controls="napplet-track"></button>
+          <button type="button" data-dot="3" aria-label="Go to napplet 4: Zap Maze" aria-controls="napplet-track"></button>
+          <button type="button" data-dot="4" aria-label="Go to napplet 5: Zap Runner" aria-controls="napplet-track"></button>
+          <button type="button" data-dot="5" aria-label="Go to napplet 6: Nostr Defense" aria-controls="napplet-track"></button>
+          <button type="button" data-dot="6" aria-label="Go to napplet 7: Proof of Puzzle" aria-controls="napplet-track"></button>
+          <button type="button" data-dot="7" aria-label="Go to napplet 8: Relay Architect" aria-controls="napplet-track"></button>
+          <button type="button" data-dot="8" aria-label="Go to napplet 9: Satoshi Miner" aria-controls="napplet-track"></button>
+          <button type="button" data-dot="9" aria-label="Go to napplet 10: Lightning Racer" aria-controls="napplet-track"></button>
+          <button type="button" data-dot="10" aria-label="Go to napplet 11: Relay Defenders" aria-controls="napplet-track"></button>
+        </div>
+        <span class="carousel-counter" data-counter>1 / 11</span>
+      </div>
+      <p class="sr-only" data-announcement aria-live="polite" aria-atomic="true">Napplet 1 of 11: Minefield</p>
+    </section>
+
+    <figure class="play-steps">
+      <img src="v2/napplets-play-steps.svg" alt="Verify. Run. Stay sovereign. — choose a napplet, open in Firewisp Player, verify manifest and hash, play sandboxed." width="1600" height="400" loading="lazy">
+    </figure>
+
+    <p class="note">How it works: the Firewisp Player resolves the naddr, verifies the NIP-5D manifest signature and the Blossom artifact hash, then runs the applet with <code>sandbox="allow-scripts"</code>. Optional storage, theme, keys, identity and outbox are brokered by the shell. On Android, Amethyst can also play napplets; the same naddr works in napplet.soy, Paja and other NIP-5D shells.</p>
+  </main>
+
+  <footer class="site-footer">
     <span>© Firewisp · <a href="https://firewisp.de/">firewisp.de</a></span>
     <span><a href="https://arcade.firewisp.de/">Arcade</a> · <a href="https://napplets.firewisp.de/">Napplets</a> · <a href="https://napp.firewisp.de/">NAPP</a></span>
   </footer>

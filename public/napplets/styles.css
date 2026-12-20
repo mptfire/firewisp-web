@@ -47,3 +47,62 @@ h1{margin:0 0 12px;font-size:clamp(30px,5vw,46px);line-height:1.05;letter-spacin
   .hero-copy h1 { font-size: clamp(28px, 8.5vw, 38px); }
   .hero-copy .lede { font-size: 13px; margin-bottom: 14px; }
 }
+
+/* ── Mini catalog carousel: native scroll first, JS enhancement second ── */
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.cards.carousel{display:block;min-width:0;max-width:100%;margin-top:18px}
+.carousel-top{display:flex;align-items:end;justify-content:space-between;gap:16px;margin-bottom:12px}
+.carousel-heading{margin:0;font-size:18px;line-height:1.25;letter-spacing:-.35px}
+.carousel-sub{margin:3px 0 0;color:var(--muted);font-size:12px}
+.carousel-only{display:none}
+.is-enhanced .carousel-nav{display:flex;gap:8px}
+.carousel-arrow{display:inline-flex;align-items:center;justify-content:center;flex:0 0 44px;width:44px;height:44px;padding:0 0 3px;border:1px solid #a855f766;border-radius:50%;background:var(--surface2);color:var(--violet);font:28px/1 ui-sans-serif,system-ui,sans-serif;cursor:pointer}
+.carousel-arrow:hover:not(:disabled){border-color:var(--violet);background:#2a193c;color:#f3e8ff}
+.carousel-arrow:disabled{opacity:.35;cursor:not-allowed;border-color:var(--border);color:var(--muted)}
+.carousel-arrow:focus-visible,.carousel-dots button:focus-visible,.track:focus-visible{outline:2px solid var(--violet);outline-offset:3px}
+.track{--gap:16px;--slide-width:100%;position:relative;display:flex;gap:var(--gap);width:100%;max-width:100%;min-width:0;margin:0;padding:2px 0 10px;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scroll-behavior:auto;overscroll-behavior-inline:contain;scrollbar-width:thin;scrollbar-color:#a855f766 transparent;-webkit-overflow-scrolling:touch}
+.track::after{content:"";display:none;flex:0 0 0;pointer-events:none}
+.track > .slide{flex:0 0 var(--slide-width);width:var(--slide-width);min-width:0;max-width:100%;scroll-snap-align:start;scroll-snap-stop:always}
+.carousel .card{align-self:stretch;height:auto;margin:0;padding:18px;gap:10px;overflow:hidden;box-shadow:0 12px 32px #00000030}
+.card-heading{min-width:0}
+.carousel .card-icon{flex:0 0 52px;width:52px;height:52px}
+.carousel .card-title{overflow-wrap:anywhere}
+.carousel .card-sub{font-size:9px;line-height:1.45;letter-spacing:1.15px;overflow-wrap:anywhere}
+.carousel .card-description{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;min-height:60.45px;overflow:hidden;line-height:1.55}
+.carousel .actions{display:flex;flex-direction:column;flex-wrap:nowrap;gap:8px;width:100%;min-width:0;margin-top:auto}
+.action-row{display:flex;gap:8px;width:100%;min-width:0}
+.carousel .action-row .btn{min-width:0;min-height:44px;padding:2px 12px;font-size:12px;line-height:1.25;text-align:center;white-space:normal}
+.action-primary .btn.primary{flex:1 1 auto}
+.action-primary .copy-btn{flex:0 0 auto}
+.action-row:not(.action-primary) .btn{flex:1 1 0}
+.carousel .copy-status{display:block;align-self:stretch;min-height:18px;font-size:11px;line-height:18px;overflow-wrap:anywhere}
+.is-enhanced .carousel-footer{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:5px}
+.carousel-dots{display:flex;align-items:center;justify-content:center;gap:2px;min-width:0}
+.carousel-dots button{position:relative;width:24px;height:32px;padding:0;border:0;background:transparent;cursor:pointer}
+.carousel-dots button::before{content:"";position:absolute;top:50%;left:50%;width:7px;height:7px;border-radius:50%;background:#6e5a82;transform:translate(-50%,-50%)}
+.carousel-dots button:hover::before{background:var(--violet)}
+.carousel-dots button[aria-current="true"]::before{width:10px;height:10px;background:var(--purple);box-shadow:0 0 12px #a855f766}
+.carousel-counter{flex:0 0 auto;color:var(--muted);font:12px/1 ui-monospace,SFMono-Regular,Consolas,monospace;font-variant-numeric:tabular-nums}
+@media(min-width:640px){
+  .track{--slide-width:calc((100% - var(--gap)) / 2)}
+  .track::after{display:block;flex-basis:var(--slide-width)}
+}
+@media(min-width:900px){
+  .track{--slide-width:calc((100% - 2 * var(--gap)) / 3)}
+  .track::after{flex-basis:calc(2 * var(--slide-width) + var(--gap))}
+}
+@media(max-width:639px){
+  .track{--gap:12px}
+  .carousel .card{padding:16px}
+}
+@media(max-width:380px){
+  .carousel-heading{font-size:16px}
+  .carousel-sub{font-size:11px}
+  .carousel .card{padding:14px}
+  .carousel .action-row .btn{padding-inline:9px;font-size:11px}
+  .carousel-dots button{width:21px}
+}
+@media(prefers-reduced-motion:reduce){
+  .track{scroll-behavior:auto}
+  .carousel *,.carousel *::before,.carousel *::after{transition:none!important;animation:none!important}
+}
