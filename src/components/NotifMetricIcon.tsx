@@ -8,11 +8,11 @@ import type { NotificationChartType } from '../lib/nostr/notificationChart'
 
 export const NOTIF_METRIC_ACCENTS: Record<NotificationChartType, string> = {
   replies: '#38BDF8',
-  reactions: '#22C55E',
+  reactions: '#FB7185',
   zaps: '#FF9800',
   reposts: '#34D399',
   mentions: '#A78BFA',
-  quotes: '#FFFFFF',
+  quotes: '#A78BFA',
   scraps: '#E8590C',
 }
 
@@ -60,17 +60,17 @@ export function NotifMetricIcon({
       <svg {...common}>
         <path
           d="M12,20.5 L4,12.5 L4,7.5 L6.5,5 L9.8,5 L12,7.4 L14.2,5 L17.5,5 L20,7.5 L20,12.5 Z"
-          fill="#3022C55E"
+          fill="#30FB7185"
         />
         <path
           d="M12,20.5 L4,12.5 L4,7.5 L6.5,5 L9.8,5 L12,7.4 L14.2,5 L17.5,5 L20,7.5 L20,12.5 Z"
-          stroke="#22C55E"
+          stroke="#FB7185"
           strokeWidth="1.9"
           strokeLinejoin="miter"
         />
         <path
           d="M6.2,10.5 L6.2,8.2 L7.8,6.7"
-          stroke="#86EFAC"
+          stroke="#FDA4AF"
           strokeWidth="1.4"
           strokeLinecap="round"
         />
@@ -117,11 +117,10 @@ export function NotifMetricIcon({
   if (type === 'mentions') {
     return (
       <svg {...common}>
-        <circle cx="12" cy="12" r="9.5" fill="#26A78BFA" />
-        <circle cx="12" cy="12" r="3.4" stroke="#FFFFFF" strokeWidth="1.9" />
+        <circle cx="12" cy="12" r="6.5" fill="#26A78BFA" />
         <path
-          d="M15.4,8.6 V13.4 A2.7,2.7 0 0,0 20.8,13.4 V11.6 A8.8,8.8 0 1,0 16.4,19.3"
-          stroke="#FFFFFF"
+          d="M15.2,12 A3.2,3.2 0 1,1 12,8.8 A3.2,3.2 0 0,1 15.2,12 L15.2,13.8 C15.2,15.3 16.5,16.2 17.8,15.8 C19.5,15.2 20.5,13.6 20.5,11.6 A8.5,8.5 0 0,1 6.2,19.3"
+          stroke="#A78BFA"
           strokeWidth="1.9"
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -134,16 +133,16 @@ export function NotifMetricIcon({
     return (
       <svg {...common}>
         <path
-          d="M9.5,5.5 H5.5 A2,2 0 0,0 3.5,7.5 V12 A2,2 0 0,0 5.5,14 H7.5 V15.5 A2,2 0 0,1 5.5,17.5 A1,1 0 0,0 4.5,18.5 V20 A1,1 0 0,0 5.5,21 6.5,6.5 0 0,0 12,14.5 V8 A2.5,2.5 0 0,0 9.5,5.5 Z"
-          fill="#26FFFFFF"
-          stroke="#FFFFFF"
+          d="M5.5,6.5 L11.5,6.5 L11.5,12 L8.5,16.5 L5.5,16.5 Z"
+          fill="#26A78BFA"
+          stroke="#A78BFA"
           strokeWidth="1.7"
           strokeLinejoin="round"
         />
         <path
-          d="M20.5,5.5 H16.5 A2,2 0 0,0 14.5,7.5 V12 A2,2 0 0,0 16.5,14 H18.5 V15.5 A2,2 0 0,1 16.5,17.5 A1,1 0 0,0 15.5,18.5 V20 A1,1 0 0,0 16.5,21 6.5,6.5 0 0,0 23,14.5 V8 A2.5,2.5 0 0,0 20.5,5.5 Z"
-          fill="#26FFFFFF"
-          stroke="#FFFFFF"
+          d="M13,6.5 L19,6.5 L19,12 L16,16.5 L13,16.5 Z"
+          fill="#26A78BFA"
+          stroke="#A78BFA"
           strokeWidth="1.7"
           strokeLinejoin="round"
         />

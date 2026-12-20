@@ -25,7 +25,6 @@ import { buildEmojiMapFromRecord, extractNip30EmojiMap } from '../lib/emotes/nip
 import { EmoteAutocomplete } from './emotes/EmoteAutocomplete'
 import { EmotePicker } from './emotes/EmotePicker'
 import { EmoteText } from './emotes/EmoteText'
-import { buildEmojiMapFromText } from '../lib/nostr/customEmotes'
 import {
   buildCandidateServers,
   buildImetaTag,
@@ -198,13 +197,7 @@ const MiniChatRow = memo(function MiniChatRow({
     () => parseNoteContent({ content: msg.content, tags: msg.tags }),
     [msg.content, msg.tags],
   )
-  const emojiMap = useMemo(
-    () => ({
-      ...buildEmojiMapFromText(msg.content),
-      ...extractNip30EmojiMap(msg.tags),
-    }),
-    [msg.content, msg.tags],
-  )
+  const emojiMap = useMemo(() => extractNip30EmojiMap(msg.tags), [msg.tags])
   const parsedMediaUrls = useMemo(
     () => new Set(parsed.media.map((m) => m.url)),
     [parsed.media],
