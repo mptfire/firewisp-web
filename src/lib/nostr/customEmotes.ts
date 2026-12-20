@@ -30,6 +30,13 @@ type FireWispManifestTuple = readonly [
 ]
 
 const FIREWISP_MANIFEST_TUPLES: readonly FireWispManifestTuple[] = [
+  // Animated Pepe set — plain NIP-30 shortcodes (:pepejam: …) so they work in live chat + reactions
+  ['pepejam', 'Pepe jam', 'Reactions', '🐸', 128, 128, 'pepe frog dance jam music party'],
+  ['pepeclap', 'Pepe clap', 'Reactions', '🐸', 128, 128, 'pepe frog clap applause bravo'],
+  ['pepefire', 'Pepe fire', 'Reactions', '🐸', 128, 128, 'pepe frog fire lit hot flame'],
+  ['pepelaugh', 'Pepe laugh', 'Reactions', '🐸', 128, 128, 'pepe frog laugh haha lmao lol'],
+  ['pepesip', 'Pepe sip', 'Reactions', '🐸', 128, 128, 'pepe frog sip coffee tea gm'],
+  ['pepeheart', 'Pepe heart', 'Reactions', '🐸', 128, 128, 'pepe frog heart love'],
   // Reactions (20 — 5 columns)
   ['maxi', 'Bitcoin shades', 'Reactions', '😎', 128, 128, 'shades cool bitcoin btc chad sunglasses'],
   ['lol', 'Laughing', 'Reactions', '😂', 128, 128, 'laugh haha lmao rofl joy'],
@@ -73,7 +80,7 @@ const FIREWISP_MANIFEST_TUPLES: readonly FireWispManifestTuple[] = [
 
 export const CUSTOM_REACTION_EMOTES: readonly CustomReactionEmote[] =
   FIREWISP_MANIFEST_TUPLES.map(([id, label, group, fallback, width, height, keywords]) => {
-    const shortcode = `fw_${id}`
+    const shortcode = id.startsWith('pepe') ? id : `fw_${id}`
     return {
       id,
       shortcode,
@@ -162,6 +169,11 @@ const BUILTIN_BY_SHORTCODE = new Map<string, CustomReactionEmote>(
 
 const TEXT_SHORTCODE_SCAN_RE = /:([a-zA-Z0-9_-]{1,64}):/g
 
+/** Built-in shortcodes that render from local assets: fw_* and the animated pepe* set. */
+function isBuiltinShortcode(shortcode: string): boolean {
+  return shortcode.startsWith('fw_') || shortcode.startsWith('pepe')
+}
+
 export const SHORTCODE_RE = /^:([a-z0-9_.+-]{1,48}):$/i
 
 /**
@@ -245,7 +257,7 @@ export function appendNip30EmojiTags(
     if (existing.has(code)) continue
 
     const builtin = BUILTIN_BY_SHORTCODE.get(code)
-    if (builtin && builtin.shortcode.startsWith('fw_')) {
+    if (builtin && isBuiltinShortcode(builtin.shortcode)) {
       existing.add(code)
       tags.push(['emoji', builtin.shortcode, builtin.publicUrl])
       continue
@@ -298,7 +310,7 @@ export function buildEmojiMapFromText(
     if (map.has(rawCode)) continue
     const lower = rawCode.toLowerCase()
     const builtin = BUILTIN_BY_SHORTCODE.get(lower)
-    if (builtin && builtin.shortcode.startsWith('fw_')) {
+    if (builtin && isBuiltinShortcode(builtin.shortcode)) {
       map.set(rawCode, builtin.localSrc)
       continue
     }

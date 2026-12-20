@@ -1,4 +1,6 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { requeueScheduledPost, takeDueScheduledPosts } from '../lib/scheduledPosts'
+import { InAppBrowserModal } from './InAppBrowserModal'
 import { Link, NavLink, matchPath, useLocation, useNavigate } from 'react-router-dom'
 import {
   Smartphone,
@@ -83,6 +85,35 @@ export function Layout({ children }: { children: ReactNode }) {
   const isMiniRoute = location.pathname === '/mini' || location.pathname.startsWith('/mini/')
   const isFeedPage = location.pathname === '/'
   const [newPostOpen, setNewPostOpen] = useState(false)
+  const [inAppBrowserUrl, setInAppBrowserUrl] = useState<string | null>(null)
+
+  // External links open smoothly inside Fire Wisp (in-app browser panel) instead of a new tab.
+  useEffect(() => {
+    const onClick = (e: globalThis.MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
+        return
+      }
+      const target = e.target as Element | null
+      const a = target?.closest?.('a[href]') as HTMLAnchorElement | null
+      if (!a) return
+      if (a.dataset.inApp === 'false') return
+      if (a.hasAttribute('download')) return
+      if (a.target && a.target !== '_blank') return
+      let u: URL
+      try {
+        u = new URL(a.href, window.location.href)
+      } catch {
+        return
+      }
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') return
+      if (u.origin === window.location.origin) return
+      e.preventDefault()
+      e.stopPropagation()
+      setInAppBrowserUrl(u.toString())
+    }
+    document.addEventListener('click', onClick, true)
+    return () => document.removeEventListener('click', onClick, true)
+  }, [])
   const isTheaterMode = location.pathname.startsWith('/live/')
   const profileRouteMatch = matchPath('/p/:pubkey', location.pathname)
   const sidebarProfilePubkey = useMemo(
@@ -93,6 +124,29 @@ export function Layout({ children }: { children: ReactNode }) {
     [profileRouteMatch?.params.pubkey],
   )
   const pubkey = useAuthStore((s) => s.pubkey)
+
+  // Scheduled posts runner (local queue): every 30 s publish any post whose time has arrived.
+  useEffect(() => {
+    if (!pubkey) return
+    const sweep = () => {
+      const due = takeDueScheduledPosts()
+      if (due.length === 0) return
+      for (const post of due) {
+        void useNostrStore
+          .getState()
+          .publishNote({ kind: 1, content: post.text })
+          .then(() => {
+            useNostrStore.getState().setToast('Published scheduled post')
+          })
+          .catch(() => {
+            requeueScheduledPost(post)
+          })
+      }
+    }
+    sweep()
+    const timer = setInterval(sweep, 30_000)
+    return () => clearInterval(timer)
+  }, [pubkey])
   const method = useAuthStore((s) => s.method)
   const bunkerStatus = useAuthStore((s) => s.bunkerStatus)
   const bunkerLastPingAt = useAuthStore((s) => s.bunkerLastPingAt)
@@ -597,18 +651,6 @@ export function Layout({ children }: { children: ReactNode }) {
                   </Link>
                   <BlockClock enabled={showBlockClock} />
                 </div>
-                {isFeedPage && (
-                  <button
-                    type="button"
-                    onClick={() => setNewPostOpen(true)}
-                    aria-label="New post"
-                    title="New post (N)"
-                    data-testid="new-post-button"
-                    className="ml-auto shrink-0 w-10 h-10 rounded-full bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary flex items-center justify-center shadow-md shadow-black/25 transition focus-visible:ring-2 focus-visible:ring-fw-primary/40 cursor-pointer"
-                  >
-                    <SquarePen className="w-[18px] h-[18px]" />
-                  </button>
-                )}
               </div>
             </div>
 
@@ -1006,18 +1048,6 @@ export function Layout({ children }: { children: ReactNode }) {
                 <span data-fw-brand="" className="font-bold text-base">Fire Wisp</span>
               </Link>
               <div className="flex items-center gap-2">
-                {isFeedPage && (
-                  <button
-                    type="button"
-                    onClick={() => setNewPostOpen(true)}
-                    aria-label="New post"
-                    title="New post (N)"
-                    data-testid="new-post-button-mobile"
-                    className="shrink-0 w-9 h-9 rounded-full bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary flex items-center justify-center shadow-md shadow-black/25 transition focus-visible:ring-2 focus-visible:ring-fw-primary/40 cursor-pointer"
-                  >
-                    <SquarePen className="w-[18px] h-[18px]" />
-                  </button>
-                )}
                 {isIos ? (
                   !isStandalonePwa && (
                     <button
@@ -1063,6 +1093,27 @@ export function Layout({ children }: { children: ReactNode }) {
           </header>
 
           {children}
+
+          {/* Ditto-style compose FAB: sticky bottom-right of the feed column, Feed page only, 80 px (2x). */}
+          {isFeedPage && (
+            <div
+              data-testid="new-post-fab-wrap"
+              className="sticky bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] md:bottom-6 z-30 pointer-events-none"
+            >
+              <div className="flex justify-end pr-4">
+                <button
+                  type="button"
+                  onClick={() => setNewPostOpen(true)}
+                  aria-label="New post"
+                  title="New post (N)"
+                  data-testid="new-post-button"
+                  className="pointer-events-auto w-20 h-20 rounded-full bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary flex items-center justify-center shadow-2xl shadow-black/45 transition hover:scale-105 focus-visible:ring-2 focus-visible:ring-fw-primary/40 cursor-pointer"
+                >
+                  <SquarePen className="w-9 h-9" />
+                </button>
+              </div>
+            </div>
+          )}
         </main>
 
         {/* Right Info Sidebar (large desktop only — unmounted on mobile/tablet so zero hidden trending queries run) */}
@@ -1598,6 +1649,7 @@ export function Layout({ children }: { children: ReactNode }) {
           if (location.pathname === '/') window.scrollTo({ top: 0, behavior: 'smooth' })
         }}
       />
+      <InAppBrowserModal url={inAppBrowserUrl} onClose={() => setInAppBrowserUrl(null)} />
     </div>
   )
 }

@@ -1,4 +1,5 @@
 import { X } from 'lucide-react'
+import { NOTIF_METRIC_ACCENTS, NotifMetricIcon } from './NotifMetricIcon'
 import {
   chartTypeSpec,
   formatNotificationChartValue,
@@ -14,16 +15,6 @@ import {
  * gradient area fill, dots for non-zero buckets (peak larger), x labels.
  * No new dependencies — plain SVG, viewBox 0 0 320 90, width 100%.
  */
-
-const ACCENTS: Record<NotificationChartType, string> = {
-  replies: '#60a5fa',
-  reactions: '#fb7185',
-  zaps: '#fbbf24',
-  reposts: '#34d399',
-  mentions: '#e8590c',
-  quotes: '#a78bfa',
-  scraps: '#e8590c',
-}
 
 const W = 320
 const H = 90
@@ -46,7 +37,7 @@ export function NotificationActivityChart({
 }: NotificationActivityChartProps) {
   const spec = chartTypeSpec(chartType)
   const tf = timeframeSpec(timeframe)
-  const accent = ACCENTS[chartType]
+  const accent = NOTIF_METRIC_ACCENTS[chartType]
   const { points, total, peak, unit } = buckets
   const n = points.length
   const usableW = W - PAD_X * 2
@@ -74,25 +65,31 @@ export function NotificationActivityChart({
   return (
     <div
       data-testid="notif-activity-chart"
-      className="mx-4 mt-3 rounded-xl border border-fw-outline-variant bg-fw-surface-1 p-3"
+      className="mx-4 mt-3 rounded-xl border bg-fw-surface-1 p-3"
+      style={{ borderColor: `${accent}73` }}
     >
       <div className="flex items-start justify-between gap-2 mb-1.5">
-        <div className="text-xs font-semibold text-fw-text">
-          {spec.label} · {tf.label}
-          <span className="ml-1.5 text-[11px] font-normal text-fw-muted tabular-nums">
+        <div className="flex items-center gap-2 min-w-0">
+          <NotifMetricIcon type={chartType} className="w-[18px] h-[18px] shrink-0" />
+          <div className="text-xs font-semibold min-w-0" style={{ color: accent }}>
+            {spec.label} · {tf.label}
+          </div>
+        </div>
+        <div className="flex items-start gap-2 shrink-0">
+          <span className="text-[11px] font-normal text-fw-muted tabular-nums whitespace-nowrap">
             ({formatNotificationChartValue(total, unit)} total · peak{' '}
             {formatNotificationChartValue(peak, unit)})
           </span>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close activity chart"
+            title="Close activity chart"
+            className="p-1 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-3 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close activity chart"
-          title="Close activity chart"
-          className="p-1 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-3 cursor-pointer"
-        >
-          <X className="w-3.5 h-3.5" />
-        </button>
       </div>
 
       <svg

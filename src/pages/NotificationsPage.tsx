@@ -29,6 +29,7 @@ import {
   type NotificationTimeframe,
 } from '../lib/nostr/notificationChart'
 import { NotificationActivityChart } from '../components/NotificationActivityChart'
+import { NOTIF_METRIC_ACCENTS, NotifMetricIcon } from '../components/NotifMetricIcon'
 import { fmtGrainsK } from '../lib/store/useScrapStore'
 import { evaluateNoteSpam, isFastReplyBot } from '../lib/nostr/spamFilter'
 import { evaluateWotStatus } from '../lib/nostr/wot'
@@ -38,19 +39,13 @@ import { AddToListButton } from '../components/AddToListButton'
 import { Avatar } from '../components/Avatar'
 import { ReactionEmote } from '../components/ReactionEmote'
 
-const NOTIF_METRIC_ICONS: Record<NotificationChartType, typeof Heart> = {
-  replies: MessageCircle,
-  reactions: Heart,
-  zaps: Zap,
-  reposts: Repeat2,
-  mentions: AtSign,
-  quotes: Quote,
-  scraps: Coins,
-}
-
 export function NotificationsPage() {
   const navigate = useNavigate()
-  const [chartType, setChartType] = useState<NotificationChartType | null>(null)
+  const [selectedChartTypes, setSelectedChartTypes] = useState<NotificationChartType[]>([])
+  const toggleChartType = (key: NotificationChartType) =>
+    setSelectedChartTypes((prev) =>
+      prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key],
+    )
   const [activityTimeframe, setActivityTimeframe] = useState<NotificationTimeframe>('24h')
   const pubkey = useAuthStore((s) => s.pubkey)
   const openAuthModal = useAuthStore((s) => s.openAuthModal)
@@ -234,23 +229,29 @@ export function NotificationsPage() {
     () => summariseNotificationActivity(chartItems, activityTimeframe, chartNowSec),
     [chartItems, activityTimeframe, chartNowSec],
   )
-  const activityBuckets = useMemo(
-    () =>
-      chartType
-        ? bucketNotificationActivity(chartItems, {
-            chartType,
-            timeframe: activityTimeframe,
-            nowSec: chartNowSec,
-          })
-        : null,
-    [chartItems, chartType, activityTimeframe, chartNowSec],
-  )
+  const activityBucketsByType = useMemo(() => {
+    const out = new Map<NotificationChartType, ReturnType<typeof bucketNotificationActivity>>()
+    for (const key of selectedChartTypes) {
+      out.set(
+        key,
+        bucketNotificationActivity(chartItems, {
+          chartType: key,
+          timeframe: activityTimeframe,
+          nowSec: chartNowSec,
+        }),
+      )
+    }
+    return out
+  }, [chartItems, selectedChartTypes, activityTimeframe, chartNowSec])
   const displayedNotificationIds = useMemo(
     () =>
-      chartType && pubkey
-        ? visibleNotificationIds.filter((id) => chartTypeById.get(id) === chartType)
+      selectedChartTypes.length > 0 && pubkey
+        ? visibleNotificationIds.filter((id) => {
+            const t = chartTypeById.get(id)
+            return t ? selectedChartTypes.includes(t) : false
+          })
         : visibleNotificationIds,
-    [visibleNotificationIds, chartType, chartTypeById, pubkey],
+    [visibleNotificationIds, selectedChartTypes, chartTypeById, pubkey],
   )
 
   if (!pubkey) {
@@ -340,28 +341,36 @@ export function NotificationsPage() {
             </div>
             {NOTIFICATION_CHART_TYPES.map((spec) => {
               const summary = activitySummary[spec.key]
-              const active = chartType === spec.key
-              const MetricIcon = NOTIF_METRIC_ICONS[spec.key]
+              const active = selectedChartTypes.includes(spec.key)
+              const accent = NOTIF_METRIC_ACCENTS[spec.key]
+              const value =
+                spec.key === 'zaps'
+                  ? formatNotificationChartValue(summary.sats, 'sats')
+                  : String(summary.count)
               return (
                 <button
                   key={spec.key}
                   type="button"
                   aria-pressed={active}
+                  aria-label={`${spec.label}: ${value}. ${active ? 'Selected — click to remove' : 'Click to add to the filter'}`}
                   data-testid={`notif-metric-${spec.key}`}
-                  onClick={() => setChartType(active ? null : spec.key)}
-                  title={`Show ${spec.label.toLowerCase()} activity (${spec.label} count · click to isolate + chart)`}
-                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-full border text-[10px] font-semibold transition cursor-pointer ${
-                    active
-                      ? 'bg-fw-primary-container border-fw-primary/60 text-fw-accent-text'
-                      : 'bg-fw-surface-1 border-fw-outline-variant text-fw-text-secondary hover:text-fw-text hover:bg-fw-surface-2'
+                  onClick={() => toggleChartType(spec.key)}
+                  title={`${spec.label} (${value}) — click to ${active ? 'remove from' : 'add to'} the filter`}
+                  className={`inline-flex flex-col items-center justify-center min-w-[44px] px-2 py-1.5 rounded-lg border transition cursor-pointer ${
+                    active ? '' : 'border-fw-outline-variant bg-fw-surface-1 hover:bg-fw-surface-2'
                   }`}
+                  style={
+                    active
+                      ? { borderColor: accent, backgroundColor: `${accent}24` }
+                      : undefined
+                  }
                 >
-                  <MetricIcon className="w-3 h-3 shrink-0" />
-                  <span>{spec.label}</span>
-                  <span className="tabular-nums opacity-80">
-                    {spec.key === 'zaps'
-                      ? formatNotificationChartValue(summary.sats, 'sats')
-                      : summary.count}
+                  <NotifMetricIcon type={spec.key} className="w-7 h-7 shrink-0" />
+                  <span
+                    className="mt-0.5 text-[10px] font-bold tabular-nums leading-none"
+                    style={{ color: active ? accent : undefined }}
+                  >
+                    {value}
                   </span>
                 </button>
               )
@@ -370,14 +379,19 @@ export function NotificationsPage() {
         </div>
       )}
 
-      {chartType && activityBuckets && (
-        <NotificationActivityChart
-          chartType={chartType}
-          timeframe={activityTimeframe}
-          buckets={activityBuckets}
-          onClose={() => setChartType(null)}
-        />
-      )}
+      {selectedChartTypes.map((key) => {
+        const buckets = activityBucketsByType.get(key)
+        if (!buckets) return null
+        return (
+          <NotificationActivityChart
+            key={key}
+            chartType={key}
+            timeframe={activityTimeframe}
+            buckets={buckets}
+            onClose={() => toggleChartType(key)}
+          />
+        )
+      })}
 
       {loading && visibleNotificationIds.length === 0 ? (
         <div className="py-16 flex justify-center">
@@ -386,8 +400,8 @@ export function NotificationsPage() {
       ) : displayedNotificationIds.length === 0 ? (
         <div className="p-12 text-center space-y-3">
           <div className="text-sm text-fw-muted">
-            {chartType
-              ? `No ${chartTypeSpec(chartType).label.toLowerCase()} notifications in this timeframe.`
+            {selectedChartTypes.length > 0
+              ? `No ${selectedChartTypes.map((k) => chartTypeSpec(k).label.toLowerCase()).join(' / ')} notifications in this view.`
               : 'No notifications yet.'}
           </div>
           {notificationIds.length > 0 && !noMoreOlderNotifications && (

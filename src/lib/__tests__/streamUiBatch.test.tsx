@@ -114,6 +114,9 @@ describe('stream/feed UI source pins', () => {
     expect(mini).toContain("data-native-pip={nativePipActive ? 'active' : undefined}")
     expect(mini).toContain('centerOverlay={<></>}')
     expect(mini).toContain('Hide mini chat')
+    // fullscreen mode: Live screen page + return-to-Mini buttons (no resize button in fullscreen)
+    expect(mini).toContain('mini-fullscreen-live-button')
+    expect(mini).toContain('mini-fullscreen-exit-button')
   })
 
   it('split (Watch With) view: both panes carry the red Mini pop-out', () => {
@@ -131,14 +134,13 @@ describe('stream/feed UI source pins', () => {
     expect(yt).toContain('data-testid="youtube-mini-button"')
   })
 
-  it('Layout: round icon-only Post button in the sidebar header (desktop) + mobile top bar, Feed only', () => {
+  it('Layout: Ditto-style floating Post FAB (80 px) bottom-right of the feed column, Feed only', () => {
     const layout = read('src/components/Layout.tsx')
+    expect(layout).toContain('data-testid="new-post-fab-wrap"')
     expect(layout).toContain('data-testid="new-post-button"')
-    expect(layout).toContain('data-testid="new-post-button-mobile"')
-    expect(layout).toContain('ml-auto shrink-0 w-10 h-10 rounded-full bg-fw-primary')
-    expect(layout).toContain('SquarePen className="w-[18px] h-[18px]"')
-    // no "Post" text label on the button (icon-only round circle, agreed plan E)
-    expect(layout).not.toContain('>Post</span>')
-    expect(layout).not.toContain("to === '/live' && isFeedPage")
+    expect(layout).toContain('sticky bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))]')
+    expect(layout).toContain('w-20 h-20 rounded-full bg-fw-primary')
+    expect(layout).toContain('SquarePen className="w-9 h-9"')
+    expect(layout).not.toContain('data-testid="new-post-button-mobile"')
   })
 })

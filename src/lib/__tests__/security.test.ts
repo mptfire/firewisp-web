@@ -2611,8 +2611,13 @@ describe('Full code-audit regression & security hardening', () => {
     expect(getBuiltinEmoteByKey(':fw_gm:')?.publicUrl).toBe(
       'https://firewisp.de/emotes/webp/gm.webp',
     )
-    expect(CUSTOM_REACTION_EMOTES).toHaveLength(34)
-    expect(CUSTOM_REACTION_EMOTES.every((e) => e.shortcode.startsWith('fw_'))).toBe(true)
+    expect(CUSTOM_REACTION_EMOTES).toHaveLength(40)
+    // built-in shortcodes are fw_* or the animated plain :pepe*: set (2026-12-21)
+    expect(
+      CUSTOM_REACTION_EMOTES.every(
+        (e) => e.shortcode.startsWith('fw_') || e.shortcode.startsWith('pepe'),
+      ),
+    ).toBe(true)
     expect(CUSTOM_REACTION_EMOTES.some((e) => e.shortcode.startsWith('wisp_'))).toBe(false)
     expect(CUSTOM_REACTION_EMOTES.some((e) => e.shortcode.startsWith('dogtoshi_'))).toBe(false)
 

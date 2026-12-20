@@ -1340,67 +1340,106 @@ function FloatingMiniWindow({
               control here (it lives in the header). */}
           <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
             <div className="flex items-center gap-2 pointer-events-auto sm:pointer-events-none sm:opacity-0 sm:group-hover/mini:opacity-100 sm:group-hover/mini:pointer-events-auto focus-within:opacity-100 sm:focus-within:pointer-events-auto transition">
-              <button
-                type="button"
-                data-no-drag
-                onClick={(e) => {
-                  e.stopPropagation()
-                  toggleMiniFullscreen()
-                }}
-                title={miniFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
-                aria-label={miniFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
-                data-testid="mini-fullscreen-button"
-                className="pointer-events-auto w-11 h-11 rounded-full bg-yellow-400/95 hover:bg-yellow-300 text-black flex flex-col items-center justify-center gap-[1px] border border-yellow-200/70 shadow-lg transition hover:scale-105 cursor-pointer"
-              >
-                {miniFullscreen ? (
-                  <Minimize2 className="w-4 h-4" />
-                ) : (
-                  <Maximize className="w-4 h-4" />
-                )}
-                <span className="text-[8.5px] font-extrabold leading-none tracking-tight">
-                  {miniFullscreen ? 'Exit' : 'Full'}
-                </span>
-              </button>
-              {(stream.naddr || stream.notePath) && (
-                <Link
-                  to={stream.naddr ? `/live/${stream.naddr}` : stream.notePath!}
-                  data-no-drag
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    if (suppressNextLinkClickRef.current) {
-                      e.preventDefault()
-                      return
-                    }
-                    closeMiniPlayer(stream.aTag)
-                  }}
-                  title={stream.naddr ? 'Back to Live Streams (docked)' : 'Open note thread (docked)'}
-                  aria-label={stream.naddr ? 'Back to Live Streams docked' : 'Open note thread'}
-                  data-testid="mini-dock-live-button"
-                  className="pointer-events-auto w-9 h-9 rounded-full bg-red-600/90 hover:bg-red-500 border border-red-300/50 text-white flex flex-col items-center justify-center gap-[1px] shadow-lg transition hover:scale-105"
-                >
-                  <Radio className="w-3 h-3" />
-                  <span className="text-[8px] font-bold leading-none tracking-tight">Live</span>
-                </Link>
+              {miniFullscreen ? (
+                <>
+                  {/* Fullscreen mode: yellow = Live screen page (docked), red = back to the floating Mini
+                      player (exit fullscreen). No resize button in fullscreen. */}
+                  {(stream.naddr || stream.notePath) && (
+                    <Link
+                      to={stream.naddr ? `/live/${stream.naddr}` : stream.notePath!}
+                      data-no-drag
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        if (suppressNextLinkClickRef.current) {
+                          e.preventDefault()
+                          return
+                        }
+                        closeMiniPlayer(stream.aTag)
+                      }}
+                      title={stream.naddr ? 'Live screen page (docked)' : 'Open note thread'}
+                      aria-label="Live screen page"
+                      data-testid="mini-fullscreen-live-button"
+                      className="pointer-events-auto w-11 h-11 rounded-full bg-yellow-400/95 hover:bg-yellow-300 text-black flex flex-col items-center justify-center gap-[1px] border border-yellow-200/70 shadow-lg transition hover:scale-105"
+                    >
+                      <Radio className="w-4 h-4" />
+                      <span className="text-[8.5px] font-extrabold leading-none tracking-tight">Live</span>
+                    </Link>
+                  )}
+                  <button
+                    type="button"
+                    data-no-drag
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      toggleMiniFullscreen()
+                    }}
+                    title="Return to Mini player"
+                    aria-label="Return to Mini player"
+                    data-testid="mini-fullscreen-exit-button"
+                    className="pointer-events-auto w-9 h-9 rounded-full bg-red-600/90 hover:bg-red-500 border border-red-300/50 text-white flex flex-col items-center justify-center gap-[1px] shadow-lg transition hover:scale-105 cursor-pointer"
+                  >
+                    <Minimize2 className="w-3.5 h-3.5" />
+                    <span className="text-[8px] font-bold leading-none tracking-tight">Mini</span>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    data-no-drag
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      toggleMiniFullscreen()
+                    }}
+                    title="Fullscreen"
+                    aria-label="Fullscreen"
+                    data-testid="mini-fullscreen-button"
+                    className="pointer-events-auto w-11 h-11 rounded-full bg-yellow-400/95 hover:bg-yellow-300 text-black flex flex-col items-center justify-center gap-[1px] border border-yellow-200/70 shadow-lg transition hover:scale-105 cursor-pointer"
+                  >
+                    <Maximize className="w-4 h-4" />
+                    <span className="text-[8.5px] font-extrabold leading-none tracking-tight">Full</span>
+                  </button>
+                  {(stream.naddr || stream.notePath) && (
+                    <Link
+                      to={stream.naddr ? `/live/${stream.naddr}` : stream.notePath!}
+                      data-no-drag
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        if (suppressNextLinkClickRef.current) {
+                          e.preventDefault()
+                          return
+                        }
+                        closeMiniPlayer(stream.aTag)
+                      }}
+                      title={stream.naddr ? 'Back to Live Streams (docked)' : 'Open note thread (docked)'}
+                      aria-label={stream.naddr ? 'Back to Live Streams docked' : 'Open note thread'}
+                      data-testid="mini-dock-live-button"
+                      className="pointer-events-auto w-9 h-9 rounded-full bg-red-600/90 hover:bg-red-500 border border-red-300/50 text-white flex flex-col items-center justify-center gap-[1px] shadow-lg transition hover:scale-105"
+                    >
+                      <Radio className="w-3 h-3" />
+                      <span className="text-[8px] font-bold leading-none tracking-tight">Live</span>
+                    </Link>
+                  )}
+                  <button
+                    type="button"
+                    data-no-drag
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      handleCycleSizePreset()
+                    }}
+                    title={`Screen size: ${currentPresetLabel} (click for M / L / XL)`}
+                    aria-label={`Screen size ${currentPresetLabel} — click to change`}
+                    data-testid="mini-size-button"
+                    className="pointer-events-auto w-9 h-9 rounded-full bg-emerald-500/95 hover:bg-emerald-400 border border-emerald-200/70 text-black flex flex-col items-center justify-center gap-[1px] shadow-lg transition hover:scale-105 cursor-pointer"
+                  >
+                    {currentPresetIdx === 2 ? (
+                      <Minimize2 className="w-3 h-3" />
+                    ) : (
+                      <Maximize2 className="w-3 h-3" />
+                    )}
+                    <span className="text-[8px] font-extrabold leading-none tracking-tight">{currentPresetLabel}</span>
+                  </button>
+                </>
               )}
-              <button
-                type="button"
-                data-no-drag
-                onClick={(e) => {
-                  e.stopPropagation()
-                  handleCycleSizePreset()
-                }}
-                title={`Screen size: ${currentPresetLabel} (click for M / L / XL)`}
-                aria-label={`Screen size ${currentPresetLabel} — click to change`}
-                data-testid="mini-size-button"
-                className="pointer-events-auto w-9 h-9 rounded-full bg-emerald-500/95 hover:bg-emerald-400 border border-emerald-200/70 text-black flex flex-col items-center justify-center gap-[1px] shadow-lg transition hover:scale-105 cursor-pointer"
-              >
-                {currentPresetIdx === 2 ? (
-                  <Minimize2 className="w-3 h-3" />
-                ) : (
-                  <Maximize2 className="w-3 h-3" />
-                )}
-                <span className="text-[8px] font-extrabold leading-none tracking-tight">{currentPresetLabel}</span>
-              </button>
             </div>
           </div>
           {stream.kind === 'youtube' ? (

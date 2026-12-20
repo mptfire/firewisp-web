@@ -284,10 +284,11 @@ describe('Fire Wisp Wave 3 — Unicode-Only Universal Emoticons & Inbound NIP-30
       small: string
     }>
 
-    expect(manifest).toHaveLength(34)
-    expect(CUSTOM_REACTION_EMOTES).toHaveLength(34)
-    expect(FIREWISP_EMOTES).toHaveLength(34)
-    expect(CUSTOM_REACTION_EMOTES.filter((e) => e.group === 'Reactions')).toHaveLength(20)
+    // 34 Fire Wisp v1.1 + 6 animated Pepe emotes (2026-12-21)
+    expect(manifest).toHaveLength(40)
+    expect(CUSTOM_REACTION_EMOTES).toHaveLength(40)
+    expect(FIREWISP_EMOTES).toHaveLength(40)
+    expect(CUSTOM_REACTION_EMOTES.filter((e) => e.group === 'Reactions')).toHaveLength(26)
     expect(CUSTOM_REACTION_EMOTES.filter((e) => e.group === 'Words')).toHaveLength(9)
     expect(CUSTOM_REACTION_EMOTES.filter((e) => e.group === 'Originals')).toHaveLength(5)
 

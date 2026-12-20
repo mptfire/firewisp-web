@@ -92,9 +92,13 @@ describe('NotificationsPage summary bar wiring (source pins)', () => {
   it('has timeframe selector, metric cells, chart card and list isolation', () => {
     expect(page).toContain('data-testid="notif-summary-bar"')
     expect(page).toContain('data-testid={`notif-metric-${spec.key}`}')
-    expect(page).toContain('setChartType(active ? null : spec.key)')
+    expect(page).toContain('toggleChartType(spec.key)')
+    expect(page).toContain('selectedChartTypes.includes(spec.key)')
     expect(page).toContain('<NotificationActivityChart')
-    expect(page).toContain('onClose={() => setChartType(null)}')
+    expect(page).toContain('onClose={() => toggleChartType(key)}')
+    // metric cells are icon-only (colourful duotone NotifMetricIcon + value), not text labels
+    expect(page).toContain('NotifMetricIcon')
+    expect(page).not.toContain('<span>{spec.label}</span>')
     expect(page).toContain('displayedNotificationIds')
     expect(page).toContain('aria-pressed={activityTimeframe === tf.key}')
   })

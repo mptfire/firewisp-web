@@ -1,6 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import type { Event } from 'nostr-tools/pure'
 import {
+  Clock,
   Cloud,
   ImagePlus,
   Send,
@@ -48,6 +49,7 @@ import { useT } from '../lib/i18n'
 import { useLiveStore } from '../lib/store/useLiveStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
 import { useSettingsStore, type ComposerSize } from '../lib/store/useSettingsStore'
+import { addScheduledPost } from '../lib/scheduledPosts'
 import { Avatar } from './Avatar'
 import { BlossomGalleryModal } from './BlossomGalleryModal'
 import { YouTubeCard } from './YouTubeCard'
@@ -68,6 +70,10 @@ interface ComposerProps {
   placeholder?: string
   onPublished?: (ev: Event) => void
   compact?: boolean
+  /** Modal mode: show a Cancel button (closes the new-post modal). */
+  onCancel?: () => void
+  /** Modal mode: called after the note is queued as a scheduled post. */
+  onScheduled?: () => void
 }
 
 /**
@@ -362,6 +368,8 @@ export function Composer({
   placeholder,
   onPublished,
   compact = false,
+  onCancel,
+  onScheduled,
 }: ComposerProps) {
   const t = useT()
   const signer = useAuthStore((s) => s.signer)
@@ -397,6 +405,8 @@ export function Composer({
   const [uploadingHost, setUploadingHost] = useState<string | null>(null)
   const [blossomGalleryOpen, setBlossomGalleryOpen] = useState(false)
   const [publishing, setPublishing] = useState(false)
+  const [scheduleOpen, setScheduleOpen] = useState(false)
+  const [scheduleAt, setScheduleAt] = useState('')
   const [error, setError] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -603,6 +613,40 @@ export function Composer({
       setUploading(false)
       setUploadingHost(null)
     }
+  }
+
+  const handleSchedulePost = () => {
+    const cleanText = text.trim()
+    if (!cleanText) {
+      setError('Write something to schedule first')
+      return
+    }
+    if (containsNsecSecret(cleanText)) {
+      setError(NSEC_BLOCK_MESSAGE)
+      return
+    }
+    const ts = Math.floor(new Date(scheduleAt).getTime() / 1000)
+    if (!scheduleAt || !Number.isFinite(ts)) {
+      setError('Pick a date and time to schedule')
+      return
+    }
+    if (ts <= Math.floor(Date.now() / 1000)) {
+      setError('Scheduled time must be in the future')
+      return
+    }
+    const post = addScheduledPost(cleanText, ts)
+    if (!post) {
+      setError('Could not schedule this post')
+      return
+    }
+    setError(null)
+    setText('')
+    setScheduleOpen(false)
+    setScheduleAt('')
+    useNostrStore
+      .getState()
+      .setToast(`Scheduled for ${new Date(ts * 1000).toLocaleString()}`)
+    onScheduled?.()
   }
 
   const handlePublish = async () => {
@@ -1349,7 +1393,53 @@ export function Composer({
               )}
             </div>
 
+            {scheduleOpen && !compact && !replyTo && (
+              <div className="w-full sm:w-auto order-first sm:order-none flex items-center gap-2" data-testid="composer-schedule-panel">
+                <input
+                  type="datetime-local"
+                  value={scheduleAt}
+                  onChange={(e) => setScheduleAt(e.target.value)}
+                  aria-label="Schedule date and time"
+                  className="px-2 py-1.5 rounded-xl bg-fw-surface-0 border border-fw-outline-variant text-xs text-fw-text"
+                />
+                <button
+                  type="button"
+                  onClick={handleSchedulePost}
+                  data-testid="composer-schedule-confirm"
+                  className="px-3 py-1.5 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-xs font-semibold cursor-pointer"
+                >
+                  Schedule
+                </button>
+              </div>
+            )}
             <div className="flex items-center gap-2 shrink-0">
+              {onCancel && (
+                <button
+                  type="button"
+                  onClick={onCancel}
+                  data-testid="composer-cancel"
+                  className="px-3 py-1.5 rounded-xl bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-fw-text-secondary hover:text-fw-text text-sm font-semibold transition cursor-pointer"
+                >
+                  Cancel
+                </button>
+              )}
+              {!compact && !replyTo && !previewMode && (
+                <button
+                  type="button"
+                  onClick={() => setScheduleOpen((v) => !v)}
+                  aria-expanded={scheduleOpen}
+                  data-testid="composer-schedule"
+                  title="Schedule this post for later (publishes while Fire Wisp is open)"
+                  className={`px-3 py-1.5 rounded-xl border text-sm font-semibold flex items-center gap-1.5 transition cursor-pointer ${
+                    scheduleOpen
+                      ? 'bg-fw-primary/15 border-fw-primary/60 text-fw-accent-text'
+                      : 'bg-fw-surface-1 hover:bg-fw-surface-2 border-fw-outline-variant text-fw-text-secondary hover:text-fw-text'
+                  }`}
+                >
+                  <Clock className="w-3.5 h-3.5" />
+                  Schedule
+                </button>
+              )}
               {!previewMode && (
                 <button
                   type="button"
