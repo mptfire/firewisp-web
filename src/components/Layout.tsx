@@ -1070,7 +1070,7 @@ export function Layout({ children }: { children: ReactNode }) {
               data-testid="new-post-fab-wrap"
               className="sticky bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] md:bottom-[38vh] z-30 pointer-events-none"
             >
-              <div className="flex justify-end pr-2">
+              <div className="flex justify-end -mr-9">
                 <button
                   type="button"
                   onClick={openNewPost}

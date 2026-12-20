@@ -8,6 +8,7 @@ import {
   type CustomEmoteDef,
   type EmoteCategory,
   type EmoteDef,
+  STANDARD_PEPE_EMOTE_DEFS,
 } from '../../lib/emotes/catalog'
 import { getBuiltinEmoteByShortcode } from '../../lib/nostr/customEmotes'
 import { useNostrStore } from '../../lib/store/useNostrStore'
@@ -97,6 +98,7 @@ export const EmotePicker: React.FC<EmotePickerProps> = ({
   const activePool = useMemo<readonly EmoteDef[]>(
     () => [
       ...(emotePackStandardEnabled ? UNICODE_EMOTES : []),
+      ...(emotePackStandardEnabled ? STANDARD_PEPE_EMOTE_DEFS : []),
       ...(emotePackFireWispEnabled ? FIREWISP_EMOTES : []),
       ...userPackEmotes,
     ],

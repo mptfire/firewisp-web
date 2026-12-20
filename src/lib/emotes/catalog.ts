@@ -1,5 +1,6 @@
 import {
   CUSTOM_REACTION_EMOTES,
+  STANDARD_PEPE_EMOTES,
   type FireWispEmoteGroup,
 } from '../nostr/customEmotes'
 import type { UserNip30Pack } from './userEmojiPacks'
@@ -27,7 +28,7 @@ export interface CustomEmoteDef {
   localSrc: string
   smallSrc: string
   publicUrl: string
-  category: 'firewisp' | 'user_pack'
+  category: 'firewisp' | 'user_pack' | 'animals'
   packId?: string
   packTitle?: string
   keywords: readonly string[]
@@ -340,6 +341,23 @@ export const FIREWISP_EMOTES: readonly CustomEmoteDef[] = CUSTOM_REACTION_EMOTES
   }),
 )
 
+/** Standard pack: animated Pepe emotes (shown under Animals & Nature when the Standard pack is on). */
+export const STANDARD_PEPE_EMOTE_DEFS: readonly CustomEmoteDef[] = STANDARD_PEPE_EMOTES.map((em) => ({
+  kind: 'custom',
+  id: em.id,
+  shortcode: em.shortcode,
+  label: em.label,
+  fallback: em.fallback,
+  group: em.group,
+  width: em.width,
+  height: em.height,
+  localSrc: em.localSrc,
+  smallSrc: em.smallSrc,
+  publicUrl: em.publicUrl,
+  category: 'animals',
+  keywords: em.keywords,
+}))
+
 export const UNICODE_EMOTES: readonly UnicodeEmoteDef[] = RAW_UNICODE_TUPLES.map(
   ([shortcode, unicode, label, category, keywords]) => ({
     kind: 'unicode',
@@ -351,7 +369,11 @@ export const UNICODE_EMOTES: readonly UnicodeEmoteDef[] = RAW_UNICODE_TUPLES.map
   }),
 )
 
-export const ALL_EMOTES: readonly EmoteDef[] = [...FIREWISP_EMOTES, ...UNICODE_EMOTES]
+export const ALL_EMOTES: readonly EmoteDef[] = [
+  ...FIREWISP_EMOTES,
+  ...UNICODE_EMOTES,
+  ...STANDARD_PEPE_EMOTE_DEFS,
+]
 
 export function userPacksToEmoteDefs(packs: readonly UserNip30Pack[]): CustomEmoteDef[] {
   const out: CustomEmoteDef[] = []

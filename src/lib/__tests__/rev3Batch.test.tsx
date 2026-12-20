@@ -9,6 +9,7 @@ import {
   requeueScheduledPost,
   takeDueScheduledPosts,
 } from '../scheduledPosts'
+import { buildBuiltinEmojiMapFromText, getBuiltinEmoteByKey } from '../nostr/customEmotes'
 
 const root = process.cwd()
 const read = (rel: string) => readFileSync(resolve(root, rel), 'utf8')
@@ -79,5 +80,24 @@ describe('rev3 source pins', () => {
     expect(icon).toContain('#FF9800') // zaps
     expect(icon).toContain('#34D399') // reposts
     expect(icon).toContain('#A78BFA') // mentions/quotes
+  })
+})
+
+describe('standard animated Pepe emotes (Standard pack)', () => {
+  const names = ['PepeLaugh', 'PepeHands', 'PepePls', 'pepeJam', 'PepeWhy', 'PepeBruh', 'PepeMoney', 'peepoHey', 'peepoClap', 'peepoLeave', 'peepoDJ', 'peepoArrive', 'Pepega']
+  it('registers the BetterTTV pepe set as built-in standard emotes with local assets', () => {
+    for (const name of names) {
+      const emote = getBuiltinEmoteByKey(`:${name.toLowerCase()}:`)
+      expect(emote, `standard emote :${name}:`).toBeTruthy()
+      expect(emote!.localSrc).toBe(`/emotes/standard/${name}.webp`)
+      expect(existsSync(resolve(root, `public/emotes/standard/${name}.webp`))).toBe(true)
+      expect(existsSync(resolve(root, `public/emotes/standard/small/${name}.webp`))).toBe(true)
+    }
+    const map = buildBuiltinEmojiMapFromText('hi :PepeLaugh: :peepoHey:')
+    expect(map.get('PepeLaugh')).toBe('/emotes/standard/PepeLaugh.webp')
+    expect(map.get('peepoHey')).toBe('/emotes/standard/peepoHey.webp')
+    const catalog = read('src/lib/emotes/catalog.ts')
+    expect(catalog).toContain('STANDARD_PEPE_EMOTE_DEFS')
+    expect(read('src/components/emotes/EmotePicker.tsx')).toContain('STANDARD_PEPE_EMOTE_DEFS')
   })
 })

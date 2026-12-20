@@ -281,7 +281,29 @@ export function NotificationsPage() {
             </span>
           )}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap justify-end">
+          <div
+            role="group"
+            aria-label="Activity timeframe"
+            className="inline-flex rounded-lg border border-fw-outline-variant overflow-hidden text-[10px] font-semibold"
+          >
+            {NOTIFICATION_TIMEFRAMES.map((tf) => (
+              <button
+                key={tf.key}
+                type="button"
+                aria-pressed={activityTimeframe === tf.key}
+                onClick={() => setActivityTimeframe(tf.key)}
+                data-testid={`notif-timeframe-${tf.key}`}
+                className={`px-2 py-1 transition cursor-pointer ${
+                  activityTimeframe === tf.key
+                    ? 'bg-fw-primary text-fw-on-primary'
+                    : 'bg-fw-surface-1 text-fw-muted hover:text-fw-text hover:bg-fw-surface-2'
+                }`}
+              >
+                {tf.label}
+              </button>
+            ))}
+          </div>
           <button
             type="button"
             aria-pressed={wotFilterNotifications}
@@ -318,27 +340,6 @@ export function NotificationsPage() {
           className="px-4 pt-3 pb-2 border-b border-fw-outline-variant/60"
         >
           <div className="flex flex-wrap items-center gap-1.5">
-            <div
-              role="group"
-              aria-label="Activity timeframe"
-              className="inline-flex rounded-lg border border-fw-outline-variant overflow-hidden text-[10px] font-semibold mr-1"
-            >
-              {NOTIFICATION_TIMEFRAMES.map((tf) => (
-                <button
-                  key={tf.key}
-                  type="button"
-                  aria-pressed={activityTimeframe === tf.key}
-                  onClick={() => setActivityTimeframe(tf.key)}
-                  className={`px-2 py-1 transition cursor-pointer ${
-                    activityTimeframe === tf.key
-                      ? 'bg-fw-primary text-fw-on-primary'
-                      : 'bg-fw-surface-1 text-fw-muted hover:text-fw-text hover:bg-fw-surface-2'
-                  }`}
-                >
-                  {tf.label}
-                </button>
-              ))}
-            </div>
           </div>
           <div className="grid grid-cols-7 gap-1 mt-1.5">
             {NOTIFICATION_CHART_TYPES.map((spec) => {
@@ -369,6 +370,7 @@ export function NotificationsPage() {
                 >
                   <NotifMetricIcon
                     type={spec.key}
+                    greenHeart={active && spec.key === 'reactions'}
                     className={`w-7 h-7 shrink-0 transition ${active ? '' : 'grayscale opacity-40'}`}
                   />
                   <span
