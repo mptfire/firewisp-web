@@ -547,6 +547,8 @@ export interface SettingsState {
   wotMinVouches: number
   wotAutoRefreshHours: number
   wotFilterNotifications: boolean
+  notificationsGrouped: boolean
+  notificationsExpanded: boolean
   wotFilterSearch: boolean
   wotFilterZapped: boolean
   wotFilterExplore: boolean
@@ -676,6 +678,8 @@ export interface SettingsState {
   setWotMinVouches: (vouches: number) => void
   setWotAutoRefreshHours: (hours: number) => void
   setWotFilterNotifications: (enabled: boolean) => void
+  setNotificationsGrouped: (enabled: boolean) => void
+  setNotificationsExpanded: (enabled: boolean) => void
   setWotFilterSearch: (enabled: boolean) => void
   setWotFilterZapped: (enabled: boolean) => void
   setWotFilterExplore: (enabled: boolean) => void
@@ -765,6 +769,8 @@ interface PersistedSettings {
   wotMinVouches: number
   wotAutoRefreshHours: number
   wotFilterNotifications: boolean
+  notificationsGrouped: boolean
+  notificationsExpanded: boolean
   wotFilterSearch: boolean
   wotFilterZapped: boolean
   wotFilterExplore: boolean
@@ -887,6 +893,8 @@ function loadInitial(): PersistedSettings & {
     wotMinVouches: 3,
     wotAutoRefreshHours: 24,
     wotFilterNotifications: false,
+    notificationsGrouped: false,
+    notificationsExpanded: false,
     wotFilterSearch: false,
     wotFilterZapped: false,
     wotFilterExplore: false,
@@ -1207,6 +1215,14 @@ function loadInitial(): PersistedSettings & {
       feedViewMode,
       allowPublicNip50Search,
       autoVerifyNip05,
+      notificationsGrouped:
+        typeof parsed.notificationsGrouped === 'boolean'
+          ? parsed.notificationsGrouped
+          : defaults.notificationsGrouped,
+      notificationsExpanded:
+        typeof parsed.notificationsExpanded === 'boolean'
+          ? parsed.notificationsExpanded
+          : defaults.notificationsExpanded,
       nip85ProviderPubkey,
       nip85RelayUrl,
       nip85MinRank,
@@ -1312,6 +1328,8 @@ function persist(state: SettingsState) {
     wotMinVouches: state.wotMinVouches,
     wotAutoRefreshHours: state.wotAutoRefreshHours,
     wotFilterNotifications: state.wotFilterNotifications,
+    notificationsGrouped: state.notificationsGrouped,
+    notificationsExpanded: state.notificationsExpanded,
     wotFilterSearch: state.wotFilterSearch,
     wotFilterZapped: state.wotFilterZapped,
     wotFilterExplore: state.wotFilterExplore,
@@ -2050,6 +2068,14 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   },
   setWotFilterNotifications: (wotFilterNotifications) => {
     set({ wotFilterNotifications })
+    persist(get())
+  },
+  setNotificationsGrouped: (notificationsGrouped) => {
+    set({ notificationsGrouped })
+    persist(get())
+  },
+  setNotificationsExpanded: (notificationsExpanded) => {
+    set({ notificationsExpanded })
     persist(get())
   },
   setWotFilterSearch: (wotFilterSearch) => {

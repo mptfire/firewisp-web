@@ -2198,9 +2198,9 @@ export const NoteCard = memo(function NoteCard({
                       </div>
                       <div
                         role="group"
-                        aria-label="Animated Pepe emotes"
+                        aria-label="Animated Pepe and Scroop emotes"
                         data-testid="standard-pepe-row"
-                        className="grid grid-cols-7 gap-1 border-t border-fw-outline-variant pt-1.5"
+                        className="grid grid-cols-8 gap-1 border-t border-fw-outline-variant pt-1.5"
                       >
                         {PEPE_REACTION_EMOTES.map((em) => {
                           const mine = Boolean(myReactions[em.key])

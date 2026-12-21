@@ -630,7 +630,12 @@ export function LiveStreamPage() {
   const [resumedFromMini, setResumedFromMini] = useState(() => {
     if (!decoded) return false
     const aTagInit = buildLiveATag(decoded.hostPubkey, decoded.dTag)
-    return useLiveStore.getState().miniPlayers.some((m) => m.aTag === aTagInit)
+    const st = useLiveStore.getState()
+    const dock = st.dockResumeState
+    if (dock && dock.aTag === aTagInit && Date.now() - dock.atMs < 10_000) {
+      return dock.wasPlaying
+    }
+    return st.miniPlayers.some((m) => m.aTag === aTagInit)
   })
 
   const [companion, setCompanion] = useState<WatchWithSelection | null>(null)
@@ -830,15 +835,39 @@ export function LiveStreamPage() {
       setResumedFromMini(false)
       return
     }
-    const activeMinis = useLiveStore.getState().miniPlayers
-    if (activeMinis.some((m) => m.aTag === currentATagStr)) {
+    const st = useLiveStore.getState()
+    const dock = st.dockResumeState
+    const hasFreshDock = Boolean(
+      dock && dock.aTag === currentATagStr && Date.now() - dock.atMs < 10_000,
+    )
+    const hasMatchingMini = st.miniPlayers.some((m) => m.aTag === currentATagStr)
+    if (hasFreshDock && dock) {
+      setResumedFromMini(dock.wasPlaying)
+      if (dock.wasPlaying) {
+        setMainPlayerActive(true)
+        if (dock.wasAudible) setAudioOwner('main')
+      } else {
+        setMainPlayerActive(false)
+      }
+      if (hasMatchingMini) {
+        closeMiniPlayer(currentATagStr)
+      }
+      const handoffAtMs = dock.atMs
+      const handoffATag = currentATagStr
+      setTimeout(() => {
+        const cur = useLiveStore.getState().dockResumeState
+        if (cur && cur.aTag === handoffATag && cur.atMs === handoffAtMs) {
+          useLiveStore.getState().setDockResumeState(null)
+        }
+      }, 0)
+    } else if (hasMatchingMini) {
       setResumedFromMini(true)
       closeMiniPlayer(currentATagStr)
     } else if (streamChanged) {
       setResumedFromMini(false)
       setMainPlayerActive(false)
     }
-  }, [currentATagStr, closeMiniPlayer, setMainPlayerActive])
+  }, [currentATagStr, closeMiniPlayer, setMainPlayerActive, setAudioOwner])
 
   // Clear mainPlayerActive when leaving the stream page so a floating mini-player automatically reclaims audio
   useEffect(() => {

@@ -12,14 +12,19 @@ export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version || '1.0.0'),
   },
-  // DEV ONLY: never bundled into dist/ — production serves the same path via
-  // the nginx `location = /api/block-height` proxy on firewisp.de.
+  // DEV ONLY: never bundled into dist/ — production serves the same paths via
+  // the reverse proxy on firewisp.de.
   server: {
     proxy: {
       '/api/block-height': {
         target: 'https://mempool.space',
         changeOrigin: true,
         rewrite: () => '/api/blocks/tip/height',
+      },
+      '/api/btc-price': {
+        target: 'https://mempool.space',
+        changeOrigin: true,
+        rewrite: () => '/api/v1/prices',
       },
     },
   },

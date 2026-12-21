@@ -1,6 +1,25 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { AtSign, Coins, Ban, Bell, CheckCheck, Heart, Quote, Repeat2, MessageCircle, Zap, Loader2, UserPlus, UserMinus, ShieldCheck } from 'lucide-react'
+import {
+  Ban,
+  Bell,
+  CheckCheck,
+  ChevronDown,
+  ChevronUp,
+  Coins,
+  Heart,
+  Layers,
+  Loader2,
+  Maximize2,
+  MessageCircle,
+  Minimize2,
+  Quote,
+  Repeat2,
+  ShieldCheck,
+  UserMinus,
+  UserPlus,
+  Zap,
+} from 'lucide-react'
 import { formatRelativeTime } from '../lib/format'
 import { extractEventBlockHeight, extractZapReceiptBlockHeight } from '../lib/blockClock'
 import { useAuthStore } from '../lib/store/useAuthStore'
@@ -16,6 +35,11 @@ import {
   getNotificationReactionSuffix,
 } from '../lib/nostr/notificationClassifier'
 import { notificationLinkTarget } from '../lib/nostr/notificationLink'
+import {
+  groupNotificationsByNote,
+  type NotificationDisplayRow,
+  type NotificationEntryForGrouping,
+} from '../lib/nostr/notificationGrouping'
 import {
   NOTIFICATION_CHART_TYPES,
   NOTIFICATION_TIMEFRAMES,
@@ -75,6 +99,10 @@ export function NotificationsPage() {
   const replyBotMaxSeconds = useSettingsStore((s) => s.replyBotMaxSeconds)
   const wotFilterNotifications = useSettingsStore((s) => s.wotFilterNotifications)
   const setWotFilterNotifications = useSettingsStore((s) => s.setWotFilterNotifications)
+  const notificationsGrouped = useSettingsStore((s) => s.notificationsGrouped)
+  const setNotificationsGrouped = useSettingsStore((s) => s.setNotificationsGrouped)
+  const notificationsExpanded = useSettingsStore((s) => s.notificationsExpanded)
+  const setNotificationsExpanded = useSettingsStore((s) => s.setNotificationsExpanded)
   const wotMinVouches = useSettingsStore((s) => s.wotMinVouches)
   const nip85Enabled = useSettingsStore((s) => s.nip85Enabled)
   const nip85MinRank = useSettingsStore((s) => s.nip85MinRank)
@@ -83,6 +111,30 @@ export function NotificationsPage() {
   const follows = useNostrStore((s) => s.follows)
   const [loading, setLoading] = useState(() => notificationIds.length === 0)
   const [followBusy, setFollowBusy] = useState<Record<string, boolean>>({})
+  const [collapsedRowKeys, setCollapsedRowKeys] = useState<Set<string>>(() => new Set())
+  const [expandedRowKey, setExpandedRowKey] = useState<string | null>(null)
+
+  // Reset per-row fold overrides whenever global Grouped or Expand density switches (matches Android).
+  useEffect(() => {
+    setCollapsedRowKeys(new Set())
+    setExpandedRowKey(null)
+  }, [notificationsGrouped, notificationsExpanded])
+
+  const isRowExpanded = (rowKey: string): boolean =>
+    notificationsExpanded ? !collapsedRowKeys.has(rowKey) : expandedRowKey === rowKey
+
+  const toggleRowExpanded = (rowKey: string) => {
+    if (notificationsExpanded) {
+      setCollapsedRowKeys((prev) => {
+        const next = new Set(prev)
+        if (next.has(rowKey)) next.delete(rowKey)
+        else next.add(rowKey)
+        return next
+      })
+    } else {
+      setExpandedRowKey((prev) => (prev === rowKey ? null : rowKey))
+    }
+  }
 
   useEffect(() => {
     if (!pubkey) return
@@ -254,6 +306,41 @@ export function NotificationsPage() {
     [visibleNotificationIds, selectedChartTypes, chartTypeById, pubkey],
   )
 
+  const displayRows: NotificationDisplayRow[] = useMemo(() => {
+    if (!pubkey) return []
+    if (!notificationsGrouped) {
+      const out: NotificationDisplayRow[] = []
+      for (const id of displayedNotificationIds) {
+        const ev = events[id]
+        if (!ev) continue
+        out.push({ kind: 'single', key: id, latestTimestamp: ev.created_at, id })
+      }
+      return out
+    }
+    const entries: NotificationEntryForGrouping[] = []
+    for (const id of displayedNotificationIds) {
+      const ev = events[id]
+      if (!ev) continue
+      const zapInfo =
+        ev.kind === 9735
+          ? parseZapReceiptInfo(ev, { expectedRecipientPubkey: pubkey })
+          : null
+      if (ev.kind === 9735 && (!zapInfo?.sats || zapInfo.sats <= 0)) continue
+      const cls = classifyNotification(ev, { ownPubkey: pubkey, events })
+      entries.push({
+        id,
+        event: ev,
+        targetEventId: cls.targetEventId,
+        isZapPollVote:
+          ev.kind === 9735 && ev.tags.some((t) => t[0] === 'poll_option' && Boolean(t[1])),
+        zapSats: zapInfo?.sats ?? 0,
+        zapComment: zapInfo?.comment ?? '',
+        actorPubkey: zapInfo ? zapInfo.senderPubkey : ev.pubkey,
+      })
+    }
+    return groupNotificationsByNote(entries)
+  }, [displayedNotificationIds, notificationsGrouped, events, pubkey])
+
   if (!pubkey) {
     return (
       <div className="p-10 text-center space-y-3">
@@ -320,6 +407,54 @@ export function NotificationsPage() {
             {wotFilteredCount > 0 && (
               <span className="text-[10px] opacity-80 tabular-nums">({wotFilteredCount} hid)</span>
             )}
+          </button>
+          <button
+            type="button"
+            aria-pressed={notificationsGrouped}
+            onClick={() => setNotificationsGrouped(!notificationsGrouped)}
+            data-testid="notif-toggle-grouped"
+            title={
+              notificationsGrouped
+                ? 'Grouped by note (zaps, reposts, reactions combined) — click to ungroup'
+                : 'Group zaps, reposts, and reactions by note'
+            }
+            className={`relative px-2.5 py-1 rounded-lg text-[11px] font-medium flex items-center gap-1 transition cursor-pointer ${
+              notificationsGrouped
+                ? 'bg-fw-primary/20 text-fw-accent-text'
+                : 'text-fw-muted hover:bg-fw-surface-2 hover:text-fw-text'
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5" />
+            <span>Grouped</span>
+            {notificationsGrouped && (
+              <span
+                aria-hidden="true"
+                className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0"
+              />
+            )}
+          </button>
+          <button
+            type="button"
+            aria-pressed={notificationsExpanded}
+            onClick={() => setNotificationsExpanded(!notificationsExpanded)}
+            data-testid="notif-toggle-expand"
+            title={
+              notificationsExpanded
+                ? 'Expanded notifications (full note details inline) — click for compact view'
+                : 'Expand all notifications to show full note text and referenced notes inline'
+            }
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-medium flex items-center gap-1 transition cursor-pointer ${
+              notificationsExpanded
+                ? 'bg-fw-primary/20 text-fw-accent-text'
+                : 'text-fw-muted hover:bg-fw-surface-2 hover:text-fw-text'
+            }`}
+          >
+            {notificationsExpanded ? (
+              <Minimize2 className="w-3.5 h-3.5" />
+            ) : (
+              <Maximize2 className="w-3.5 h-3.5" />
+            )}
+            <span>{notificationsExpanded ? 'Expanded' : 'Expand'}</span>
           </button>
           {unreadCount > 0 && (
             <button
@@ -426,7 +561,276 @@ export function NotificationsPage() {
         </div>
       ) : (
         <>
-          {displayedNotificationIds.map((id) => {
+          {displayRows.map((row) => {
+          if (row.kind === 'grouped') {
+            const expanded = isRowExpanded(row.key)
+            const refEvent = events[row.referencedEventId]
+            const refAuthor = refEvent ? profiles[refEvent.pubkey] : undefined
+            const refAuthorName =
+              refAuthor?.display_name ||
+              refAuthor?.name ||
+              (refEvent ? `${refEvent.pubkey.slice(0, 10)}…` : '')
+            const hasUnread = row.eventIds.some((eid) => {
+              const e = events[eid]
+              return Boolean(
+                e &&
+                  notificationsLastSeenAt > 0 &&
+                  e.created_at > notificationsLastSeenAt &&
+                  !readNotificationIds[e.id],
+              )
+            })
+            const markGroupRead = () => {
+              for (const eid of row.eventIds) {
+                const e = events[eid]
+                if (
+                  e &&
+                  notificationsLastSeenAt > 0 &&
+                  e.created_at > notificationsLastSeenAt &&
+                  !readNotificationIds[e.id]
+                ) {
+                  markNotificationRead(pubkey, e.id)
+                }
+              }
+            }
+            const MAX_GROUPED_AVATARS = 6
+            const distinctReposters = row.reposts.filter(
+              (item, idx, arr) =>
+                arr.findIndex((x) => x.actorPubkey.toLowerCase() === item.actorPubkey.toLowerCase()) ===
+                idx,
+            )
+            const distinctReactors = row.reactions.filter(
+              (item, idx, arr) =>
+                arr.findIndex((x) => x.actorPubkey.toLowerCase() === item.actorPubkey.toLowerCase()) ===
+                idx,
+            )
+            const noteLink = `/note/${row.referencedEventId}`
+            return (
+              <div
+                key={row.key}
+                data-testid={`notif-grouped-row-${row.referencedEventId}`}
+                className={`px-4 py-3 border-b border-fw-outline-variant hover:bg-fw-surface-2/50 transition ${
+                  hasUnread ? 'bg-fw-primary-container/65 border-l-2 border-l-fw-primary' : ''
+                }`}
+              >
+                <div
+                  onClick={(e) => {
+                    if ((e.target as HTMLElement).closest('a,button')) return
+                    toggleRowExpanded(row.key)
+                  }}
+                  className="space-y-2 cursor-pointer"
+                >
+                  {/* Header counts + timestamp + fold chevron */}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-3 flex-wrap min-w-0">
+                      {row.zaps.length > 0 && (
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-fw-zap-text tabular-nums">
+                          <Zap className="w-3.5 h-3.5" />
+                          {formatNotificationChartValue(row.totalZapSats, 'sats')} sats ({row.zaps.length})
+                        </span>
+                      )}
+                      {row.reposts.length > 0 && (
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-fw-success-text tabular-nums">
+                          <Repeat2 className="w-3.5 h-3.5" />
+                          {row.reposts.length}
+                        </span>
+                      )}
+                      {row.reactions.length > 0 && (
+                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-fw-liked-text tabular-nums">
+                          <Heart className="w-3.5 h-3.5" />
+                          {row.reactions.length}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <Link
+                        to={noteLink}
+                        onClick={markGroupRead}
+                        className="text-[11px] text-fw-muted hover:text-fw-text transition"
+                      >
+                        {formatRelativeTime(row.latestTimestamp, {
+                          dateFormatOptions: { month: 'short', day: 'numeric' },
+                        })}
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          toggleRowExpanded(row.key)
+                        }}
+                        aria-expanded={expanded}
+                        aria-label={expanded ? 'Collapse grouped notification' : 'Expand grouped notification'}
+                        className="p-1 rounded-md text-fw-muted hover:text-fw-text hover:bg-fw-surface-2 transition cursor-pointer"
+                      >
+                        {expanded ? (
+                          <ChevronUp className="w-3.5 h-3.5" />
+                        ) : (
+                          <ChevronDown className="w-3.5 h-3.5" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Zappers strip with individual sat chips */}
+                  {row.zaps.length > 0 && (
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {row.zaps.slice(0, MAX_GROUPED_AVATARS).map((z) => {
+                        const zp = profiles[z.actorPubkey]
+                        const zName = zp?.display_name || zp?.name || `${z.actorPubkey.slice(0, 8)}…`
+                        return (
+                          <Link
+                            key={z.id}
+                            to={`/p/${z.actorPubkey}`}
+                            onClick={(e) => e.stopPropagation()}
+                            title={`${zName} · ${z.zapSats.toLocaleString()} sats`}
+                            className="inline-flex items-center gap-1 pl-0.5 pr-2 py-0.5 rounded-full bg-fw-zap/15 hover:bg-fw-zap/25 transition"
+                          >
+                            <Avatar src={zp?.picture} pubkey={z.actorPubkey} name={zName} size="xs" />
+                            <span className="text-[11px] font-semibold text-fw-zap-text tabular-nums">
+                              {formatNotificationChartValue(z.zapSats, 'sats')}
+                            </span>
+                          </Link>
+                        )
+                      })}
+                      {row.zaps.length > MAX_GROUPED_AVATARS && (
+                        <span className="text-[11px] text-fw-muted tabular-nums">
+                          +{row.zaps.length - MAX_GROUPED_AVATARS}
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Reposters avatar strip */}
+                  {distinctReposters.length > 0 && (
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <Repeat2 className="w-3.5 h-3.5 text-fw-success-text shrink-0" />
+                      {distinctReposters.slice(0, MAX_GROUPED_AVATARS).map((r) => {
+                        const rp = profiles[r.actorPubkey]
+                        const rName = rp?.display_name || rp?.name || `${r.actorPubkey.slice(0, 8)}…`
+                        return (
+                          <Link
+                            key={r.id}
+                            to={`/p/${r.actorPubkey}`}
+                            onClick={(e) => e.stopPropagation()}
+                            title={`Reposted by ${rName}`}
+                            className="rounded-full hover:opacity-85 transition-opacity"
+                          >
+                            <Avatar src={rp?.picture} pubkey={r.actorPubkey} name={rName} size="xs" />
+                          </Link>
+                        )
+                      })}
+                      {distinctReposters.length > MAX_GROUPED_AVATARS && (
+                        <span className="text-[11px] text-fw-muted tabular-nums">
+                          +{distinctReposters.length - MAX_GROUPED_AVATARS}
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Reactors avatar strip */}
+                  {distinctReactors.length > 0 && (
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <Heart className="w-3.5 h-3.5 text-fw-liked-text shrink-0" />
+                      {distinctReactors.slice(0, MAX_GROUPED_AVATARS).map((r) => {
+                        const rp = profiles[r.actorPubkey]
+                        const rName = rp?.display_name || rp?.name || `${r.actorPubkey.slice(0, 8)}…`
+                        return (
+                          <Link
+                            key={r.id}
+                            to={`/p/${r.actorPubkey}`}
+                            onClick={(e) => e.stopPropagation()}
+                            title={`Reacted by ${rName}`}
+                            className="rounded-full hover:opacity-85 transition-opacity"
+                          >
+                            <Avatar src={rp?.picture} pubkey={r.actorPubkey} name={rName} size="xs" />
+                          </Link>
+                        )
+                      })}
+                      {distinctReactors.length > MAX_GROUPED_AVATARS && (
+                        <span className="text-[11px] text-fw-muted tabular-nums">
+                          +{distinctReactors.length - MAX_GROUPED_AVATARS}
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Collapsed compact preview */}
+                  {!expanded && refEvent?.content && (
+                    <Link
+                      to={noteLink}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        markGroupRead()
+                      }}
+                      className="block text-xs text-fw-text-secondary truncate hover:text-fw-text transition"
+                    >
+                      <EmoteText
+                        text={refEvent.content}
+                        emojiMap={extractNip30EmojiMap(refEvent.tags)}
+                      />
+                    </Link>
+                  )}
+                </div>
+
+                {/* Expanded detail: referenced note + full zapper breakdown */}
+                {expanded && (
+                  <div className="mt-2.5 space-y-2">
+                    <Link
+                      to={noteLink}
+                      onClick={markGroupRead}
+                      className="block rounded-lg bg-fw-surface-1/80 hover:bg-fw-surface-2/80 px-3 py-2 transition"
+                    >
+                      {refEvent ? (
+                        <>
+                          {refAuthorName && (
+                            <div className="text-[11px] font-semibold text-fw-muted mb-0.5">
+                              {refAuthorName}
+                            </div>
+                          )}
+                          <div className="text-xs text-fw-text whitespace-pre-wrap break-words">
+                            <EmoteText
+                              text={refEvent.content}
+                              emojiMap={extractNip30EmojiMap(refEvent.tags)}
+                            />
+                          </div>
+                        </>
+                      ) : (
+                        <div className="text-xs text-fw-muted">Open referenced note →</div>
+                      )}
+                    </Link>
+                    {row.zaps.length > 0 && (
+                      <div className="pl-2 space-y-1.5">
+                        {row.zaps.map((z) => {
+                          const zp = profiles[z.actorPubkey]
+                          const zName =
+                            zp?.display_name || zp?.name || `${z.actorPubkey.slice(0, 10)}…`
+                          return (
+                            <Link
+                              key={z.id}
+                              to={`/p/${z.actorPubkey}`}
+                              className="flex items-center gap-2 text-xs hover:bg-fw-surface-2/60 rounded-md px-1.5 py-0.5 transition"
+                            >
+                              <Avatar src={zp?.picture} pubkey={z.actorPubkey} name={zName} size="xs" />
+                              <span className="font-medium text-fw-text truncate">{zName}</span>
+                              <span className="font-semibold text-fw-zap-text tabular-nums shrink-0">
+                                {z.zapSats.toLocaleString()} sats
+                              </span>
+                              {z.zapComment && (
+                                <span className="text-fw-text-secondary truncate">
+                                  “{z.zapComment}”
+                                </span>
+                              )}
+                            </Link>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )
+          }
+
+          const id = row.id
           const ev = events[id]
           if (!ev) return null
           // Defensive: invalid/unsettled receipts are dropped at ingest; skip any stragglers.
@@ -443,6 +847,13 @@ export function NotificationsPage() {
           const name = p?.display_name || p?.name || `${actorPubkey.slice(0, 10)}…`
           const cls = classifyNotification(ev, { ownPubkey: pubkey, events })
           const linkTarget = notificationLinkTarget(ev, cls, events, actorPubkey)
+          const singleExpanded = isRowExpanded(row.key)
+          const targetEvent = cls.targetEventId ? events[cls.targetEventId] : undefined
+          const targetAuthor = targetEvent ? profiles[targetEvent.pubkey] : undefined
+          const targetAuthorName =
+            targetAuthor?.display_name ||
+            targetAuthor?.name ||
+            (targetEvent ? `${targetEvent.pubkey.slice(0, 10)}…` : '')
 
           const quoteInfo = isQuoteNotification(ev, pubkey, events)
           const Icon =
@@ -584,6 +995,24 @@ export function NotificationsPage() {
                           dateFormatOptions: { month: 'short', day: 'numeric' },
                         })}
                       </Link>
+                      {(previewText || targetEvent?.content) && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            toggleRowExpanded(row.key)
+                          }}
+                          aria-expanded={singleExpanded}
+                          aria-label={singleExpanded ? 'Collapse notification detail' : 'Expand notification detail'}
+                          className="p-0.5 rounded-md text-fw-muted hover:text-fw-text hover:bg-fw-surface-2 transition cursor-pointer"
+                        >
+                          {singleExpanded ? (
+                            <ChevronUp className="w-3.5 h-3.5" />
+                          ) : (
+                            <ChevronDown className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                      )}
                     </div>
                   </div>
                   {previewText && (
@@ -591,12 +1020,35 @@ export function NotificationsPage() {
                       to={linkTarget}
                       onClick={openNotification}
                       onAuxClick={openNotification}
-                      className="block text-xs text-fw-text-secondary truncate mt-0.5"
+                      className={`block text-xs text-fw-text-secondary mt-0.5 ${
+                        singleExpanded ? 'whitespace-pre-wrap break-words text-fw-text' : 'truncate'
+                      }`}
                     >
                       <EmoteText
                         text={previewText}
                         emojiMap={extractNip30EmojiMap(ev.tags)}
                       />
+                    </Link>
+                  )}
+                  {singleExpanded && targetEvent?.content && (
+                    <Link
+                      to={linkTarget}
+                      onClick={openNotification}
+                      onAuxClick={openNotification}
+                      data-testid={`notif-expanded-target-${ev.id}`}
+                      className="block mt-2 rounded-lg bg-fw-surface-1/80 hover:bg-fw-surface-2/80 px-3 py-2 transition"
+                    >
+                      {targetAuthorName && (
+                        <div className="text-[11px] font-semibold text-fw-muted mb-0.5">
+                          {targetAuthorName}
+                        </div>
+                      )}
+                      <div className="text-xs text-fw-text-secondary whitespace-pre-wrap break-words">
+                        <EmoteText
+                          text={targetEvent.content}
+                          emojiMap={extractNip30EmojiMap(targetEvent.tags)}
+                        />
+                      </div>
                     </Link>
                   )}
                 </div>

@@ -14,6 +14,7 @@ import {
   payInvoiceWithNwc,
   payInvoiceWithWebln,
   requestZapInvoice,
+  ZapSignerError,
 } from '../lib/nostr/nip57'
 import { nostrPool } from '../lib/nostr/pool'
 import { stripTrackingParamsInText } from '../lib/nostr/urlClean'
@@ -78,6 +79,7 @@ export function StreamZapBar({
   const [comment, setComment] = useState('')
   const [busyMode, setBusyMode] = useState<'nwc' | 'webln' | 'external' | 'qr' | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [signerErrorFallback, setSignerErrorFallback] = useState(false)
   const [invoice, setInvoice] = useState<string | null>(null)
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null)
   const [lastPaidSats, setLastPaidSats] = useState<number | null>(null)
@@ -114,6 +116,7 @@ export function StreamZapBar({
     setInvoice(null)
     setQrDataUrl(null)
     setError(null)
+    setSignerErrorFallback(false)
     setLastPaidSats(null)
     setBusyMode(null)
     setScrupleQrOpen(false)
@@ -225,18 +228,22 @@ export function StreamZapBar({
     }, 2500)
   }
 
-  const handleZap = async (mode: 'nwc' | 'webln' | 'external' | 'qr') => {
+  const handleZap = async (
+    mode: 'nwc' | 'webln' | 'external' | 'qr',
+    opts?: { anonymous?: boolean },
+  ) => {
     if (!lud16 || busyMode || inflightRef.current || validAmount < 1) return
     const gen = targetGenRef.current
     const targetName = recipientName
     const zapAmt = validAmount
     setScrupleQrOpen(false)
     setError(null)
+    setSignerErrorFallback(false)
     inflightRef.current = true
     setBusyMode(mode)
     try {
       const pr =
-        mode !== 'qr' && invoice
+        mode !== 'qr' && invoice && !opts?.anonymous
           ? invoice
           : await requestZapInvoice({
               lud16,
@@ -246,7 +253,7 @@ export function StreamZapBar({
               eventATag,
               comment: stripTrackingParamsInText(comment.trim()).text,
               relays: zapRelays,
-              signer,
+              signer: opts?.anonymous ? null : signer,
             })
 
       if (gen !== targetGenRef.current) return
@@ -291,6 +298,14 @@ export function StreamZapBar({
     } catch (err) {
       if (gen === targetGenRef.current) {
         setError(err instanceof Error ? err.message : String(err))
+        setSignerErrorFallback(
+          Boolean(
+            nwcUri &&
+              !opts?.anonymous &&
+              (err instanceof ZapSignerError ||
+                (err instanceof Error && (err as Error & { code?: string }).code === 'ZAP_SIGNER_ERROR')),
+          ),
+        )
       }
     } finally {
       // Audit run-2 lb6.webln-no-timeout-hang-bricks-bar: a stale promise (old target generation)
@@ -543,12 +558,20 @@ export function StreamZapBar({
                 disabled={Boolean(busyMode) || validAmount < 1}
                 onClick={() => void handleZap('webln')}
                 title={`Pay ${validAmount.toLocaleString()} sats via WebLN`}
-                className="px-2.5 py-2 rounded-xl bg-fw-zap hover:bg-fw-zap disabled:opacity-45 text-black text-xs font-semibold flex items-center gap-1 transition cursor-pointer whitespace-nowrap"
+                className={`px-2.5 py-2 rounded-xl disabled:opacity-45 text-xs font-semibold flex items-center gap-1 transition cursor-pointer whitespace-nowrap ${
+                  !nwcUri || preferredZapMethod === 'webln'
+                    ? 'bg-fw-zap hover:bg-fw-zap text-black'
+                    : 'bg-fw-surface-2/70 hover:bg-fw-surface-2 text-fw-text-secondary hover:text-fw-text'
+                }`}
               >
                 {busyMode === 'webln' ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 ) : (
-                  <Zap className="w-3.5 h-3.5 fill-black/25" />
+                  <Zap
+                    className={`w-3.5 h-3.5 ${
+                      !nwcUri || preferredZapMethod === 'webln' ? 'fill-black/25' : 'text-fw-zap-text'
+                    }`}
+                  />
                 )}
                 {busyMode === 'webln'
                   ? 'Opening…'
@@ -658,11 +681,27 @@ export function StreamZapBar({
       )}
 
       {error && (
-        <div className="order-last basis-full p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-fw-error-text flex items-center justify-between gap-2">
-          <span>{error}</span>
+        <div className="order-last basis-full p-2.5 rounded-xl bg-red-500/10 text-xs text-fw-error-text flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2 flex-wrap min-w-0">
+            <span>{error}</span>
+            {signerErrorFallback && nwcUri && (
+              <button
+                type="button"
+                disabled={Boolean(busyMode) || validAmount < 1}
+                onClick={() => void handleZap('nwc', { anonymous: true })}
+                data-testid="stream-zap-anon-nwc-fallback"
+                className="px-2.5 py-1 rounded-lg bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-50 text-fw-on-primary text-[11px] font-semibold transition cursor-pointer whitespace-nowrap"
+              >
+                Zap {validAmount.toLocaleString()} sats anonymously via NWC
+              </button>
+            )}
+          </div>
           <button
             type="button"
-            onClick={() => setError(null)}
+            onClick={() => {
+              setError(null)
+              setSignerErrorFallback(false)
+            }}
             className="text-fw-error-text hover:text-fw-text shrink-0 cursor-pointer"
             aria-label="Dismiss error"
           >

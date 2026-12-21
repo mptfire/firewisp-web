@@ -299,6 +299,13 @@ export interface MiniPlayerStream {
   notePath?: string
 }
 
+export interface DockResumeState {
+  aTag: string
+  wasPlaying: boolean
+  wasAudible: boolean
+  atMs: number
+}
+
 export type LiveVideoSize = 's' | 'm' | 'l' | 'xl'
 
 const LIVE_VIDEO_SIZE_KEY = 'firewisp_live_video_size_v1'
@@ -333,6 +340,7 @@ interface LiveState {
   streamScrapZappers: Record<string, StreamScrapZapperSummary>
   loadingStream: boolean
   miniPlayers: MiniPlayerStream[]
+  dockResumeState: DockResumeState | null
   miniChatByATag: Record<string, LiveChatMessage[]>
   miniChatRelaysByATag: Record<string, string[]>
   activeInlineStreamKey: string | null
@@ -354,6 +362,7 @@ interface LiveState {
   markStreamOnline: (aTag: string) => void
   openMiniPlayer: (stream: MiniPlayerStream) => void
   closeMiniPlayer: (aTag?: string) => void
+  setDockResumeState: (state: Omit<DockResumeState, 'atMs'> | null) => void
   setActiveInlineStream: (key: string | null) => void
   setAudioOwner: (owner: LiveAudioOwner) => void
   restoreMiniAudio: () => void
@@ -564,6 +573,7 @@ export const useLiveStore = create<LiveState>((set, get) => ({
   streamScrapZappers: {},
   loadingStream: false,
   miniPlayers: [],
+  dockResumeState: null,
   miniChatByATag: {},
   miniChatRelaysByATag: {},
   activeInlineStreamKey: null,
@@ -675,6 +685,10 @@ export const useLiveStore = create<LiveState>((set, get) => ({
         audioOwner: nextAudioOwner,
         lastMiniAudioATag: nextLastMini,
       }
+    }),
+  setDockResumeState: (state) =>
+    set({
+      dockResumeState: state ? { ...state, atMs: Date.now() } : null,
     }),
   setActiveInlineStream: (key) =>
     set((s) => {

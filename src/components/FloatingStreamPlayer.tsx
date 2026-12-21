@@ -43,6 +43,7 @@ import {
 import { formatAudioSourceLabel } from '../lib/mediaAudio'
 import {
   addFullscreenChangeListener,
+  exitDocumentFullscreen,
   isDocumentFullscreen,
   toggleElementFullscreen,
 } from '../lib/videoPlayerHelpers'
@@ -1029,6 +1030,24 @@ function FloatingMiniWindow({
     toggleElementFullscreen(containerRef.current, videoElRef.current)
   }
 
+  /** Capture live play/audio state before navigating from mini-player back to docked /live/:naddr. */
+  const prepareDockHandoff = (closeNow: boolean) => {
+    const video = videoElRef.current
+    const wasPlaying = video ? !video.paused && !video.ended : true
+    const wasAudible = useLiveStore.getState().audioOwner === stream.aTag
+    useLiveStore.getState().setDockResumeState({
+      aTag: stream.aTag,
+      wasPlaying,
+      wasAudible,
+    })
+    if (miniFullscreen) {
+      exitDocumentFullscreen(containerRef.current)
+    }
+    if (closeNow) {
+      closeMiniPlayer(stream.aTag)
+    }
+  }
+
   const handleUploadFiles = async (files: FileList | File[] | null) => {
     if (!files || files.length === 0) return
     if (!signer?.canSign) {
@@ -1227,6 +1246,10 @@ function FloatingMiniWindow({
                   if (suppressNextLinkClickRef.current) {
                     e.preventDefault()
                     e.stopPropagation()
+                    return
+                  }
+                  if (stream.naddr) {
+                    prepareDockHandoff(false)
                   }
                 }}
                 className="flex items-center gap-1.5 min-w-0 flex-1 group"
@@ -1377,7 +1400,11 @@ function FloatingMiniWindow({
                           e.preventDefault()
                           return
                         }
-                        closeMiniPlayer(stream.aTag)
+                        if (stream.naddr) {
+                          prepareDockHandoff(true)
+                        } else {
+                          closeMiniPlayer(stream.aTag)
+                        }
                       }}
                       title={stream.naddr ? 'Live screen page (docked)' : 'Open note thread'}
                       aria-label="Live screen page"
@@ -1433,7 +1460,11 @@ function FloatingMiniWindow({
                           e.preventDefault()
                           return
                         }
-                        closeMiniPlayer(stream.aTag)
+                        if (stream.naddr) {
+                          prepareDockHandoff(true)
+                        } else {
+                          closeMiniPlayer(stream.aTag)
+                        }
                       }}
                       title={stream.naddr ? 'Back to Live Streams (docked)' : 'Open note thread (docked)'}
                       aria-label={stream.naddr ? 'Back to Live Streams docked' : 'Open note thread'}

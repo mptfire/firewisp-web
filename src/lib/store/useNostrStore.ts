@@ -24,6 +24,7 @@ import {
   publishWithOutboxFanout,
 } from '../nostr/publishOutbox'
 import { isValidNotificationScrapReceipt, scrapOutpointKeyOf } from '../nostr/notificationClassifier'
+import { isNotificationAddressedToPubkey } from '../nostr/notificationGrouping'
 import { verifyZapReceiptEnvelope } from '../nostr/nip57'
 import {
   applyDeletionEvent,
@@ -4734,6 +4735,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         onevent: (rawEv) => {
           if (notifAbort.signal.aborted) return
           const ev = rawEv as Event
+          if (!isNotificationAddressedToPubkey(ev, cleanPk)) return
           if (ev.kind === 9735) {
             // Forged/malformed/unsettled receipts never enter the notification inbox.
             // Batch D: bind the receipt to the signed-in recipient (cleanPk).
@@ -4830,6 +4832,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       const actorPubkeys = new Set<string>()
       for (const rawEv of fetched) {
         if (rawEv.created_at < minFetchedSec) minFetchedSec = rawEv.created_at
+        if (!isNotificationAddressedToPubkey(rawEv, cleanPk)) continue
         if (rawEv.kind === 9735) {
           const zi = parseZapReceiptInfo(rawEv, { expectedRecipientPubkey: cleanPk })
           if (!zi.sats || zi.sats <= 0) continue

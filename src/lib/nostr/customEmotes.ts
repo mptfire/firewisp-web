@@ -162,6 +162,7 @@ const PEPE_REACTION_MANIFEST: readonly (readonly [string, string, string])[] = [
   ['PepeMoney', 'Pepe money', 'pepe money rich cash'],
   ['peepoHey', 'peepo hey', 'peepo hey hello wave'],
   ['peepoClap', 'peepo clap', 'peepo clap applause'],
+  ['lol_scroop', 'LOL Scroop', 'scroop scruple lol laugh haha'],
 ]
 
 export const PEPE_REACTION_EMOTES: readonly CustomReactionEmote[] = PEPE_REACTION_MANIFEST.map(

@@ -23,6 +23,19 @@ export function isDocumentFullscreen(el: HTMLElement | null): boolean {
   return el !== null && getFullscreenElement() === el
 }
 
+/** Exits fullscreen cleanly across standard and WebKit/Safari browsers when active (optionally scoped to `el`). */
+export function exitDocumentFullscreen(el?: HTMLElement | null): void {
+  if (typeof document === 'undefined') return
+  const current = getFullscreenElement()
+  if (!current || (el && current !== el)) return
+  const doc = document as WebkitFullscreenDocument
+  if (typeof document.exitFullscreen === 'function' && document.fullscreenElement) {
+    void document.exitFullscreen().catch(() => {})
+  } else if (typeof doc.webkitExitFullscreen === 'function') {
+    void Promise.resolve(doc.webkitExitFullscreen()).catch(() => {})
+  }
+}
+
 /** Subscribes to both standard and WebKit fullscreenchange events. */
 export function addFullscreenChangeListener(listener: () => void): () => void {
   if (typeof document === 'undefined') return () => {}

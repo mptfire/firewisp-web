@@ -6,11 +6,12 @@ interface AvatarProps {
   src?: string
   pubkey: string
   name?: string
-  size?: 'sm' | 'md' | 'lg' | 'xl'
+  size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl'
   disableHoverPreview?: boolean
 }
 
 const SIZES = {
+  xs: 'w-5 h-5 text-[10px]',
   sm: 'w-7 h-7 text-xs',
   md: 'w-10 h-10 text-sm',
   lg: 'w-14 h-14 text-lg',

@@ -338,6 +338,14 @@ export function parseBolt11AmountSats(invoice: string): number | null {
 /** Allowlisted extra kind:9734 tag names (audit run-2 lb1.extratags-no-allowlist). */
 const EXTRA_TAG_ALLOWLIST: ReadonlySet<string> = new Set(['poll_option'])
 
+export class ZapSignerError extends Error {
+  readonly code = 'ZAP_SIGNER_ERROR' as const
+  constructor(message: string) {
+    super(message)
+    this.name = 'ZapSignerError'
+  }
+}
+
 export async function requestZapInvoice(params: {
   lud16: string
   amountSats: number
@@ -416,12 +424,24 @@ export async function requestZapInvoice(params: {
       typeof meta.commentAllowed === 'number' ? meta.commentAllowed : 200,
       200,
     )
-    const zapRequest = await params.signer.signEvent({
-      kind: 9734,
-      created_at: Math.floor(Date.now() / 1000),
-      content: (params.comment?.trim() || '').slice(0, Math.max(0, signedCommentLimit)),
-      tags,
-    })
+    let zapRequest: Event
+    try {
+      zapRequest = await params.signer.signEvent({
+        kind: 9734,
+        created_at: Math.floor(Date.now() / 1000),
+        content: (params.comment?.trim() || '').slice(0, Math.max(0, signedCommentLimit)),
+        tags,
+      })
+    } catch (err) {
+      const rawMsg = err instanceof Error ? err.message : String(err ?? 'Signing failed')
+      const prefix =
+        params.signer.method === 'nip07'
+          ? 'NIP-07 extension signer failed'
+          : params.signer.method === 'bunker'
+            ? 'Bunker signer failed'
+            : 'Signer failed'
+      throw new ZapSignerError(`${prefix}: ${rawMsg}`)
+    }
     signedZapRequestJson = serializeZapRequest(zapRequest)
     cbUrl.searchParams.set('nostr', signedZapRequestJson)
     if (encodedLnurl) cbUrl.searchParams.set('lnurl', encodedLnurl)
@@ -537,6 +557,7 @@ function mapWeblnError(err: unknown): Error {
   if (/user rejected|denied|rejected/i.test(msg)) return new Error('You rejected the WebLN request.')
   if (/unsupported/i.test(msg)) return new Error('Your WebLN wallet does not support this request.')
   if (/invalid amount/i.test(msg)) return new Error('Your WebLN wallet rejected the amount as invalid.')
+  if (!/webln/i.test(msg)) return new Error(`WebLN wallet error: ${msg}`)
   return err instanceof Error ? err : new Error(msg)
 }
 

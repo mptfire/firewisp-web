@@ -58,6 +58,7 @@ const RAW_UNICODE_TUPLES: readonly CompactTuple[] = [
   // Bitcoin & Nostr
   ['fire', '🔥', 'Fire', 'bitcoin', 'lit hot flame wisp'],
   ['zap', '⚡', 'High Voltage', 'bitcoin', 'lightning sats bolt'],
+  ['scruple', '℈', 'Scruple', 'bitcoin', 'scruple xsl scrap grains scroop'],
   ['orange_heart', '🧡', 'Orange Heart', 'bitcoin', 'bitcoin btc love'],
   ['purple_heart', '💜', 'Purple Heart', 'bitcoin', 'nostr love'],
   ['ostrich', '🦤', 'Nostr Ostrich', 'bitcoin', 'nostr bird'],
@@ -314,6 +315,7 @@ export const NOTE_REACTION_QUICK_EMOJIS: readonly { emoji: string; label: string
   { emoji: '🤯', label: 'Exploding Head' },
   { emoji: '😱', label: 'Shocked' },
   { emoji: '😢', label: 'Crying Face' },
+  { emoji: '℈', label: 'Scruple' },
 ] as const
 
 export const NOTE_REACTION_QUICK_TEXTS: readonly { token: string; label: string }[] = [

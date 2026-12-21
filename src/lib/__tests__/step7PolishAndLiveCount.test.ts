@@ -95,9 +95,10 @@ describe('Step 7 Stage B: Unified Live Count, Expanded Emotes & Semantic Token M
     expect(new Set(shortcodes).size).toBe(shortcodes.length)
 
     const quickEmojis = NOTE_REACTION_QUICK_EMOJIS.map((q) => q.emoji)
-    expect(quickEmojis.length).toBe(17)
-    expect(new Set(quickEmojis).size).toBe(17)
+    expect(quickEmojis.length).toBe(18)
+    expect(new Set(quickEmojis).size).toBe(18)
     expect(quickEmojis).toContain('😢')
+    expect(quickEmojis[17]).toBe('℈')
 
     expect(NOTE_REACTION_QUICK_TEXTS.map((q) => q.token)).toEqual([
       'OMG',

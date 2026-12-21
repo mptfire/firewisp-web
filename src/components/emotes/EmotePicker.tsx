@@ -342,9 +342,9 @@ export const EmotePicker: React.FC<EmotePickerProps> = ({
             {!isSearching && effectiveTab === 'bitcoin' && (
               <div
                 role="group"
-                aria-label="Animated Pepe emotes"
+                aria-label="Animated Pepe and Scroop emotes"
                 data-testid="picker-pepe-row"
-                className="grid grid-cols-7 gap-1 pb-2 border-b border-fw-outline-variant"
+                className="grid grid-cols-8 gap-1 pb-2 border-b border-fw-outline-variant"
               >
                 {PEPE_REACTION_EMOTES.map((pepe) => {
                   const def = ALL_EMOTES.find(
