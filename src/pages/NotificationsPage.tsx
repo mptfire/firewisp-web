@@ -897,7 +897,7 @@ export function NotificationsPage() {
           const previewText =
             ev.kind === 9735
               ? zapInfo?.comment
-              : ev.kind === 1 || ev.kind === 1111
+              : ev.kind === 1 || ev.kind === 1111 || ev.kind === 1311
                 ? quoteInfo.isQuote
                   ? stripTrailingQuoteUris(ev.content)
                   : ev.content

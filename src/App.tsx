@@ -15,7 +15,9 @@ import { invalidateNwcInspectionCache } from './lib/nostr/scrupleSwc'
 import { hexToBytes, parseSWCUri, pubkeyHex } from './lib/nostr/swc-core'
 import { useWotStore } from './lib/store/useWotStore'
 import { Layout } from './components/Layout'
+import { LiveOnlyShell } from './components/LiveOnlyShell'
 import { SwcPairingConfirmModal } from './components/SwcPairingConfirmModal'
+import { isLiveOnlyHost } from './lib/liveHostMode'
 import { parseSwcPairingPush } from './lib/nostr/swcPairing'
 import { FeedPage } from './pages/FeedPage'
 
@@ -109,7 +111,60 @@ function ShareTargetRoute() {
   return <Navigate to="/" replace />
 }
 
+function LiveOnlyApp() {
+  const initPoolListener = useNostrStore((s) => s.initPoolListener)
+  const subscribeLiveDiscovery = useLiveStore((s) => s.subscribeLiveDiscovery)
+
+  useEffect(() => {
+    void useNostrStore.getState().hydrateProfilesFromCache()
+    const unsubPool = initPoolListener()
+    const unsubLive = subscribeLiveDiscovery()
+    const unsubSystemTheme = subscribeSystemThemeChange(() => {
+      const s = useSettingsStore.getState()
+      return {
+        theme: s.themeId,
+        mode: s.themeMode,
+        accent: s.themeAccent,
+        ...(s.themeOledBlack ? { oledBlack: true } : {}),
+        ...(s.themeFontScale !== 'default' ? { fontScale: s.themeFontScale } : {}),
+      }
+    })
+    return () => {
+      unsubPool()
+      unsubLive()
+      unsubSystemTheme()
+    }
+  }, [initPoolListener, subscribeLiveDiscovery])
+
+  return (
+    <ErrorBoundary>
+      <BrowserRouter>
+        <LiveOnlyShell>
+          <Suspense
+            fallback={
+              <div className="flex items-center justify-center py-16 text-sm text-fw-muted">
+                Loading Live Streams…
+              </div>
+            }
+          >
+            <Routes>
+              <Route path="/" element={<LiveDirectoryPage />} />
+              <Route path="/live" element={<LiveDirectoryPage />} />
+              <Route path="/live/:naddr" element={<LiveStreamPage />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </Suspense>
+        </LiveOnlyShell>
+      </BrowserRouter>
+    </ErrorBoundary>
+  )
+}
+
 export function App() {
+  return isLiveOnlyHost() ? <LiveOnlyApp /> : <MainApp />
+}
+
+function MainApp() {
   // Scrapper Wallet "Pair with FireWisp": the extension pushes a fresh SWC pairing URI from
   // its content script via same-origin postMessage. Never persist silently: validate the
   // NIP-47 URI strictly, then ask the user to confirm the client fingerprint before saving

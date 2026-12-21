@@ -8,6 +8,11 @@ import {
   isNotificationAddressedToPubkey,
   type NotificationEntryForGrouping,
 } from '../nostr/notificationGrouping'
+import { buildNotificationsInboxQuery } from '../nostr/publishOutbox'
+import { classifyNotification, getNotificationActionText } from '../nostr/notificationClassifier'
+import { notificationLinkTarget } from '../nostr/notificationLink'
+import { buildMainFirewispLiveUrl, isLiveOnlyHost } from '../liveHostMode'
+import * as nip19 from 'nostr-tools/nip19'
 import { getBuiltinEmoteByShortcode } from '../nostr/customEmotes'
 import { NOTE_REACTION_QUICK_EMOJIS } from '../emotes/catalog'
 import { ZapSignerError } from '../nostr/nip57'
@@ -58,6 +63,70 @@ describe('Notifications p-tag guard & mobile-parity grouping', () => {
     expect(isNotificationAddressedToPubkey(makeEvent({ id: '3', kind: 6, tags: [['p', ME.toUpperCase()]] }), ME)).toBe(true)
     expect(isNotificationAddressedToPubkey(makeEvent({ id: '4', kind: 9735, tags: [] }), ME)).toBe(true)
     expect(isNotificationAddressedToPubkey(makeEvent({ id: '5', kind: 9323, tags: [] }), ME)).toBe(true)
+
+    // kind:1311 live-chat messages: accept explicit @mention or direct e-tag reply, reject routine host-tag broadcasts
+    const meNpub = nip19.npubEncode(ME)
+    expect(
+      isNotificationAddressedToPubkey(
+        makeEvent({ id: '6', kind: 1311, content: `hey nostr:${meNpub}`, tags: [['p', ME], ['a', `30311:${ALICE}:show`]] }),
+        ME,
+      ),
+    ).toBe(true)
+    expect(
+      isNotificationAddressedToPubkey(
+        makeEvent({ id: '7', kind: 1311, content: 'nice!', tags: [['p', ME], ['e', NOTE_1], ['a', `30311:${ALICE}:show`]] }),
+        ME,
+      ),
+    ).toBe(true)
+    expect(
+      isNotificationAddressedToPubkey(
+        makeEvent({ id: '8', kind: 1311, content: 'On air — tune in!', tags: [['p', ME], ['a', `30311:${ALICE}:show`]] }),
+        ME,
+      ),
+    ).toBe(false)
+  })
+
+  it('excludes purplepag.es from notifications inbox, caps at 12 relays, and includes kinds 16 & 1311', () => {
+    const relays = [
+      'wss://relay.firewisp.de',
+      'wss://relay.damus.io',
+      'wss://relay.primal.net',
+      'wss://nos.lol',
+      'wss://purplepag.es',
+      'wss://canoe.rtard.de',
+      'wss://relay.mptfire.de',
+      'wss://nostr.mom',
+      'wss://relay.satlantis.io',
+    ]
+    const q = buildNotificationsInboxQuery({ ownPubkey: ME, userReadRelays: relays })
+    expect(q.relays).not.toContain('wss://purplepag.es')
+    expect(q.relays).toContain('wss://relay.mptfire.de')
+    expect(q.relays).toContain('wss://nostr.mom')
+    expect(q.filter.limit).toBe(150)
+    expect(q.filter.kinds).toEqual([1, 6, 7, 16, 1111, 1311, 9323, 9735])
+
+    const meNpub = nip19.npubEncode(ME)
+    const chatMention = makeEvent({
+      id: 'c1',
+      kind: 1311,
+      content: `hey nostr:${meNpub}`,
+      tags: [
+        ['p', ME],
+        ['a', `30311:${ALICE}:show`],
+      ],
+    })
+    const cls = classifyNotification(chatMention, { ownPubkey: ME, events: {} })
+    expect(cls.type).toBe('mention')
+    expect(getNotificationActionText(chatMention, cls)).toBe('mentioned you in live chat')
+    expect(notificationLinkTarget(chatMention, cls, {}, ALICE)).toMatch(/^\/live\/naddr1/)
+  })
+
+  it('detects live.firewisp.de watch-only host and builds canonical firewisp.de links', () => {
+    expect(isLiveOnlyHost('live.firewisp.de')).toBe(true)
+    expect(isLiveOnlyHost('LIVE.FIREWISP.DE')).toBe(true)
+    expect(isLiveOnlyHost('firewisp.de')).toBe(false)
+    expect(buildMainFirewispLiveUrl('/')).toBe('https://firewisp.de/live')
+    expect(buildMainFirewispLiveUrl('/live/naddr1abc')).toBe('https://firewisp.de/live/naddr1abc')
   })
 
   it('groups 2+ zaps/reposts/reactions per note while keeping replies, singletons, and zap polls separate', () => {

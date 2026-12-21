@@ -253,24 +253,35 @@ export async function publishWithOutboxFanout(params: {
   }
 }
 
+const METADATA_ONLY_NOTIFICATION_HOSTS = new Set(['purplepag.es'])
+
+function isContentNotificationRelay(url: string): boolean {
+  try {
+    const host = new URL(url).hostname.toLowerCase()
+    return !METADATA_ONLY_NOTIFICATION_HOSTS.has(host)
+  } catch {
+    return false
+  }
+}
+
 /**
  * NIP-65 inbox subscription helper for Notifications / Mentions.
- * Strictly queries the user's own read relays (never third-party outbox relays).
+ * Strictly queries the user's own read relays (never third-party outbox relays),
+ * excluding profile/metadata-only relays (e.g. purplepag.es) so content slots aren't wasted.
  */
 export function buildNotificationsInboxQuery(params: {
   ownPubkey: string
   userReadRelays: readonly string[]
   limit?: number
 }): { relays: string[]; filter: Filter } {
-  const { ownPubkey, userReadRelays, limit = 80 } = params
-  const relays = normalizeRelayUrls(
-    userReadRelays.length > 0 ? userReadRelays : DEFAULT_READ_RELAY_URLS,
-    6,
-  )
+  const { ownPubkey, userReadRelays, limit = 150 } = params
+  const filteredUser = userReadRelays.filter(isContentNotificationRelay)
+  const fallback = DEFAULT_READ_RELAY_URLS.filter(isContentNotificationRelay)
+  const relays = normalizeRelayUrls(filteredUser.length > 0 ? filteredUser : fallback, 12)
   return {
     relays,
     filter: {
-      kinds: [1, 6, 7, 1111, 9323, 9735],
+      kinds: [1, 6, 7, 16, 1111, 1311, 9323, 9735],
       '#p': [ownPubkey],
       limit,
     },

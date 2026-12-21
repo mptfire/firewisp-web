@@ -301,6 +301,22 @@ export function classifyNotification(ev: Event, ctx: NotificationContext): Notif
     }
   }
 
+  // ---- kind 1311: live-stream chat mentions & direct replies ----------------
+  if (ev.kind === 1311) {
+    const a = ev.tags.find((t) => t[0] === 'a' && t[1])?.[1] ?? null
+    const explicitMention = contentExplicitlyMentions(ev, ownPubkey)
+    const replyTargetId = primaryETagId(ev)
+    return {
+      ...base,
+      kind: ev.kind,
+      type: explicitMention ? 'mention' : 'reply-to-you',
+      attribution: 'confirmed',
+      ownership: 'self',
+      targetEventId: replyTargetId,
+      streamCoordinate: a,
+    }
+  }
+
   // ---- kind 9735: zap receipts (p = recipient, MUST per NIP-57) --------------
   if (ev.kind === 9735) {
     const e = tagValue(ev, 'e') ?? null
@@ -397,9 +413,9 @@ export function getNotificationActionText(
     case 'reaction-other':
       return `reacted ${opts.reactionDisplay ?? ''}`
     case 'reply-to-you':
-      return 'replied to your note'
+      return ev.kind === 1311 ? 'replied to you in live chat' : 'replied to your note'
     case 'mention':
-      return 'mentioned you'
+      return ev.kind === 1311 ? 'mentioned you in live chat' : 'mentioned you'
     case 'thread-reply':
       return 'replied in your thread'
     case 'thread-participation':

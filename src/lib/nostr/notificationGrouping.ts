@@ -1,4 +1,6 @@
 import type { Event } from 'nostr-tools/pure'
+import { decode as bech32NostrDecode } from 'nostr-tools/nip19'
+import { isValidHex64 } from '../sanitize'
 
 export interface NotificationEntryForGrouping {
   id: string
@@ -29,18 +31,50 @@ export type NotificationDisplayRow =
       eventIds: string[]
     }
 
+const LIVE_CHAT_MENTION_RE = /nostr:(npub1[0-9a-z]+|nprofile1[0-9a-z]+)/gi
+
+function contentMentionsPubkey(content: string, targetHex: string): boolean {
+  if (!content) return false
+  LIVE_CHAT_MENTION_RE.lastIndex = 0
+  let match: RegExpExecArray | null
+  while ((match = LIVE_CHAT_MENTION_RE.exec(content)) !== null) {
+    try {
+      const decoded = bech32NostrDecode(match[1])
+      if (decoded.type === 'npub' && typeof decoded.data === 'string') {
+        if (decoded.data.toLowerCase() === targetHex) return true
+      } else if (decoded.type === 'nprofile') {
+        const ptr = decoded.data as { pubkey?: string }
+        if (typeof ptr?.pubkey === 'string' && ptr.pubkey.toLowerCase() === targetHex) return true
+      }
+    } catch {
+      // ignore malformed bech32
+    }
+    if (LIVE_CHAT_MENTION_RE.lastIndex === match.index) LIVE_CHAT_MENTION_RE.lastIndex++
+  }
+  return false
+}
+
 /**
- * Client-side ingest guard: ensure relays cannot slip stray kind:1/6/7/16/1111 events
+ * Client-side ingest guard: ensure relays cannot slip stray kind:1/6/7/16/1111/1311 events
  * into the notification inbox when they do not actually carry a `p` tag for `cleanPk`.
+ * For kind:1311 live-stream chat messages, also require either an explicit `@` mention of
+ * `cleanPk` in content or a direct `e` reply tag so routine stream-host chatter never floods
+ * the Notifications tab.
  * (kind:9735 and kind:9323 are bound by dedicated recipient verifiers before this check.)
  */
 export function isNotificationAddressedToPubkey(ev: Event, cleanPk: string): boolean {
   if (!cleanPk) return false
   if (ev.kind === 9735 || ev.kind === 9323) return true
   const target = cleanPk.trim().toLowerCase()
-  return ev.tags.some(
+  const hasPTag = ev.tags.some(
     (t) => t[0] === 'p' && typeof t[1] === 'string' && t[1].trim().toLowerCase() === target,
   )
+  if (!hasPTag) return false
+  if (ev.kind === 1311) {
+    const hasReplyETag = ev.tags.some((t) => t[0] === 'e' && typeof t[1] === 'string' && isValidHex64(t[1]))
+    return hasReplyETag || contentMentionsPubkey(ev.content || '', target)
+  }
+  return true
 }
 
 function isGroupableKind(kind: number): boolean {

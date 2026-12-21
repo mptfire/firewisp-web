@@ -17,6 +17,12 @@ export function notificationLinkTarget(
   actorPubkey: string,
 ): string {
   if (ev.kind === 1 || ev.kind === 1111) return `/e/${ev.id}`
+  if (ev.kind === 1311 && cls.streamCoordinate) {
+    const naddr = cls.streamCoordinate.startsWith('naddr1')
+      ? cls.streamCoordinate
+      : liveNaddrFromATag(cls.streamCoordinate)
+    if (naddr) return `/live/${naddr}`
+  }
   if (cls.targetEventId) {
     const target = events?.[cls.targetEventId]
     if (target && target.kind === 1311) {
@@ -26,6 +32,11 @@ export function notificationLinkTarget(
     }
     return `/e/${cls.targetEventId}`
   }
-  if (cls.streamCoordinate) return `/live/${cls.streamCoordinate}`
+  if (cls.streamCoordinate) {
+    const naddr = cls.streamCoordinate.startsWith('naddr1')
+      ? cls.streamCoordinate
+      : liveNaddrFromATag(cls.streamCoordinate)
+    return `/live/${naddr ?? cls.streamCoordinate}`
+  }
   return `/p/${actorPubkey}`
 }

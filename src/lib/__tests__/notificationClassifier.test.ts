@@ -265,7 +265,7 @@ describe('notificationClassifier — inbox filter + cross-surface parity', () =>
   it('I08: subscription filter includes kind 9323 for both queries', () => {
     const q = buildNotificationsInboxQuery({ ownPubkey: ME, userReadRelays: ['wss://relay.damus.io'], limit: 80 })
     expect(q.filter.kinds).toContain(9323)
-    expect(q.filter.kinds).toEqual([1, 6, 7, 1111, 9323, 9735])
+    expect(q.filter.kinds).toEqual([1, 6, 7, 16, 1111, 1311, 9323, 9735])
     expect(q.filter['#p']).toEqual([ME])
   })
 

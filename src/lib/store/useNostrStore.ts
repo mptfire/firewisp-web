@@ -4706,7 +4706,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     const inboxQuery = buildNotificationsInboxQuery({
       ownPubkey: pubkey,
       userReadRelays: [...useSettingsStore.getState().getReadRelays(), ...get().userReadRelays],
-      limit: preserveState ? 40 : 80,
+      limit: preserveState ? 40 : 150,
     })
     if (typeof overrideSince === 'number') {
       inboxQuery.filter.since = overrideSince
