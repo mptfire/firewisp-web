@@ -280,17 +280,17 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
         nwcUri || swcUri || savedScruple ? (
           <div className="flex items-center gap-1.5">
             {nwcUri && (
-              <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-semibold text-fw-success-text">
+              <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-[10px] font-semibold text-fw-success-text">
                 NWC Connected
               </span>
             )}
             {swcUri && (
-              <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-semibold text-fw-success-text">
+              <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-[10px] font-semibold text-fw-success-text">
                 SWC Connected
               </span>
             )}
             {savedScruple && (
-              <span className="px-2 py-0.5 rounded-full bg-fw-surface-2 border border-fw-outline-variant text-[10px] font-semibold text-fw-accent-text">
+              <span className="px-2 py-0.5 rounded-full bg-fw-surface-2 text-[10px] font-semibold text-fw-accent-text">
                 Scruple
               </span>
             )}
@@ -313,7 +313,7 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
       {(legacyUnscoped.nwc || legacyUnscoped.swc) && (
         <div
           data-testid="legacy-unscoped-wallet-prompt"
-          className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-fw-warning-text space-y-1.5"
+          className="p-2.5 rounded-xl bg-amber-500/10 text-[11px] text-fw-warning-text space-y-1.5"
         >
           <div>
             A wallet connection was saved while signed out. It is not attached to any account until you
@@ -326,7 +326,7 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
                 type="button"
                 data-testid="legacy-unscoped-nwc-claim"
                 onClick={() => claimLegacyUnscoped('nwc')}
-                className="px-2 py-0.5 rounded-md border border-fw-outline-variant font-semibold cursor-pointer"
+                className="px-2 py-0.5 rounded-md font-semibold cursor-pointer"
               >
                 Use for this account
               </button>
@@ -334,7 +334,7 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
                 type="button"
                 data-testid="legacy-unscoped-nwc-discard"
                 onClick={() => discardLegacyUnscoped('nwc')}
-                className="px-2 py-0.5 rounded-md border border-fw-outline-variant cursor-pointer"
+                className="px-2 py-0.5 rounded-md cursor-pointer"
               >
                 Discard
               </button>
@@ -347,7 +347,7 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
                 type="button"
                 data-testid="legacy-unscoped-swc-claim"
                 onClick={() => claimLegacyUnscoped('swc')}
-                className="px-2 py-0.5 rounded-md border border-fw-outline-variant font-semibold cursor-pointer"
+                className="px-2 py-0.5 rounded-md font-semibold cursor-pointer"
               >
                 Use for this account
               </button>
@@ -355,7 +355,7 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
                 type="button"
                 data-testid="legacy-unscoped-swc-discard"
                 onClick={() => discardLegacyUnscoped('swc')}
-                className="px-2 py-0.5 rounded-md border border-fw-outline-variant cursor-pointer"
+                className="px-2 py-0.5 rounded-md cursor-pointer"
               >
                 Discard
               </button>
@@ -413,13 +413,13 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
               setNwcInput('')
               setNwcStatus('Removed NWC wallet')
             }}
-            className="px-3 py-2 rounded-xl bg-fw-surface-2 hover:bg-red-500/20 border border-fw-outline-variant hover:border-red-500/40 text-xs text-fw-error-text cursor-pointer"
+            className="px-3 py-2 rounded-xl bg-fw-surface-2 hover:bg-red-500/20 text-xs text-fw-error-text cursor-pointer"
           >
             Remove
           </button>
         )}
       </div>
-      <label className="flex items-center justify-between text-xs p-2.5 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
+      <label className="flex items-center justify-between text-xs p-2.5 rounded-xl bg-fw-surface-1 cursor-pointer">
         <div>
           <div className="font-medium text-fw-text">Remember NWC wallet on this device</div>
           <div className="text-fw-muted">
@@ -436,13 +436,13 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
         />
       </label>
       {nwcUsesLocalRelay && (
-        <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-fw-warning-text">
+        <div className="p-2.5 rounded-xl bg-amber-500/10 text-[11px] text-fw-warning-text">
           This NWC URI uses a local or LAN relay ({activeOrDraftNwc?.relay}). Make sure that relay
           is on a trusted local network and avoid scanning untrusted LAN connection strings.
         </div>
       )}
       {nwcUri && nwcRememberDevice && (
-        <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-fw-warning-text">
+        <div className="p-2.5 rounded-xl bg-amber-500/10 text-[11px] text-fw-warning-text">
           NWC URI is stored persistently in this browser&apos;s storage. Use a spending-capped budget
           URI, or uncheck &quot;Remember NWC wallet on this device&quot; to limit it to this tab session.
         </div>
@@ -517,13 +517,13 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
               setSwcInput('')
               setSwcStatus('Removed SWC wallet')
             }}
-            className="px-3 py-2 rounded-xl bg-fw-surface-2 hover:bg-red-500/20 border border-fw-outline-variant hover:border-red-500/40 text-xs text-fw-error-text cursor-pointer"
+            className="px-3 py-2 rounded-xl bg-fw-surface-2 hover:bg-red-500/20 text-xs text-fw-error-text cursor-pointer"
           >
             Remove
           </button>
         )}
       </div>
-      <label className="flex items-center justify-between text-xs p-2.5 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
+      <label className="flex items-center justify-between text-xs p-2.5 rounded-xl bg-fw-surface-1 cursor-pointer">
         <div>
           <div className="font-medium text-fw-text">Remember SWC wallet on this device</div>
           <div className="text-fw-muted">
@@ -541,7 +541,7 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
       </label>
       {swcUri && !swcRememberDevice && (
         <div
-          className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-fw-warning-text"
+          className="p-2.5 rounded-xl bg-amber-500/10 text-[11px] text-fw-warning-text"
           data-testid="swc-session-only-note"
         >
           Session-only — clears when this tab closes; tick &quot;Remember SWC wallet on this device&quot; to
@@ -550,7 +550,7 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
       )}
       {swcUri && swcClientPubkey && (
         <div
-          className="p-2.5 rounded-xl bg-fw-surface-1 border border-fw-outline-variant text-[11px] text-fw-muted"
+          className="p-2.5 rounded-xl bg-fw-surface-1 text-[11px] text-fw-muted"
           data-testid="swc-client-pubkey"
         >
           Client <code className="font-mono text-fw-text">{swcClientPubkey.slice(0, 8)}…</code> — must
@@ -559,7 +559,7 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
         </div>
       )}
       {swcUri && swcRememberDevice && (
-        <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-fw-warning-text">
+        <div className="p-2.5 rounded-xl bg-amber-500/10 text-[11px] text-fw-warning-text">
           SWC URI is stored persistently in this browser&apos;s storage. Use a spending-capped budget
           URI, or uncheck &quot;Remember SWC wallet on this device&quot; to limit it to this tab session.
         </div>
@@ -567,7 +567,7 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
       {swcLocalRelays.length > 0 && (
         <div
           data-testid="swc-local-relay-warning"
-          className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-fw-warning-text"
+          className="p-2.5 rounded-xl bg-amber-500/10 text-[11px] text-fw-warning-text"
         >
           This SWC URI uses a local or LAN relay ({swcLocalRelays.join(', ')}). SWC requires public
           wss:// relays — saving will be rejected.
@@ -575,7 +575,7 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
       )}
       {swcStatus && <p className="text-xs text-fw-accent-text">{swcStatus}</p>}
       {canEncryptBackup && (
-        <div className="p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant space-y-2.5 text-xs">
+        <div className="p-3 rounded-xl bg-fw-surface-1 space-y-2.5 text-xs">
           <div className="flex items-start gap-2">
             <Shield className="w-4 h-4 text-fw-accent-text shrink-0 mt-0.5" />
             <div>
@@ -608,7 +608,7 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
                   setBackupBusy(null)
                 }
               }}
-              className="px-3 py-1.5 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 disabled:opacity-45 border border-fw-outline-variant text-fw-text font-medium inline-flex items-center gap-1.5 cursor-pointer"
+              className="px-3 py-1.5 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 disabled:opacity-45 text-fw-text font-medium inline-flex items-center gap-1.5 cursor-pointer"
             >
               {backupBusy === 'publish' ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin text-fw-accent-text" />
@@ -639,7 +639,7 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
                   setBackupBusy(null)
                 }
               }}
-              className="px-3 py-1.5 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 disabled:opacity-45 border border-fw-outline-variant text-fw-text font-medium inline-flex items-center gap-1.5 cursor-pointer"
+              className="px-3 py-1.5 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 disabled:opacity-45 text-fw-text font-medium inline-flex items-center gap-1.5 cursor-pointer"
             >
               {backupBusy === 'restore' ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin text-fw-accent-text" />
@@ -651,7 +651,7 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
           </div>
 
           {foundBackup && (
-            <div className="p-2.5 rounded-lg bg-fw-surface-0 border border-fw-primary/40 flex items-center justify-between gap-2 flex-wrap">
+            <div className="p-2.5 rounded-lg bg-fw-surface-0 flex items-center justify-between gap-2 flex-wrap">
               <div>
                 <div className="font-semibold text-fw-text">
                   Encrypted backup found ({foundBackup.clientTag || 'Nostr'})
@@ -707,7 +707,7 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
             data-testid="scruple-swc-capabilities"
           >
             {windowScrupleDetected && (
-              <span className="px-2 py-0.5 rounded-full bg-fw-surface-2 border border-fw-outline-variant text-fw-accent-text">
+              <span className="px-2 py-0.5 rounded-full bg-fw-surface-2 text-fw-accent-text">
                 window.scruple extension detected
               </span>
             )}
@@ -718,8 +718,8 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
               <span
                 className={
                   scrupleCap.scrupleL1
-                    ? 'px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-fw-success-text'
-                    : 'px-2 py-0.5 rounded-full bg-fw-surface-2 border border-fw-outline-variant text-fw-muted'
+                    ?'px-2 py-0.5 rounded-full bg-emerald-500/15 text-fw-success-text'
+                    :'px-2 py-0.5 rounded-full bg-fw-surface-2 text-fw-muted'
                 }
               >
                 {scrupleCap.scrupleL1 ? 'Scruple L1 ✓ (scruple_l1)' : 'Scruple L1 —'}
@@ -729,8 +729,8 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
               <span
                 className={
                   lightningCap.lightning
-                    ? 'px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-fw-success-text'
-                    : 'px-2 py-0.5 rounded-full bg-fw-surface-2 border border-fw-outline-variant text-fw-muted'
+                    ?'px-2 py-0.5 rounded-full bg-emerald-500/15 text-fw-success-text'
+                    :'px-2 py-0.5 rounded-full bg-fw-surface-2 text-fw-muted'
                 }
               >
                 {lightningCap.lightning ? 'Lightning ✓ (pay_invoice)' : 'Lightning —'}
@@ -741,7 +741,7 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
         )
       })()}
 
-      <div className="p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant space-y-3 text-xs">
+      <div className="p-3 rounded-xl bg-fw-surface-1 space-y-3 text-xs">
         <div className="flex items-start gap-2">
           <ExternalLink className="w-4 h-4 text-fw-zap-text shrink-0 mt-0.5" />
           <div>
@@ -815,7 +815,7 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
         </div>
       </div>
 
-      <div className="p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant space-y-2.5 text-xs">
+      <div className="p-3 rounded-xl bg-fw-surface-1 space-y-2.5 text-xs">
         <div className="flex items-start gap-2">
           <QrCode className="w-4 h-4 text-fw-accent-text shrink-0 mt-0.5" />
           <div>
@@ -918,7 +918,7 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
                     setScrupleSaving(false)
                   }
                 }}
-                className="px-2.5 py-2 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant disabled:opacity-50 text-fw-text-secondary text-xs font-medium cursor-pointer"
+                className="px-2.5 py-2 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 disabled:opacity-50 text-fw-text-secondary text-xs font-medium cursor-pointer"
               >
                 Clear
               </button>
@@ -944,7 +944,7 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
 
       <div
         aria-disabled="true"
-        className="p-3 rounded-xl bg-fw-surface-1/60 border border-dashed border-fw-outline-variant/70 opacity-60 space-y-2 text-xs select-none"
+        className="p-3 rounded-xl bg-fw-surface-1/60 opacity-60 space-y-2 text-xs select-none"
       >
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-start gap-2 min-w-0">
@@ -959,7 +959,7 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
               </p>
             </div>
           </div>
-          <span className="px-2 py-0.5 rounded-full bg-fw-surface-2 border border-fw-outline-variant text-[10px] font-semibold text-fw-muted shrink-0">
+          <span className="px-2 py-0.5 rounded-full bg-fw-surface-2 text-[10px] font-semibold text-fw-muted shrink-0">
             Coming soon
           </span>
         </div>

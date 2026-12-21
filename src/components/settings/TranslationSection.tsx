@@ -157,7 +157,7 @@ export const TranslationSection: React.FC<TranslationSectionProps> = ({
     >
       <div className="space-y-3">
         {/* Card 1: App Language */}
-        <div className="p-3 rounded-xl bg-fw-surface-2 border border-fw-outline-variant flex flex-wrap items-center justify-between gap-2">
+        <div className="p-3 rounded-xl bg-fw-surface-2 flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
             <label
               htmlFor="fw-ui-language-select"
@@ -184,7 +184,7 @@ export const TranslationSection: React.FC<TranslationSectionProps> = ({
 
         {/* Card 2: Note Translation (On-Device WASM) */}
         <div
-          className="space-y-4 rounded-xl border border-fw-outline-variant bg-fw-surface-2 p-3.5"
+          className="space-y-4 rounded-xl bg-fw-surface-2 p-3.5"
           aria-labelledby="settings-translation-heading"
         >
           <div>
@@ -199,7 +199,7 @@ export const TranslationSection: React.FC<TranslationSectionProps> = ({
           {!browserSupport.supported && (
             <div
               role="alert"
-              className="rounded-lg border border-fw-warning-border bg-fw-warning-container p-3 text-xs text-fw-warning-text"
+              className="rounded-lg bg-fw-warning-container p-3 text-xs text-fw-warning-text"
             >
               {t('settings.translation_unavailable', [browserSupport.reason ?? ''])}
             </div>
@@ -215,7 +215,7 @@ export const TranslationSection: React.FC<TranslationSectionProps> = ({
                 {enabled ? t('settings.translation_offline_wasm') : t('settings.translation_disabled')}
               </div>
             </div>
-            <div className="inline-flex rounded-lg border border-fw-outline-variant bg-fw-surface-3 p-0.5 text-xs">
+            <div className="inline-flex rounded-lg bg-fw-surface-3 p-0.5 text-xs">
               <button
                 type="button"
                 onClick={() => setEnabled(true)}
@@ -234,7 +234,7 @@ export const TranslationSection: React.FC<TranslationSectionProps> = ({
                 aria-pressed={!enabled}
                 className={`rounded-md px-3 py-1 font-medium transition cursor-pointer ${
                   !enabled
-                    ? 'bg-fw-surface-1 text-fw-text border border-fw-outline-variant'
+                    ?'bg-fw-surface-1 text-fw-text'
                     : 'text-fw-text-secondary hover:text-fw-text'
                 }`}
               >
@@ -307,7 +307,7 @@ export const TranslationSection: React.FC<TranslationSectionProps> = ({
                   return (
                     <li
                       key={pairId}
-                      className="rounded-lg border border-fw-outline-variant bg-fw-surface-1 px-3 py-2 text-xs"
+                      className="rounded-lg bg-fw-surface-1 px-3 py-2 text-xs"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-medium text-fw-text">
@@ -316,7 +316,7 @@ export const TranslationSection: React.FC<TranslationSectionProps> = ({
                         <button
                           type="button"
                           onClick={() => cancelModelDownload(pairId)}
-                          className="rounded border border-fw-outline-variant bg-fw-surface-2 px-2 py-0.5 text-fw-text-secondary hover:bg-fw-surface-3 hover:text-fw-text cursor-pointer"
+                          className="rounded bg-fw-surface-2 px-2 py-0.5 text-fw-text-secondary hover:bg-fw-surface-3 hover:text-fw-text cursor-pointer"
                         >
                           {t('btn.cancel')}
                         </button>
@@ -359,7 +359,7 @@ export const TranslationSection: React.FC<TranslationSectionProps> = ({
                 {t('settings.translation_no_models')}
               </p>
             ) : (
-              <ul className="mt-2 divide-y divide-fw-outline-variant rounded-lg border border-fw-outline-variant bg-fw-surface-1">
+              <ul className="mt-2 divide-y divide-fw-outline-variant rounded-lg bg-fw-surface-1">
                 {installedModels.map((model) => (
                   <li
                     key={model.pair}
@@ -377,7 +377,7 @@ export const TranslationSection: React.FC<TranslationSectionProps> = ({
                       type="button"
                       disabled={deletingPair === model.pair}
                       onClick={() => void handleDelete(model.pair)}
-                      className="rounded border border-fw-error-border bg-fw-error-container/40 px-2 py-1 text-fw-error-text hover:bg-fw-error-container disabled:opacity-50 cursor-pointer"
+                      className="rounded bg-fw-error-container/40 px-2 py-1 text-fw-error-text hover:bg-fw-error-container disabled:opacity-50 cursor-pointer"
                     >
                       {deletingPair === model.pair
                         ? t('settings.translation_deleting')
@@ -399,7 +399,7 @@ export const TranslationSection: React.FC<TranslationSectionProps> = ({
                 type="button"
                 onClick={handleToggleAvailable}
                 aria-expanded={showAvailable}
-                className="rounded border border-fw-outline-variant bg-fw-surface-3 px-2.5 py-1 text-xs text-fw-text-secondary hover:text-fw-text hover:bg-fw-surface-1 cursor-pointer"
+                className="rounded bg-fw-surface-3 px-2.5 py-1 text-xs text-fw-text-secondary hover:text-fw-text hover:bg-fw-surface-1 cursor-pointer"
               >
                 {showAvailable
                   ? t('settings.translation_hide_available')
@@ -438,12 +438,12 @@ export const TranslationSection: React.FC<TranslationSectionProps> = ({
                 )}
 
                 {manifestError && (
-                  <div className="mt-2 flex items-center justify-between gap-3 rounded-lg border border-fw-warning-border bg-fw-warning-container p-2 text-xs text-fw-warning-text">
+                  <div className="mt-2 flex items-center justify-between gap-3 rounded-lg bg-fw-warning-container p-2 text-xs text-fw-warning-text">
                     <span>{manifestError}</span>
                     <button
                       type="button"
                       onClick={() => void loadManifest()}
-                      className="rounded border border-fw-warning-border px-2 py-0.5 hover:opacity-80 cursor-pointer"
+                      className="rounded px-2 py-0.5 hover:opacity-80 cursor-pointer"
                     >
                       {t('btn.retry')}
                     </button>
@@ -451,7 +451,7 @@ export const TranslationSection: React.FC<TranslationSectionProps> = ({
                 )}
 
                 {!loadingManifest && !manifestError && availablePairs.length > 0 && (
-                  <ul className="mt-2 max-h-80 divide-y divide-fw-outline-variant overflow-y-auto rounded-lg border border-fw-outline-variant bg-fw-surface-1">
+                  <ul className="mt-2 max-h-80 divide-y divide-fw-outline-variant overflow-y-auto rounded-lg bg-fw-surface-1">
                     {availablePairs.map((pair) => {
                       const installed = installedPairs.has(pair.pair)
                       const progress = activeDownloads[pair.pair]
@@ -474,14 +474,14 @@ export const TranslationSection: React.FC<TranslationSectionProps> = ({
                           </div>
                           {installed ? (
                             <div className="flex shrink-0 items-center gap-2">
-                              <span className="rounded border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[11px] text-fw-success-text">
+                              <span className="rounded bg-emerald-500/15 px-2 py-0.5 text-[11px] text-fw-success-text">
                                 {t('settings.translation_installed_badge')}
                               </span>
                               <button
                                 type="button"
                                 disabled={deletingPair === pair.pair}
                                 onClick={() => void handleDelete(pair.pair)}
-                                className="rounded border border-fw-error-border bg-fw-error-container/40 px-2 py-1 text-fw-error-text hover:bg-fw-error-container disabled:opacity-50 cursor-pointer"
+                                className="rounded bg-fw-error-container/40 px-2 py-1 text-fw-error-text hover:bg-fw-error-container disabled:opacity-50 cursor-pointer"
                               >
                                 {deletingPair === pair.pair
                                   ? t('settings.translation_deleting')
@@ -494,7 +494,7 @@ export const TranslationSection: React.FC<TranslationSectionProps> = ({
                               <button
                                 type="button"
                                 onClick={() => cancelModelDownload(pair.pair)}
-                                className="rounded border border-fw-outline-variant bg-fw-surface-2 px-2 py-0.5 text-fw-text-secondary hover:bg-fw-surface-3 cursor-pointer"
+                                className="rounded bg-fw-surface-2 px-2 py-0.5 text-fw-text-secondary hover:bg-fw-surface-3 cursor-pointer"
                               >
                                 {t('btn.cancel')}
                               </button>
@@ -504,7 +504,7 @@ export const TranslationSection: React.FC<TranslationSectionProps> = ({
                               type="button"
                               onClick={() => handleDownload(pair.pair)}
                               aria-label={t('settings.translation_download_model')}
-                              className="shrink-0 rounded border border-fw-primary/50 bg-fw-primary-container px-2 py-1 text-fw-accent-text hover:bg-fw-primary hover:text-fw-on-primary transition cursor-pointer"
+                              className="shrink-0 rounded bg-fw-primary-container px-2 py-1 text-fw-accent-text hover:bg-fw-primary hover:text-fw-on-primary transition cursor-pointer"
                             >
                               {t('btn.download')}
                             </button>

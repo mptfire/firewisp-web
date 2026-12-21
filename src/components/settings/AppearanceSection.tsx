@@ -80,7 +80,7 @@ export function AppearanceSection({ isOpen, onToggle }: AppearanceSectionProps) 
               <button
                 type="button"
                 onClick={resetAppearance}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant text-[11px] text-fw-text-secondary cursor-pointer transition"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 text-[11px] text-fw-text-secondary cursor-pointer transition"
               >
                 <RotateCcw className="w-3 h-3" />
                 {t('settings.reset_appearance')}
@@ -110,10 +110,10 @@ export function AppearanceSection({ isOpen, onToggle }: AppearanceSectionProps) 
                   type="button"
                   aria-pressed={selected}
                   onClick={() => setThemeId(themeDef.id)}
-                  className={`p-3 rounded-xl border text-left transition cursor-pointer flex flex-col gap-2 ${
+                  className={`p-3 rounded-xl text-left transition cursor-pointer flex flex-col gap-2 ${
                     selected
-                      ? 'bg-fw-primary-container border-fw-primary ring-1 ring-fw-primary/50'
-                      : 'bg-fw-surface-2 border-fw-outline-variant hover:bg-fw-surface-3'
+                      ?'bg-fw-primary-container ring-1 ring-fw-primary/50'
+                      :'bg-fw-surface-2 hover:bg-fw-surface-3'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
@@ -130,7 +130,7 @@ export function AppearanceSection({ isOpen, onToggle }: AppearanceSectionProps) 
                     {previewSwatches.map((hex, i) => (
                       <span
                         key={`${themeDef.id}-swatch-${i}`}
-                        className="w-3.5 h-3.5 rounded-full border border-fw-outline-variant"
+                        className="w-3.5 h-3.5 rounded-full"
                         style={{ backgroundColor: hex }}
                       />
                     ))}
@@ -144,7 +144,7 @@ export function AppearanceSection({ isOpen, onToggle }: AppearanceSectionProps) 
         </div>
 
         {/* Ember Dark / Light / System mode toggle */}
-        <div className="p-3 rounded-xl bg-fw-surface-2 border border-fw-outline-variant flex flex-wrap items-center justify-between gap-2">
+        <div className="p-3 rounded-xl bg-fw-surface-2 flex flex-wrap items-center justify-between gap-2">
           <div>
             <div className="text-xs font-semibold text-fw-text">{t('settings.color_mode')}</div>
             <div className="text-[11px] text-fw-muted">
@@ -160,7 +160,7 @@ export function AppearanceSection({ isOpen, onToggle }: AppearanceSectionProps) 
           </div>
 
           {activeTheme.id === 'ember' ? (
-            <div className="inline-flex rounded-lg bg-fw-surface-3 p-0.5 border border-fw-outline-variant">
+            <div className="inline-flex rounded-lg bg-fw-surface-3 p-0.5 border-fw-outline-variant">
               <button
                 type="button"
                 aria-pressed={themeMode === 'dark'}
@@ -202,7 +202,7 @@ export function AppearanceSection({ isOpen, onToggle }: AppearanceSectionProps) 
               </button>
             </div>
           ) : (
-            <span className="px-2.5 py-1 rounded-lg bg-fw-surface-3 border border-fw-outline-variant text-[11px] font-medium text-fw-text-secondary inline-flex items-center gap-1.5">
+            <span className="px-2.5 py-1 rounded-lg bg-fw-surface-3 text-[11px] font-medium text-fw-text-secondary inline-flex items-center gap-1.5">
               {activeTheme.defaultMode === 'light' ? (
                 <>
                   <Sun className="w-3.5 h-3.5 text-fw-accent-text" />
@@ -219,7 +219,7 @@ export function AppearanceSection({ isOpen, onToggle }: AppearanceSectionProps) 
         </div>
 
         {/* True OLED Pitch-Black */}
-        <div className="p-3 rounded-xl bg-fw-surface-2 border border-fw-outline-variant flex items-center justify-between gap-2">
+        <div className="p-3 rounded-xl bg-fw-surface-2 flex items-center justify-between gap-2">
           <div className="min-w-0">
             <div className="text-xs font-semibold text-fw-text">{t('settings.oled_black')}</div>
             <div className="text-[11px] text-fw-muted">
@@ -234,12 +234,12 @@ export function AppearanceSection({ isOpen, onToggle }: AppearanceSectionProps) 
             aria-checked={supportsOled && themeOledBlack}
             disabled={!supportsOled}
             onClick={() => setThemeOledBlack(!themeOledBlack)}
-            className={`px-2.5 py-1 rounded-lg border text-xs font-semibold shrink-0 transition ${
+            className={`px-2.5 py-1 rounded-lg text-xs font-semibold shrink-0 transition ${
               !supportsOled
-                ? 'bg-fw-surface-3 border-fw-outline-variant text-fw-muted opacity-50 cursor-not-allowed'
+                ?'bg-fw-surface-3 text-fw-muted opacity-50 cursor-not-allowed'
                 : themeOledBlack
-                  ? 'bg-fw-primary border-fw-primary text-fw-on-primary cursor-pointer'
-                  : 'bg-fw-surface-3 border-fw-outline-variant text-fw-text-secondary hover:text-fw-text cursor-pointer'
+                  ?'bg-fw-primary text-fw-on-primary cursor-pointer'
+                  :'bg-fw-surface-3 text-fw-text-secondary hover:text-fw-text cursor-pointer'
             }`}
           >
             {supportsOled && themeOledBlack ? t('settings.on') : t('settings.off')}
@@ -247,7 +247,7 @@ export function AppearanceSection({ isOpen, onToggle }: AppearanceSectionProps) 
         </div>
 
         {/* Note & Article Text Size */}
-        <div className="p-3 rounded-xl bg-fw-surface-2 border border-fw-outline-variant space-y-2.5">
+        <div className="p-3 rounded-xl bg-fw-surface-2 space-y-2.5">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div className="min-w-0 flex-1 space-y-0.5">
               <div className="text-xs font-semibold text-fw-text">{t('settings.text_size')}</div>
@@ -255,7 +255,7 @@ export function AppearanceSection({ isOpen, onToggle }: AppearanceSectionProps) 
                 Applies to notes and articles. Navigation and buttons stay the same size, so the layout does not shift around; use your browser zoom if you want everything larger.
               </div>
             </div>
-            <div className="inline-flex rounded-lg bg-fw-surface-3 p-0.5 border border-fw-outline-variant shrink-0">
+            <div className="inline-flex rounded-lg bg-fw-surface-3 p-0.5 shrink-0">
               {FONT_SCALE_OPTIONS.map((opt) => (
                 <button
                   key={opt.id}
@@ -273,7 +273,7 @@ export function AppearanceSection({ isOpen, onToggle }: AppearanceSectionProps) 
               ))}
             </div>
           </div>
-          <div className="rounded-lg bg-fw-surface-1 border border-fw-outline-variant px-3.5 py-2.5">
+          <div className="rounded-lg bg-fw-surface-1 px-3.5 py-2.5">
             <p className="fw-note-body text-fw-text">
               The quick brown fox jumps over the lazy dog. This is how a note will look at the size you picked.
             </p>
@@ -298,15 +298,15 @@ export function AppearanceSection({ isOpen, onToggle }: AppearanceSectionProps) 
                   type="button"
                   aria-pressed={selected}
                   onClick={() => setThemeAccent(acc.id)}
-                  className={`px-2.5 py-1.5 rounded-xl border text-xs font-medium inline-flex items-center gap-2 transition cursor-pointer ${
+                  className={`px-2.5 py-1.5 rounded-xl text-xs font-medium inline-flex items-center gap-2 transition cursor-pointer ${
                     selected
-                      ? 'bg-fw-primary-container border-fw-primary text-fw-text'
-                      : 'bg-fw-surface-2 border-fw-outline-variant text-fw-text-secondary hover:bg-fw-surface-3 hover:text-fw-text'
+                      ?'bg-fw-primary-container text-fw-text'
+                      :'bg-fw-surface-2 text-fw-text-secondary hover:bg-fw-surface-3 hover:text-fw-text'
                   }`}
                 >
                   <span
                     aria-hidden="true"
-                    className="w-3 h-3 rounded-full border border-fw-outline-variant shrink-0"
+                    className="w-3 h-3 rounded-full shrink-0"
                     style={{ backgroundColor: dotHex }}
                   />
                   <span>{acc.label}</span>
@@ -317,7 +317,7 @@ export function AppearanceSection({ isOpen, onToggle }: AppearanceSectionProps) 
         </div>
 
         {/* Live token preview strip */}
-        <div className="p-3 rounded-xl bg-fw-surface border border-fw-outline-variant flex flex-wrap items-center justify-between gap-3">
+        <div className="p-3 rounded-xl bg-fw-surface flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-0.5 min-w-0">
             <div className="text-xs font-semibold text-fw-text">{t('settings.preview_surface')}</div>
             <div className="text-[11px] text-fw-muted">

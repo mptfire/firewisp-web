@@ -44,7 +44,7 @@ export function BlossomSection({ isOpen, onToggle }: BlossomSectionProps) {
         <button
           type="button"
           onClick={() => setBlossomGalleryOpen(true)}
-          className="px-2.5 py-1 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant text-xs font-medium text-fw-accent-text flex items-center gap-1.5 cursor-pointer"
+          className="px-2.5 py-1 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 text-xs font-medium text-fw-accent-text flex items-center gap-1.5 cursor-pointer"
         >
           <Cloud className="w-3.5 h-3.5" />
           Browse Blossom Cloud
@@ -54,7 +54,7 @@ export function BlossomSection({ isOpen, onToggle }: BlossomSectionProps) {
         {blossomServers.map((url, idx) => (
           <div
             key={url}
-            className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-fw-surface-1 border border-fw-outline-variant text-xs"
+            className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-fw-surface-1 text-xs"
           >
             <div className="flex items-center gap-2 min-w-0">
               <span className="font-mono truncate">{url}</span>

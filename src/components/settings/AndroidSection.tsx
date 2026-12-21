@@ -19,7 +19,7 @@ export function AndroidSection({ isOpen, onToggle }: AndroidSectionProps) {
       isOpen={isOpen}
       onToggle={onToggle}
     >
-      <div className="p-3.5 rounded-2xl bg-fw-surface-1 border border-fw-outline-variant space-y-3">
+      <div className="p-3.5 rounded-2xl bg-fw-surface-1 space-y-3">
         <p className="text-xs text-fw-muted leading-relaxed">
           Built-in fail-closed Tor, Amber signer, NIP-49 backups, and a self-custodial Lightning
           wallet.

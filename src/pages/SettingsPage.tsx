@@ -134,9 +134,9 @@ function SettingsGroupBanner({
 }
 
 function relayHealthRow(st: string | undefined): string {
-  if (st === 'connected') return 'bg-emerald-500/10 border-emerald-500/35'
-  if (st === 'connecting') return 'bg-amber-500/10 border-amber-500/35'
-  return 'bg-red-500/10 border-red-500/30'
+  if (st ==='connected') return'bg-emerald-500/10'
+  if (st ==='connecting') return'bg-amber-500/10'
+  return'bg-red-500/10'
 }
 
 export function SettingsPage() {
@@ -740,7 +740,7 @@ export function SettingsPage() {
           For You, Follows, and your selected sidebar feed (Trending / Extended / Explore / Wisp Relay) are always shown. Enable extra tabs below to pin multiple at once.
         </p>
 
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
+        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
           <div>
             <div className="font-medium text-fw-text">Show Live Now streaming bar</div>
             <div className="text-fw-muted">
@@ -757,7 +757,7 @@ export function SettingsPage() {
           />
         </label>
 
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
+        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
           <div>
             <div className="font-medium text-fw-text">Dock Live Now preview in right sidebar</div>
             <div className="text-fw-muted">
@@ -774,7 +774,7 @@ export function SettingsPage() {
           />
         </label>
 
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
+        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
           <div>
             <div className="font-medium text-fw-text">Show Listening pill in Live Now bar</div>
             <div className="text-fw-muted">
@@ -791,7 +791,7 @@ export function SettingsPage() {
           />
         </label>
 
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
+        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
           <div>
             <div className="font-medium text-fw-text">Show Bookmarks in menu</div>
             <div className="text-fw-muted">
@@ -808,7 +808,7 @@ export function SettingsPage() {
           />
         </label>
 
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
+        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
           <div>
             <div className="font-medium text-fw-text">Show Live Zaps feed</div>
             <div className="text-fw-muted">
@@ -825,7 +825,7 @@ export function SettingsPage() {
           />
         </label>
 
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
+        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
           <div>
             <div className="font-medium text-fw-text">Show Top Zappers / Top Scrappers card on live streams</div>
             <div className="text-fw-muted">
@@ -842,7 +842,7 @@ export function SettingsPage() {
           />
         </label>
 
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
+        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
           <div>
             <div className="font-medium text-fw-text">Show Global Audio deck</div>
             <div className="text-fw-muted">
@@ -859,7 +859,7 @@ export function SettingsPage() {
           />
         </label>
 
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
+        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
           <div>
             <div className="font-medium text-fw-text">Show desktop Block Clock</div>
             <div className="text-fw-muted">
@@ -876,7 +876,7 @@ export function SettingsPage() {
           />
         </label>
 
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
+        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
           <div>
             <div className="font-medium text-fw-text">Mobile Data Saving mode</div>
             <div className="text-fw-muted">
@@ -893,7 +893,7 @@ export function SettingsPage() {
           />
         </label>
 
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
+        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
           <div>
             <div className="font-medium text-fw-text">Hover over avatar for profile preview</div>
             <div className="text-fw-muted">
@@ -910,7 +910,7 @@ export function SettingsPage() {
           />
         </label>
 
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
+        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
           <div>
             <div className="font-medium text-fw-text">Hover to preview live streams</div>
             <div className="text-fw-muted">
@@ -927,7 +927,7 @@ export function SettingsPage() {
           />
         </label>
 
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
+        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
           <div>
             <div className="font-medium text-fw-text">Auto-convert ASCII emoticons</div>
             <div className="text-fw-muted">
@@ -944,7 +944,7 @@ export function SettingsPage() {
           />
         </label>
 
-        <div className="p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant space-y-2.5 text-xs">
+        <div className="p-3 rounded-xl bg-fw-surface-1 space-y-2.5 text-xs">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div>
               <div className="font-medium text-fw-text">Emote Packs</div>
@@ -969,7 +969,7 @@ export function SettingsPage() {
             </select>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <label className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-fw-surface-0 border border-fw-outline-variant cursor-pointer">
+            <label className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-fw-surface-0 cursor-pointer">
               <span className="text-fw-text font-medium">Standard Emoji</span>
               <input
                 id="fw-setting-emote-standard"
@@ -979,7 +979,7 @@ export function SettingsPage() {
                 className="accent-fw-primary"
               />
             </label>
-            <label className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-fw-surface-0 border border-fw-outline-variant cursor-pointer">
+            <label className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-fw-surface-0 cursor-pointer">
               <span className="text-fw-text font-medium">Fire Wisp (34)</span>
               <input
                 id="fw-setting-emote-firewisp"
@@ -989,7 +989,7 @@ export function SettingsPage() {
                 className="accent-fw-primary"
               />
             </label>
-            <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-fw-surface-0 border border-fw-outline-variant">
+            <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-fw-surface-0 border-fw-outline-variant">
               <label className="flex items-center gap-2 cursor-pointer min-w-0">
                 <input
                   id="fw-setting-emote-custom"
@@ -1007,7 +1007,7 @@ export function SettingsPage() {
                   type="button"
                   disabled={userEmojiPacksLoading}
                   onClick={() => void loadUserEmojiPacks(pubkey)}
-                  className="px-2 py-0.5 rounded bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant text-[11px] font-medium text-fw-accent-text disabled:opacity-50 cursor-pointer shrink-0"
+                  className="px-2 py-0.5 rounded bg-fw-surface-2 hover:bg-fw-surface-3 text-[11px] font-medium text-fw-accent-text disabled:opacity-50 cursor-pointer shrink-0"
                 >
                   {userEmojiPacksLoading ? '…' : 'Sync'}
                 </button>
@@ -1016,12 +1016,12 @@ export function SettingsPage() {
           </div>
         </div>
 
-        <label className="flex items-center justify-between gap-3 text-xs p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
+        <label className="flex items-center justify-between gap-3 text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
           <div className="space-y-0.5">
             <div className="font-medium text-fw-text flex items-center gap-2 flex-wrap">
               <span>Play streams, YouTube &amp; music previews inline</span>
               {!settings.inlineMediaPlayback && (
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-semibold text-fw-success-text">
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-[10px] font-semibold text-fw-success-text">
                   <ShieldCheck className="w-3 h-3" />
                   Privacy mode
                 </span>
@@ -1041,12 +1041,12 @@ export function SettingsPage() {
           />
         </label>
 
-        <label className="flex items-center justify-between gap-3 text-xs p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
+        <label className="flex items-center justify-between gap-3 text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
           <div className="space-y-0.5">
             <div className="font-medium text-fw-text flex items-center gap-2 flex-wrap">
               <span>Strict relay-only mode (disable Primal cache)</span>
               {settings.strictRelayOnly && (
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-semibold text-fw-success-text">
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-[10px] font-semibold text-fw-success-text">
                   <ShieldCheck className="w-3 h-3" />
                   Relay-only
                 </span>
@@ -1066,7 +1066,7 @@ export function SettingsPage() {
           />
         </label>
 
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
+        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
           <div>
             <div className="font-medium text-fw-text">Show Fire Wisp relay tab</div>
             <div className="text-fw-muted">
@@ -1083,7 +1083,7 @@ export function SettingsPage() {
           />
         </label>
 
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
+        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
           <div>
             <div className="font-medium text-fw-text">Show Extended (2-hop WoT) tab</div>
             <div className="text-fw-muted">
@@ -1100,7 +1100,7 @@ export function SettingsPage() {
           />
         </label>
 
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
+        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
           <div>
             <div className="font-medium text-fw-text">Show Explore tab</div>
             <div className="text-fw-muted">
@@ -1117,7 +1117,7 @@ export function SettingsPage() {
           />
         </label>
 
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
+        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
           <div>
             <div className="font-medium text-fw-text">Show Zapped tab</div>
             <div className="text-fw-muted">
@@ -1134,7 +1134,7 @@ export function SettingsPage() {
           />
         </label>
 
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
+        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
           <div>
             <div className="font-medium text-fw-text">For You: Include Follows</div>
             <div className="text-fw-muted">
@@ -1151,7 +1151,7 @@ export function SettingsPage() {
           />
         </label>
 
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
+        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
           <div>
             <div className="font-medium text-fw-text">For You: Include 2-hop Web of Trust</div>
             <div className="text-fw-muted">
@@ -1168,7 +1168,7 @@ export function SettingsPage() {
           />
         </label>
 
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
+        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
           <div>
             <div className="font-medium text-fw-text">For You: Include WoT Zapped posts</div>
             <div className="text-fw-muted">
@@ -1185,7 +1185,7 @@ export function SettingsPage() {
           />
         </label>
 
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
+        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
           <div>
             <div className="font-medium text-fw-text">For You: Include Trending posts</div>
             <div className="text-fw-muted">
@@ -1202,7 +1202,7 @@ export function SettingsPage() {
           />
         </label>
 
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
+        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
           <div>
             <div className="font-medium text-fw-text">For You: Include Followed Topics (hashtags)</div>
             <div className="text-fw-muted">
@@ -1258,7 +1258,7 @@ export function SettingsPage() {
           </button>
         </div>
 
-        <label className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl bg-fw-surface-1 border border-fw-outline-variant text-xs cursor-pointer">
+        <label className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl bg-fw-surface-1 text-xs cursor-pointer">
           <div>
             <div className="font-medium text-fw-text">NIP-65 Outbox Routing</div>
             <div className="text-fw-muted">
@@ -1287,7 +1287,7 @@ export function SettingsPage() {
             return (
               <div
                 key={r.url}
-                className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs ${relayHealthRow(st)}`}
+                className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs ${relayHealthRow(st)}`}
                 title={st === 'connected' ? 'Connected' : st === 'connecting' ? 'Connecting…' : 'Offline / unreachable'}
               >
                 <div className="flex items-center gap-2 min-w-0">
@@ -1443,7 +1443,7 @@ export function SettingsPage() {
           </div>
 
           {confirmRelayDrop && missingNip65Relays.length > 0 && (
-            <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/35 text-xs text-fw-warning-text flex items-center justify-between gap-2 flex-wrap">
+            <div className="p-2.5 rounded-xl bg-amber-500/10 text-xs text-fw-warning-text flex items-center justify-between gap-2 flex-wrap">
               <span>
                 Your current Nostr NIP-65 list has {missingNip65Relays.length} extra{' '}
                 {missingNip65Relays.length === 1 ? 'relay' : 'relays'} not in the editor above. Load them first or click Confirm to replace.
@@ -1461,7 +1461,7 @@ export function SettingsPage() {
                     )
                     setConfirmRelayDrop(false)
                   }}
-                  className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-fw-warning-text font-semibold cursor-pointer"
+                  className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-fw-warning-text font-semibold cursor-pointer"
                 >
                   Load NIP-65 first
                 </button>
@@ -1505,7 +1505,7 @@ export function SettingsPage() {
                       )
                       setConfirmRelayDrop(false)
                     }}
-                    className="px-2 py-0.5 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant text-[10px] font-semibold text-fw-accent-text flex items-center gap-1 cursor-pointer"
+                    className="px-2 py-0.5 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 text-[10px] font-semibold text-fw-accent-text flex items-center gap-1 cursor-pointer"
                     title="Copy your published NIP-65 relays into the editable list above"
                   >
                     <Download className="w-3 h-3" />
@@ -1530,7 +1530,7 @@ export function SettingsPage() {
               return (
                 <div
                   key={url}
-                  className={`flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border text-xs ${relayHealthRow(st)}`}
+                  className={`flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl text-xs ${relayHealthRow(st)}`}
                   title={st === 'connected' ? 'Connected' : st === 'connecting' ? 'Connecting…' : 'Offline / unreachable'}
                 >
                   <div className="flex items-center gap-2 min-w-0">
@@ -1600,7 +1600,7 @@ export function SettingsPage() {
 
         {pubkey ? (
           <>
-            <div className="p-3 rounded-xl bg-fw-surface-0 border border-fw-outline-variant space-y-2 text-xs">
+            <div className="p-3 rounded-xl bg-fw-surface-0 space-y-2 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="space-y-0.5">
                   <div className="font-medium text-fw-text">
@@ -1679,12 +1679,12 @@ export function SettingsPage() {
               wotMinVouches={settings.wotMinVouches}
             />
 
-            <div className="p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant space-y-2.5 text-xs">
+            <div className="p-3 rounded-xl bg-fw-surface-1 space-y-2.5 text-xs">
               <div className="flex items-center justify-between gap-2">
                 <div className="text-[11px] font-semibold uppercase tracking-wider text-fw-muted">
                   WoT v2 Graph Options
                 </div>
-                <span className="px-2 py-0.5 rounded-full bg-fw-surface-0 border border-fw-outline-variant text-[10px] font-semibold text-fw-text-secondary">
+                <span className="px-2 py-0.5 rounded-full bg-fw-surface-0 text-[10px] font-semibold text-fw-text-secondary">
                   Sync: {wotCrawlMethod === 'negentropy' ? 'Negentropy' : 'REQ'}
                 </span>
               </div>
@@ -1755,7 +1755,7 @@ export function SettingsPage() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-              <div className="p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant flex items-center justify-between gap-2">
+              <div className="p-3 rounded-xl bg-fw-surface-1 flex items-center justify-between gap-2">
                 <div>
                   <div className="font-medium text-fw-text">Min follow vouches</div>
                   <div className="text-[11px] text-fw-muted">Follows endorsing a 2-hop account</div>
@@ -1779,7 +1779,7 @@ export function SettingsPage() {
                 </select>
               </div>
 
-              <div className="p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant flex items-center justify-between gap-2">
+              <div className="p-3 rounded-xl bg-fw-surface-1 flex items-center justify-between gap-2">
                 <div>
                   <div className="font-medium text-fw-text">Auto-refresh cadence</div>
                   <div className="text-[11px] text-fw-muted">Background IndexedDB refresh</div>
@@ -1814,7 +1814,7 @@ export function SettingsPage() {
                   URL.revokeObjectURL(url)
                   setWotStatusMsg({ ok: true, text: 'Exported WoT snapshot JSON.' })
                 }}
-                className="px-2.5 py-1.5 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-fw-text-secondary disabled:opacity-40 inline-flex items-center gap-1.5 cursor-pointer"
+                className="px-2.5 py-1.5 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 text-fw-text-secondary disabled:opacity-40 inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5 text-fw-accent-text" />
                 Export JSON
@@ -1823,7 +1823,7 @@ export function SettingsPage() {
               <button
                 type="button"
                 onClick={() => wotFileInputRef.current?.click()}
-                className="px-2.5 py-1.5 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-fw-text-secondary inline-flex items-center gap-1.5 cursor-pointer"
+                className="px-2.5 py-1.5 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 text-fw-text-secondary inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Upload className="w-3.5 h-3.5 text-fw-success-text" />
                 Import JSON
@@ -1872,7 +1872,7 @@ export function SettingsPage() {
                   useNostrStore.setState({ extendedAuthors: [] })
                   setWotStatusMsg({ ok: true, text: 'Cleared local WoT IndexedDB cache.' })
                 }}
-                className="px-2.5 py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-fw-error-text disabled:opacity-40 inline-flex items-center gap-1.5 cursor-pointer"
+                className="px-2.5 py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-fw-error-text disabled:opacity-40 inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 Clear cached WoT
@@ -1894,7 +1894,7 @@ export function SettingsPage() {
             App-Wide WoT Filters
           </div>
 
-          <label className="flex items-center justify-between text-xs p-2.5 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
+          <label className="flex items-center justify-between text-xs p-2.5 rounded-xl bg-fw-surface-1 cursor-pointer">
             <span>Prioritize WoT replies first in Threads</span>
             <input
               id="fw-setting-wot-prioritize-replies"
@@ -1906,7 +1906,7 @@ export function SettingsPage() {
             />
           </label>
 
-          <label className="flex items-center justify-between text-xs p-2.5 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
+          <label className="flex items-center justify-between text-xs p-2.5 rounded-xl bg-fw-surface-1 cursor-pointer">
             <span>WoT only: Notifications</span>
             <input
               id="fw-setting-wot-filter-notifications"
@@ -1918,7 +1918,7 @@ export function SettingsPage() {
             />
           </label>
 
-          <label className="flex items-center justify-between text-xs p-2.5 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
+          <label className="flex items-center justify-between text-xs p-2.5 rounded-xl bg-fw-surface-1 cursor-pointer">
             <span>WoT only: Search results</span>
             <input
               id="fw-setting-wot-filter-search"
@@ -1930,7 +1930,7 @@ export function SettingsPage() {
             />
           </label>
 
-          <label className="flex items-center justify-between text-xs p-2.5 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
+          <label className="flex items-center justify-between text-xs p-2.5 rounded-xl bg-fw-surface-1 cursor-pointer">
             <span>WoT only: Zapped feed</span>
             <input
               id="fw-setting-wot-filter-zapped"
@@ -1942,7 +1942,7 @@ export function SettingsPage() {
             />
           </label>
 
-          <label className="flex items-center justify-between text-xs p-2.5 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
+          <label className="flex items-center justify-between text-xs p-2.5 rounded-xl bg-fw-surface-1 cursor-pointer">
             <span>WoT only: Explore feed</span>
             <input
               id="fw-setting-wot-filter-explore"
@@ -1974,7 +1974,7 @@ export function SettingsPage() {
           </label>
 
           {settings.nip85Enabled && (
-            <div className="p-3 rounded-xl bg-fw-surface-0 border border-fw-outline-variant space-y-2">
+            <div className="p-3 rounded-xl bg-fw-surface-0 space-y-2">
               <div className="space-y-1">
                 <label className="block text-[11px] text-fw-muted">
                   Provider Pubkey (hex or npub1…)
@@ -2077,7 +2077,7 @@ export function SettingsPage() {
         </p>
 
         {!pubkey ? (
-          <div className="p-3 rounded-xl bg-fw-surface-0 border border-fw-outline-variant flex items-center justify-between gap-3 text-xs">
+          <div className="p-3 rounded-xl bg-fw-surface-0 flex items-center justify-between gap-3 text-xs">
             <span className="text-fw-muted">Sign in with your Nostr account to back up or restore your events.</span>
             <button
               type="button"
@@ -2090,7 +2090,7 @@ export function SettingsPage() {
         ) : (
           <div className="space-y-4">
             {/* Export section */}
-            <div className="p-3 rounded-xl bg-fw-surface-0 border border-fw-outline-variant space-y-2.5">
+            <div className="p-3 rounded-xl bg-fw-surface-0 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <div className="text-xs font-semibold text-fw-text">1. Portable File Archive</div>
@@ -2121,7 +2121,7 @@ export function SettingsPage() {
                   type="button"
                   disabled={backupBusy !== null}
                   onClick={handleDownloadMediaUrlsTxt}
-                  className="px-3 py-1.5 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant disabled:opacity-50 text-fw-text-secondary inline-flex items-center gap-1.5 cursor-pointer"
+                  className="px-3 py-1.5 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 disabled:opacity-50 text-fw-text-secondary inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5 text-fw-sky-blue" />
                   Download Media URLs (.txt)
@@ -2130,7 +2130,7 @@ export function SettingsPage() {
             </div>
 
             {/* 1-Click Relay Sync */}
-            <div className="p-3 rounded-xl bg-fw-surface-0 border border-fw-outline-variant space-y-2.5">
+            <div className="p-3 rounded-xl bg-fw-surface-0 space-y-2.5">
               <div>
                 <div className="text-xs font-semibold text-fw-text">2. Relay Sync (Local or Personal Relay)</div>
                 <div className="text-[11px] text-fw-muted">
@@ -2163,7 +2163,7 @@ export function SettingsPage() {
                   type="button"
                   disabled={backupBusy !== null}
                   onClick={handleSyncHistoryToRelay}
-                  className="px-3 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 disabled:opacity-50 text-fw-text text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                  className="px-3 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 disabled:opacity-50 text-fw-text text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
                 >
                   {backupBusy === 'sync' ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin text-fw-sky-blue" />
@@ -2189,7 +2189,7 @@ export function SettingsPage() {
             </div>
 
             {/* Personal Archival Relay (used by Search -> Archival) */}
-            <div className="p-3 rounded-xl bg-fw-surface-0 border border-fw-outline-variant space-y-2">
+            <div className="p-3 rounded-xl bg-fw-surface-0 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <div className="text-xs font-semibold text-fw-text">Personal Archival Relay</div>
@@ -2199,11 +2199,11 @@ export function SettingsPage() {
                   </div>
                 </div>
                 {settings.archivalRelay ? (
-                  <span className="px-2 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/35 font-mono text-[10px] text-fw-success-text">
+                  <span className="px-2 py-0.5 rounded bg-emerald-500/15 font-mono text-[10px] text-fw-success-text">
                     {settings.archivalRelay}
                   </span>
                 ) : (
-                  <span className="px-2 py-0.5 rounded bg-fw-surface-2 border border-fw-outline-variant text-[10px] text-fw-muted">
+                  <span className="px-2 py-0.5 rounded bg-fw-surface-2 text-[10px] text-fw-muted">
                     None entered
                   </span>
                 )}
@@ -2254,7 +2254,7 @@ export function SettingsPage() {
                         setArchivalRelayInput('')
                         setArchivalRelayMsg({ ok: true, text: 'Personal archival relay cleared.' })
                       }}
-                      className="px-2.5 py-1.5 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-fw-text-secondary text-xs cursor-pointer"
+                      className="px-2.5 py-1.5 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 text-fw-text-secondary text-xs cursor-pointer"
                     >
                       Clear
                     </button>
@@ -2269,7 +2269,7 @@ export function SettingsPage() {
             </div>
 
             {/* Import & Replaceable List Recovery */}
-            <div className="p-3 rounded-xl bg-fw-surface-0 border border-fw-outline-variant space-y-2.5">
+            <div className="p-3 rounded-xl bg-fw-surface-0 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <div className="text-xs font-semibold text-fw-text">3. Restore & Import (.jsonl)</div>
@@ -2282,7 +2282,7 @@ export function SettingsPage() {
                   type="button"
                   disabled={backupBusy !== null}
                   onClick={() => backupFileInputRef.current?.click()}
-                  className="px-3 py-1.5 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant disabled:opacity-50 text-fw-text-secondary text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                  className="px-3 py-1.5 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 disabled:opacity-50 text-fw-text-secondary text-xs inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Upload className="w-3.5 h-3.5 text-fw-success-text" />
                   Load Backup (.jsonl)
@@ -2305,7 +2305,7 @@ export function SettingsPage() {
               </div>
 
               {importedBackup && importedBackup.validCount > 0 && (
-                <div className="p-2.5 rounded-lg bg-fw-surface-1 border border-fw-outline-variant space-y-2 text-xs">
+                <div className="p-2.5 rounded-lg bg-fw-surface-1 space-y-2 text-xs">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-fw-text-secondary">
                     <span className="inline-flex items-center gap-1 text-fw-success-text font-medium">
                       <Check className="w-3.5 h-3.5" />
@@ -2333,7 +2333,7 @@ export function SettingsPage() {
                       type="button"
                       disabled={backupBusy !== null}
                       onClick={handleRebroadcastImported}
-                      className="px-2.5 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 disabled:opacity-50 text-fw-text text-[11px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                      className="px-2.5 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 disabled:opacity-50 text-fw-text text-[11px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       {backupBusy === 'import-sync' ? (
                         <Loader2 className="w-3 h-3 animate-spin" />
@@ -2351,7 +2351,7 @@ export function SettingsPage() {
                           importedBackup.latestFollowsEvent &&
                           handleRecoverReplaceable(importedBackup.latestFollowsEvent, 'Follows')
                         }
-                        className="px-2.5 py-1.5 rounded-lg bg-fw-primary-container hover:bg-fw-primary/25 border border-fw-primary/40 disabled:opacity-50 text-fw-accent-text text-[11px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                        className="px-2.5 py-1.5 rounded-lg bg-fw-primary-container hover:bg-fw-primary/25 disabled:opacity-50 text-fw-accent-text text-[11px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
                       >
                         <RotateCcw className="w-3 h-3" />
                         Restore Follows (kind 3)
@@ -2366,7 +2366,7 @@ export function SettingsPage() {
                           importedBackup.latestMuteEvent &&
                           handleRecoverReplaceable(importedBackup.latestMuteEvent, 'Mute List')
                         }
-                        className="px-2.5 py-1.5 rounded-lg bg-fw-primary-container hover:bg-fw-primary/25 border border-fw-primary/40 disabled:opacity-50 text-fw-accent-text text-[11px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                        className="px-2.5 py-1.5 rounded-lg bg-fw-primary-container hover:bg-fw-primary/25 disabled:opacity-50 text-fw-accent-text text-[11px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
                       >
                         <RotateCcw className="w-3 h-3" />
                         Restore Mute List (kind 10000)
@@ -2378,7 +2378,7 @@ export function SettingsPage() {
             </div>
 
             {backupBusy && backupProgress && (
-              <div className="p-2.5 rounded-lg bg-fw-surface-1 border border-fw-outline-variant flex items-center justify-between gap-2 text-xs">
+              <div className="p-2.5 rounded-lg bg-fw-surface-1 flex items-center justify-between gap-2 text-xs">
                 <div className="flex items-center gap-2 text-fw-text-secondary min-w-0">
                   <Loader2 className="w-3.5 h-3.5 animate-spin text-fw-accent-text shrink-0" />
                   <span className="truncate">{backupProgress.message ?? 'Working…'}</span>
@@ -2473,7 +2473,7 @@ export function SettingsPage() {
                     )
                   }
                 }}
-                className="px-2.5 py-1 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 disabled:opacity-50 border border-fw-outline-variant text-[11px] font-medium text-fw-text-secondary hover:text-fw-text flex items-center gap-1.5 cursor-pointer"
+                className="px-2.5 py-1 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 disabled:opacity-50 text-[11px] font-medium text-fw-text-secondary hover:text-fw-text flex items-center gap-1.5 cursor-pointer"
               >
                 {muteListSyncStatus === 'syncing' ? (
                   <Loader2 className="w-3 h-3 animate-spin text-fw-accent-text" />
@@ -2491,7 +2491,7 @@ export function SettingsPage() {
             : 'Sign in with a signing key to sync blocks, muted hashtags, and muted words globally via encrypted Nostr kind 10000.'}
         </p>
         {muteListSyncStatus === 'locked' && muteListHasRemoteEncrypted && (
-          <p className="text-xs text-fw-warning-text bg-amber-500/10 border border-amber-500/30 rounded-xl px-3 py-2">
+          <p className="text-xs text-fw-warning-text bg-amber-500/10 rounded-xl px-3 py-2">
             Your Nostr account has an encrypted private mute list (kind 10000) that hasn&apos;t been decrypted yet. Click <strong>Sync Nostr Mute List</strong> and approve decryption in your signer so new blocks merge safely without overwriting it.
           </p>
         )}
@@ -2556,7 +2556,7 @@ export function SettingsPage() {
           </p>
         </div>
         {settings.mutedHashtags.length > 0 && (
-          <div className="rounded-xl bg-fw-surface-1 border border-fw-outline-variant overflow-hidden">
+          <div className="rounded-xl bg-fw-surface-1 overflow-hidden">
             <button
               type="button"
               onClick={() => setMutedTagsOpen((o) => !o)}
@@ -2574,7 +2574,7 @@ export function SettingsPage() {
                     key={tag}
                     type="button"
                     onClick={() => void unmuteHashtagGlobal(tag)}
-                    className="px-2.5 py-1 rounded-full bg-fw-surface-2 border border-fw-outline-variant text-xs text-fw-text-secondary hover:border-red-400 cursor-pointer"
+                    className="px-2.5 py-1 rounded-full bg-fw-surface-2 text-xs text-fw-text-secondary cursor-pointer"
                   >
                     #{tag} ×
                   </button>
@@ -2584,7 +2584,7 @@ export function SettingsPage() {
           </div>
         )}
         {settings.mutedPubkeys.length > 0 && (
-          <div className="rounded-xl bg-fw-surface-1 border border-fw-outline-variant overflow-hidden">
+          <div className="rounded-xl bg-fw-surface-1 overflow-hidden">
             <button
               type="button"
               onClick={() => setMutedUsersOpen((o) => !o)}
@@ -2632,7 +2632,7 @@ export function SettingsPage() {
           </div>
         )}
         {totalPrivateMutesCount > 0 && (
-          <div className="rounded-xl bg-fw-surface-1 border border-emerald-500/25 overflow-hidden">
+          <div className="rounded-xl bg-fw-surface-1 overflow-hidden">
             <button
               type="button"
               onClick={() => setPrivateMutedUsersOpen((o) => !o)}
@@ -2662,7 +2662,7 @@ export function SettingsPage() {
                           key={tag}
                           type="button"
                           onClick={() => void unmuteHashtagGlobal(tag)}
-                          className="px-2 py-0.5 rounded-full bg-fw-surface-2 border border-emerald-500/25 text-[11px] text-fw-text-secondary hover:border-red-400 cursor-pointer"
+                          className="px-2 py-0.5 rounded-full bg-fw-surface-2 text-[11px] text-fw-text-secondary cursor-pointer"
                         >
                           #{tag} ×
                         </button>
@@ -2681,7 +2681,7 @@ export function SettingsPage() {
                           key={word}
                           type="button"
                           onClick={() => void unmuteWordGlobal(word)}
-                          className="px-2 py-0.5 rounded-full bg-fw-surface-2 border border-emerald-500/25 text-[11px] text-fw-text-secondary hover:border-red-400 cursor-pointer"
+                          className="px-2 py-0.5 rounded-full bg-fw-surface-2 text-[11px] text-fw-text-secondary cursor-pointer"
                         >
                           {word} ×
                         </button>
@@ -2724,7 +2724,7 @@ export function SettingsPage() {
           </div>
         )}
         {settings.mutedWords.length > 0 && (
-          <div className="rounded-xl bg-fw-surface-1 border border-fw-outline-variant p-3 space-y-2">
+          <div className="rounded-xl bg-fw-surface-1 p-3 space-y-2">
             <div className="text-xs font-medium text-fw-text-secondary">
               Muted words ({settings.mutedWords.length})
             </div>
@@ -2734,7 +2734,7 @@ export function SettingsPage() {
                   key={word}
                   type="button"
                   onClick={() => void unmuteWordGlobal(word)}
-                  className="px-2.5 py-1 rounded-full bg-fw-surface-2 border border-fw-outline-variant text-xs text-fw-text-secondary hover:border-red-400 cursor-pointer"
+                  className="px-2.5 py-1 rounded-full bg-fw-surface-2 text-xs text-fw-text-secondary cursor-pointer"
                 >
                   {word} ×
                 </button>
@@ -2743,7 +2743,7 @@ export function SettingsPage() {
           </div>
         )}
 
-        <div className="rounded-xl bg-fw-surface-1 border border-fw-outline-variant p-3 space-y-2.5 text-xs">
+        <div className="rounded-xl bg-fw-surface-1 p-3 space-y-2.5 text-xs">
           <div>
             <div className="font-medium text-fw-text">Subscribed Hidden Words Lists</div>
             <p className="text-fw-muted mt-0.5">
@@ -2760,7 +2760,7 @@ export function SettingsPage() {
                 setWordListStatus(null)
               }}
               placeholder="naddr1… or 30001:<pubkey>:<d>"
-              className="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-fw-surface-0 border border-fw-outline-variant text-xs font-mono focus:outline-none focus:border-fw-primary"
+              className="flex-1 min-w-0 px-3 py-1.5 rounded-lg bg-fw-surface-0 text-xs font-mono focus:outline-none focus:border-fw-primary"
             />
             <button
               type="button"
@@ -2816,7 +2816,7 @@ export function SettingsPage() {
               {settings.subscribedWordLists.map((sub) => (
                 <div
                   key={sub.coordinate}
-                  className="px-2.5 py-2 rounded-lg bg-fw-surface-0 border border-fw-outline-variant flex items-center justify-between gap-2"
+                  className="px-2.5 py-2 rounded-lg bg-fw-surface-0 flex items-center justify-between gap-2"
                 >
                   <div className="min-w-0">
                     <div className="font-medium text-fw-text truncate">{sub.title}</div>
@@ -2884,7 +2884,7 @@ export function SettingsPage() {
         onToggle={toggleSection}
       >
 
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
+        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
           <div>
             <div className="font-medium text-fw-text">Anti-spam filter in Explore</div>
             <div className="text-fw-muted">
@@ -2901,7 +2901,7 @@ export function SettingsPage() {
           />
         </label>
 
-        <div className="text-xs p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant space-y-2">
+        <div className="text-xs p-3 rounded-xl bg-fw-surface-1 space-y-2">
           <label className="flex items-center justify-between gap-3 cursor-pointer">
             <div>
               <div className="font-medium text-fw-text">Hide reply bots</div>
@@ -2939,7 +2939,7 @@ export function SettingsPage() {
           )}
         </div>
 
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
+        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
           <div>
             <div className="font-medium text-fw-text">Hide stray replies in Explore</div>
             <div className="text-fw-muted">
@@ -2956,7 +2956,7 @@ export function SettingsPage() {
           />
         </label>
 
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
+        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
           <div>
             <div className="font-medium text-fw-text">Strict PoW-only Explore (12+ bits)</div>
             <div className="text-fw-muted">
@@ -2973,7 +2973,7 @@ export function SettingsPage() {
           />
         </label>
 
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
+        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
           <div>
             <div className="font-medium text-fw-text">Include Fire Wisp client tag on posts</div>
             <div className="text-fw-muted">
@@ -2990,7 +2990,7 @@ export function SettingsPage() {
           />
         </label>
 
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
+        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
           <div>
             <div className="font-medium text-fw-text">
               Stamp Bitcoin block height on posts, replies &amp; reactions
@@ -3009,7 +3009,7 @@ export function SettingsPage() {
           />
         </label>
 
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
+        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
           <div>
             <div className="font-medium text-fw-text">Auto-load external media in DMs</div>
             <div className="text-fw-muted">
@@ -3026,7 +3026,7 @@ export function SettingsPage() {
           />
         </label>
 
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
+        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
           <div>
             <div className="font-medium text-fw-text">Public NIP-50 search relays</div>
             <div className="text-fw-muted">
@@ -3043,7 +3043,7 @@ export function SettingsPage() {
           />
         </label>
 
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant cursor-pointer">
+        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
           <div>
             <div className="font-medium text-fw-text">Auto-verify NIP-05 identities</div>
             <div className="text-fw-muted">
@@ -3061,7 +3061,7 @@ export function SettingsPage() {
         </label>
 
         {signer?.exportSecretKey && (
-          <div className="p-3.5 rounded-xl bg-fw-surface-1 border border-fw-outline-variant space-y-2.5">
+          <div className="p-3.5 rounded-xl bg-fw-surface-1 space-y-2.5">
             <div className="text-xs font-semibold">Export NIP-49 Encrypted Key (ncryptsec1)</div>
             {activeAccountHasVault && (
               <input
@@ -3191,7 +3191,7 @@ export function SettingsPage() {
         )}
 
         {(pubkey || savedAccountsCount > 0 || hasVault) && (
-          <div className="p-3.5 rounded-xl bg-red-500/5 border border-red-500/25 space-y-2">
+          <div className="p-3.5 rounded-xl bg-red-500/5 space-y-2">
             <div className="text-xs font-semibold text-fw-error-text">
               Hard Logout (Wipe Local Session &amp; Data)
             </div>

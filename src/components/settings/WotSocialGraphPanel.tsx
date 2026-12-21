@@ -209,7 +209,7 @@ export function WotSocialGraphPanel({
   ]
 
   return (
-    <div className="p-3 rounded-xl bg-fw-surface-0 border border-fw-outline-variant space-y-3 text-xs">
+    <div className="p-3 rounded-xl bg-fw-surface-0 space-y-3 text-xs">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 font-semibold text-fw-text">
           <Users className="w-3.5 h-3.5 text-fw-success-text" />
@@ -218,7 +218,7 @@ export function WotSocialGraphPanel({
         <button
           type="button"
           onClick={() => setShuffleSeed((s) => (s + 1) | 0 || 1)}
-          className="px-2.5 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-[11px] font-medium text-fw-text-secondary hover:text-fw-text inline-flex items-center gap-1 cursor-pointer transition"
+          className="px-2.5 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 text-[11px] font-medium text-fw-text-secondary hover:text-fw-text inline-flex items-center gap-1 cursor-pointer transition"
         >
           <Shuffle className="w-3 h-3 text-fw-accent-text" />
           Shuffle
@@ -229,7 +229,7 @@ export function WotSocialGraphPanel({
         {distanceRows.map((row) => (
           <div
             key={row.key}
-            className="p-2 rounded-lg bg-fw-surface-1 border border-fw-outline-variant space-y-1.5"
+            className="p-2 rounded-lg bg-fw-surface-1 space-y-1.5"
           >
             <div className="flex items-center justify-between gap-2 text-[11px]">
               <span className={`font-medium inline-flex items-center gap-1 ${row.accentClass ?? 'text-fw-text'}`}>
@@ -272,7 +272,7 @@ export function WotSocialGraphPanel({
           <div
             role="tablist"
             aria-label="Top profiles in Web of Trust"
-            className="inline-flex items-center rounded-lg bg-fw-surface-1 border border-fw-outline-variant p-0.5 gap-0.5"
+            className="inline-flex items-center rounded-lg bg-fw-surface-1 p-0.5 gap-0.5"
           >
             <button
               type="button"
@@ -294,7 +294,7 @@ export function WotSocialGraphPanel({
               onClick={() => setTopTab('muted')}
               className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition cursor-pointer inline-flex items-center gap-1 ${
                 topTab === 'muted'
-                  ? 'bg-red-500/20 text-fw-error-text border border-red-500/35'
+                  ?'bg-red-500/20 text-fw-error-text'
                   : 'text-fw-muted hover:text-fw-text'
               }`}
             >
@@ -319,7 +319,7 @@ export function WotSocialGraphPanel({
                   <Link
                     key={pk}
                     to={`/p/${pk}`}
-                    className="flex items-center justify-between gap-2 p-1.5 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant transition min-w-0"
+                    className="flex items-center justify-between gap-2 p-1.5 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 transition min-w-0"
                   >
                     <span className="flex items-center gap-2 min-w-0">
                       <Avatar src={prof?.picture} pubkey={pk} name={label} size="sm" />
@@ -346,7 +346,7 @@ export function WotSocialGraphPanel({
                 <Link
                   key={pk}
                   to={`/p/${pk}`}
-                  className="flex items-center justify-between gap-2 p-1.5 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant transition min-w-0"
+                  className="flex items-center justify-between gap-2 p-1.5 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 transition min-w-0"
                 >
                   <span className="flex items-center gap-2 min-w-0">
                     <Avatar src={prof?.picture} pubkey={pk} name={label} size="sm" />

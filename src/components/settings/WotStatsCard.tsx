@@ -153,7 +153,7 @@ export function WotStatsCard({
   }
 
   return (
-    <div className="p-3 rounded-xl bg-fw-surface-0 border border-fw-outline-variant space-y-3 text-xs">
+    <div className="p-3 rounded-xl bg-fw-surface-0 space-y-3 text-xs">
       {/* Header + Range / Series Switchers */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
@@ -168,7 +168,7 @@ export function WotStatsCard({
           <div
             role="group"
             aria-label="WoT stats date range"
-            className="inline-flex items-center rounded-lg bg-fw-surface-1 border border-fw-outline-variant p-0.5 gap-0.5"
+            className="inline-flex items-center rounded-lg bg-fw-surface-1 p-0.5 gap-0.5"
           >
             {RANGE_OPTIONS.map((opt) => (
               <button
@@ -193,7 +193,7 @@ export function WotStatsCard({
           <div
             role="group"
             aria-label="WoT chart series"
-            className="inline-flex items-center rounded-lg bg-fw-surface-1 border border-fw-outline-variant p-0.5 gap-0.5"
+            className="inline-flex items-center rounded-lg bg-fw-surface-1 p-0.5 gap-0.5"
           >
             {SERIES_OPTIONS.map((opt) => (
               <button
@@ -203,8 +203,8 @@ export function WotStatsCard({
                 onClick={() => setSeriesMode(opt.id)}
                 className={`px-2 py-0.5 rounded-md text-[11px] font-medium transition cursor-pointer ${
                   seriesMode === opt.id
-                    ? 'bg-fw-surface-3 text-fw-text border border-fw-outline-variant'
-                    : 'text-fw-muted hover:text-fw-text border border-transparent'
+                    ?'bg-fw-surface-3 text-fw-text'
+                    :'text-fw-muted hover:text-fw-text'
                 }`}
               >
                 {opt.label}
@@ -216,7 +216,7 @@ export function WotStatsCard({
 
       {/* 3 Metric Tiles */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-        <div className="p-2.5 rounded-xl bg-fw-surface-1 border border-fw-outline-variant">
+        <div className="p-2.5 rounded-xl bg-fw-surface-1 border-fw-outline-variant">
           <div className="text-[11px] text-fw-muted">Follows (1st hop)</div>
           <div className="mt-0.5 flex items-baseline justify-between gap-2">
             <span className="text-base font-bold text-fw-text tabular-nums">
@@ -228,7 +228,7 @@ export function WotStatsCard({
           </div>
         </div>
 
-        <div className="p-2.5 rounded-xl bg-fw-surface-1 border border-fw-outline-variant">
+        <div className="p-2.5 rounded-xl bg-fw-surface-1 border-fw-outline-variant">
           <div className="text-[11px] text-fw-muted">
             Trusted 2nd Hop (≥{wotMinVouches} vouches)
           </div>
@@ -242,7 +242,7 @@ export function WotStatsCard({
           </div>
         </div>
 
-        <div className="p-2.5 rounded-xl bg-fw-surface-1 border border-fw-outline-variant">
+        <div className="p-2.5 rounded-xl bg-fw-surface-1 border-fw-outline-variant">
           <div className="text-[11px] text-fw-muted">Total 2nd Hop (1+ vouch)</div>
           <div className="mt-0.5 flex items-baseline justify-between gap-2">
             <span className="text-base font-bold text-fw-text tabular-nums">
@@ -257,7 +257,7 @@ export function WotStatsCard({
 
       {/* Trend Chart */}
       {summary.points.length >= 2 ? (
-        <div className="p-2.5 rounded-xl bg-fw-surface-1 border border-fw-outline-variant space-y-2">
+        <div className="p-2.5 rounded-xl bg-fw-surface-1 space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
             <div className="flex flex-wrap items-center gap-3">
               {showFollows && (
@@ -407,7 +407,7 @@ export function WotStatsCard({
           </div>
         </div>
       ) : (
-        <div className="p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant text-[11px] text-fw-muted">
+        <div className="p-3 rounded-xl bg-fw-surface-1 text-[11px] text-fw-muted">
           Baseline recorded for today ({summary.latest?.day ?? 'UTC'}). Daily snapshots save privately
           in your browser&apos;s IndexedDB whenever you visit or refresh your Web of Trust, filling
           in 7-day, 28-day, 6-month, and 1-year trend curves automatically.
@@ -420,7 +420,7 @@ export function WotStatsCard({
           type="button"
           disabled={history.length === 0}
           onClick={handleExportCsv}
-          className="px-2.5 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-fw-text-secondary disabled:opacity-40 inline-flex items-center gap-1.5 cursor-pointer"
+          className="px-2.5 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 text-fw-text-secondary disabled:opacity-40 inline-flex items-center gap-1.5 cursor-pointer"
         >
           <Download className="w-3 h-3 text-fw-accent-text" />
           Export CSV
@@ -431,7 +431,7 @@ export function WotStatsCard({
             type="button"
             disabled={history.length === 0}
             onClick={() => setConfirmReset(true)}
-            className="px-2.5 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-fw-muted hover:text-fw-error-text disabled:opacity-40 inline-flex items-center gap-1.5 cursor-pointer"
+            className="px-2.5 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 text-fw-muted hover:text-fw-error-text disabled:opacity-40 inline-flex items-center gap-1.5 cursor-pointer"
           >
             <RotateCcw className="w-3 h-3" />
             Reset history
@@ -445,14 +445,14 @@ export function WotStatsCard({
                 setSelectedDay(null)
                 await onClearHistory(pubkey)
               }}
-              className="px-2.5 py-1 rounded-lg bg-red-500/15 hover:bg-red-500/25 border border-red-500/40 text-fw-error-text font-semibold cursor-pointer"
+              className="px-2.5 py-1 rounded-lg bg-red-500/15 hover:bg-red-500/25 text-fw-error-text font-semibold cursor-pointer"
             >
               Confirm reset
             </button>
             <button
               type="button"
               onClick={() => setConfirmReset(false)}
-              className="px-2 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-fw-text-secondary cursor-pointer"
+              className="px-2 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 text-fw-text-secondary cursor-pointer"
             >
               Cancel
             </button>

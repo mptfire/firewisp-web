@@ -38,7 +38,7 @@ export function PowSection({ isOpen, onToggle }: PowSectionProps) {
         in a background Web Worker.
       </p>
 
-      <div className="space-y-3 p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant">
+      <div className="space-y-3 p-3 rounded-xl bg-fw-surface-1 border-fw-outline-variant">
         <label className="flex items-center justify-between text-xs">
           <span>Note PoW ({notePowBits} bits)</span>
           <input

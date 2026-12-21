@@ -43,7 +43,7 @@ export function AboutSection({ isOpen, onToggle }: AboutSectionProps) {
       isOpen={isOpen}
       onToggle={onToggle}
     >
-      <div className="p-3.5 rounded-2xl bg-fw-surface-1 border border-fw-outline-variant space-y-3">
+      <div className="p-3.5 rounded-2xl bg-fw-surface-1 space-y-3">
         <div className="flex items-center gap-3">
           <Avatar
             src={devProfile?.picture}
