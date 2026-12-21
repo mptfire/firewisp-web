@@ -76,19 +76,19 @@ export function AddToListButton({
 
   const baseStyle =
     inListsCount > 0
-      ? 'bg-purple-500/25 hover:bg-purple-500/35 border-purple-400/60 text-fw-verified-text'
-      : 'bg-purple-500/10 hover:bg-purple-500/25 border-purple-500/25 hover:border-purple-500/50 text-fw-verified-text hover:text-fw-verified-text'
+      ? 'bg-purple-500/25 hover:bg-purple-500/35 text-fw-verified-text'
+      : 'bg-purple-500/10 hover:bg-purple-500/25 text-fw-verified-text hover:text-fw-verified-text'
 
   const favStyle = isFavorite
-    ? 'bg-rose-500/25 hover:bg-rose-500/35 border-rose-400/60 text-rose-400'
-    : 'bg-rose-500/10 hover:bg-rose-500/20 border-rose-500/25 hover:border-rose-500/50 text-fw-muted hover:text-rose-400'
+    ? 'bg-rose-500/25 hover:bg-rose-500/35 text-rose-400'
+    : 'bg-rose-500/10 hover:bg-rose-500/20 text-fw-muted hover:text-rose-400'
 
   const sizeClass =
     variant === 'profile'
-      ? 'px-3 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5'
+      ? 'px-3 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5'
       : variant === 'icon'
-        ? 'p-1 rounded-md border flex items-center justify-center'
-        : 'p-1.5 rounded-lg border flex items-center justify-center'
+        ? 'p-1 rounded-md flex items-center justify-center'
+        : 'p-1.5 rounded-lg flex items-center justify-center'
 
   return (
     <span className={`inline-flex items-center gap-1 shrink-0 ${className}`}>

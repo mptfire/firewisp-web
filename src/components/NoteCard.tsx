@@ -1249,10 +1249,10 @@ export const NoteCard = memo(function NoteCard({
                   }}
                   title={isFollowingAuthor ? `Unfollow ${displayName}` : `Follow ${displayName}`}
                   aria-label={isFollowingAuthor ? `Unfollow ${displayName}` : `Follow ${displayName}`}
-                  className={`px-2 py-1 rounded-lg border text-[11px] font-medium flex items-center gap-1 transition cursor-pointer disabled:opacity-50 ${
+                  className={`px-2 py-1 rounded-lg text-[11px] font-medium flex items-center gap-1 transition cursor-pointer disabled:opacity-50 ${
                     isFollowingAuthor
-                      ? 'bg-fw-surface-2 hover:bg-fw-surface-3 border-fw-outline-variant text-fw-text-secondary hover:text-fw-text'
-                      : 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/40 text-fw-following-text'
+                      ? 'bg-fw-surface-2/75 hover:bg-fw-surface-3 text-fw-text-secondary hover:text-fw-text'
+                      : 'bg-emerald-500/15 hover:bg-emerald-500/25 text-fw-following-text'
                   }`}
                 >
                   {isFollowingAuthor ? (
@@ -1781,10 +1781,10 @@ export const NoteCard = memo(function NoteCard({
                       type="button"
                       onClick={() => void toggleLike(event, emoji, emojiUrls[emoji])}
                       title={`React with ${chipLabel}`}
-                      className={`px-2 py-0.5 rounded-full border text-[11px] flex items-center gap-1 transition cursor-pointer ${
+                      className={`px-2 py-0.5 rounded-full text-[11px] flex items-center gap-1 transition cursor-pointer ${
                         mine
-                          ? 'bg-fw-primary-container border-fw-primary/60 text-fw-text'
-                          : 'bg-fw-surface-1 hover:bg-fw-surface-2 border-fw-outline-variant text-fw-text-secondary'
+                          ? 'bg-fw-primary-container text-fw-text'
+                          : 'bg-fw-surface-2/60 hover:bg-fw-surface-2 text-fw-text-secondary'
                       }`}
                     >
                       {emoteSrc ? (

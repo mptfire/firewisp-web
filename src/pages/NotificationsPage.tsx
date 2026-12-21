@@ -417,7 +417,7 @@ export function NotificationsPage() {
               type="button"
               disabled={loadingOlderNotifications}
               onClick={() => void loadOlderNotifications(pubkey)}
-              className="px-4 py-2 rounded-xl bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-xs font-medium text-fw-text-secondary disabled:opacity-50 inline-flex items-center gap-2 cursor-pointer transition"
+              className="px-4 py-2 rounded-xl bg-fw-surface-2/70 hover:bg-fw-surface-2 text-xs font-medium text-fw-text-secondary disabled:opacity-50 inline-flex items-center gap-2 cursor-pointer transition"
             >
               {loadingOlderNotifications && <Loader2 className="w-3.5 h-3.5 animate-spin text-fw-accent-text" />}
               {loadingOlderNotifications ? 'Loading older…' : 'Load more notifications'}
@@ -622,10 +622,10 @@ export function NotificationsPage() {
                         }}
                         title={isFollowing ? `Unfollow ${name}` : `Follow ${name}`}
                         aria-label={isFollowing ? `Unfollow ${name}` : `Follow ${name}`}
-                        className={`px-2 py-1 rounded-lg border text-[11px] font-medium flex items-center gap-1 transition cursor-pointer disabled:opacity-50 ${
+                        className={`px-2 py-1 rounded-lg text-[11px] font-medium flex items-center gap-1 transition cursor-pointer disabled:opacity-50 ${
                           isFollowing
-                            ? 'bg-fw-surface-2 hover:bg-amber-500/15 border-fw-outline-variant hover:border-amber-500/45 text-fw-text-secondary hover:text-fw-warning-text'
-                            : 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/35 hover:border-emerald-400 text-fw-success-text'
+                            ? 'bg-fw-surface-2/75 hover:bg-amber-500/15 text-fw-text-secondary hover:text-fw-warning-text'
+                            : 'bg-emerald-500/15 hover:bg-emerald-500/25 text-fw-success-text'
                         }`}
                       >
                         {isFollowing ? (
@@ -651,7 +651,7 @@ export function NotificationsPage() {
                     }}
                     title={`Block & mute ${name}`}
                     aria-label={`Block ${name}`}
-                    className="p-1.5 rounded-lg border transition cursor-pointer bg-red-500/10 hover:bg-red-500/25 border-red-500/25 hover:border-red-500/50 text-fw-error-text hover:text-fw-error-text"
+                    className="p-1.5 rounded-lg transition cursor-pointer bg-red-500/10 hover:bg-red-500/25 text-fw-error-text hover:text-fw-error-text"
                   >
                     <Ban className="w-3.5 h-3.5" />
                   </button>
@@ -670,7 +670,7 @@ export function NotificationsPage() {
                 type="button"
                 disabled={loadingOlderNotifications}
                 onClick={() => void loadOlderNotifications(pubkey)}
-                className="px-4 py-2 rounded-xl bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-xs font-medium text-fw-text-secondary hover:text-fw-text disabled:opacity-50 inline-flex items-center gap-2 cursor-pointer transition"
+                className="px-4 py-2 rounded-xl bg-fw-surface-2/70 hover:bg-fw-surface-2 text-xs font-medium text-fw-text-secondary hover:text-fw-text disabled:opacity-50 inline-flex items-center gap-2 cursor-pointer transition"
               >
                 {loadingOlderNotifications && <Loader2 className="w-3.5 h-3.5 animate-spin text-fw-accent-text" />}
                 {loadingOlderNotifications ? 'Loading older…' : 'Load more notifications'}

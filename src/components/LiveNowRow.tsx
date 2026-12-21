@@ -563,10 +563,10 @@ export function LiveNowRow({
           })
         }}
         aria-expanded={spacesOpen}
-        className={`px-2 py-1 rounded-full text-[11px] font-semibold border flex items-center gap-1 shrink-0 transition cursor-pointer ${
+        className={`px-2 py-1 rounded-full text-[11px] font-semibold flex items-center gap-1 shrink-0 transition cursor-pointer ${
           spacesOpen
-            ? 'bg-violet-500/25 border-violet-400 text-violet-200'
-            : 'bg-violet-500/12 hover:bg-violet-500/22 border-violet-500/35 text-violet-300'
+            ? 'bg-violet-500/25 text-violet-200'
+            : 'bg-violet-500/12 hover:bg-violet-500/22 text-violet-300'
         }`}
         title="Toggle live Audio Spaces"
       >
@@ -587,10 +587,10 @@ export function LiveNowRow({
           })
         }}
         aria-expanded={listeningOpen}
-        className={`px-2 py-1 rounded-full text-[11px] font-semibold border flex items-center gap-1 shrink-0 transition cursor-pointer ${
+        className={`px-2 py-1 rounded-full text-[11px] font-semibold flex items-center gap-1 shrink-0 transition cursor-pointer ${
           listeningOpen
-            ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200'
-            : 'bg-emerald-500/12 hover:bg-emerald-500/22 border-emerald-500/35 text-emerald-300'
+            ? 'bg-emerald-500/25 text-emerald-200'
+            : 'bg-emerald-500/12 hover:bg-emerald-500/22 text-emerald-300'
         }`}
         title="Toggle Listening Now (NIP-38 music statuses)"
       >

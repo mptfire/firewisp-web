@@ -272,7 +272,7 @@ function LiveDirectoryCard({
                 key={tag}
                 type="button"
                 onClick={() => onSelectTag(tag)}
-                className="px-2 py-0.5 rounded-md bg-fw-surface-2 hover:bg-fw-primary/20 border border-fw-outline-variant hover:border-fw-primary/50 text-[10px] text-fw-text-secondary hover:text-fw-accent-text transition cursor-pointer"
+                className="px-2 py-0.5 rounded-md bg-fw-surface-2/60 hover:bg-fw-primary/20 text-[10px] text-fw-text-secondary hover:text-fw-accent-text transition cursor-pointer"
               >
                 #{tag}
               </button>
@@ -489,10 +489,10 @@ export function LiveDirectoryPage() {
                 })
               }}
               aria-expanded={spacesOpen}
-              className={`px-2 py-1 rounded-full text-[11px] font-semibold border flex items-center gap-1 shrink-0 transition cursor-pointer ${
+              className={`px-2 py-1 rounded-full text-[11px] font-semibold flex items-center gap-1 shrink-0 transition cursor-pointer ${
                 spacesOpen
-                  ? 'bg-violet-500/25 border-violet-400 text-violet-200'
-                  : 'bg-violet-500/12 hover:bg-violet-500/22 border-violet-500/35 text-violet-300'
+                  ? 'bg-violet-500/25 text-violet-200'
+                  : 'bg-violet-500/12 hover:bg-violet-500/22 text-violet-300'
               }`}
               title="Toggle live Audio Spaces"
             >
@@ -509,10 +509,10 @@ export function LiveDirectoryPage() {
                 })
               }}
               aria-expanded={listeningOpen}
-              className={`px-2 py-1 rounded-full text-[11px] font-semibold border flex items-center gap-1 shrink-0 transition cursor-pointer ${
+              className={`px-2 py-1 rounded-full text-[11px] font-semibold flex items-center gap-1 shrink-0 transition cursor-pointer ${
                 listeningOpen
-                  ? 'bg-emerald-500/25 border-emerald-400 text-emerald-200'
-                  : 'bg-emerald-500/12 hover:bg-emerald-500/22 border-emerald-500/35 text-emerald-300'
+                  ? 'bg-emerald-500/25 text-emerald-200'
+                  : 'bg-emerald-500/12 hover:bg-emerald-500/22 text-emerald-300'
               }`}
               title="Toggle Listening Now (NIP-38 music statuses)"
             >
@@ -528,7 +528,7 @@ export function LiveDirectoryPage() {
               disabled={verifyingLive || allFreshSorted.length === 0}
               title="Check HLS stream manifests to hide offline streams (privacy-safe, opt-in)"
               aria-label="Verify live streams"
-              className="px-2.5 py-1 rounded-xl bg-fw-surface-1 hover:bg-fw-surface-2 disabled:opacity-50 border border-fw-outline-variant text-xs font-semibold text-fw-text flex items-center gap-1.5 transition cursor-pointer disabled:cursor-not-allowed"
+              className="px-2.5 py-1 rounded-xl bg-fw-surface-2/70 hover:bg-fw-surface-2 disabled:opacity-50 text-xs font-semibold text-fw-text flex items-center gap-1.5 transition cursor-pointer disabled:cursor-not-allowed"
             >
               {verifyingLive ? (
                 <Loader2 className="w-3 h-3 animate-spin text-fw-accent-text" />
@@ -542,7 +542,7 @@ export function LiveDirectoryPage() {
               </span>
             </button>
 
-            <div className="flex items-center gap-1 bg-fw-surface-1 border border-fw-outline-variant rounded-xl p-0.5 shrink-0">
+            <div className="flex items-center gap-1 shrink-0">
               <button
                 type="button"
                 onClick={() => setFilterMode('all')}
@@ -616,7 +616,7 @@ export function LiveDirectoryPage() {
               <button
                 type="button"
                 onClick={() => setSelectedTag(null)}
-                className="px-2 py-0.5 rounded-lg bg-fw-primary/20 border border-fw-primary/50 text-fw-accent-text text-[11px] font-medium flex items-center gap-1 shrink-0 cursor-pointer"
+                className="px-2 py-0.5 rounded-lg bg-fw-primary/20 text-fw-accent-text text-[11px] font-medium flex items-center gap-1 shrink-0 cursor-pointer"
               >
                 #{selectedTag}
                 <X className="w-3 h-3" />
@@ -629,7 +629,7 @@ export function LiveDirectoryPage() {
                   key={tag}
                   type="button"
                   onClick={() => setSelectedTag(tag)}
-                  className="px-2 py-0.5 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-[11px] text-fw-text-secondary hover:text-fw-text shrink-0 transition cursor-pointer"
+                  className="px-2 py-0.5 rounded-lg bg-fw-surface-2/60 hover:bg-fw-surface-2 text-[11px] text-fw-text-secondary hover:text-fw-text shrink-0 transition cursor-pointer"
                 >
                   #{tag}
                 </button>
