@@ -31,6 +31,13 @@ if [[ "$ALLOW_DIRTY" -eq 0 ]]; then
   fi
 fi
 
+# Static Nostr protocol hygiene gate (~50 ms, zero network): blocks deploy if notification kinds
+# drift out of buildNotificationsInboxQuery or metadata-only relays leak into inbox queries.
+HYGIENE_PROBE="$HOME/.agents/skills/nostr-protocol-hygiene/scripts/probe-nostr-health.mjs"
+if [[ -f "$HYGIENE_PROBE" ]]; then
+  node "$HYGIENE_PROBE" --web "$REPO_ROOT" --skip-live --strict
+fi
+
 if [[ "$SKIP_BUILD" -eq 0 ]]; then
   (cd "$REPO_ROOT" && npm run build)
 fi
