@@ -43,13 +43,13 @@ import { extractNeventHintsFromBech32 } from '../lib/nostr/threadFallback'
 import { GatedMedia } from './GatedMedia'
 import {
   CUSTOM_REACTION_EMOTES,
+  PEPE_REACTION_EMOTES,
   getBuiltinEmoteByKey,
   resolveReactionEmoteSrc,
   searchCustomEmotes,
 } from '../lib/nostr/customEmotes'
 import {
   NOTE_REACTION_QUICK_EMOJIS,
-  NOTE_REACTION_QUICK_TEXTS,
   searchAllEmotes,
   searchEmotes,
   UNICODE_EMOTES,
@@ -2196,31 +2196,54 @@ export const NoteCard = memo(function NoteCard({
                           )
                         })}
                       </div>
-                      <div className="flex flex-wrap gap-1 border-t border-fw-outline-variant pt-1.5">
-                        {NOTE_REACTION_QUICK_TEXTS.map(({ token, label }) => {
-                          const mine = Boolean(myReactions[token])
+                      <div
+                        role="group"
+                        aria-label="Animated Pepe emotes"
+                        data-testid="standard-pepe-row"
+                        className="grid grid-cols-7 gap-1 border-t border-fw-outline-variant pt-1.5"
+                      >
+                        {PEPE_REACTION_EMOTES.map((em) => {
+                          const mine = Boolean(myReactions[em.key])
+                          const cnt = emojiCounts[em.key] || 0
                           return (
                             <button
-                              key={token}
+                              key={em.id}
                               type="button"
                               onClick={() => {
                                 setReactPickerOpen(false)
-                                void toggleLike(event, token)
+                                void toggleLike(event, em.key, em.publicUrl)
                               }}
-                              className={`px-2 py-1 rounded-lg text-[11px] font-bold border transition cursor-pointer ${
+                              title={`:${em.shortcode}: — ${em.label}`}
+                              aria-label={`React with ${em.label}`}
+                              className={`relative h-9 rounded-lg flex items-center justify-center transition cursor-pointer ${
                                 mine
-                                  ? 'bg-fw-primary-container border-fw-primary text-fw-text'
-                                  : 'bg-fw-surface-0 border-fw-outline-variant text-fw-text-secondary hover:bg-fw-surface-3'
+                                  ? 'bg-fw-primary-container ring-1 ring-fw-primary text-fw-text'
+                                  : 'hover:bg-fw-surface-3 text-fw-text'
                               }`}
                             >
-                              {label}
+                              <img
+                                src={em.smallSrc}
+                                alt={em.label}
+                                loading="lazy"
+                                decoding="async"
+                                className="w-6 h-6 object-contain"
+                              />
+                              {cnt > 0 && (
+                                <span className="absolute bottom-0 right-0.5 rounded bg-fw-surface-0/90 px-0.5 text-[8px] font-mono tabular-nums text-fw-muted">
+                                  {cnt}
+                                </span>
+                              )}
                             </button>
                           )
                         })}
                       </div>
                       <div className="border-t border-fw-outline-variant pt-1.5">
                         <div className="grid grid-cols-7 gap-1">
-                          {UNICODE_EMOTES.slice(0, 42).map((em) => {
+                          {UNICODE_EMOTES.filter(
+                            (em) => em.category === 'smileys' || em.category === 'gestures',
+                          )
+                            .slice(0, 21)
+                            .map((em) => {
                             const mine = Boolean(myReactions[em.unicode])
                             return (
                               <button

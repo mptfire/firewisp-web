@@ -165,5 +165,15 @@ describe('animated Pepe emotes (folded into the FireWisp inventory)', () => {
     const miniSrc = read('src/components/FloatingStreamPlayer.tsx')
     expect(liveSrc).toContain('mergeEmojiMaps(\n        buildBuiltinEmojiMapFromText(msg.content),')
     expect(miniSrc).toContain('mergeEmojiMaps(\n        buildBuiltinEmojiMapFromText(msg.content),')
+
+    // Standard reaction popup & picker expose the 7-Pepe row, drop OMG text row & coin/key clutter
+    const noteCardSrc = read('src/components/NoteCard.tsx')
+    const pickerSrc = read('src/components/emotes/EmotePicker.tsx')
+    expect(noteCardSrc).toContain('data-testid="standard-pepe-row"')
+    expect(noteCardSrc).not.toContain('NOTE_REACTION_QUICK_TEXTS')
+    expect(pickerSrc).toContain('data-testid="picker-pepe-row"')
+    // Media & Feed Replies switchers are flat single-layer toggles (no outer box-in-box border)
+    const layoutSrc = read('src/components/Layout.tsx')
+    expect(layoutSrc).toContain('aria-label="Media previews playback mode"\n                      className="inline-flex items-center gap-1 shrink-0"')
   })
 })

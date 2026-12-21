@@ -9,7 +9,22 @@ import {
   type EmoteCategory,
   type EmoteDef,
 } from '../../lib/emotes/catalog'
-import { getBuiltinEmoteByShortcode } from '../../lib/nostr/customEmotes'
+import { getBuiltinEmoteByShortcode, PEPE_REACTION_EMOTES } from '../../lib/nostr/customEmotes'
+
+const COMPACT_STANDARD_HIDE = new Set([
+  'coin',
+  'key',
+  'lock',
+  'shield',
+  'crown',
+  'chart_up',
+  'satellite',
+  'globe',
+  'link',
+  'pick',
+  'hammer_wrench',
+  'bullseye',
+])
 import { useNostrStore } from '../../lib/store/useNostrStore'
 import { useSettingsStore, type EmotePackDefault } from '../../lib/store/useSettingsStore'
 import { AnchoredPopover } from '../AnchoredPopover'
@@ -165,6 +180,11 @@ export const EmotePicker: React.FC<EmotePickerProps> = ({
     if (effectiveTab === 'recent') {
       return recentEmotes
     }
+    if (effectiveTab === 'bitcoin') {
+      return activePool.filter(
+        (e) => e.category === 'bitcoin' && !COMPACT_STANDARD_HIDE.has(e.shortcode),
+      )
+    }
     return activePool.filter((e) => e.category === effectiveTab)
   }, [effectiveTab, query, recentEmotes, activePool])
 
@@ -318,8 +338,45 @@ export const EmotePicker: React.FC<EmotePickerProps> = ({
             No emojis matching &ldquo;{query.trim()}&rdquo;
           </div>
         ) : (
-          <div className="grid grid-cols-7 gap-1">
-            {visibleEmotes.map((emote) => renderEmoteButton(emote))}
+          <div className="space-y-2">
+            {!isSearching && effectiveTab === 'bitcoin' && (
+              <div
+                role="group"
+                aria-label="Animated Pepe emotes"
+                data-testid="picker-pepe-row"
+                className="grid grid-cols-7 gap-1 pb-2 border-b border-fw-outline-variant"
+              >
+                {PEPE_REACTION_EMOTES.map((pepe) => {
+                  const def = ALL_EMOTES.find(
+                    (e) => e.kind === 'custom' && e.shortcode === pepe.shortcode,
+                  )
+                  if (!def) return null
+                  return (
+                    <button
+                      key={pepe.id}
+                      type="button"
+                      title={`:${pepe.shortcode}: — ${pepe.label}`}
+                      aria-label={`${pepe.label} (:${pepe.shortcode}:)`}
+                      onMouseEnter={() => setHovered(def)}
+                      onFocus={() => setHovered(def)}
+                      onClick={() => onSelect(def)}
+                      className="flex h-9 w-9 items-center justify-center rounded-lg transition-transform hover:scale-105 hover:bg-fw-surface-3 focus:bg-fw-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-fw-primary cursor-pointer"
+                    >
+                      <img
+                        src={pepe.smallSrc}
+                        alt={pepe.label}
+                        loading="lazy"
+                        decoding="async"
+                        className="h-6 w-6 object-contain"
+                      />
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+            <div className="grid grid-cols-7 gap-1">
+              {visibleEmotes.map((emote) => renderEmoteButton(emote))}
+            </div>
           </div>
         )}
       </div>

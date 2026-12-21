@@ -829,30 +829,31 @@ export function Layout({ children }: { children: ReactNode }) {
                     <div
                       role="group"
                       aria-label="Media previews playback mode"
-                      className="inline-flex items-center rounded-lg bg-fw-surface-0 border border-fw-outline-variant p-0.5 gap-0.5 shrink-0"
+                      className="inline-flex items-center gap-1 shrink-0"
                     >
                       <button
                         type="button"
                         aria-pressed={inlineMediaPlayback}
                         onClick={() => setInlineMediaPlayback(true)}
                         title="Play streams, YouTube & music previews inline inside notes"
-                        className={`px-1.5 py-0.5 rounded-md text-[11px] font-semibold border transition cursor-pointer ${
+                        className={`px-1.5 py-0.5 rounded text-[11px] font-semibold transition cursor-pointer ${
                           inlineMediaPlayback
-                            ? 'bg-fw-primary-container border-fw-primary/50 text-fw-accent-text'
-                            : 'border-transparent text-fw-muted hover:text-fw-text-secondary'
+                            ? 'bg-fw-primary/15 text-fw-accent-text'
+                            : 'text-fw-muted hover:text-fw-text-secondary'
                         }`}
                       >
                         Inline
                       </button>
+                      <span aria-hidden="true" className="text-fw-outline-variant text-[10px] select-none">/</span>
                       <button
                         type="button"
                         aria-pressed={!inlineMediaPlayback}
                         onClick={() => setInlineMediaPlayback(false)}
                         title="Privacy mode: blocks passive YouTube/Google & Apple iTunes requests until you open links"
-                        className={`px-1.5 py-0.5 rounded-md text-[11px] font-semibold border transition cursor-pointer inline-flex items-center gap-0.5 ${
+                        className={`px-1.5 py-0.5 rounded text-[11px] font-semibold transition cursor-pointer inline-flex items-center gap-0.5 ${
                           !inlineMediaPlayback
-                            ? 'bg-emerald-600/20 border-emerald-500/45 text-fw-success-text'
-                            : 'border-transparent text-fw-muted hover:text-fw-text-secondary'
+                            ? 'bg-emerald-500/15 text-fw-success-text'
+                            : 'text-fw-muted hover:text-fw-text-secondary'
                         }`}
                       >
                         <ShieldCheck className="w-2.5 h-2.5 shrink-0" />
@@ -868,34 +869,35 @@ export function Layout({ children }: { children: ReactNode }) {
                       <MessageSquare className="w-3 h-3 text-fw-accent-text shrink-0" />
                       <span className="truncate">Feed Replies</span>
                     </span>
-                    <div className="inline-flex items-center gap-1 shrink-0">
+                    <div className="inline-flex items-center gap-1.5 shrink-0">
                       <div
                         role="group"
                         aria-label="Feed replies display mode"
-                        className="inline-flex items-center rounded-lg bg-fw-surface-0 border border-fw-outline-variant p-0.5 gap-0.5 shrink-0"
+                        className="inline-flex items-center gap-0.5 shrink-0"
                       >
                         <button
                           type="button"
                           aria-pressed={showRepliesInFollows}
                           onClick={() => setShowRepliesInFollows(true)}
                           title="Show replies in your feed"
-                          className={`px-1 py-0.5 rounded-md text-[10px] font-semibold border transition cursor-pointer ${
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-semibold transition cursor-pointer ${
                             showRepliesInFollows
-                              ? 'bg-emerald-600/20 border-emerald-500/45 text-fw-success-text'
-                              : 'border-transparent text-fw-muted hover:text-fw-text-secondary'
+                              ? 'bg-emerald-500/15 text-fw-success-text'
+                              : 'text-fw-muted hover:text-fw-text-secondary'
                           }`}
                         >
                           On
                         </button>
+                        <span aria-hidden="true" className="text-fw-outline-variant text-[10px] select-none">/</span>
                         <button
                           type="button"
                           aria-pressed={!showRepliesInFollows}
                           onClick={() => setShowRepliesInFollows(false)}
                           title="Hide replies in your feed"
-                          className={`px-1 py-0.5 rounded-md text-[10px] font-semibold border transition cursor-pointer ${
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-semibold transition cursor-pointer ${
                             !showRepliesInFollows
-                              ? 'bg-fw-surface-3 border-fw-outline text-fw-text'
-                              : 'border-transparent text-fw-muted hover:text-fw-text-secondary'
+                              ? 'bg-fw-surface-3 text-fw-text'
+                              : 'text-fw-muted hover:text-fw-text-secondary'
                           }`}
                         >
                           Off
