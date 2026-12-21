@@ -1636,7 +1636,7 @@ export function ProfilePage() {
           onClick={() => void loadProfileData(true)}
           disabled={loading || refreshing}
           title="Refresh profile and latest notes"
-          className="px-2.5 py-1.5 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-xs text-fw-text-secondary hover:text-fw-text flex items-center gap-1.5 shrink-0 transition cursor-pointer disabled:opacity-50"
+          className="px-2.5 py-1.5 rounded-lg bg-fw-surface-1/70 hover:bg-fw-surface-2 text-xs text-fw-text-secondary hover:text-fw-text flex items-center gap-1.5 shrink-0 transition cursor-pointer disabled:opacity-50"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin text-fw-accent-text' : ''}`} />
           <span className="hidden sm:inline">{refreshing ? 'Refreshing…' : 'Refresh'}</span>
@@ -1703,7 +1703,7 @@ export function ProfilePage() {
             {myPubkey && (
               <Link
                 to="/wot"
-                className="px-2.5 py-1.5 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant hover:border-emerald-500/50 text-xs font-semibold text-fw-success-text inline-flex items-center gap-1 transition"
+                className="px-2.5 py-1.5 rounded-lg bg-fw-surface-2/75 hover:bg-fw-surface-3 text-xs font-semibold text-fw-success-text inline-flex items-center gap-1 transition"
                 title="Open Web of Trust Social Graph"
                 aria-label="Open Web of Trust"
               >
@@ -1714,7 +1714,7 @@ export function ProfilePage() {
             <button
               type="button"
               onClick={() => setQrOpen(true)}
-              className="p-1.5 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-2 border border-fw-outline-variant hover:border-fw-primary text-fw-text-secondary hover:text-fw-text cursor-pointer transition"
+              className="p-1.5 rounded-lg bg-fw-surface-2/75 hover:bg-fw-surface-3 text-fw-text-secondary hover:text-fw-text cursor-pointer transition"
               title="Share profile QR & links"
               aria-label={`Share ${displayName} QR code`}
             >
@@ -1723,7 +1723,7 @@ export function ProfilePage() {
             {profile?.lud16 && (
               <button
                 onClick={() => setZapOpen(true)}
-                className="p-1.5 rounded-lg bg-fw-surface-2 border border-fw-outline-variant hover:border-fw-zap text-fw-zap-text cursor-pointer"
+                className="p-1.5 rounded-lg bg-fw-surface-2/75 hover:bg-fw-surface-3 text-fw-zap-text cursor-pointer transition"
                 title={`Zap ${profile.lud16}`}
                 aria-label={`Zap ${displayName}`}
               >
@@ -1734,7 +1734,7 @@ export function ProfilePage() {
               <button
                 type="button"
                 onClick={() => setScrupleQrOpen(true)}
-                className="px-2 py-1.5 rounded-lg bg-fw-surface-2 border border-fw-outline-variant hover:border-fw-primary text-fw-accent-text text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition"
+                className="px-2 py-1.5 rounded-lg bg-fw-surface-2/75 hover:bg-fw-surface-3 text-fw-accent-text text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition"
                 title={`Scruple QR (${profileScrupleAddress})`}
                 aria-label={`Show Scruple QR for ${displayName}`}
               >
@@ -1745,7 +1745,7 @@ export function ProfilePage() {
             {!isMe && signer?.canEncrypt && (
               <Link
                 to={`/chat/${hexPubkey}`}
-                className="p-1.5 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-2 border border-fw-outline-variant hover:border-fw-primary text-fw-text-secondary hover:text-fw-text transition"
+                className="p-1.5 rounded-lg bg-fw-surface-2/75 hover:bg-fw-surface-3 text-fw-text-secondary hover:text-fw-text transition"
                 title={`Chat with ${displayName}`}
                 aria-label={`Chat with ${displayName}`}
               >
@@ -1756,7 +1756,7 @@ export function ProfilePage() {
               <button
                 type="button"
                 onClick={() => setEditOpen(true)}
-                className="px-3 py-1.5 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-2 border border-fw-outline-variant hover:border-fw-primary text-xs font-semibold text-fw-text flex items-center gap-1.5 transition cursor-pointer"
+                className="px-3 py-1.5 rounded-lg bg-fw-surface-2/75 hover:bg-fw-surface-3 text-xs font-semibold text-fw-text flex items-center gap-1.5 transition cursor-pointer"
               >
                 <Pencil className="w-3.5 h-3.5 text-fw-accent-text" />
                 <span>Edit Profile</span>
@@ -1768,10 +1768,10 @@ export function ProfilePage() {
                   onClick={() => void toggleFollow(hexPubkey)}
                   title={isFollowing ? `Unfollow ${displayName}` : `Follow ${displayName}`}
                   aria-label={isFollowing ? `Unfollow ${displayName}` : `Follow ${displayName}`}
-                  className={`px-3 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
                     isFollowing
-                      ? 'bg-fw-surface-2 hover:bg-amber-500/15 border-fw-outline-variant hover:border-amber-500/45 text-fw-text-secondary hover:text-fw-warning-text'
-                      : 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/35 hover:border-emerald-400 text-fw-success-text'
+                      ? 'bg-fw-surface-2/75 hover:bg-amber-500/15 text-fw-text-secondary hover:text-fw-warning-text'
+                      : 'bg-emerald-500/15 hover:bg-emerald-500/25 text-fw-success-text'
                   }`}
                 >
                   {isFollowing ? (
@@ -1794,10 +1794,10 @@ export function ProfilePage() {
                       ? unblockPubkey(hexPubkey, displayName)
                       : blockPubkey(hexPubkey, displayName))
                   }
-                  className={`p-1.5 rounded-lg border transition cursor-pointer ${
+                  className={`p-1.5 rounded-lg transition cursor-pointer ${
                     isMuted
-                      ? 'bg-red-600/30 border-red-500/60 text-red-200 hover:bg-red-600/40'
-                      : 'bg-red-500/10 border-red-500/25 text-fw-error-text hover:bg-red-500/25 hover:border-red-500/50 hover:text-fw-error-text'
+                      ? 'bg-red-600/30 text-red-200 hover:bg-red-600/40'
+                      : 'bg-red-500/10 text-fw-error-text hover:bg-red-500/25'
                   }`}
                   title={isMuted ? `Unblock ${displayName}` : `Block & mute ${displayName}`}
                   aria-label={isMuted ? `Unblock ${displayName}` : `Block ${displayName}`}
@@ -1817,7 +1817,7 @@ export function ProfilePage() {
             <span className="text-sm text-fw-muted">@{profile?.name}</span>
           )}
           {displayedFollowsMe && (
-            <span className="px-1.5 py-0.5 rounded-md bg-fw-surface-2 border border-fw-outline-variant text-[10px] font-medium text-fw-text-secondary">
+            <span className="px-1.5 py-0.5 rounded-md bg-fw-surface-2/80 text-[10px] font-medium text-fw-text-secondary">
               Follows you
             </span>
           )}
@@ -1885,19 +1885,19 @@ export function ProfilePage() {
                         href={music.url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-fw-surface-1 border border-fw-outline-variant text-fw-accent-text hover:underline max-w-full truncate"
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-fw-surface-2/60 text-fw-accent-text hover:underline max-w-full truncate"
                       >
                         <Music className="w-3.5 h-3.5 shrink-0" />
                         <span className="truncate">{music.content}</span>
                       </a>
                     ) : (
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-fw-surface-1 border border-fw-outline-variant text-fw-accent-text max-w-full truncate">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-fw-surface-2/60 text-fw-accent-text max-w-full truncate">
                         <Music className="w-3.5 h-3.5 shrink-0" />
                         <span className="truncate">{music.content}</span>
                       </span>
                     ))}
                   {general && (
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-fw-surface-1 border border-fw-outline-variant text-fw-text-secondary max-w-full">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-fw-surface-2/60 text-fw-text-secondary max-w-full">
                       <MessageCircle className="w-3.5 h-3.5 shrink-0 text-fw-success-text" />
                       <span className="truncate">{general.content}</span>
                       {canEditStatus && (
@@ -1925,7 +1925,7 @@ export function ProfilePage() {
                         setStatusEditorOpen((o) => !o)
                       }}
                       aria-expanded={statusEditorOpen}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-fw-muted hover:text-fw-text transition cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-fw-surface-2/60 hover:bg-fw-surface-2 text-fw-muted hover:text-fw-text transition cursor-pointer"
                     >
                       <MessageCircle className="w-3.5 h-3.5 text-fw-accent-text shrink-0" />
                       <span>Set status…</span>

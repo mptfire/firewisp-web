@@ -276,7 +276,7 @@ export function NotificationsPage() {
         <div className="flex items-center gap-2">
           <h1 className="font-bold text-base">Notifications</h1>
           {unreadCount > 0 && (
-            <span className="px-1.5 py-0.5 rounded-md border bg-emerald-500/20 border-emerald-500/45 text-fw-success-text text-[10px] font-bold tabular-nums leading-none">
+            <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/20 text-fw-success-text text-[10px] font-bold tabular-nums leading-none">
               {unreadCount} unread
             </span>
           )}
@@ -285,7 +285,7 @@ export function NotificationsPage() {
           <div
             role="group"
             aria-label="Activity timeframe"
-            className="inline-flex rounded-lg border border-fw-outline-variant overflow-hidden text-[10px] font-semibold"
+            className="inline-flex items-center gap-0.5 text-[10px] font-semibold"
           >
             {NOTIFICATION_TIMEFRAMES.map((tf) => (
               <button
@@ -294,10 +294,10 @@ export function NotificationsPage() {
                 aria-pressed={activityTimeframe === tf.key}
                 onClick={() => setActivityTimeframe(tf.key)}
                 data-testid={`notif-timeframe-${tf.key}`}
-                className={`px-2 py-1 transition cursor-pointer ${
+                className={`px-2 py-1 rounded-md transition cursor-pointer ${
                   activityTimeframe === tf.key
                     ? 'bg-fw-primary text-fw-on-primary'
-                    : 'bg-fw-surface-1 text-fw-muted hover:text-fw-text hover:bg-fw-surface-2'
+                    : 'text-fw-muted hover:text-fw-text hover:bg-fw-surface-2'
                 }`}
               >
                 {tf.label}
@@ -309,10 +309,10 @@ export function NotificationsPage() {
             aria-pressed={wotFilterNotifications}
             onClick={() => setWotFilterNotifications(!wotFilterNotifications)}
             title="Show only notifications from accounts inside your Web of Trust"
-            className={`px-2.5 py-1 rounded-lg border text-[11px] font-medium flex items-center gap-1 transition cursor-pointer ${
+            className={`px-2.5 py-1 rounded-lg text-[11px] font-medium flex items-center gap-1 transition cursor-pointer ${
               wotFilterNotifications
-                ? 'bg-emerald-500/20 border-emerald-500/45 text-fw-success-text'
-                : 'bg-fw-surface-1 hover:bg-fw-surface-2 border-fw-outline-variant text-fw-muted hover:text-fw-text'
+                ? 'bg-emerald-500/20 text-fw-success-text'
+                : 'text-fw-muted hover:bg-fw-surface-2 hover:text-fw-text'
             }`}
           >
             <ShieldCheck className="w-3.5 h-3.5" />
@@ -325,7 +325,7 @@ export function NotificationsPage() {
             <button
               type="button"
               onClick={() => markNotificationsRead(pubkey, latestNotifCreatedAt)}
-              className="px-2.5 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-[11px] font-medium text-fw-text-secondary hover:text-fw-text flex items-center gap-1.5 transition cursor-pointer"
+              className="px-2.5 py-1 rounded-lg bg-fw-surface-1/70 hover:bg-fw-surface-2 text-[11px] font-medium text-fw-text-secondary hover:text-fw-text flex items-center gap-1.5 transition cursor-pointer"
             >
               <CheckCheck className="w-3.5 h-3.5 text-fw-success-text" />
               Mark all read
@@ -359,12 +359,12 @@ export function NotificationsPage() {
                   data-testid={`notif-metric-${spec.key}`}
                   onClick={() => toggleChartType(spec.key)}
                   title={`${spec.label} (${value}) — click to ${active ? 'remove from' : 'add to'} the filter`}
-                  className={`w-full inline-flex flex-col items-center justify-center gap-0.5 px-1 py-1.5 rounded-lg border transition cursor-pointer ${
-                    active ? '' : 'border-fw-outline-variant bg-fw-surface-1 hover:bg-fw-surface-2'
+                  className={`w-full inline-flex flex-col items-center justify-center gap-0.5 px-1 py-1.5 rounded-lg transition cursor-pointer ${
+                    active ? '' : 'hover:bg-fw-surface-2'
                   }`}
                   style={
                     active
-                      ? { borderColor: accent, backgroundColor: `${accent}24` }
+                      ? { backgroundColor: `${accent}24` }
                       : undefined
                   }
                 >

@@ -1486,7 +1486,7 @@ export function SearchPage() {
           <div
             role="group"
             aria-label="Search result filter"
-            className="inline-flex items-center rounded-lg bg-fw-surface-0 border border-fw-outline-variant p-0.5 gap-0.5 text-[11px] font-medium"
+            className="inline-flex flex-wrap items-center gap-1 text-[11px] font-medium"
           >
             {(
               [
@@ -1505,8 +1505,8 @@ export function SearchPage() {
                 onClick={() => setSearchScope(id)}
                 className={`px-2.5 py-1 rounded-md transition cursor-pointer ${
                   searchScope === id
-                    ? 'bg-fw-primary/20 text-fw-accent-text border border-fw-primary/40'
-                    : 'text-fw-muted hover:text-fw-text border border-transparent'
+                    ? 'bg-fw-primary/20 text-fw-accent-text'
+                    : 'text-fw-muted hover:bg-fw-surface-2 hover:text-fw-text'
                 }`}
               >
                 {label}
@@ -1520,7 +1520,7 @@ export function SearchPage() {
                 <div
                   role="group"
                   aria-label="Sort notes"
-                  className="inline-flex items-center rounded-lg bg-fw-surface-0 border border-fw-outline-variant p-0.5 gap-0.5 text-[11px] font-medium"
+                  className="inline-flex items-center gap-0.5 text-[11px] font-medium"
                 >
                   {(
                     [
@@ -1535,8 +1535,8 @@ export function SearchPage() {
                       onClick={() => setSortMode(mode)}
                       className={`px-2 py-0.5 rounded-md transition cursor-pointer ${
                         sortMode === mode
-                          ? 'bg-fw-primary/20 text-fw-accent-text border border-fw-primary/40'
-                          : 'text-fw-muted hover:text-fw-text border border-transparent'
+                          ? 'bg-fw-primary/20 text-fw-accent-text'
+                          : 'text-fw-muted hover:bg-fw-surface-2 hover:text-fw-text'
                       }`}
                     >
                       {label}
@@ -1548,10 +1548,10 @@ export function SearchPage() {
                   type="button"
                   aria-expanded={filtersOpen}
                   onClick={() => setFiltersOpen((v) => !v)}
-                  className={`px-2.5 py-1 rounded-lg border text-[11px] font-medium inline-flex items-center gap-1 transition cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-medium inline-flex items-center gap-1 transition cursor-pointer ${
                     filtersOpen || activeFilterCount > 0
-                      ? 'bg-fw-primary/15 border-fw-primary/40 text-fw-accent-text'
-                      : 'bg-fw-surface-1 hover:bg-fw-surface-2 border-fw-outline-variant text-fw-muted hover:text-fw-text'
+                      ? 'bg-fw-primary/15 text-fw-accent-text'
+                      : 'text-fw-muted hover:bg-fw-surface-2 hover:text-fw-text'
                   }`}
                 >
                   <SlidersHorizontal className="w-3 h-3" />
@@ -1564,10 +1564,10 @@ export function SearchPage() {
                     aria-pressed={wotFilterSearch}
                     onClick={() => setWotFilterSearch(!wotFilterSearch)}
                     title="Restrict search results to your Web of Trust"
-                    className={`px-2.5 py-1 rounded-lg border text-[11px] font-medium inline-flex items-center gap-1 transition cursor-pointer ${
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-medium inline-flex items-center gap-1 transition cursor-pointer ${
                       wotFilterSearch
-                        ? 'bg-emerald-500/20 border-emerald-500/45 text-fw-success-text'
-                        : 'bg-fw-surface-1 hover:bg-fw-surface-2 border-fw-outline-variant text-fw-muted hover:text-fw-text'
+                        ? 'bg-emerald-500/20 text-fw-success-text'
+                        : 'text-fw-muted hover:bg-fw-surface-2 hover:text-fw-text'
                     }`}
                   >
                     <ShieldCheck className="w-3.5 h-3.5" />
@@ -1729,7 +1729,7 @@ export function SearchPage() {
             {history.map((item) => (
               <div
                 key={item}
-                className="inline-flex items-center rounded-lg bg-fw-surface-1 border border-fw-outline-variant text-xs text-fw-text-secondary"
+                className="inline-flex items-center rounded-lg bg-fw-surface-2/60 hover:bg-fw-surface-2 text-xs text-fw-text-secondary transition"
               >
                 <button
                   type="button"

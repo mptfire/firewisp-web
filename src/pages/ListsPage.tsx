@@ -187,7 +187,7 @@ export function ListsPage() {
             type="button"
             disabled={loading}
             onClick={() => void fetchOwnLists(pubkey)}
-            className="px-2.5 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-[11px] font-medium text-fw-text-secondary hover:text-fw-text flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className="px-2.5 py-1 rounded-lg bg-fw-surface-1/70 hover:bg-fw-surface-2 text-[11px] font-medium text-fw-text-secondary hover:text-fw-text flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition"
           >
             {loading ? (
               <Loader2 className="w-3 h-3 animate-spin text-fw-verified-text" />
@@ -298,7 +298,7 @@ export function ListsPage() {
                 <strong className="text-fw-verified-text">+</strong> on any post or notification.
               </div>
             ) : (
-              <div className="space-y-2">
+              <div className="divide-y divide-fw-outline-variant/70 border-t border-fw-outline-variant/70">
                 {sortedPeopleLists.map((list) => {
                   const count = list.members.length
                   const previewMembers = list.members.slice(0, 5)
@@ -306,7 +306,7 @@ export function ListsPage() {
                   return (
                     <div
                       key={list.dTag}
-                      className="p-3.5 rounded-2xl bg-fw-surface-1 border border-fw-outline-variant hover:border-purple-500/40 transition flex items-center justify-between gap-3"
+                      className="py-3 px-1 hover:bg-fw-surface-1/40 transition flex items-center justify-between gap-3"
                     >
                       <Link
                         to={`/lists/${encodeURIComponent(list.dTag)}`}
@@ -317,13 +317,13 @@ export function ListsPage() {
                             {list.name}
                           </span>
                           {list.isPrivate && (
-                            <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-semibold text-fw-success-text flex items-center gap-1 shrink-0">
+                            <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-[10px] font-semibold text-fw-success-text flex items-center gap-1 shrink-0">
                               <Lock className="w-2.5 h-2.5" />
                               Private
                             </span>
                           )}
                           {list.isLocked && (
-                            <span className="px-1.5 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/35 text-[10px] font-semibold text-fw-warning-text shrink-0">
+                            <span className="px-1.5 py-0.5 rounded-md bg-amber-500/15 text-[10px] font-semibold text-fw-warning-text shrink-0">
                               Locked
                             </span>
                           )}
@@ -383,7 +383,7 @@ export function ListsPage() {
                                 window.scrollTo({ top: 0, behavior: 'smooth' })
                               }}
                               title={`Open ${list.name} as Feed`}
-                              className="px-2 py-1 rounded-lg bg-purple-500/15 hover:bg-purple-500/25 border border-purple-500/35 text-[11px] font-semibold text-fw-verified-text flex items-center gap-1 transition cursor-pointer"
+                              className="px-2 py-1 rounded-lg bg-purple-500/15 hover:bg-purple-500/25 text-[11px] font-semibold text-fw-verified-text flex items-center gap-1 transition cursor-pointer"
                             >
                               <Rss className="w-3 h-3" />
                               <span className="hidden sm:inline">Feed</span>
@@ -410,15 +410,15 @@ export function ListsPage() {
                                   ? 'Included in feed dropdown — click to hide'
                                   : 'Hidden from feed dropdown — click to include'
                               }
-                              className={`px-2 py-1 rounded-lg border text-[11px] font-medium flex items-center gap-1 transition cursor-pointer ${
+                              className={`px-2 py-1 rounded-lg text-[11px] font-medium flex items-center gap-1 transition cursor-pointer ${
                                 isListShownInFeedDropdown(
                                   makeListFeedKey(list.dTag),
                                   list.dTag,
                                   list.name,
                                   feedDropdownListOverrides,
                                 )
-                                  ? 'bg-emerald-500/15 border-emerald-500/35 text-fw-success-text'
-                                  : 'bg-fw-surface-0 border-fw-outline-variant text-fw-muted hover:text-fw-text-secondary'
+                                  ? 'bg-emerald-500/15 text-fw-success-text'
+                                  : 'text-fw-muted hover:bg-fw-surface-2 hover:text-fw-text-secondary'
                               }`}
                             >
                               {isListShownInFeedDropdown(
@@ -446,10 +446,10 @@ export function ListsPage() {
                                   ? `Unpin ${list.name} from Feed tabs`
                                   : `Pin ${list.name} to Feed tabs`
                               }
-                              className={`p-1.5 rounded-lg border transition cursor-pointer ${
+                              className={`p-1.5 rounded-lg transition cursor-pointer ${
                                 pinnedListTabs.includes(list.dTag)
-                                  ? 'bg-purple-500/20 border-purple-400/50 text-fw-verified-text'
-                                  : 'border-transparent text-fw-muted hover:text-fw-text hover:bg-fw-surface-3'
+                                  ? 'bg-purple-500/20 text-fw-verified-text'
+                                  : 'text-fw-muted hover:text-fw-text hover:bg-fw-surface-3'
                               }`}
                             >
                               <Pin className="w-3.5 h-3.5" />
@@ -496,7 +496,7 @@ export function ListsPage() {
                 No {currentMeta.label.toLowerCase()} sets yet. Create one above!
               </div>
             ) : (
-              <div className="space-y-2">
+              <div className="divide-y divide-fw-outline-variant/70 border-t border-fw-outline-variant/70">
                 {activeSetItems.map((setObj) => {
                   const feedKey =
                     setObj.kind === KIND_INTEREST_SET
@@ -523,7 +523,7 @@ export function ListsPage() {
                   return (
                     <div
                       key={`${setObj.kind}:${setObj.dTag}`}
-                      className="p-3.5 rounded-2xl bg-fw-surface-1 border border-fw-outline-variant hover:border-purple-500/40 transition flex items-center justify-between gap-3"
+                      className="py-3 px-1 hover:bg-fw-surface-1/40 transition flex items-center justify-between gap-3"
                     >
                       <Link to={detailPath} className="min-w-0 flex-1 space-y-1.5">
                         <div className="flex items-center gap-2 min-w-0">
@@ -531,13 +531,13 @@ export function ListsPage() {
                             {setObj.name}
                           </span>
                           {setObj.isPrivate && (
-                            <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-semibold text-fw-success-text flex items-center gap-1 shrink-0">
+                            <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-[10px] font-semibold text-fw-success-text flex items-center gap-1 shrink-0">
                               <Lock className="w-2.5 h-2.5" />
                               Private
                             </span>
                           )}
                           {setObj.isLocked && (
-                            <span className="px-1.5 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/35 text-[10px] font-semibold text-fw-warning-text shrink-0">
+                            <span className="px-1.5 py-0.5 rounded-md bg-amber-500/15 text-[10px] font-semibold text-fw-warning-text shrink-0">
                               Locked
                             </span>
                           )}
@@ -550,7 +550,7 @@ export function ListsPage() {
                             setObj.items.slice(0, 4).map((tag) => (
                               <span
                                 key={tag}
-                                className="px-1.5 py-0.5 rounded bg-fw-primary/10 border border-fw-primary/25 text-[10px] text-fw-accent-text"
+                                className="px-1.5 py-0.5 rounded bg-fw-primary/10 text-[10px] text-fw-accent-text"
                               >
                                 #{tag}
                               </span>
@@ -559,7 +559,7 @@ export function ListsPage() {
                             setObj.items.slice(0, 3).map((url) => (
                               <span
                                 key={url}
-                                className="px-1.5 py-0.5 rounded bg-cyan-500/10 border border-cyan-500/25 text-[10px] font-mono text-cyan-300"
+                                className="px-1.5 py-0.5 rounded bg-cyan-500/10 text-[10px] font-mono text-cyan-300"
                               >
                                 {url.replace(/^wss:\/\//i, '')}
                               </span>
@@ -600,7 +600,7 @@ export function ListsPage() {
                                     window.scrollTo({ top: 0, behavior: 'smooth' })
                                   }}
                                   title={`Open ${setObj.name} as Feed`}
-                                  className="px-2 py-1 rounded-lg bg-purple-500/15 hover:bg-purple-500/25 border border-purple-500/35 text-[11px] font-semibold text-fw-verified-text flex items-center gap-1 transition cursor-pointer"
+                                  className="px-2 py-1 rounded-lg bg-purple-500/15 hover:bg-purple-500/25 text-[11px] font-semibold text-fw-verified-text flex items-center gap-1 transition cursor-pointer"
                                 >
                                   <Rss className="w-3 h-3" />
                                   <span className="hidden sm:inline">Feed</span>
@@ -626,15 +626,15 @@ export function ListsPage() {
                                       ? 'Included in feed dropdown — click to hide'
                                       : 'Hidden from feed dropdown — click to include'
                                   }
-                                  className={`px-2 py-1 rounded-lg border text-[11px] font-medium flex items-center gap-1 transition cursor-pointer ${
+                                  className={`px-2 py-1 rounded-lg text-[11px] font-medium flex items-center gap-1 transition cursor-pointer ${
                                     isListShownInFeedDropdown(
                                       feedKey,
                                       setObj.dTag,
                                       setObj.name,
                                       feedDropdownListOverrides,
                                     )
-                                      ? 'bg-emerald-500/15 border-emerald-500/35 text-fw-success-text'
-                                      : 'bg-fw-surface-0 border-fw-outline-variant text-fw-muted hover:text-fw-text-secondary'
+                                      ? 'bg-emerald-500/15 text-fw-success-text'
+                                      : 'text-fw-muted hover:bg-fw-surface-2 hover:text-fw-text-secondary'
                                   }`}
                                 >
                                   {isListShownInFeedDropdown(
@@ -655,10 +655,10 @@ export function ListsPage() {
                                   title={
                                     isPinned ? 'Unpin from Feed tabs' : 'Pin to Feed tabs'
                                   }
-                                  className={`p-1.5 rounded-lg border transition cursor-pointer ${
+                                  className={`p-1.5 rounded-lg transition cursor-pointer ${
                                     isPinned
-                                      ? 'bg-purple-500/20 border-purple-400/50 text-fw-verified-text'
-                                      : 'border-transparent text-fw-muted hover:text-fw-text hover:bg-fw-surface-3'
+                                      ? 'bg-purple-500/20 text-fw-verified-text'
+                                      : 'text-fw-muted hover:text-fw-text hover:bg-fw-surface-3'
                                   }`}
                                 >
                                   <Pin className="w-3.5 h-3.5" />

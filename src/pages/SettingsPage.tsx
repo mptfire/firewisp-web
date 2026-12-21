@@ -656,7 +656,7 @@ export function SettingsPage() {
         {pubkey && (
           <Link
             to="/lists"
-            className="px-3 py-1.5 rounded-xl bg-purple-500/15 hover:bg-purple-500/25 border border-purple-500/35 text-xs font-semibold text-fw-verified-text flex items-center gap-1.5 shrink-0 transition"
+            className="px-3 py-1.5 rounded-xl bg-purple-500/15 hover:bg-purple-500/25 text-xs font-semibold text-fw-verified-text flex items-center gap-1.5 shrink-0 transition"
           >
             <List className="w-3.5 h-3.5" />
             Lists
@@ -685,10 +685,10 @@ export function SettingsPage() {
                   setOpenGroups((prev) => (prev[nextGroup] ? prev : { ...prev, [nextGroup]: true }))
                 }
               }}
-              className={`px-2.5 py-1 rounded-full border text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer ${
+              className={`px-2.5 py-1 rounded-full text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer ${
                 active
-                  ? 'bg-fw-primary-container border-fw-primary text-fw-text'
-                  : 'bg-fw-surface-1 border-fw-outline-variant text-fw-text-secondary hover:bg-fw-surface-2 hover:text-fw-text'
+                  ? 'bg-fw-primary-container text-fw-text'
+                  : 'text-fw-text-secondary hover:bg-fw-surface-2 hover:text-fw-text'
               }`}
             >
               {pill.dotClass && (

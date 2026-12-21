@@ -305,9 +305,9 @@ export function ProfileSidebar({ pubkey: rawPubkey }: ProfileSidebarProps) {
   )
 
   return (
-    <div className="space-y-3.5">
+    <div className="space-y-4">
       {/* 1. Search User's Posts */}
-      <section className="rounded-2xl bg-fw-surface-1 border border-fw-outline-variant p-3.5 space-y-2.5">
+      <section className="space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-fw-muted flex items-center gap-1.5">
             <Search className="w-3.5 h-3.5 text-fw-accent-text" />
@@ -353,7 +353,7 @@ export function ProfileSidebar({ pubkey: rawPubkey }: ProfileSidebarProps) {
               type="button"
               disabled={relaySearchBusy}
               onClick={() => void handleRelaySearch()}
-              className="w-full py-1.5 px-2.5 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-2 border border-fw-outline-variant text-[11px] font-medium text-fw-text-secondary flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-50"
+              className="w-full py-1.5 px-2.5 rounded-lg bg-fw-surface-2/70 hover:bg-fw-surface-2 text-[11px] font-medium text-fw-text-secondary flex items-center justify-center gap-1.5 transition cursor-pointer disabled:opacity-50"
             >
               {relaySearchBusy ? (
                 <Loader2 className="w-3 h-3 animate-spin text-fw-accent-text" />
@@ -364,14 +364,14 @@ export function ProfileSidebar({ pubkey: rawPubkey }: ProfileSidebarProps) {
             </button>
 
             {quickSearchPreview.length > 0 ? (
-              <div className="space-y-1.5">
+              <div className="divide-y divide-fw-outline-variant/60">
                 {quickSearchPreview.map((ev) => {
                   const snippet = stripPreviewText(ev.content) || '[Media post]'
                   return (
                     <Link
                       key={ev.id}
                       to={`/e/${ev.id}`}
-                      className="block p-2 rounded-xl bg-fw-surface-2/75 hover:bg-fw-surface-2 border border-fw-outline-variant hover:border-fw-primary/40 transition"
+                      className="block py-2 px-1 hover:bg-fw-surface-2/40 transition"
                     >
                       <p className="text-xs text-fw-text line-clamp-2 break-words">{snippet}</p>
                       <span className="text-[10px] text-fw-muted mt-1 block">
@@ -389,7 +389,7 @@ export function ProfileSidebar({ pubkey: rawPubkey }: ProfileSidebarProps) {
       </section>
 
       {/* 2. Recently Popular Posts */}
-      <section className="rounded-2xl bg-fw-surface-1 border border-fw-outline-variant p-3.5 space-y-2.5">
+      <section className="pt-3.5 border-t border-fw-outline-variant space-y-2">
         <div className="flex items-center justify-between gap-2">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-fw-muted flex items-center gap-1.5">
             <Flame className="w-3.5 h-3.5 text-fw-accent-text" />
@@ -405,14 +405,14 @@ export function ProfileSidebar({ pubkey: rawPubkey }: ProfileSidebarProps) {
             No engaged posts in the loaded window yet.
           </p>
         ) : (
-          <div className="space-y-2">
+          <div className="divide-y divide-fw-outline-variant/60">
             {popularPosts.map(({ event, zapSats, likes, reposts, replies }) => {
               const snippet = stripPreviewText(event.content) || '[Media / Attachment]'
               return (
                 <Link
                   key={event.id}
                   to={`/e/${event.id}`}
-                  className="block p-2.5 rounded-xl bg-fw-surface-2/75 hover:bg-fw-surface-2 border border-fw-outline-variant hover:border-fw-primary/40 transition group"
+                  className="block py-2.5 px-1 hover:bg-fw-surface-2/40 transition group"
                 >
                   <p className="text-xs text-fw-text group-hover:text-fw-text line-clamp-3 break-words leading-relaxed">
                     {snippet}
@@ -454,13 +454,13 @@ export function ProfileSidebar({ pubkey: rawPubkey }: ProfileSidebarProps) {
       </section>
 
       {/* 3. Recent Zaps Sent / Received */}
-      <section className="rounded-2xl bg-fw-surface-1 border border-fw-outline-variant p-3.5 space-y-2.5">
+      <section className="pt-3.5 border-t border-fw-outline-variant space-y-2">
         <div className="flex items-center justify-between gap-2">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-fw-muted flex items-center gap-1.5">
             <Zap className="w-3.5 h-3.5 text-fw-zap-text" />
             <span>Recent Zaps</span>
           </span>
-          <div className="inline-flex items-center rounded-lg bg-fw-surface-0 border border-fw-outline-variant p-0.5 text-[10px] font-semibold">
+          <div className="inline-flex items-center gap-0.5 text-[10px] font-semibold">
             {(['all', 'received', 'sent'] as const).map((mode) => (
               <button
                 key={mode}
@@ -469,7 +469,7 @@ export function ProfileSidebar({ pubkey: rawPubkey }: ProfileSidebarProps) {
                 className={`px-1.5 py-0.5 rounded-md transition cursor-pointer ${
                   zapFilter === mode
                     ? 'bg-fw-primary/20 text-fw-accent-text'
-                    : 'text-fw-muted hover:text-fw-text'
+                    : 'text-fw-muted hover:bg-fw-surface-2 hover:text-fw-text'
                 }`}
               >
                 {mode === 'all' ? 'All' : mode === 'received' ? 'Recd' : 'Sent'}
@@ -479,7 +479,7 @@ export function ProfileSidebar({ pubkey: rawPubkey }: ProfileSidebarProps) {
         </div>
 
         {(zapActivity.receivedSats > 0 || zapActivity.sentSats > 0) && (
-          <div className="flex items-center justify-between text-[11px] px-2 py-1 rounded-lg bg-fw-surface-0 border border-fw-outline-variant">
+          <div className="flex items-center justify-between text-[11px] px-1 py-0.5">
             <span className="inline-flex items-center gap-1 text-fw-success-text tabular-nums">
               <ArrowDownLeft className="w-3 h-3" />
               {formatCompactCount(zapActivity.receivedSats)} recd
@@ -500,7 +500,7 @@ export function ProfileSidebar({ pubkey: rawPubkey }: ProfileSidebarProps) {
             No {zapFilter === 'all' ? '' : `${zapFilter} `}zaps found.
           </p>
         ) : (
-          <div className="space-y-1.5">
+          <div className="divide-y divide-fw-outline-variant/60">
             {filteredZapRows.map((z) => {
               const cpName = formatShortAuthor(z.counterpartyPubkey, profiles)
               const cpProfile = profiles[z.counterpartyPubkey]
@@ -509,7 +509,7 @@ export function ProfileSidebar({ pubkey: rawPubkey }: ProfileSidebarProps) {
                 <Link
                   key={`${z.direction}-${z.id}`}
                   to={href}
-                  className="flex items-start gap-2 p-2 rounded-xl bg-fw-surface-2/70 hover:bg-fw-surface-2 border border-fw-outline-variant hover:border-fw-zap/40 transition"
+                  className="flex items-start gap-2 py-2 px-1 hover:bg-fw-surface-2/40 transition"
                 >
                   <Avatar
                     src={cpProfile?.picture}
@@ -553,7 +553,7 @@ export function ProfileSidebar({ pubkey: rawPubkey }: ProfileSidebarProps) {
       </section>
 
       {/* 4. Recent Reactions */}
-      <section className="rounded-2xl bg-fw-surface-1 border border-fw-outline-variant p-3.5 space-y-2.5">
+      <section className="pt-3.5 border-t border-fw-outline-variant space-y-2">
         <div className="flex items-center justify-between gap-2">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-fw-muted flex items-center gap-1.5">
             <Heart className="w-3.5 h-3.5 text-fw-liked-text" />
@@ -571,7 +571,7 @@ export function ProfileSidebar({ pubkey: rawPubkey }: ProfileSidebarProps) {
         ) : reactionRows.length === 0 ? (
           <p className="text-xs text-fw-muted py-1">No recent reactions loaded.</p>
         ) : (
-          <div className="space-y-1.5">
+          <div className="divide-y divide-fw-outline-variant/60">
             {reactionRows.map((r) => {
               const targetNote = eventsMap[r.targetEventId]
               const authorPk = targetNote?.pubkey.toLowerCase() ?? r.targetPubkey
@@ -583,9 +583,9 @@ export function ProfileSidebar({ pubkey: rawPubkey }: ProfileSidebarProps) {
                 <Link
                   key={r.id}
                   to={`/e/${r.targetEventId}`}
-                  className="flex items-start gap-2 p-2 rounded-xl bg-fw-surface-2/70 hover:bg-fw-surface-2 border border-fw-outline-variant hover:border-rose-400/35 transition"
+                  className="flex items-start gap-2 py-2 px-1 hover:bg-fw-surface-2/40 transition"
                 >
-                  <span className="w-6 h-6 rounded-lg bg-fw-surface-0 border border-fw-outline-variant flex items-center justify-center text-xs shrink-0">
+                  <span className="w-6 h-6 rounded-lg bg-fw-surface-2/70 flex items-center justify-center text-xs shrink-0">
                     {r.emoji}
                   </span>
                   <div className="min-w-0 flex-1">

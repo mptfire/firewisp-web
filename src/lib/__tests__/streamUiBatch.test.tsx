@@ -192,4 +192,29 @@ describe('stream/feed UI source pins', () => {
     expect(layout).toContain('clamp(1680px, calc(756px + 55vw), 2180px)')
     expect(layout).toContain('new-post-draft-dot')
   })
+
+  it('T34: borderless pills & flat hairline sidebars across Feed, Notifications, Search, Lists, Profile, and Settings', () => {
+    const feed = read('src/pages/FeedPage.tsx')
+    expect(feed).not.toContain('border-rose-400/60')
+    expect(feed).not.toContain('border-sky-400/50')
+    expect(feed).not.toContain('border-violet-400/50')
+    expect(feed).not.toContain('border-fw-zap/50')
+    expect(feed).not.toContain('border-emerald-500/40 text-[10px] font-semibold text-fw-success-text')
+
+    const notif = read('src/pages/NotificationsPage.tsx')
+    expect(notif).not.toContain('borderColor: accent')
+    expect(notif).not.toContain('inline-flex rounded-lg border border-fw-outline-variant overflow-hidden')
+
+    const search = read('src/pages/SearchPage.tsx')
+    expect(search).not.toContain('bg-fw-primary/20 text-fw-accent-text border border-fw-primary/40')
+
+    const lists = read('src/pages/ListsPage.tsx')
+    expect(lists).not.toContain('p-3.5 rounded-2xl bg-fw-surface-1 border border-fw-outline-variant hover:border-purple-500/40')
+
+    const profileSidebar = read('src/components/ProfileSidebar.tsx')
+    expect(profileSidebar).not.toContain('rounded-2xl bg-fw-surface-1 border border-fw-outline-variant')
+
+    const settings = read('src/pages/SettingsPage.tsx')
+    expect(settings).not.toContain('bg-fw-primary-container border-fw-primary text-fw-text')
+  })
 })
