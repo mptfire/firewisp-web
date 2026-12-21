@@ -250,10 +250,12 @@ export function Layout({ children }: { children: ReactNode }) {
   const liveShellMaxWidth = !isTheaterMode
     ? 'max-w-[1440px]'
     : liveVideoSize === 's'
-      ? 'max-w-[1440px]'
-      : liveVideoSize === 'm'
-        ? 'max-w-[1680px]'
-        : 'max-w-none'
+      ? 'max-w-[1680px]'
+      : 'max-w-none'
+  const liveShellStyle =
+    isTheaterMode && liveVideoSize === 'm'
+      ? { maxWidth: 'clamp(1680px, calc(756px + 55vw), 2180px)' }
+      : undefined
   const liveStreams = useLiveStore((s) => s.liveStreams)
   const hasComposerDraft = Boolean(draftText.trim() && draftPubkey === (pubkey ?? null))
   const liveCount = useMemo(
@@ -614,7 +616,7 @@ export function Layout({ children }: { children: ReactNode }) {
 
   return (
     <div data-fw-shell="" className="min-h-dvh bg-fw-surface-0 text-fw-text flex justify-center">
-      <div className={`w-full ${liveShellMaxWidth} flex min-h-dvh`}>
+      <div className={`w-full ${liveShellMaxWidth} flex min-h-dvh`} style={liveShellStyle}>
         {/* Left Sidebar (desktop — collapses on /live/:naddr in L / XL expanded video modes) */}
         <aside
           className={`${

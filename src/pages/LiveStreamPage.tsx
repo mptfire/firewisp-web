@@ -1540,8 +1540,10 @@ export function LiveStreamPage() {
               liveVideoSize === 'l'
                 ? 'lg:w-64 xl:w-[272px]'
                 : liveVideoSize === 'm'
-                  ? 'lg:w-72 xl:w-80'
-                  : 'lg:w-80 xl:w-96'
+                  ? 'lg:w-64 xl:w-72'
+                  : liveVideoSize === 's'
+                    ? 'lg:w-72 xl:w-80'
+                    : 'lg:w-80 xl:w-96'
             }`}
             onDragOver={(e) => {
               e.preventDefault()
