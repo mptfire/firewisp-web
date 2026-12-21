@@ -112,11 +112,17 @@ function ShareTargetRoute() {
 }
 
 function LiveOnlyApp() {
+  const pubkey = useAuthStore((s) => s.pubkey)
+  const restoreSession = useAuthStore((s) => s.restoreSession)
   const initPoolListener = useNostrStore((s) => s.initPoolListener)
+  const loadUserGraph = useNostrStore((s) => s.loadUserGraph)
   const subscribeLiveDiscovery = useLiveStore((s) => s.subscribeLiveDiscovery)
+  const toastMessage = useNostrStore((s) => s.toastMessage)
+  const setToast = useNostrStore((s) => s.setToast)
 
   useEffect(() => {
     void useNostrStore.getState().hydrateProfilesFromCache()
+    void restoreSession()
     const unsubPool = initPoolListener()
     const unsubLive = subscribeLiveDiscovery()
     const unsubSystemTheme = subscribeSystemThemeChange(() => {
@@ -134,7 +140,19 @@ function LiveOnlyApp() {
       unsubLive()
       unsubSystemTheme()
     }
-  }, [initPoolListener, subscribeLiveDiscovery])
+  }, [restoreSession, initPoolListener, subscribeLiveDiscovery])
+
+  useEffect(() => {
+    if (pubkey) {
+      void loadUserGraph(pubkey)
+    }
+  }, [pubkey, loadUserGraph])
+
+  useEffect(() => {
+    if (!toastMessage) return
+    const t = setTimeout(() => setToast(null), 3500)
+    return () => clearTimeout(t)
+  }, [toastMessage, setToast])
 
   return (
     <ErrorBoundary>
