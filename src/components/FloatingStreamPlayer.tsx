@@ -1340,13 +1340,11 @@ function FloatingMiniWindow({
 
         {/* Persistent video / stream / YouTube player */}
         <div className={`relative shrink-0 ${showChatPanel ? 'overflow-hidden' : 'overflow-hidden rounded-b-2xl'}`}>
-          {/* Centre actions (floating mini player, owner 2026-12-21 rev3): round-circle trio in the
-              feed-card style, revealed on hover/focus on desktop (always on touch). The overlay is
-              pointer-events-none so clicking the video still toggles play/pause — only the three
-              circles capture clicks. Yellow = Fullscreen (Maximize icon), red = back to Live Streams
-              docked (closes the mini), green = screen size M / L / XL (icon + letter). No browser-PiP
-              control here (it lives in the header). */}
-          <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center">
+          {/* Top-corner actions (floating mini player): top-left = yellow Full/Live + red Live/Mini;
+              top-right = green screen-size M / L / XL (hidden in fullscreen). Revealed on hover/focus
+              on desktop (always on touch). The overlay bar is pointer-events-none so clicking the
+              video still toggles play/pause — only the circles capture clicks. */}
+          <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start justify-between p-2">
             <div className="flex items-center gap-2 pointer-events-auto sm:pointer-events-none sm:opacity-0 sm:group-hover/mini:opacity-100 sm:group-hover/mini:pointer-events-auto focus-within:opacity-100 sm:focus-within:pointer-events-auto transition">
               {miniFullscreen ? (
                 <>
@@ -1427,28 +1425,33 @@ function FloatingMiniWindow({
                       <span className="text-[8px] font-bold leading-none tracking-tight">Live</span>
                     </Link>
                   )}
-                  <button
-                    type="button"
-                    data-no-drag
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      handleCycleSizePreset()
-                    }}
-                    title={`Screen size: ${currentPresetLabel} (click for M / L / XL)`}
-                    aria-label={`Screen size ${currentPresetLabel} — click to change`}
-                    data-testid="mini-size-button"
-                    className="pointer-events-auto w-9 h-9 rounded-full bg-emerald-500/95 hover:bg-emerald-400 border border-emerald-200/70 text-black flex flex-col items-center justify-center gap-[1px] shadow-lg transition hover:scale-105 cursor-pointer"
-                  >
-                    {currentPresetIdx === 2 ? (
-                      <Minimize2 className="w-3 h-3" />
-                    ) : (
-                      <Maximize2 className="w-3 h-3" />
-                    )}
-                    <span className="text-[8px] font-extrabold leading-none tracking-tight">{currentPresetLabel}</span>
-                  </button>
                 </>
               )}
             </div>
+
+            {!miniFullscreen && (
+              <div className="flex items-center pointer-events-auto sm:pointer-events-none sm:opacity-0 sm:group-hover/mini:opacity-100 sm:group-hover/mini:pointer-events-auto focus-within:opacity-100 sm:focus-within:pointer-events-auto transition">
+                <button
+                  type="button"
+                  data-no-drag
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    handleCycleSizePreset()
+                  }}
+                  title={`Screen size: ${currentPresetLabel} (click for M / L / XL)`}
+                  aria-label={`Screen size ${currentPresetLabel} — click to change`}
+                  data-testid="mini-size-button"
+                  className="pointer-events-auto w-9 h-9 rounded-full bg-emerald-500/95 hover:bg-emerald-400 border border-emerald-200/70 text-black flex flex-col items-center justify-center gap-[1px] shadow-lg transition hover:scale-105 cursor-pointer"
+                >
+                  {currentPresetIdx === 2 ? (
+                    <Minimize2 className="w-3 h-3" />
+                  ) : (
+                    <Maximize2 className="w-3 h-3" />
+                  )}
+                  <span className="text-[8px] font-extrabold leading-none tracking-tight">{currentPresetLabel}</span>
+                </button>
+              </div>
+            )}
           </div>
           {stream.kind === 'youtube' ? (
             <div className="w-full aspect-video bg-black">

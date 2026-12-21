@@ -107,8 +107,8 @@ describe('stream/feed UI source pins', () => {
     expect(mini).toContain("{ label: 'M', width: 350, chatHeight: 176 }")
     expect(mini).toContain("{ label: 'XL', width: 680, chatHeight: 320 }")
     expect(mini).not.toContain("label: 'S'")
-    // overlay must not swallow the video click (click-to-pause): pointer-events-none container
-    expect(mini).toContain('pointer-events-none absolute inset-0 z-20 flex items-center justify-center')
+    // overlay must not swallow the video click (click-to-pause): top-left Full/Live, top-right green size
+    expect(mini).toContain('pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start justify-between p-2')
     // native browser PiP parks the in-page mini player
     expect(mini).toContain('nativePipActive')
     expect(mini).toContain('enterpictureinpicture')
