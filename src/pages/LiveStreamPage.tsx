@@ -1257,7 +1257,7 @@ export function LiveStreamPage() {
                   : 'group/live-video relative'
               }
             >
-              {/* Top-right green screen-size circle (M / L / XL), matching the floating mini-player */}
+              {/* Top-right green screen-size circle (S / M / L / XL), matching the floating mini-player */}
               {!isSplitView && (
                 <div className="pointer-events-none absolute top-2 right-2 z-20 hidden md:flex items-center">
                   <button
@@ -1269,11 +1269,13 @@ export function LiveStreamPage() {
                     }}
                     data-testid="live-video-size-button"
                     title={
-                      liveVideoSize === 'm'
-                        ? 'Screen size: M (Standard) — click for L / XL'
-                        : liveVideoSize === 'l'
-                          ? 'Screen size: L (Large) — click for XL / M'
-                          : 'Screen size: XL (Expanded) — click for M / L'
+                      liveVideoSize === 's'
+                        ? 'Screen size: S (Standard) — click for M / L / XL'
+                        : liveVideoSize === 'm'
+                          ? 'Screen size: M (Medium) — click for L / XL / S'
+                          : liveVideoSize === 'l'
+                            ? 'Screen size: L (Large) — click for XL / S / M'
+                            : 'Screen size: XL (Expanded) — click for S / M / L'
                     }
                     aria-label={`Live video size ${liveVideoSize.toUpperCase()} — click to change`}
                     className="pointer-events-auto w-9 h-9 rounded-full bg-emerald-500/95 hover:bg-emerald-400 border border-emerald-200/70 text-black flex flex-col items-center justify-center gap-[1px] shadow-lg transition hover:scale-105 cursor-pointer opacity-0 group-hover/live-video:opacity-100 focus-visible:opacity-100"
@@ -1532,14 +1534,14 @@ export function LiveStreamPage() {
             )}
           </div>
 
-          {/* Live Chat Box — matches video height on desktop; trims slightly in L for in-between video size */}
+          {/* Live Chat Box — scales cleanly across S / M / L / XL video sizes */}
           <div
             className={`relative shrink-0 h-[360px] lg:h-auto lg:min-h-[360px] ${
               liveVideoSize === 'l'
                 ? 'lg:w-64 xl:w-[272px]'
-                : liveVideoSize === 'xl'
-                  ? 'lg:w-80 xl:w-96'
-                  : 'lg:w-72 xl:w-80 2xl:w-96'
+                : liveVideoSize === 'm'
+                  ? 'lg:w-72 xl:w-80'
+                  : 'lg:w-80 xl:w-96'
             }`}
             onDragOver={(e) => {
               e.preventDefault()

@@ -299,19 +299,19 @@ export interface MiniPlayerStream {
   notePath?: string
 }
 
-export type LiveVideoSize = 'm' | 'l' | 'xl'
+export type LiveVideoSize = 's' | 'm' | 'l' | 'xl'
 
 const LIVE_VIDEO_SIZE_KEY = 'firewisp_live_video_size_v1'
 
 function loadSavedLiveVideoSize(): LiveVideoSize {
-  if (typeof localStorage === 'undefined') return 'm'
+  if (typeof localStorage === 'undefined') return 's'
   try {
     const raw = localStorage.getItem(LIVE_VIDEO_SIZE_KEY)
-    if (raw === 'm' || raw === 'l' || raw === 'xl') return raw
+    if (raw === 's' || raw === 'm' || raw === 'l' || raw === 'xl') return raw
   } catch {
     // ignore
   }
-  return 'm'
+  return 's'
 }
 
 interface LiveState {
@@ -583,7 +583,7 @@ export const useLiveStore = create<LiveState>((set, get) => ({
 
   cycleLiveVideoSize: () => {
     const cur = get().liveVideoSize
-    const next: LiveVideoSize = cur === 'm' ? 'l' : cur === 'l' ? 'xl' : 'm'
+    const next: LiveVideoSize = cur === 's' ? 'm' : cur === 'm' ? 'l' : cur === 'l' ? 'xl' : 's'
     get().setLiveVideoSize(next)
   },
 
