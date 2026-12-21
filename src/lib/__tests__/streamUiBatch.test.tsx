@@ -179,9 +179,11 @@ describe('stream/feed UI source pins', () => {
 
     const live = read('src/pages/LiveStreamPage.tsx')
     expect(live).toContain('data-testid="live-video-size-button"')
-    expect(live).toContain("liveVideoSize === 'm' ? 'md:hidden'")
+    expect(live).toContain('bg-emerald-500/95 hover:bg-emerald-400')
+    expect(live).toContain("liveVideoSize === 'xl' ? 'py-2 border-b border-fw-outline-variant' : 'md:hidden'")
     const layout = read('src/components/Layout.tsx')
     expect(layout).toContain('collapseLeftForLive')
+    expect(layout).toContain('wideLiveShell')
     expect(layout).toContain('new-post-draft-dot')
   })
 })

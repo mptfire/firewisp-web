@@ -246,7 +246,8 @@ export function Layout({ children }: { children: ReactNode }) {
   const setToast = useNostrStore((s) => s.setToast)
   const hasMiniPlayer = useLiveStore((s) => s.miniPlayers.length > 0)
   const liveVideoSize = useLiveStore((s) => s.liveVideoSize)
-  const collapseLeftForLive = isTheaterMode && liveVideoSize !== 'm'
+  const collapseLeftForLive = isTheaterMode && liveVideoSize === 'xl'
+  const wideLiveShell = isTheaterMode && liveVideoSize !== 'm'
   const liveStreams = useLiveStore((s) => s.liveStreams)
   const hasComposerDraft = Boolean(draftText.trim() && draftPubkey === (pubkey ?? null))
   const liveCount = useMemo(
@@ -609,7 +610,7 @@ export function Layout({ children }: { children: ReactNode }) {
     <div data-fw-shell="" className="min-h-dvh bg-fw-surface-0 text-fw-text flex justify-center">
       <div
         className={`w-full ${
-          collapseLeftForLive ? 'max-w-none' : isTheaterMode ? 'max-w-[1680px]' : 'max-w-[1440px]'
+          wideLiveShell ? 'max-w-none' : isTheaterMode ? 'max-w-[1480px]' : 'max-w-[1440px]'
         } flex min-h-dvh`}
       >
         {/* Left Sidebar (desktop — collapses on /live/:naddr in L / XL expanded video modes) */}

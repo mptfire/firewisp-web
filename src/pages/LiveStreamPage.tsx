@@ -1198,31 +1198,6 @@ export function LiveStreamPage() {
           )}
           <button
             type="button"
-            onClick={cycleLiveVideoSize}
-            data-testid="live-video-size-button"
-            title={
-              liveVideoSize === 'm'
-                ? 'Video size: Standard (M) — click for Large (hides left sidebar)'
-                : liveVideoSize === 'l'
-                  ? 'Video size: Large (L) — click for Cinema (XL full-width)'
-                  : 'Video size: Cinema (XL) — click for Standard (M)'
-            }
-            aria-label={`Live video size ${liveVideoSize.toUpperCase()} — click to change`}
-            className={`hidden md:inline-flex px-2 py-1.5 rounded-lg text-xs font-semibold items-center gap-1 transition cursor-pointer shrink-0 ${
-              liveVideoSize !== 'm'
-                ? 'bg-emerald-500/20 hover:bg-emerald-500/30 text-fw-success-text'
-                : 'bg-fw-surface-2/70 hover:bg-fw-surface-2 text-fw-text-secondary hover:text-fw-text'
-            }`}
-          >
-            {liveVideoSize === 'xl' ? (
-              <Minimize2 className="w-3.5 h-3.5" />
-            ) : (
-              <Maximize2 className="w-3.5 h-3.5" />
-            )}
-            <span className="uppercase">{liveVideoSize}</span>
-          </button>
-          <button
-            type="button"
             onClick={() => setWatchWithOpen(true)}
             title={
               isSplitView
@@ -1263,19 +1238,11 @@ export function LiveStreamPage() {
 
       {/* Main Stage: Single or Dual Watch With Video(s) + 1 Active Live Chat */}
       <div className="p-3 sm:p-4 space-y-3">
-        <div
-          className={`flex flex-col gap-3 ${
-            liveVideoSize === 'xl' ? '' : 'lg:flex-row lg:items-stretch'
-          }`}
-        >
+        <div className="flex flex-col lg:flex-row lg:items-stretch gap-3">
           {/* Video Stage (1 stream normally, 2 streams side-by-side in Watch With mode) */}
           <div
             className={`flex-1 min-w-0 ${
-              isSplitView
-                ? 'grid grid-cols-1 xl:grid-cols-2 gap-3 items-start'
-                : liveVideoSize === 'xl'
-                  ? '[&_video]:max-h-[78dvh]'
-                  : ''
+              isSplitView ? 'grid grid-cols-1 xl:grid-cols-2 gap-3 items-start' : ''
             }`}
           >
             {/* Primary Stream Pane */}
@@ -1287,9 +1254,41 @@ export function LiveStreamPage() {
                         ? 'border-fw-primary ring-1 ring-fw-primary/45'
                         : 'border-fw-outline-variant'
                     }`
-                  : ''
+                  : 'group/live-video relative'
               }
             >
+              {/* Top-right green screen-size circle (M / L / XL), matching the floating mini-player */}
+              {!isSplitView && (
+                <div className="pointer-events-none absolute top-2 right-2 z-20 hidden md:flex items-center">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      e.currentTarget.blur()
+                      cycleLiveVideoSize()
+                    }}
+                    data-testid="live-video-size-button"
+                    title={
+                      liveVideoSize === 'm'
+                        ? 'Screen size: M (Standard) — click for L / XL'
+                        : liveVideoSize === 'l'
+                          ? 'Screen size: L (Large) — click for XL / M'
+                          : 'Screen size: XL (Expanded) — click for M / L'
+                    }
+                    aria-label={`Live video size ${liveVideoSize.toUpperCase()} — click to change`}
+                    className="pointer-events-auto w-9 h-9 rounded-full bg-emerald-500/95 hover:bg-emerald-400 border border-emerald-200/70 text-black flex flex-col items-center justify-center gap-[1px] shadow-lg transition hover:scale-105 cursor-pointer opacity-0 group-hover/live-video:opacity-100 focus-visible:opacity-100"
+                  >
+                    {liveVideoSize === 'xl' ? (
+                      <Minimize2 className="w-3 h-3" />
+                    ) : (
+                      <Maximize2 className="w-3 h-3" />
+                    )}
+                    <span className="text-[8px] font-extrabold leading-none tracking-tight uppercase">
+                      {liveVideoSize}
+                    </span>
+                  </button>
+                </div>
+              )}
               {isSplitView && (
                 <div className="px-2.5 py-1.5 bg-fw-surface-1 border-b border-fw-outline-variant flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5 min-w-0">
@@ -1533,12 +1532,14 @@ export function LiveStreamPage() {
             )}
           </div>
 
-          {/* Live Chat Box — matches video height on desktop (or docks below in XL Cinema mode) */}
+          {/* Live Chat Box — matches video height on desktop; trims slightly in L for in-between video size */}
           <div
-            className={`relative shrink-0 ${
-              liveVideoSize === 'xl'
-                ? 'w-full h-[380px]'
-                : 'lg:w-72 xl:w-80 2xl:w-96 h-[360px] lg:h-auto lg:min-h-[360px]'
+            className={`relative shrink-0 h-[360px] lg:h-auto lg:min-h-[360px] ${
+              liveVideoSize === 'l'
+                ? 'lg:w-64 xl:w-[272px]'
+                : liveVideoSize === 'xl'
+                  ? 'lg:w-80 xl:w-96'
+                  : 'lg:w-72 xl:w-80 2xl:w-96'
             }`}
             onDragOver={(e) => {
               e.preventDefault()
@@ -1568,9 +1569,7 @@ export function LiveStreamPage() {
             }}
           >
             <div
-              className={`h-full ${
-                liveVideoSize === 'xl' ? '' : 'lg:absolute lg:inset-0 lg:border-t-0 lg:border-l'
-              } border-t flex flex-col overflow-hidden bg-fw-surface-0/40 transition ${
+              className={`h-full lg:absolute lg:inset-0 lg:border-t-0 lg:border-l border-t flex flex-col overflow-hidden bg-fw-surface-0/40 transition ${
                 dragOver ? 'border-fw-primary ring-2 ring-fw-primary/40' : 'border-fw-outline-variant'
               }`}
             >
@@ -2037,9 +2036,9 @@ export function LiveStreamPage() {
           )}
         </div>
 
-        {/* Top Zappers & Top Scrappers — shown on mobile AND in desktop L/XL modes when Left Sidebar collapses */}
+        {/* Top Zappers & Top Scrappers — shown on mobile AND in desktop XL mode when Left Sidebar collapses */}
         {showTopZappers && (
-          <div className={liveVideoSize === 'm' ? 'md:hidden' : 'py-2 border-b border-fw-outline-variant'}>
+          <div className={liveVideoSize === 'xl' ? 'py-2 border-b border-fw-outline-variant' : 'md:hidden'}>
             <StreamTopZappersCard compact />
           </div>
         )}
