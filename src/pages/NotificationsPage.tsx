@@ -387,19 +387,19 @@ export function NotificationsPage() {
         </div>
       )}
 
-      {selectedChartTypes.map((key) => {
-        const buckets = activityBucketsByType.get(key)
-        if (!buckets) return null
-        return (
-          <NotificationActivityChart
-            key={key}
-            chartType={key}
-            timeframe={activityTimeframe}
-            buckets={buckets}
-            onClose={() => toggleChartType(key)}
-          />
-        )
-      })}
+      {selectedChartTypes.length > 0 && (
+        <NotificationActivityChart
+          timeframe={activityTimeframe}
+          series={selectedChartTypes
+            .map((key) => {
+              const buckets = activityBucketsByType.get(key)
+              return buckets ? { chartType: key, buckets } : null
+            })
+            .filter((entry): entry is NonNullable<typeof entry> => entry !== null)}
+          onToggleSeries={toggleChartType}
+          onClose={() => setSelectedChartTypes([])}
+        />
+      )}
 
       {loading && visibleNotificationIds.length === 0 ? (
         <div className="py-16 flex justify-center">

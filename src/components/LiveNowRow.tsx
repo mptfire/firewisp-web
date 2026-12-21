@@ -667,7 +667,7 @@ export function LiveNowRow({
     return (
       <section
         aria-label="Live Streams Sidebar Preview"
-        className="rounded-2xl bg-fw-surface-1 border border-fw-outline-variant p-3 space-y-2.5"
+        className="pb-3 border-b border-fw-outline-variant space-y-2.5"
       >
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-center gap-1.5 flex-wrap min-w-0">
@@ -856,10 +856,8 @@ export function LiveNowRow({
 
   return (
     <div
-      className={`${desktopVisibilityClass} ${
-        forceShow
-          ? 'bg-fw-surface-0 px-3 pt-2.5 pb-2 space-y-2'
-          : 'mx-2.5 my-2.5 rounded-2xl bg-fw-surface-0 border border-fw-outline-variant shadow-sm dark:shadow-[inset_0_2px_10px_rgba(0,0,0,0.55)] px-3 pt-2.5 pb-2 space-y-2'
+      className={`${desktopVisibilityClass} bg-fw-surface-0 px-3 pt-2.5 pb-2 space-y-2 ${
+        forceShow ? '' : 'border-b border-fw-outline-variant'
       }`}
     >
       {/* Header Row: LIVE NOW cycle button + Spaces & Listening pills + scroll arrows */}

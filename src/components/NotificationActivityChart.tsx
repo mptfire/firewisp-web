@@ -1,5 +1,6 @@
+import { useState } from 'react'
 import { X } from 'lucide-react'
-import { NOTIF_METRIC_ACCENTS, NotifMetricIcon } from './NotifMetricIcon'
+import { NOTIF_METRIC_ACCENTS } from './NotifMetricIcon'
 import {
   chartTypeSpec,
   formatNotificationChartValue,
@@ -10,104 +11,203 @@ import {
 } from '../lib/nostr/notificationChart'
 
 /**
- * Inline SVG activity chart card for the Notifications summary bar (parity with Fire Wisp
- * Android NotificationActivityChartCard): 3 guide lines, per-bucket rounded bars, polyline,
- * gradient area fill, dots for non-zero buckets (peak larger), x labels.
- * No new dependencies — plain SVG, viewBox 0 0 320 90, width 100%.
+ * Single ultra-light Amethyst-style multi-series SVG line chart for the Notifications summary
+ * bar. Plots 1..N selected metrics on one shared canvas using smooth hairline monotone curves,
+ * whisper-light area fades, and crisp non-distorted proportions (zero chunky bars).
  */
 
-const W = 320
-const H = 90
-const PAD_X = 6
-const PAD_TOP = 6
-const PAD_BOTTOM = 16
+const W = 600
+const H = 104
+const PAD_X = 8
+const PAD_TOP = 10
+const PAD_BOTTOM = 8
+
+export interface NotificationChartSeries {
+  chartType: NotificationChartType
+  buckets: NotificationBuckets
+}
 
 interface NotificationActivityChartProps {
-  chartType: NotificationChartType
   timeframe: NotificationTimeframe
-  buckets: NotificationBuckets
+  series: NotificationChartSeries[]
+  onToggleSeries?: (key: NotificationChartType) => void
   onClose: () => void
 }
 
+/**
+ * Builds a smooth cubic-bezier path (Fritsch-Carlson monotone tangents) that never overshoots
+ * below the baseline or above local extrema.
+ */
+function buildSmoothPath(coords: Array<{ x: number; y: number }>, minY: number, maxY: number): string {
+  const n = coords.length
+  if (n === 0) return ''
+  if (n === 1) return `M ${coords[0].x.toFixed(1)} ${coords[0].y.toFixed(1)}`
+
+  const slopes: number[] = []
+  for (let i = 0; i < n - 1; i++) {
+    const dx = coords[i + 1].x - coords[i].x || 1
+    slopes.push((coords[i + 1].y - coords[i].y) / dx)
+  }
+
+  const tangents: number[] = new Array<number>(n).fill(0)
+  tangents[0] = slopes[0]
+  tangents[n - 1] = slopes[n - 2]
+  for (let i = 1; i < n - 1; i++) {
+    if (slopes[i - 1] * slopes[i] <= 0) {
+      tangents[i] = 0
+    } else {
+      tangents[i] = (slopes[i - 1] + slopes[i]) / 2
+    }
+  }
+
+  const clampY = (y: number) => Math.min(maxY, Math.max(minY, y))
+  let d = `M ${coords[0].x.toFixed(1)} ${coords[0].y.toFixed(1)}`
+  for (let i = 0; i < n - 1; i++) {
+    const p0 = coords[i]
+    const p1 = coords[i + 1]
+    const dx = (p1.x - p0.x) / 3
+    const cp1x = p0.x + dx
+    const cp1y = clampY(p0.y + tangents[i] * dx)
+    const cp2x = p1.x - dx
+    const cp2y = clampY(p1.y - tangents[i + 1] * dx)
+    d += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`
+  }
+  return d
+}
+
 export function NotificationActivityChart({
-  chartType,
   timeframe,
-  buckets,
+  series,
+  onToggleSeries,
   onClose,
 }: NotificationActivityChartProps) {
-  const spec = chartTypeSpec(chartType)
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null)
+  if (series.length === 0) return null
+
   const tf = timeframeSpec(timeframe)
-  const accent = NOTIF_METRIC_ACCENTS[chartType]
-  const { points, total, peak, unit } = buckets
-  const n = points.length
+  const isSingle = series.length === 1
+  const firstPoints = series[0].buckets.points
+  const n = firstPoints.length
   const usableW = W - PAD_X * 2
   const usableH = H - PAD_TOP - PAD_BOTTOM
-  const maxValue = Math.max(peak, 1)
-
-  const xAt = (i: number) => PAD_X + (n <= 1 ? usableW / 2 : (i / (n - 1)) * usableW)
-  const yAt = (v: number) => PAD_TOP + usableH - (v / maxValue) * usableH
   const baseY = PAD_TOP + usableH
 
-  const barSlot = usableW / Math.max(1, n)
-  const barW = Math.min(16, Math.max(4, barSlot * 0.46))
+  const hasZaps = series.some((s) => s.buckets.unit === 'sats')
+  const hasCounts = series.some((s) => s.buckets.unit === 'count')
+  const hasMixedUnits = hasZaps && hasCounts
+  const sharedMax = !hasMixedUnits
+    ? Math.max(1, ...series.map((s) => s.buckets.peak))
+    : 1
 
-  const linePoints = points.map((p, i) => `${xAt(i).toFixed(1)},${yAt(p.value).toFixed(1)}`).join(' ')
-  const areaPath =
-    n > 0
-      ? `M ${xAt(0).toFixed(1)} ${baseY.toFixed(1)} ` +
-        points.map((p, i) => `L ${xAt(i).toFixed(1)} ${yAt(p.value).toFixed(1)}`).join(' ') +
-        ` L ${xAt(n - 1).toFixed(1)} ${baseY.toFixed(1)} Z`
-      : ''
+  const xAt = (i: number) => PAD_X + (n <= 1 ? usableW / 2 : (i / (n - 1)) * usableW)
 
-  const ariaLabel = `${spec.label} activity over ${tf.label}: ${formatNotificationChartValue(total, unit)} total, peak ${formatNotificationChartValue(peak, unit)}`
-  const unitSuffix = unit === 'sats' ? ' sats' : ''
+  const allEmpty = series.every((s) => s.buckets.total === 0)
+  const singleSeries = isSingle ? series[0] : null
+  const ariaLabel = singleSeries
+    ? `${chartTypeSpec(singleSeries.chartType).label} activity over ${tf.label}: ${formatNotificationChartValue(singleSeries.buckets.total, singleSeries.buckets.unit)} total, peak ${formatNotificationChartValue(singleSeries.buckets.peak, singleSeries.buckets.unit)}`
+    : `Activity over ${tf.label}: ${series
+        .map(
+          (s) =>
+            `${chartTypeSpec(s.chartType).label} ${formatNotificationChartValue(s.buckets.total, s.buckets.unit)}`,
+        )
+        .join(', ')}`
+
+  const slotW = n > 0 ? usableW / n : usableW
 
   return (
     <div
       data-testid="notif-activity-chart"
-      className="mx-4 mt-3 rounded-xl border bg-fw-surface-1 p-3"
-      style={{ borderColor: `${accent}73` }}
+      className="px-4 py-2.5 border-b border-fw-outline-variant/60 bg-fw-surface-0/60"
     >
-      <div className="flex items-start justify-between gap-2 mb-1.5">
-        <div className="flex items-center gap-2 min-w-0">
-          <NotifMetricIcon type={chartType} className="w-[18px] h-[18px] shrink-0" />
-          <div className="text-xs font-semibold min-w-0" style={{ color: accent }}>
-            {spec.label} · {tf.label}
-          </div>
-        </div>
-        <div className="flex items-start gap-2 shrink-0">
-          <span className="text-[11px] font-normal text-fw-muted tabular-nums whitespace-nowrap">
-            ({formatNotificationChartValue(total, unit)} total · peak{' '}
-            {formatNotificationChartValue(peak, unit)})
+      {/* Compact single-row Amethyst-style legend */}
+      <div className="flex items-center justify-between gap-2 mb-1.5">
+        <div className="flex items-center gap-2.5 flex-wrap min-w-0">
+          <span className="text-[10px] font-mono font-semibold text-fw-muted uppercase tracking-wide shrink-0">
+            {tf.label}
           </span>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close activity chart"
-            title="Close activity chart"
-            className="p-1 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-3 cursor-pointer"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
+          {series.map(({ chartType, buckets }) => {
+            const spec = chartTypeSpec(chartType)
+            const accent = NOTIF_METRIC_ACCENTS[chartType]
+            const hoverPoint =
+              hoveredIdx !== null && hoveredIdx < buckets.points.length
+                ? buckets.points[hoveredIdx]
+                : null
+            const displayVal = hoverPoint
+              ? formatNotificationChartValue(hoverPoint.value, buckets.unit)
+              : formatNotificationChartValue(buckets.total, buckets.unit)
+            return (
+              <button
+                key={chartType}
+                type="button"
+                onClick={() => onToggleSeries?.(chartType)}
+                disabled={!onToggleSeries}
+                title={
+                  onToggleSeries
+                    ? `${spec.label} (${formatNotificationChartValue(buckets.total, buckets.unit)} total · peak ${formatNotificationChartValue(buckets.peak, buckets.unit)}) — click to hide`
+                    : spec.label
+                }
+                className={`inline-flex items-center gap-1.5 text-[11px] leading-none transition ${
+                  onToggleSeries ? 'cursor-pointer hover:opacity-80' : ''
+                }`}
+              >
+                <span
+                  className="w-1.5 h-1.5 rounded-full shrink-0"
+                  style={{ backgroundColor: accent }}
+                />
+                <span className="text-fw-text-secondary font-medium">{spec.label}</span>
+                <span
+                  className="font-mono font-semibold tabular-nums"
+                  style={{ color: accent }}
+                >
+                  {displayVal}
+                </span>
+              </button>
+            )
+          })}
+          {hasMixedUnits && (
+            <span className="text-[10px] text-fw-muted/80 font-mono">· scaled</span>
+          )}
         </div>
+
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close activity chart"
+          title="Clear chart selection"
+          className="p-1 rounded-md text-fw-muted hover:text-fw-text hover:bg-fw-surface-2 cursor-pointer shrink-0 transition"
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
       </div>
 
       <svg
         role="img"
         aria-label={ariaLabel}
         viewBox={`0 0 ${W} ${H}`}
-        className="w-full h-auto block"
-        preserveAspectRatio="none"
+        className="w-full h-auto block select-none"
+        onMouseLeave={() => setHoveredIdx(null)}
       >
         <defs>
-          <linearGradient id={`notif-grad-${chartType}`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={accent} stopOpacity="0.26" />
-            <stop offset="100%" stopColor={accent} stopOpacity="0.01" />
-          </linearGradient>
+          {series.map(({ chartType }) => {
+            const accent = NOTIF_METRIC_ACCENTS[chartType]
+            return (
+              <linearGradient
+                key={`grad-${chartType}`}
+                id={`notif-grad-${chartType}`}
+                x1="0"
+                y1="0"
+                x2="0"
+                y2="1"
+              >
+                <stop offset="0%" stopColor={accent} stopOpacity={isSingle ? '0.13' : '0.05'} />
+                <stop offset="100%" stopColor={accent} stopOpacity="0" />
+              </linearGradient>
+            )
+          })}
         </defs>
 
-        {/* 3 guide lines at 0.25 / 0.55 / 0.88 height */}
-        {[0.25, 0.55, 0.88].map((frac) => (
+        {/* 3 whisper-light dashed horizontal guide lines */}
+        {[0.2, 0.55, 0.9].map((frac) => (
           <line
             key={frac}
             x1={PAD_X}
@@ -115,80 +215,131 @@ export function NotificationActivityChart({
             y1={PAD_TOP + usableH * frac}
             y2={PAD_TOP + usableH * frac}
             stroke="currentColor"
-            strokeOpacity="0.12"
-            strokeWidth="1"
+            strokeOpacity="0.09"
+            strokeWidth="0.75"
+            strokeDasharray="2 4"
             className="text-fw-muted"
           />
         ))}
 
-        {n > 0 && (
-          <>
-            <path d={areaPath} fill={`url(#notif-grad-${chartType})`} />
-            {points.map((p, i) => {
-              if (p.value <= 0) return null
-              const h = Math.max(1, baseY - yAt(p.value))
-              return (
-                <rect
-                  key={`b-${i}`}
-                  x={xAt(i) - barW / 2}
-                  y={baseY - h}
-                  width={barW}
-                  height={h}
-                  rx={Math.min(3, barW / 2)}
-                  fill={accent}
-                  fillOpacity="0.28"
-                >
-                  <title>{`${p.label || `bucket ${i + 1}`}: ${formatNotificationChartValue(p.value, unit)}`}</title>
-                </rect>
-              )
-            })}
-            <polyline
-              points={linePoints}
-              fill="none"
-              stroke={accent}
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-            {points.map((p, i) => {
-              if (p.value <= 0) return null
-              const isPeak = p.value === peak && peak > 0
-              return (
-                <circle
-                  key={`d-${i}`}
-                  cx={xAt(i)}
-                  cy={yAt(p.value)}
-                  r={isPeak ? 3.5 : 2.2}
-                  fill={accent}
-                  stroke="#090807"
-                  strokeWidth="0.75"
-                />
-              )
-            })}
-          </>
+        {/* Baseline hairline */}
+        <line
+          x1={PAD_X}
+          x2={W - PAD_X}
+          y1={baseY}
+          y2={baseY}
+          stroke="currentColor"
+          strokeOpacity="0.14"
+          strokeWidth="0.75"
+          className="text-fw-muted"
+        />
+
+        {/* Hover vertical hairline */}
+        {hoveredIdx !== null && hoveredIdx < n && (
+          <line
+            x1={xAt(hoveredIdx)}
+            x2={xAt(hoveredIdx)}
+            y1={PAD_TOP}
+            y2={baseY}
+            stroke="currentColor"
+            strokeOpacity="0.2"
+            strokeWidth="0.75"
+            className="text-fw-muted"
+          />
         )}
 
-        {n === 0 && (
-          <text
-            x={W / 2}
-            y={H / 2}
-            textAnchor="middle"
-            className="fill-current text-fw-muted"
-            fontSize="10"
-          >
-            No {spec.label.toLowerCase()} in this timeframe
-          </text>
-        )}
+        {/* Multi-series smooth hairline curves (no heavy bars) */}
+        {n > 0 &&
+          series.map(({ chartType, buckets }) => {
+            const accent = NOTIF_METRIC_ACCENTS[chartType]
+            const maxValue = hasMixedUnits ? Math.max(1, buckets.peak) : sharedMax
+            const coords = buckets.points.map((p, i) => ({
+              x: xAt(i),
+              y: PAD_TOP + usableH - (p.value / maxValue) * usableH,
+            }))
+            const linePath = buildSmoothPath(coords, PAD_TOP, baseY)
+            const areaPath =
+              coords.length > 0
+                ? `${linePath} L ${coords[coords.length - 1].x.toFixed(1)} ${baseY.toFixed(1)} L ${coords[0].x.toFixed(1)} ${baseY.toFixed(1)} Z`
+                : ''
+            const peakIdx =
+              buckets.peak > 0
+                ? buckets.points.findIndex((p) => p.value === buckets.peak)
+                : -1
+
+            return (
+              <g key={chartType} data-testid={`notif-series-${chartType}`}>
+                {buckets.total > 0 && (
+                  <path d={areaPath} fill={`url(#notif-grad-${chartType})`} />
+                )}
+                <path
+                  d={linePath}
+                  fill="none"
+                  stroke={accent}
+                  strokeWidth={isSingle ? '1.5' : '1.35'}
+                  strokeOpacity={buckets.total > 0 ? '0.92' : '0.3'}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  vectorEffect="non-scaling-stroke"
+                />
+                {/* Subtle peak marker when idle */}
+                {hoveredIdx === null && peakIdx >= 0 && (
+                  <circle
+                    cx={coords[peakIdx].x}
+                    cy={coords[peakIdx].y}
+                    r="2.4"
+                    fill={accent}
+                  />
+                )}
+                {/* Crisp point marker on hovered bucket */}
+                {hoveredIdx !== null && hoveredIdx < coords.length && (
+                  <circle
+                    cx={coords[hoveredIdx].x}
+                    cy={coords[hoveredIdx].y}
+                    r="2.6"
+                    fill={accent}
+                  />
+                )}
+              </g>
+            )
+          })}
+
+        {/* Invisible per-bucket hover hit targets */}
+        {n > 0 &&
+          firstPoints.map((p, i) => (
+            <rect
+              key={`hit-${i}`}
+              x={Math.max(0, xAt(i) - slotW / 2)}
+              y={0}
+              width={slotW}
+              height={H}
+              fill="transparent"
+              onMouseEnter={() => setHoveredIdx(i)}
+            >
+              <title>
+                {series
+                  .map(
+                    (s) =>
+                      `${chartTypeSpec(s.chartType).label}: ${formatNotificationChartValue(s.buckets.points[i]?.value ?? 0, s.buckets.unit)}`,
+                  )
+                  .join(' · ') + (p.label ? ` (${p.label})` : '')}
+              </title>
+            </rect>
+          ))}
       </svg>
 
-      {total === 0 && n > 0 && (
+      {allEmpty && n > 0 && (
         <div className="mt-1 text-[11px] text-fw-muted">
-          No {spec.label.toLowerCase()} in this timeframe{unitSuffix ? ` (${unitSuffix.trim()})` : ''}.
+          No{' '}
+          {singleSeries
+            ? chartTypeSpec(singleSeries.chartType).label.toLowerCase()
+            : 'selected activity'}{' '}
+          in this timeframe.
         </div>
       )}
 
-      <div className="flex justify-between mt-1 text-[9px] leading-none text-fw-muted font-mono tabular-nums">
-        {points.map((p, i) => (
+      <div className="flex justify-between mt-1 text-[9px] leading-none text-fw-muted/80 font-mono tabular-nums">
+        {firstPoints.map((p, i) => (
           <span key={`l-${i}`} className="min-w-0 truncate">
             {p.label}
           </span>

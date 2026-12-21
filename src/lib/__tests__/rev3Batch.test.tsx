@@ -79,7 +79,10 @@ describe('rev3 source pins', () => {
     expect(icon).toContain('#FB7185') // reactions
     expect(icon).toContain('#FF9800') // zaps
     expect(icon).toContain('#34D399') // reposts
-    expect(icon).toContain('#A78BFA') // mentions/quotes
+    expect(icon).toContain('#A78BFA') // mentions
+    expect(icon).toContain('#2DD4BF') // quotes
+    expect(icon).toContain('#E8590C') // scraps
+    expect(icon).not.toMatch(/fill="#[0-9a-fA-F]{8}"/)
   })
 })
 

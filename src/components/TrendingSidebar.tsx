@@ -106,7 +106,7 @@ const TrendingPostCard = memo(function TrendingPostCard({ eventId }: { eventId: 
   return (
     <Link
       to={`/e/${ev.id}`}
-      className="block p-3 rounded-xl bg-fw-surface-2/75 hover:bg-fw-surface-2 border border-fw-outline-variant hover:border-fw-primary/40 transition group"
+      className="block p-3 rounded-xl bg-fw-surface-1/80 hover:bg-fw-surface-2 border border-fw-outline-variant/80 hover:border-fw-primary/40 transition group"
     >
       {/* Author header */}
       <div className="flex items-center justify-between gap-2 mb-1.5">
@@ -436,8 +436,8 @@ export function TrendingSidebar() {
         : '/lists'
 
   return (
-    <div className="p-3.5 rounded-2xl bg-fw-surface-1 border border-fw-outline-variant">
-      <div className="flex items-center justify-between gap-2 mb-2.5">
+    <div className="space-y-2.5">
+      <div className="flex items-center justify-between gap-2 px-0.5">
         <div className="flex items-center gap-1.5 min-w-0 flex-1">
           <ModeIcon
             className={`w-3.5 h-3.5 shrink-0 ${
