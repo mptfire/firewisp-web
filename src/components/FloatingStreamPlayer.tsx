@@ -1169,7 +1169,7 @@ function FloatingMiniWindow({
         }}
         aria-hidden={nativePipActive || undefined}
         data-native-pip={nativePipActive ? 'active' : undefined}
-        className={`group/mini fixed ${isFront ? 'z-[42]' : 'z-40'} rounded-2xl overflow-visible bg-fw-surface-1/95 backdrop-blur-md border shadow-2xl shadow-black/75 max-w-[calc(100vw-16px)] max-h-[calc(100dvh-16px)] flex flex-col ${
+        className={`fixed ${isFront ? 'z-[42]' : 'z-40'} rounded-2xl overflow-visible bg-fw-surface-1/95 backdrop-blur-md border shadow-2xl shadow-black/75 max-w-[calc(100vw-16px)] max-h-[calc(100dvh-16px)] flex flex-col ${
           pos
             ? ''
             : clampedDockBottomPx !== undefined
@@ -1338,14 +1338,13 @@ function FloatingMiniWindow({
           </div>
         </div>
 
-        {/* Persistent video / stream / YouTube player */}
-        <div className={`relative shrink-0 ${showChatPanel ? 'overflow-hidden' : 'overflow-hidden rounded-b-2xl'}`}>
+        {/* Persistent video / stream / YouTube player — hover group scoped strictly to the video frame */}
+        <div className={`group/mini relative shrink-0 ${showChatPanel ? 'overflow-hidden' : 'overflow-hidden rounded-b-2xl'}`}>
           {/* Top-corner actions (floating mini player): top-left = yellow Full/Live + red Live/Mini;
-              top-right = green screen-size M / L / XL (hidden in fullscreen). Revealed on hover/focus
-              on desktop (always on touch). The overlay bar is pointer-events-none so clicking the
-              video still toggles play/pause — only the circles capture clicks. */}
+              top-right = green screen-size M / L / XL (hidden in fullscreen). Revealed on video hover
+              or keyboard focus-visible (always on touch); clicks blur so buttons never stick visible. */}
           <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start justify-between p-2">
-            <div className="flex items-center gap-2 pointer-events-auto sm:pointer-events-none sm:opacity-0 sm:group-hover/mini:opacity-100 sm:group-hover/mini:pointer-events-auto focus-within:opacity-100 sm:focus-within:pointer-events-auto transition">
+            <div className="flex items-center gap-2 pointer-events-auto sm:pointer-events-none sm:opacity-0 sm:group-hover/mini:opacity-100 sm:group-hover/mini:pointer-events-auto has-[:focus-visible]:opacity-100 sm:has-[:focus-visible]:pointer-events-auto transition">
               {miniFullscreen ? (
                 <>
                   {/* Fullscreen mode: yellow = Live screen page (docked), red = back to the floating Mini
@@ -1376,6 +1375,7 @@ function FloatingMiniWindow({
                     data-no-drag
                     onClick={(e) => {
                       e.stopPropagation()
+                      e.currentTarget.blur()
                       toggleMiniFullscreen()
                     }}
                     title="Return to Mini player"
@@ -1394,6 +1394,7 @@ function FloatingMiniWindow({
                     data-no-drag
                     onClick={(e) => {
                       e.stopPropagation()
+                      e.currentTarget.blur()
                       toggleMiniFullscreen()
                     }}
                     title="Fullscreen"
@@ -1430,12 +1431,13 @@ function FloatingMiniWindow({
             </div>
 
             {!miniFullscreen && (
-              <div className="flex items-center pointer-events-auto sm:pointer-events-none sm:opacity-0 sm:group-hover/mini:opacity-100 sm:group-hover/mini:pointer-events-auto focus-within:opacity-100 sm:focus-within:pointer-events-auto transition">
+              <div className="flex items-center pointer-events-auto sm:pointer-events-none sm:opacity-0 sm:group-hover/mini:opacity-100 sm:group-hover/mini:pointer-events-auto has-[:focus-visible]:opacity-100 sm:has-[:focus-visible]:pointer-events-auto transition">
                 <button
                   type="button"
                   data-no-drag
                   onClick={(e) => {
                     e.stopPropagation()
+                    e.currentTarget.blur()
                     handleCycleSizePreset()
                   }}
                   title={`Screen size: ${currentPresetLabel} (click for M / L / XL)`}

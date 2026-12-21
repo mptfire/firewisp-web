@@ -106,7 +106,7 @@ const TrendingPostCard = memo(function TrendingPostCard({ eventId }: { eventId: 
   return (
     <Link
       to={`/e/${ev.id}`}
-      className="block p-3 rounded-xl bg-fw-surface-1/80 hover:bg-fw-surface-2 border border-fw-outline-variant/80 hover:border-fw-primary/40 transition group"
+      className="block py-3 px-1.5 -mx-1.5 rounded-lg hover:bg-fw-surface-1/65 transition group"
     >
       {/* Author header */}
       <div className="flex items-center justify-between gap-2 mb-1.5">
@@ -206,7 +206,7 @@ const TrendingPostCard = memo(function TrendingPostCard({ eventId }: { eventId: 
 
       {/* Engagement footer */}
       {hasStats && (
-        <div className="mt-2 pt-1.5 border-t border-fw-outline-variant/80 flex items-center gap-3 text-[11px] text-fw-muted">
+        <div className="mt-1.5 flex items-center gap-3 text-[11px] text-fw-muted">
           {replies > 0 && (
             <span className="flex items-center gap-1">
               <MessageCircle className="w-3 h-3" />
@@ -543,9 +543,9 @@ export function TrendingSidebar() {
       </div>
 
       {isBusy && postIds.length === 0 ? (
-        <div className="space-y-2.5 animate-pulse">
+        <div className="divide-y divide-fw-outline-variant/70 animate-pulse">
           {[0, 1, 2, 3].map((i) => (
-            <div key={i} className="p-3 rounded-xl bg-fw-surface-2/70 space-y-2">
+            <div key={i} className="py-3 space-y-2">
               <div className="flex items-center gap-2">
                 <div className="w-6 h-6 rounded-full bg-fw-surface-3" />
                 <div className="h-3 w-24 rounded bg-fw-surface-3" />
@@ -577,7 +577,7 @@ export function TrendingSidebar() {
           )}
         </div>
       ) : (
-        <div className="space-y-2.5">
+        <div className="divide-y divide-fw-outline-variant/70">
           {postIds.map((id) => (
             <TrendingPostCard key={id} eventId={id} />
           ))}

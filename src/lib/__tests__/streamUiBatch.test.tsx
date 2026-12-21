@@ -64,12 +64,14 @@ describe('stream/feed UI source pins', () => {
     expect(feed).not.toContain('aria-pressed={forYouIncludeTopics}')
   })
 
-  it('Post button opens the inline composer in the feed (useComposerUiStore)', () => {
+  it('Post button toggles the inline composer in the feed (useComposerUiStore)', () => {
     const layout = read('src/components/Layout.tsx')
     expect(layout).toContain('new-post-button')
     expect(layout).toContain('SquarePen')
     expect(layout).toContain('useComposerUiStore')
-    expect(layout).toContain('onClick={openNewPost}')
+    expect(layout).toContain('toggleNewPost')
+    expect(layout).toContain('onClick={handleToggleNewPost}')
+    expect(layout).toContain('aria-pressed={newPostOpen}')
     const feed = read('src/pages/FeedPage.tsx')
     expect(feed).toContain('data-testid="inline-composer"')
     expect(feed).toContain('<Composer')
@@ -109,6 +111,9 @@ describe('stream/feed UI source pins', () => {
     expect(mini).not.toContain("label: 'S'")
     // overlay must not swallow the video click (click-to-pause): top-left Full/Live, top-right green size
     expect(mini).toContain('pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start justify-between p-2')
+    // hover scoped strictly to video frame + clicks blur so buttons never stick visible
+    expect(mini).toContain('has-[:focus-visible]:opacity-100')
+    expect(mini).toContain('e.currentTarget.blur()')
     // native browser PiP parks the in-page mini player
     expect(mini).toContain('nativePipActive')
     expect(mini).toContain('enterpictureinpicture')

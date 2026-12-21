@@ -83,7 +83,15 @@ export function Layout({ children }: { children: ReactNode }) {
   const navigate = useNavigate()
   const isMiniRoute = location.pathname === '/mini' || location.pathname.startsWith('/mini/')
   const isFeedPage = location.pathname === '/'
-  const openNewPost = useComposerUiStore((st) => st.openNewPost)
+  const newPostOpen = useComposerUiStore((st) => st.newPostOpen)
+  const toggleNewPost = useComposerUiStore((st) => st.toggleNewPost)
+  const handleToggleNewPost = () => {
+    const opening = !newPostOpen
+    toggleNewPost()
+    if (opening && typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    }
+  }
   const isTheaterMode = location.pathname.startsWith('/live/')
   const profileRouteMatch = matchPath('/p/:pubkey', location.pathname)
   const sidebarProfilePubkey = useMemo(
@@ -903,6 +911,7 @@ export function Layout({ children }: { children: ReactNode }) {
                           Off
                         </button>
                       </div>
+                      <span aria-hidden="true" className="text-fw-outline-variant text-[10px] select-none">|</span>
                       <button
                         type="button"
                         onClick={() => {
@@ -921,7 +930,7 @@ export function Layout({ children }: { children: ReactNode }) {
                         }}
                         title="Pop out Fire Wisp Mini companion window"
                         aria-label="Pop out Fire Wisp Mini"
-                        className="px-1.5 py-0.5 rounded-md bg-fw-surface-0 hover:bg-fw-surface-2 border border-fw-outline-variant hover:border-fw-primary/50 text-[10px] font-bold tracking-wide text-fw-accent-text cursor-pointer transition"
+                        className="px-1.5 py-0.5 rounded bg-fw-primary/15 hover:bg-fw-primary/25 text-[10px] font-bold tracking-wide text-fw-accent-text cursor-pointer transition"
                       >
                         MINI
                       </button>
@@ -1075,13 +1084,14 @@ export function Layout({ children }: { children: ReactNode }) {
               <div className="flex justify-end -mr-9">
                 <button
                   type="button"
-                  onClick={openNewPost}
-                  aria-label="New post"
-                  title="New post (N)"
+                  onClick={handleToggleNewPost}
+                  aria-pressed={newPostOpen}
+                  aria-label={newPostOpen ? 'Close new post' : 'New post'}
+                  title={newPostOpen ? 'Close new post' : 'New post (N)'}
                   data-testid="new-post-button"
                   className="pointer-events-auto w-20 h-20 rounded-full bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary flex items-center justify-center shadow-2xl shadow-black/45 transition hover:scale-105 focus-visible:ring-2 focus-visible:ring-fw-primary/40 cursor-pointer"
                 >
-                  <SquarePen className="w-9 h-9" />
+                  {newPostOpen ? <X className="w-9 h-9" /> : <SquarePen className="w-9 h-9" />}
                 </button>
               </div>
             </div>

@@ -547,7 +547,7 @@ const QuotedNoteCard = memo(function QuotedNoteCard({
 
   if (hiddenQuoted) {
     return (
-      <div className="my-2 px-3 py-2 rounded-xl bg-fw-surface-1 border border-fw-outline-variant text-xs text-fw-muted italic">
+      <div className="my-2 pl-3 py-1 border-l-2 border-l-fw-outline-variant text-xs text-fw-muted italic">
         Quoted note hidden (muted or deleted)
       </div>
     )
@@ -569,7 +569,7 @@ const QuotedNoteCard = memo(function QuotedNoteCard({
             : undefined
         navigate(`/e/${eventId}`, navState ? { state: navState } : undefined)
       }}
-      className="block my-2 p-3 rounded-xl bg-fw-surface-1 border border-fw-outline-variant hover:border-fw-outline transition text-sm cursor-pointer"
+      className="block my-2 pl-3 py-1.5 border-l-2 border-l-fw-outline hover:border-l-fw-primary/70 hover:bg-fw-surface-1/50 transition text-sm cursor-pointer"
     >
       {quoted ? (
         <>
@@ -793,7 +793,7 @@ const ReplyContextLine = memo(function ReplyContextLine({
         if (target?.closest('a, button, img, video, audio, iframe, input')) return
         navigate(`/e/${replyTargetId}`, replyHintState ? { state: replyHintState } : undefined)
       }}
-      className="block mt-1.5 mb-2 p-2.5 rounded-xl bg-fw-surface-1 border border-fw-outline-variant border-l-2 border-l-fw-primary/70 hover:border-fw-outline hover:border-l-fw-primary transition group cursor-pointer"
+      className="block mt-1.5 mb-2 pl-3 py-1 border-l-2 border-l-fw-primary/70 hover:border-l-fw-primary hover:bg-fw-surface-1/50 transition group cursor-pointer"
     >
       <div className="flex items-center gap-1.5 text-[11px] text-fw-muted mb-1">
         <CornerDownRight className="w-3 h-3 text-fw-accent-text shrink-0" />
