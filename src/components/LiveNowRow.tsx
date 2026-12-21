@@ -204,7 +204,7 @@ function LiveStreamPreviewCard({
           <Link
             to={`/live/${naddr}`}
             onClick={() => handleMouseLeave()}
-            title={`Open ${title} on Live screen`}
+            title={`Open ${title} on Live screen (docked)`}
             aria-label={`Open ${title} on Live screen`}
             className={`pointer-events-auto w-11 h-11 rounded-full text-black flex flex-col items-center justify-center gap-[1px] border border-yellow-200/70 shadow-lg transition hover:scale-105 ${
               previewStatus === 'playing'
@@ -213,7 +213,7 @@ function LiveStreamPreviewCard({
             }`}
           >
             <Play className="w-4 h-4 fill-black ml-0.5" />
-            <span className="text-[8.5px] font-extrabold leading-none tracking-tight">Full</span>
+            <span className="text-[8.5px] font-extrabold leading-none tracking-tight">Dock</span>
           </Link>
           {previewUrl && (
             <button
