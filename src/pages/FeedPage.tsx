@@ -1116,6 +1116,7 @@ export function FeedPage() {
       {newPostOpen && (
         <div data-testid="inline-composer" className="px-4 pt-3 pb-1">
           <Composer
+            persistDraft
             onCancel={closeNewPost}
             onScheduled={() => {
               setScheduledPosts(listScheduledPosts())

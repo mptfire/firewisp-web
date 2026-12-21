@@ -84,6 +84,8 @@ export function Layout({ children }: { children: ReactNode }) {
   const isMiniRoute = location.pathname === '/mini' || location.pathname.startsWith('/mini/')
   const isFeedPage = location.pathname === '/'
   const newPostOpen = useComposerUiStore((st) => st.newPostOpen)
+  const draftText = useComposerUiStore((st) => st.draftText)
+  const draftPubkey = useComposerUiStore((st) => st.draftPubkey)
   const toggleNewPost = useComposerUiStore((st) => st.toggleNewPost)
   const handleToggleNewPost = () => {
     const opening = !newPostOpen
@@ -243,7 +245,10 @@ export function Layout({ children }: { children: ReactNode }) {
   const toastMessage = useNostrStore((s) => s.toastMessage)
   const setToast = useNostrStore((s) => s.setToast)
   const hasMiniPlayer = useLiveStore((s) => s.miniPlayers.length > 0)
+  const liveVideoSize = useLiveStore((s) => s.liveVideoSize)
+  const collapseLeftForLive = isTheaterMode && liveVideoSize !== 'm'
   const liveStreams = useLiveStore((s) => s.liveStreams)
+  const hasComposerDraft = Boolean(draftText.trim() && draftPubkey === (pubkey ?? null))
   const liveCount = useMemo(
     () => filterActiveLiveStreams(liveStreams, [...mutedPubkeys, ...privateMutedPubkeys]).length,
     [liveStreams, mutedPubkeys, privateMutedPubkeys],
@@ -603,10 +608,16 @@ export function Layout({ children }: { children: ReactNode }) {
   return (
     <div data-fw-shell="" className="min-h-dvh bg-fw-surface-0 text-fw-text flex justify-center">
       <div
-        className={`w-full ${isTheaterMode ? 'max-w-[1680px]' : 'max-w-[1440px]'} flex min-h-dvh`}
+        className={`w-full ${
+          collapseLeftForLive ? 'max-w-none' : isTheaterMode ? 'max-w-[1680px]' : 'max-w-[1440px]'
+        } flex min-h-dvh`}
       >
-        {/* Left Sidebar (desktop) */}
-        <aside className="hidden md:flex flex-col w-60 shrink-0 border-r border-fw-outline-variant px-3 py-4 sticky top-0 h-dvh overflow-y-auto fw-no-scrollbar gap-3.5">
+        {/* Left Sidebar (desktop — collapses on /live/:naddr in L / XL expanded video modes) */}
+        <aside
+          className={`${
+            collapseLeftForLive ? 'hidden' : 'hidden md:flex'
+          } flex-col w-60 shrink-0 border-r border-fw-outline-variant px-3 py-4 sticky top-0 h-dvh overflow-y-auto fw-no-scrollbar gap-3.5`}
+        >
           <div>
             <div className="fw-flame-box mb-3 group">
               <div className="fw-flame-box-inner flex items-center gap-2.5 px-3 py-2.5">
@@ -714,7 +725,7 @@ export function Layout({ children }: { children: ReactNode }) {
               </a>
             </nav>
 
-            <div className="mt-4 p-3 rounded-2xl bg-fw-surface-1 border border-fw-outline-variant">
+            <div className="mt-3 pt-3 border-t border-fw-outline-variant px-1">
               <button
                 type="button"
                 aria-expanded={relaysExpanded}
@@ -942,7 +953,7 @@ export function Layout({ children }: { children: ReactNode }) {
 
             <div className="mt-3 pt-3 border-t border-fw-outline-variant">
               {pubkey ? (
-                <div className="flex items-center justify-between gap-1.5 px-2.5 py-2 rounded-xl bg-fw-surface-1 border border-fw-outline-variant">
+                <div className="flex items-center justify-between gap-1.5 px-1 py-1">
                   <Link to={`/p/${pubkey}`} className="flex items-center gap-2 min-w-0 flex-1">
                     <Avatar
                       src={profile?.picture}
@@ -990,7 +1001,7 @@ export function Layout({ children }: { children: ReactNode }) {
             </div>
 
             {isDesktopMd && showGlobalAudio && (
-              <div className="mt-3">
+              <div className="mt-3 pt-3 border-t border-fw-outline-variant">
                 <Suspense fallback={null}>
                   <SidebarAudioDeck />
                 </Suspense>
@@ -999,12 +1010,12 @@ export function Layout({ children }: { children: ReactNode }) {
 
             {isDesktopMd && isTheaterMode ? (
               showTopZappers ? (
-                <div className="mt-3">
+                <div className="mt-3 pt-3 border-t border-fw-outline-variant">
                   <StreamTopZappersCard />
                 </div>
               ) : null
             ) : isDesktopMd && showLiveZaps ? (
-              <div className="mt-3">
+              <div className="mt-3 pt-3 border-t border-fw-outline-variant">
                 <LiveZapsCard />
               </div>
             ) : null}
@@ -1086,12 +1097,30 @@ export function Layout({ children }: { children: ReactNode }) {
                   type="button"
                   onClick={handleToggleNewPost}
                   aria-pressed={newPostOpen}
-                  aria-label={newPostOpen ? 'Close new post' : 'New post'}
-                  title={newPostOpen ? 'Close new post' : 'New post (N)'}
+                  aria-label={
+                    newPostOpen
+                      ? 'Close new post'
+                      : hasComposerDraft
+                        ? 'Resume new post draft'
+                        : 'New post'
+                  }
+                  title={
+                    newPostOpen
+                      ? 'Close new post (keeps draft)'
+                      : hasComposerDraft
+                        ? 'Resume draft (N)'
+                        : 'New post (N)'
+                  }
                   data-testid="new-post-button"
-                  className="pointer-events-auto w-20 h-20 rounded-full bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary flex items-center justify-center shadow-2xl shadow-black/45 transition hover:scale-105 focus-visible:ring-2 focus-visible:ring-fw-primary/40 cursor-pointer"
+                  className="relative pointer-events-auto w-20 h-20 rounded-full bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary flex items-center justify-center shadow-2xl shadow-black/45 transition hover:scale-105 focus-visible:ring-2 focus-visible:ring-fw-primary/40 cursor-pointer"
                 >
                   {newPostOpen ? <X className="w-9 h-9" /> : <SquarePen className="w-9 h-9" />}
+                  {!newPostOpen && hasComposerDraft && (
+                    <span
+                      data-testid="new-post-draft-dot"
+                      className="absolute top-3 right-3 w-3 h-3 rounded-full bg-fw-zap ring-2 ring-fw-surface-0"
+                    />
+                  )}
                 </button>
               </div>
             </div>

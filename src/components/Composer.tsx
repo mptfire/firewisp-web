@@ -1,4 +1,4 @@
-import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Event } from 'nostr-tools/pure'
 import {
   Clock,
@@ -45,6 +45,7 @@ import { extractYouTubeRefsFromText } from '../lib/nostr/youtube'
 import { buildNip88PollTags, KIND_POLL } from '../lib/nostr/nip88Polls'
 import { buildZapPollTags, KIND_ZAP_POLL, type ZapPollType } from '../lib/nostr/zapPolls'
 import { useAuthStore } from '../lib/store/useAuthStore'
+import { useComposerUiStore } from '../lib/store/useComposerUiStore'
 import { useT } from '../lib/i18n'
 import { useLiveStore } from '../lib/store/useLiveStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
@@ -74,6 +75,8 @@ interface ComposerProps {
   onCancel?: () => void
   /** Modal mode: called after the note is queued as a scheduled post. */
   onScheduled?: () => void
+  /** Persist draft text across toggle close/reopen (cleared on Publish, Schedule, or Cancel). */
+  persistDraft?: boolean
 }
 
 /**
@@ -370,6 +373,7 @@ export function Composer({
   compact = false,
   onCancel,
   onScheduled,
+  persistDraft = false,
 }: ComposerProps) {
   const t = useT()
   const signer = useAuthStore((s) => s.signer)
@@ -390,7 +394,23 @@ export function Composer({
   const [localComposerSize, setLocalComposerSize] = useState<ComposerSize>('default')
   const composerSize: ComposerSize = compact ? localComposerSize : persistedComposerSize
 
-  const [text, setText] = useState('')
+  const [text, setTextState] = useState(() => {
+    if (!persistDraft) return ''
+    const st = useComposerUiStore.getState()
+    return st.draftPubkey === (pubkey ?? null) ? st.draftText : ''
+  })
+  const setText: React.Dispatch<React.SetStateAction<string>> = useCallback(
+    (next) => {
+      setTextState((prev) => {
+        const resolved = typeof next === 'function' ? next(prev) : next
+        if (persistDraft) {
+          useComposerUiStore.getState().setDraftText(resolved, pubkey ?? null)
+        }
+        return resolved
+      })
+    },
+    [persistDraft, pubkey],
+  )
   const [attachments, setAttachments] = useState<StagedAttachment[]>([])
   const [editingAltId, setEditingAltId] = useState<string | null>(null)
   const [previewMode, setPreviewMode] = useState(false)
@@ -641,6 +661,7 @@ export function Composer({
     }
     setError(null)
     setText('')
+    if (persistDraft) useComposerUiStore.getState().clearDraft()
     setScheduleOpen(false)
     setScheduleAt('')
     useNostrStore
@@ -758,6 +779,7 @@ export function Composer({
         if (att.previewUrl.startsWith('blob:')) URL.revokeObjectURL(att.previewUrl)
       }
       setText('')
+      if (persistDraft) useComposerUiStore.getState().clearDraft()
       setAttachments([])
       setEditingAltId(null)
       setPreviewMode(false)
@@ -1416,7 +1438,10 @@ export function Composer({
               {onCancel && (
                 <button
                   type="button"
-                  onClick={onCancel}
+                  onClick={() => {
+                    if (persistDraft) useComposerUiStore.getState().clearDraft()
+                    onCancel()
+                  }}
                   data-testid="composer-cancel"
                   className="px-3 py-1.5 rounded-xl bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-fw-text-secondary hover:text-fw-text text-sm font-semibold transition cursor-pointer"
                 >

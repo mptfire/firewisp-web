@@ -299,6 +299,21 @@ export interface MiniPlayerStream {
   notePath?: string
 }
 
+export type LiveVideoSize = 'm' | 'l' | 'xl'
+
+const LIVE_VIDEO_SIZE_KEY = 'firewisp_live_video_size_v1'
+
+function loadSavedLiveVideoSize(): LiveVideoSize {
+  if (typeof localStorage === 'undefined') return 'm'
+  try {
+    const raw = localStorage.getItem(LIVE_VIDEO_SIZE_KEY)
+    if (raw === 'm' || raw === 'l' || raw === 'xl') return raw
+  } catch {
+    // ignore
+  }
+  return 'm'
+}
+
 interface LiveState {
   liveStreams: Record<string, LiveStreamEntry>
   audioSpaces: Record<string, AudioSpace>
@@ -324,7 +339,10 @@ interface LiveState {
   audioOwner: LiveAudioOwner
   lastMiniAudioATag: string | null
   mainPlayerActive: boolean
+  liveVideoSize: LiveVideoSize
 
+  setLiveVideoSize: (size: LiveVideoSize) => void
+  cycleLiveVideoSize: () => void
   subscribeLiveDiscovery: () => () => void
   fetchStreamerFollowerCounts: (pubkeys: string[]) => Promise<void>
   fetchLiveActivityOnce: (
@@ -552,6 +570,22 @@ export const useLiveStore = create<LiveState>((set, get) => ({
   audioOwner: 'main',
   lastMiniAudioATag: null,
   mainPlayerActive: false,
+  liveVideoSize: loadSavedLiveVideoSize(),
+
+  setLiveVideoSize: (size) => {
+    try {
+      if (typeof localStorage !== 'undefined') localStorage.setItem(LIVE_VIDEO_SIZE_KEY, size)
+    } catch {
+      // ignore
+    }
+    set({ liveVideoSize: size })
+  },
+
+  cycleLiveVideoSize: () => {
+    const cur = get().liveVideoSize
+    const next: LiveVideoSize = cur === 'm' ? 'l' : cur === 'l' ? 'xl' : 'm'
+    get().setLiveVideoSize(next)
+  },
 
   openMiniPlayer: (stream) => {
     let replacedLabel: string | null = null

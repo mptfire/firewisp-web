@@ -162,11 +162,7 @@ export function SidebarAudioDeck() {
   }, [])
 
   return (
-    <div
-      className={`p-2.5 rounded-2xl bg-fw-surface-1 border transition space-y-2 ${
-        showEq ? 'border-fw-primary/50 shadow-sm' : 'border-fw-outline-variant'
-      }`}
-    >
+    <div className="px-1 space-y-2">
       {/* Header + status */}
       <div className="flex items-center justify-between gap-2">
         <span className="min-w-0 flex-1 flex items-center gap-1.5">
@@ -238,7 +234,7 @@ export function SidebarAudioDeck() {
               ? 'Live 16-band Web Audio FFT spectrum analyzer'
               : 'Live audio equalizer (media host restricts raw CORS spectrum sampling)'
           }
-          className="relative h-12 px-2 py-1.5 rounded-xl bg-fw-surface-0 border border-fw-outline-variant shadow-[inset_0_2px_10px_rgba(0,0,0,0.85)] flex items-end gap-[3px] overflow-hidden"
+          className="relative h-12 px-2 py-1.5 rounded-lg bg-fw-surface-0/90 flex items-end gap-[3px] overflow-hidden"
         >
           {bars.map((val, idx) => {
             const barPct = Math.max(5, Math.round(val * 100))
@@ -297,12 +293,12 @@ export function SidebarAudioDeck() {
           type="button"
           onClick={handleToggleMute}
           aria-label={mediaMuted ? 'Unmute global audio' : 'Mute global audio'}
-          className={`p-1 rounded-lg border transition cursor-pointer shrink-0 ${
+          className={`p-1 rounded-md transition cursor-pointer shrink-0 ${
             mediaMuted || pct === 0
-              ? 'bg-red-500/15 border-red-500/40 text-fw-error-text hover:bg-red-500/25'
+              ? 'bg-red-500/15 text-fw-error-text hover:bg-red-500/25'
               : isBoosted
-                ? 'bg-fw-zap/15 border-fw-zap/40 text-fw-zap-text hover:bg-fw-zap/25'
-                : 'bg-fw-surface-0 border-fw-outline-variant text-fw-text-secondary hover:border-fw-primary/50 hover:text-fw-text'
+                ? 'bg-fw-zap/15 text-fw-zap-text hover:bg-fw-zap/25'
+                : 'text-fw-text-secondary hover:bg-fw-surface-2 hover:text-fw-text'
           }`}
         >
           <VolumeIcon className="w-3.5 h-3.5" />

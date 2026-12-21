@@ -10,7 +10,9 @@ import {
   CornerDownRight,
   ImagePlus,
   Loader2,
+  Maximize2,
   MessageCircle,
+  Minimize2,
   PictureInPicture2,
   Radio,
   Send,
@@ -645,6 +647,8 @@ export function LiveStreamPage() {
 
   const mutedPubkeys = useSettingsStore((s) => s.mutedPubkeys)
   const showTopZappers = useSettingsStore((s) => s.showTopZappers)
+  const liveVideoSize = useLiveStore((s) => s.liveVideoSize)
+  const cycleLiveVideoSize = useLiveStore((s) => s.cycleLiveVideoSize)
   const mutedWords = useSettingsStore((s) => s.mutedWords)
   const privateMutedPubkeys = useSettingsStore((s) => s.privateMutedPubkeys)
   const privateMutedWords = useSettingsStore((s) => s.privateMutedWords)
@@ -1194,16 +1198,41 @@ export function LiveStreamPage() {
           )}
           <button
             type="button"
+            onClick={cycleLiveVideoSize}
+            data-testid="live-video-size-button"
+            title={
+              liveVideoSize === 'm'
+                ? 'Video size: Standard (M) — click for Large (hides left sidebar)'
+                : liveVideoSize === 'l'
+                  ? 'Video size: Large (L) — click for Cinema (XL full-width)'
+                  : 'Video size: Cinema (XL) — click for Standard (M)'
+            }
+            aria-label={`Live video size ${liveVideoSize.toUpperCase()} — click to change`}
+            className={`hidden md:inline-flex px-2 py-1.5 rounded-lg text-xs font-semibold items-center gap-1 transition cursor-pointer shrink-0 ${
+              liveVideoSize !== 'm'
+                ? 'bg-emerald-500/20 hover:bg-emerald-500/30 text-fw-success-text'
+                : 'bg-fw-surface-2/70 hover:bg-fw-surface-2 text-fw-text-secondary hover:text-fw-text'
+            }`}
+          >
+            {liveVideoSize === 'xl' ? (
+              <Minimize2 className="w-3.5 h-3.5" />
+            ) : (
+              <Maximize2 className="w-3.5 h-3.5" />
+            )}
+            <span className="uppercase">{liveVideoSize}</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setWatchWithOpen(true)}
             title={
               isSplitView
                 ? 'Change second stream or exit split view'
                 : 'Watch With — add a second stream side-by-side (1 audio at a time, switch chats freely)'
             }
-            className={`px-2.5 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 transition cursor-pointer ${
+            className={`px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition cursor-pointer ${
               isSplitView
-                ? 'bg-fw-primary hover:bg-fw-primary-hover border-fw-primary/50 text-fw-on-primary'
-                : 'bg-fw-surface-2 hover:bg-fw-surface-2 border-fw-outline-variant text-fw-text-secondary hover:text-fw-text'
+                ? 'bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary'
+                : 'bg-fw-surface-2/70 hover:bg-fw-surface-2 text-fw-text-secondary hover:text-fw-text'
             }`}
           >
             <Columns2 className={`w-3.5 h-3.5 ${isSplitView ? 'text-fw-text' : 'text-fw-accent-text'}`} />
@@ -1214,7 +1243,7 @@ export function LiveStreamPage() {
               type="button"
               onClick={() => handlePopOutMiniPlayer()}
               title="Pop out mini-player and keep watching while browsing Fire Wisp"
-              className="px-2.5 py-1.5 rounded-lg bg-fw-primary/15 hover:bg-fw-primary border border-fw-primary/40 text-xs font-medium text-fw-accent-text hover:text-fw-text flex items-center gap-1.5 transition cursor-pointer"
+              className="px-2.5 py-1.5 rounded-lg bg-fw-primary/15 hover:bg-fw-primary text-xs font-medium text-fw-accent-text hover:text-fw-on-primary flex items-center gap-1.5 transition cursor-pointer"
             >
               <PictureInPicture2 className="w-3.5 h-3.5" />
               <span className="hidden md:inline">Mini-player</span>
@@ -1224,7 +1253,7 @@ export function LiveStreamPage() {
             type="button"
             onClick={() => setShareOpen(true)}
             title="Share stream on Nostr or copy link"
-            className="px-2.5 py-1.5 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-2 border border-fw-outline-variant text-xs font-medium text-fw-text-secondary hover:text-fw-text flex items-center gap-1.5 shrink-0 transition cursor-pointer"
+            className="px-2.5 py-1.5 rounded-lg bg-fw-surface-2/70 hover:bg-fw-surface-2 text-xs font-medium text-fw-text-secondary hover:text-fw-text flex items-center gap-1.5 shrink-0 transition cursor-pointer"
           >
             <Share2 className="w-3.5 h-3.5 text-fw-accent-text" />
             <span className="hidden sm:inline">Share</span>
@@ -1234,11 +1263,19 @@ export function LiveStreamPage() {
 
       {/* Main Stage: Single or Dual Watch With Video(s) + 1 Active Live Chat */}
       <div className="p-3 sm:p-4 space-y-3">
-        <div className="flex flex-col lg:flex-row lg:items-stretch gap-3">
+        <div
+          className={`flex flex-col gap-3 ${
+            liveVideoSize === 'xl' ? '' : 'lg:flex-row lg:items-stretch'
+          }`}
+        >
           {/* Video Stage (1 stream normally, 2 streams side-by-side in Watch With mode) */}
           <div
             className={`flex-1 min-w-0 ${
-              isSplitView ? 'grid grid-cols-1 xl:grid-cols-2 gap-3 items-start' : ''
+              isSplitView
+                ? 'grid grid-cols-1 xl:grid-cols-2 gap-3 items-start'
+                : liveVideoSize === 'xl'
+                  ? '[&_video]:max-h-[78dvh]'
+                  : ''
             }`}
           >
             {/* Primary Stream Pane */}
@@ -1496,9 +1533,13 @@ export function LiveStreamPage() {
             )}
           </div>
 
-          {/* Live Chat Box — matches video height on desktop; follows whichever stream has active Audio/Chat focus */}
+          {/* Live Chat Box — matches video height on desktop (or docks below in XL Cinema mode) */}
           <div
-            className="relative lg:w-72 xl:w-80 2xl:w-96 shrink-0 h-[360px] lg:h-auto lg:min-h-[360px]"
+            className={`relative shrink-0 ${
+              liveVideoSize === 'xl'
+                ? 'w-full h-[380px]'
+                : 'lg:w-72 xl:w-80 2xl:w-96 h-[360px] lg:h-auto lg:min-h-[360px]'
+            }`}
             onDragOver={(e) => {
               e.preventDefault()
               if (!dragOver) setDragOver(true)
@@ -1527,7 +1568,9 @@ export function LiveStreamPage() {
             }}
           >
             <div
-              className={`h-full lg:absolute lg:inset-0 rounded-xl border flex flex-col overflow-hidden bg-fw-surface-1 transition ${
+              className={`h-full ${
+                liveVideoSize === 'xl' ? '' : 'lg:absolute lg:inset-0 lg:border-t-0 lg:border-l'
+              } border-t flex flex-col overflow-hidden bg-fw-surface-0/40 transition ${
                 dragOver ? 'border-fw-primary ring-2 ring-fw-primary/40' : 'border-fw-outline-variant'
               }`}
             >
@@ -1893,7 +1936,7 @@ export function LiveStreamPage() {
         </div>
 
         {/* Stream Info & Actions — Host left, compact Zap + Share + Follow grouped tightly on the right */}
-        <div className="p-3 rounded-2xl bg-fw-surface-1 border border-fw-outline-variant space-y-2">
+        <div className="py-3 border-y border-fw-outline-variant space-y-2">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <Link to={`/p/${hostPubkey}`} className="flex items-center gap-2.5 min-w-0 shrink-0 group mr-auto">
               <Avatar src={hostProfile?.picture} pubkey={hostPubkey} name={hostName} size="md" />
@@ -1934,7 +1977,7 @@ export function LiveStreamPage() {
               <button
                 type="button"
                 onClick={() => setShareOpen(true)}
-                className="px-3 py-2 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant hover:border-fw-primary/50 text-fw-text text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap"
+                className="px-2.5 py-1.5 rounded-lg bg-fw-surface-2/70 hover:bg-fw-surface-2 text-fw-text text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap"
               >
                 <Share2 className="w-3.5 h-3.5 text-fw-accent-text" />
                 Share Stream
@@ -1946,10 +1989,10 @@ export function LiveStreamPage() {
                     onClick={() => void toggleFollow(hostPubkey)}
                     title={isFollowing ? `Unfollow ${hostName}` : `Follow ${hostName}`}
                     aria-label={isFollowing ? `Unfollow ${hostName}` : `Follow ${hostName}`}
-                    className={`px-2 py-1.5 rounded-lg border text-[11px] font-medium flex items-center gap-1 transition cursor-pointer whitespace-nowrap ${
+                    className={`px-2 py-1.5 rounded-lg text-[11px] font-medium flex items-center gap-1 transition cursor-pointer whitespace-nowrap ${
                       isFollowing
-                        ? 'bg-fw-surface-2 hover:bg-amber-500/15 border-fw-outline-variant hover:border-amber-500/45 text-fw-text-secondary hover:text-fw-warning-text'
-                        : 'bg-emerald-500/15 hover:bg-emerald-500/25 border-emerald-500/35 hover:border-emerald-400 text-fw-success-text'
+                        ? 'bg-fw-surface-2/70 hover:bg-amber-500/15 text-fw-text-secondary hover:text-fw-warning-text'
+                        : 'bg-emerald-500/15 hover:bg-emerald-500/25 text-fw-success-text'
                     }`}
                   >
                     {isFollowing ? (
@@ -1974,10 +2017,10 @@ export function LiveStreamPage() {
                     }
                     title={isHostMuted ? `Unblock ${hostName}` : `Block & mute ${hostName}`}
                     aria-label={isHostMuted ? `Unblock ${hostName}` : `Block ${hostName}`}
-                    className={`p-1.5 rounded-lg border transition cursor-pointer ${
+                    className={`p-1.5 rounded-lg transition cursor-pointer ${
                       isHostMuted
-                        ? 'bg-red-600/30 border-red-500/60 text-red-200 hover:bg-red-600/40'
-                        : 'bg-red-500/10 border-red-500/25 text-fw-error-text hover:bg-red-500/25 hover:border-red-500/50 hover:text-fw-error-text'
+                        ? 'bg-red-600/30 text-red-200 hover:bg-red-600/40'
+                        : 'bg-red-500/10 text-fw-error-text hover:bg-red-500/25'
                     }`}
                   >
                     <Ban className="w-3.5 h-3.5" />
@@ -1994,9 +2037,9 @@ export function LiveStreamPage() {
           )}
         </div>
 
-        {/* Mobile Top Zappers (desktop shows Top Zappers in the left sidebar column) */}
+        {/* Top Zappers & Top Scrappers — shown on mobile AND in desktop L/XL modes when Left Sidebar collapses */}
         {showTopZappers && (
-          <div className="md:hidden">
+          <div className={liveVideoSize === 'm' ? 'md:hidden' : 'py-2 border-b border-fw-outline-variant'}>
             <StreamTopZappersCard compact />
           </div>
         )}
@@ -2007,7 +2050,7 @@ export function LiveStreamPage() {
             type="button"
             onClick={() => setShowOtherStreams((v) => !v)}
             aria-expanded={showOtherStreams}
-            className="w-full px-3.5 py-2.5 rounded-xl bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-xs font-semibold text-fw-text-secondary flex items-center justify-between gap-2 transition cursor-pointer"
+            className="w-full py-2 border-b border-fw-outline-variant hover:text-fw-text text-xs font-semibold text-fw-text-secondary flex items-center justify-between gap-2 transition cursor-pointer"
           >
             <span className="flex items-center gap-2">
               <Radio className="w-3.5 h-3.5 text-red-500" />
@@ -2020,7 +2063,7 @@ export function LiveStreamPage() {
             )}
           </button>
           {showOtherStreams && (
-            <div className="rounded-2xl overflow-hidden border border-fw-outline-variant">
+            <div className="overflow-hidden">
               <LiveNowRow
                 forceShow
                 excludeATag={aTag}

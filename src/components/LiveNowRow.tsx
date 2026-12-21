@@ -128,14 +128,10 @@ function LiveStreamPreviewCard({
       onMouseLeave={handleMouseLeave}
       className={`relative ${
         compactCard ? 'w-[152px]' : 'w-48 sm:w-52'
-      } rounded-xl bg-fw-surface-1 hover:bg-fw-surface-2 border overflow-hidden transition shrink-0 group flex flex-col shadow-md shadow-black/50 ${
-        isFollowed
-          ? 'border-emerald-500/45 hover:border-emerald-400'
-          : 'border-fw-outline-variant hover:border-fw-primary/60'
-      }`}
+      } overflow-hidden transition shrink-0 group flex flex-col`}
     >
       {/* 16:9 Stream Thumbnail Preview */}
-      <div className="relative z-[6] aspect-video w-full bg-gradient-to-br from-neutral-900 via-fw-surface-2 to-fw-surface-0 overflow-hidden">
+      <div className="relative z-[6] aspect-video w-full rounded-lg bg-gradient-to-br from-neutral-900 via-fw-surface-2 to-fw-surface-0 overflow-hidden">
         <Link
           to={`/live/${naddr}`}
           aria-label={`Watch ${title}`}

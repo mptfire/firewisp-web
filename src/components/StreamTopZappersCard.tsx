@@ -34,7 +34,7 @@ export function StreamTopZappersCard({ compact = false }: { compact?: boolean })
   }, [streamZappers, streamScrapZappers, mutedPubkeys, privateMutedPubkeys, compact])
 
   return (
-    <div className="p-3 rounded-2xl bg-fw-surface-1 border border-fw-zap/25 space-y-2">
+    <div className="px-1 space-y-2">
       <div className="flex items-center justify-between gap-2">
         <span className="text-[11px] font-semibold uppercase tracking-wider text-fw-zap-text flex items-center gap-1.5">
           <Trophy className="w-3.5 h-3.5 text-fw-zap-text shrink-0" />
@@ -65,23 +65,23 @@ export function StreamTopZappersCard({ compact = false }: { compact?: boolean })
             const name = prof?.display_name || prof?.name || `${z.pubkey.slice(0, 8)}…`
             const rankBadge =
               idx === 0
-                ? 'bg-fw-zap/25 text-fw-zap-text border-fw-zap/45'
+                ? 'bg-fw-zap/20 text-fw-zap-text'
                 : idx === 1
-                  ? 'bg-fw-surface-2 text-fw-text-secondary border-fw-outline-variant'
+                  ? 'bg-fw-surface-2 text-fw-text-secondary'
                   : idx === 2
-                    ? 'bg-fw-primary/25 text-fw-accent-text border-fw-primary/40'
-                    : 'bg-fw-surface-2 text-fw-muted border-fw-outline-variant'
+                    ? 'bg-fw-primary/20 text-fw-accent-text'
+                    : 'bg-fw-surface-2/60 text-fw-muted'
 
             return (
               <Link
                 key={z.pubkey}
                 to={`/p/${z.pubkey}`}
-                className="flex items-center justify-between gap-2 px-1.5 py-1 rounded-xl hover:bg-fw-surface-2/60 transition group"
+                className="flex items-center justify-between gap-2 px-1 py-1 rounded-lg hover:bg-fw-surface-2/60 transition group"
                 title={`${name} · ${z.totalSats.toLocaleString()} sats (${z.zapCount} ${z.zapCount === 1 ? 'zap' : 'zaps'})`}
               >
                 <div className="flex items-center gap-1.5 min-w-0">
                   <span
-                    className={`w-5 h-5 rounded-md border text-[10px] font-bold flex items-center justify-center shrink-0 ${rankBadge}`}
+                    className={`w-5 h-5 rounded text-[10px] font-bold flex items-center justify-center shrink-0 ${rankBadge}`}
                   >
                     {idx + 1}
                   </span>
@@ -117,7 +117,7 @@ export function StreamTopZappersCard({ compact = false }: { compact?: boolean })
             Top Scrappers
             <span
               data-testid="top-scrappers-unverified"
-              className="px-1 py-0.5 rounded bg-fw-surface-2 border border-fw-outline-variant text-[9px] font-medium normal-case tracking-normal text-fw-muted"
+              className="px-1 py-0.5 rounded bg-fw-surface-2/70 text-[9px] font-medium normal-case tracking-normal text-fw-muted"
               title="Totals come from public kind:9323 Scrap receipts and are not yet verified on-chain"
             >
               unverified
@@ -125,7 +125,7 @@ export function StreamTopZappersCard({ compact = false }: { compact?: boolean })
           </span>
           {visibleScrapTotalGrains !== '0' && (
             <span
-              className="px-1.5 py-0.5 rounded-md bg-fw-accent-text/10 border border-fw-accent-text/30 text-fw-accent-text text-[10px] font-bold shrink-0"
+              className="px-1.5 py-0.5 rounded bg-fw-accent-text/15 text-fw-accent-text text-[10px] font-bold shrink-0"
               title={`${visibleScrapTotalGrains} grains`}
             >
               {fmtGrainsK(visibleScrapTotalGrains)} grains
@@ -142,22 +142,22 @@ export function StreamTopZappersCard({ compact = false }: { compact?: boolean })
               const name = prof?.display_name || prof?.name || `${z.pubkey.slice(0, 8)}…`
               const rankBadge =
                 idx === 0
-                  ? 'bg-fw-accent-text/20 text-fw-accent-text border-fw-accent-text/45'
+                  ? 'bg-fw-accent-text/20 text-fw-accent-text'
                   : idx === 1
-                    ? 'bg-fw-surface-2 text-fw-text-secondary border-fw-outline-variant'
+                    ? 'bg-fw-surface-2 text-fw-text-secondary'
                     : idx === 2
-                      ? 'bg-fw-primary/25 text-fw-accent-text border-fw-primary/40'
-                      : 'bg-fw-surface-2 text-fw-muted border-fw-outline-variant'
+                      ? 'bg-fw-primary/20 text-fw-accent-text'
+                      : 'bg-fw-surface-2/60 text-fw-muted'
               return (
                 <Link
                   key={z.pubkey}
                   to={`/p/${z.pubkey}`}
-                  className="flex items-center justify-between gap-2 px-1.5 py-1 rounded-xl hover:bg-fw-surface-2/60 transition group"
+                  className="flex items-center justify-between gap-2 px-1 py-1 rounded-lg hover:bg-fw-surface-2/60 transition group"
                   title={`${name} · ${z.totalGrains} grains (${z.scrapCount} ${z.scrapCount === 1 ? 'Scrap' : 'Scraps'})`}
                 >
                   <div className="flex items-center gap-1.5 min-w-0">
                     <span
-                      className={`w-5 h-5 rounded-md border text-[10px] font-bold flex items-center justify-center shrink-0 ${rankBadge}`}
+                      className={`w-5 h-5 rounded text-[10px] font-bold flex items-center justify-center shrink-0 ${rankBadge}`}
                     >
                       {idx + 1}
                     </span>

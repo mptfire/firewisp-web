@@ -455,7 +455,7 @@ export function StreamZapBar({
               title="GrinderZap · zap the Bitcoin price ÷ 1000 (e.g. $45,100 → 45 sats)"
               aria-label="GrinderZap — zap Bitcoin price divided by 1000"
               data-testid="grinder-zap-button"
-              className="px-2 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer disabled:opacity-50 whitespace-nowrap bg-fw-primary/15 border-fw-primary/40 text-fw-accent-text hover:bg-fw-primary/25"
+              className="px-2 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer disabled:opacity-50 whitespace-nowrap bg-fw-primary/15 text-fw-accent-text hover:bg-fw-primary/25"
             >
               {grinderBusy ? 'GrinderZap…' : 'GrinderZap'}
             </button>
@@ -469,10 +469,10 @@ export function StreamZapBar({
                   setInvoice(null)
                   setError(null)
                 }}
-                className={`px-2 py-1.5 rounded-xl text-xs font-semibold border transition cursor-pointer disabled:opacity-50 ${
+                className={`px-2 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer disabled:opacity-50 ${
                   validAmount === sats
-                    ? 'bg-fw-zap/20 border-fw-zap text-fw-zap-text shadow-sm shadow-fw-zap/15'
-                    : 'bg-fw-surface-2 border-fw-outline-variant text-fw-text-secondary hover:border-fw-zap/50 hover:text-fw-text'
+                    ? 'bg-fw-zap/20 text-fw-zap-text'
+                    : 'bg-fw-surface-2/60 text-fw-text-secondary hover:bg-fw-surface-2 hover:text-fw-text'
                 }`}
               >
                 ⚡{sats}
@@ -578,7 +578,7 @@ export function StreamZapBar({
             <div
               role="group"
               aria-label="QR zap options"
-              className="inline-flex items-center rounded-xl bg-fw-surface-2 border border-fw-outline-variant p-0.5 gap-0.5 shrink-0"
+              className="inline-flex items-center gap-0.5 shrink-0"
             >
               <button
                 type="button"
@@ -587,10 +587,10 @@ export function StreamZapBar({
                   setScrupleQrOpen(false)
                   void handleZap('qr')
                 }}
-                className={`px-1.5 py-1 rounded-lg disabled:opacity-45 text-[11px] font-semibold flex items-center gap-1 transition cursor-pointer whitespace-nowrap ${
+                className={`px-1.5 py-1 rounded-md disabled:opacity-45 text-[11px] font-semibold flex items-center gap-1 transition cursor-pointer whitespace-nowrap ${
                   qrDataUrl && invoice
                     ? 'bg-fw-zap/20 text-fw-zap-text'
-                    : 'text-fw-text hover:bg-fw-surface-3'
+                    : 'text-fw-text-secondary hover:text-fw-text hover:bg-fw-surface-2'
                 }`}
                 title={
                   invoice
@@ -607,20 +607,23 @@ export function StreamZapBar({
                 <span>LNQR</span>
               </button>
               {scrupleAddress && (
-                <button
-                  type="button"
-                  onClick={toggleScrupleQr}
-                  className={`px-1.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 transition cursor-pointer whitespace-nowrap ${
-                    scrupleQrOpen
-                      ? 'bg-fw-primary/20 text-fw-accent-text'
-                      : 'text-fw-text hover:bg-fw-surface-3'
-                  }`}
-                  title={`Show Scruple address QR (${scrupleAddress})`}
-                  aria-pressed={scrupleQrOpen}
-                >
-                  <QrCode className="w-3 h-3 text-fw-accent-text" />
-                  <span>SQR</span>
-                </button>
+                <>
+                  <span aria-hidden="true" className="text-fw-outline-variant text-[10px] select-none">/</span>
+                  <button
+                    type="button"
+                    onClick={toggleScrupleQr}
+                    className={`px-1.5 py-1 rounded-md text-[11px] font-semibold flex items-center gap-1 transition cursor-pointer whitespace-nowrap ${
+                      scrupleQrOpen
+                        ? 'bg-fw-primary/20 text-fw-accent-text'
+                        : 'text-fw-text-secondary hover:text-fw-text hover:bg-fw-surface-2'
+                    }`}
+                    title={`Show Scruple address QR (${scrupleAddress})`}
+                    aria-pressed={scrupleQrOpen}
+                  >
+                    <QrCode className="w-3 h-3 text-fw-accent-text" />
+                    <span>SQR</span>
+                  </button>
+                </>
               )}
             </div>
 
@@ -639,10 +642,10 @@ export function StreamZapBar({
           <button
             type="button"
             onClick={toggleScrupleQr}
-            className={`px-2.5 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
+            className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer whitespace-nowrap ${
               scrupleQrOpen
-                ? 'bg-fw-primary/20 border-fw-primary text-fw-accent-text'
-                : 'bg-fw-surface-2 hover:bg-fw-surface-3 border-fw-outline-variant text-fw-text'
+                ? 'bg-fw-primary/20 text-fw-accent-text'
+                : 'bg-fw-surface-2/70 hover:bg-fw-surface-2 text-fw-text'
             }`}
             title={`Show Scruple address QR (${scrupleAddress})`}
             aria-pressed={scrupleQrOpen}

@@ -240,49 +240,48 @@ export function LiveZapsCard({ compact = false }: { compact?: boolean }) {
   )
 
   return (
-    <div className={`fw-zap-circuit ${circuitActive ? 'fw-zap-circuit-active' : ''}`}>
-      <div className="fw-zap-circuit-inner p-3 space-y-2">
-        {/* Header */}
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-semibold uppercase tracking-wider text-fw-text flex items-center gap-1.5">
+    <div className="px-1 space-y-2">
+      {/* Header */}
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-semibold uppercase tracking-wider text-fw-text flex items-center gap-1.5">
+          <Zap
+            className={`w-3.5 h-3.5 shrink-0 transition ${
+              circuitActive
+                ? 'text-fw-zap-text fill-fw-zap scale-110'
+                : 'text-fw-zap-text fill-fw-zap/40'
+            }`}
+          />
+          Live Zaps
+        </span>
+        <div className="flex items-center gap-1 shrink-0">
+          <span
+            className={`px-1.5 py-0.5 rounded text-[11px] font-bold tracking-wider uppercase flex items-center gap-0.5 transition-all duration-200 ${
+              circuitActive
+                ? 'bg-fw-zap/25 text-fw-zap-text shadow-[0_0_10px_rgba(255,212,59,0.55)]'
+                : 'bg-fw-surface-2/70 text-fw-muted'
+            }`}
+          >
             <Zap
-              className={`w-3.5 h-3.5 shrink-0 transition ${
-                circuitActive
-                  ? 'text-fw-zap-text fill-fw-zap scale-110'
-                  : 'text-fw-zap-text fill-fw-zap/40'
+              className={`w-2.5 h-2.5 transition ${
+                circuitActive ? 'text-fw-zap-text fill-fw-zap' : 'text-fw-muted'
               }`}
             />
-            Live Zaps
+            ZAP
           </span>
-          <div className="flex items-center gap-1 shrink-0">
-            <span
-              className={`px-1.5 py-0.5 rounded border text-[11px] font-bold tracking-wider uppercase flex items-center gap-0.5 transition-all duration-200 ${
-                circuitActive
-                  ? 'bg-fw-zap/25 border-fw-zap/80 text-fw-zap-text shadow-[0_0_10px_rgba(255,212,59,0.55)]'
-                  : 'bg-fw-surface-2 border-fw-outline-variant text-fw-muted'
-              }`}
-            >
-              <Zap
-                className={`w-2.5 h-2.5 transition ${
-                  circuitActive ? 'text-fw-zap-text fill-fw-zap' : 'text-fw-muted'
-                }`}
-              />
-              ZAP
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                useSettingsStore.getState().setShowLiveZaps(false)
-                useNostrStore.getState().setToast('Live Zaps hidden — re-enable in Settings')
-              }}
-              aria-label="Hide Live Zaps"
-              title="Hide Live Zaps"
-              className="p-0.5 rounded-md text-fw-muted hover:text-fw-text hover:bg-fw-surface-2 cursor-pointer transition"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => {
+              useSettingsStore.getState().setShowLiveZaps(false)
+              useNostrStore.getState().setToast('Live Zaps hidden — re-enable in Settings')
+            }}
+            aria-label="Hide Live Zaps"
+            title="Hide Live Zaps"
+            className="p-0.5 rounded-md text-fw-muted hover:text-fw-text hover:bg-fw-surface-2 cursor-pointer transition"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
         </div>
+      </div>
 
       {/* Total-zaps period selector (active = green) */}
       <div
@@ -296,10 +295,10 @@ export function LiveZapsCard({ compact = false }: { compact?: boolean }) {
             type="button"
             aria-pressed={periodHours === h}
             onClick={() => setPeriodHours(h)}
-            className={`flex-1 py-0.5 rounded-md border text-[11px] font-semibold tabular-nums transition cursor-pointer ${
+            className={`flex-1 py-0.5 rounded text-[11px] font-semibold tabular-nums transition cursor-pointer ${
               periodHours === h
-                ? 'bg-emerald-500/20 border-emerald-500/50 text-fw-success-text'
-                : 'bg-transparent border-fw-outline-variant text-fw-muted hover:text-fw-text-secondary hover:border-fw-outline'
+                ? 'bg-emerald-500/20 text-fw-success-text'
+                : 'bg-transparent text-fw-muted hover:text-fw-text-secondary hover:bg-fw-surface-2/60'
             }`}
           >
             {h}hr
@@ -309,7 +308,7 @@ export function LiveZapsCard({ compact = false }: { compact?: boolean }) {
 
       {/* Compact Scoreboard Strip */}
       {stats.zapCount > 0 && (
-        <div className="grid grid-cols-3 gap-1 rounded-xl bg-fw-surface-0 border border-fw-outline-variant p-1.5 text-center">
+        <div className="grid grid-cols-3 gap-1 border-y border-fw-outline-variant/70 py-1.5 text-center">
           <div className="min-w-0">
             <div className="text-xs font-bold text-fw-zap-text truncate">
               {formatCompactCount(stats.totalSats, {
@@ -348,7 +347,7 @@ export function LiveZapsCard({ compact = false }: { compact?: boolean }) {
         </p>
       ) : (
         <div
-          className={`space-y-1.5 overflow-y-auto pr-0.5 ${
+          className={`divide-y divide-fw-outline-variant/70 overflow-y-auto pr-0.5 ${
             compact ? 'max-h-56' : 'max-h-64'
           }`}
         >
@@ -367,12 +366,12 @@ export function LiveZapsCard({ compact = false }: { compact?: boolean }) {
             return (
               <div
                 key={z.id}
-                className={`group/zap px-2 py-1.5 rounded-xl border transition space-y-1 ${
+                className={`group/zap py-1.5 px-1 transition space-y-1 ${
                   isFreshHit
-                    ? 'bg-fw-zap/15 border-fw-zap/65'
+                    ? 'bg-fw-zap/12 rounded'
                     : isBigZap
-                      ? 'bg-fw-zap/10 border-fw-zap/35'
-                      : 'bg-fw-surface-0 border-fw-outline-variant hover:border-fw-outline-variant'
+                      ? 'bg-fw-zap/5 rounded'
+                      : 'hover:bg-fw-surface-1/60'
                 }`}
               >
                 {/* Row 1: Sender + Sats + Time */}
@@ -472,7 +471,6 @@ export function LiveZapsCard({ compact = false }: { compact?: boolean }) {
           <span>Past {periodHours === 1 ? 'hour' : `${periodHours} hours`} · NIP-57 receipts</span>
           <span>Relay direct</span>
         </div>
-      </div>
     </div>
   )
 }
