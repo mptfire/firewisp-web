@@ -6,9 +6,32 @@ export function getNextPlaybackSpeed(current: number): number {
   return PLAYBACK_SPEED_STEPS[(idx + 1) % PLAYBACK_SPEED_STEPS.length]
 }
 
+type WebkitFullscreenDocument = Document & {
+  webkitFullscreenElement?: Element | null
+  webkitExitFullscreen?: () => Promise<void> | void
+}
+
+/** Returns the active fullscreen element across standard and WebKit/Safari browsers. */
+export function getFullscreenElement(): Element | null {
+  if (typeof document === 'undefined') return null
+  const doc = document as WebkitFullscreenDocument
+  return document.fullscreenElement ?? doc.webkitFullscreenElement ?? null
+}
+
 /** Returns true when `el` is currently the document fullscreen element. */
 export function isDocumentFullscreen(el: HTMLElement | null): boolean {
-  return typeof document !== 'undefined' && el !== null && document.fullscreenElement === el
+  return el !== null && getFullscreenElement() === el
+}
+
+/** Subscribes to both standard and WebKit fullscreenchange events. */
+export function addFullscreenChangeListener(listener: () => void): () => void {
+  if (typeof document === 'undefined') return () => {}
+  document.addEventListener('fullscreenchange', listener)
+  document.addEventListener('webkitfullscreenchange', listener)
+  return () => {
+    document.removeEventListener('fullscreenchange', listener)
+    document.removeEventListener('webkitfullscreenchange', listener)
+  }
 }
 
 /** Toggles fullscreen for a player container, falling back to Safari iOS video fullscreen. */
@@ -17,18 +40,33 @@ export function toggleElementFullscreen(
   video: HTMLVideoElement | null,
 ): void {
   if (!el || typeof document === 'undefined') return
+  const doc = document as WebkitFullscreenDocument
   const fsEl = el as HTMLDivElement & { webkitRequestFullscreen?: () => Promise<void> | void }
   const safariVideo = video as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null
-  if (document.fullscreenElement === el) {
-    void document.exitFullscreen().catch(() => {})
+  if (getFullscreenElement() === el) {
+    if (typeof document.exitFullscreen === 'function' && document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => {})
+    } else if (typeof doc.webkitExitFullscreen === 'function') {
+      void Promise.resolve(doc.webkitExitFullscreen()).catch(() => {})
+    }
   } else if (typeof fsEl.requestFullscreen === 'function') {
     void fsEl.requestFullscreen().catch(() => {
-      if (safariVideo && typeof safariVideo.webkitEnterFullscreen === 'function') {
+      if (typeof fsEl.webkitRequestFullscreen === 'function') {
+        void Promise.resolve(fsEl.webkitRequestFullscreen()).catch(() => {
+          if (safariVideo && typeof safariVideo.webkitEnterFullscreen === 'function') {
+            safariVideo.webkitEnterFullscreen()
+          }
+        })
+      } else if (safariVideo && typeof safariVideo.webkitEnterFullscreen === 'function') {
         safariVideo.webkitEnterFullscreen()
       }
     })
   } else if (typeof fsEl.webkitRequestFullscreen === 'function') {
-    void fsEl.webkitRequestFullscreen()
+    void Promise.resolve(fsEl.webkitRequestFullscreen()).catch(() => {
+      if (safariVideo && typeof safariVideo.webkitEnterFullscreen === 'function') {
+        safariVideo.webkitEnterFullscreen()
+      }
+    })
   } else if (safariVideo && typeof safariVideo.webkitEnterFullscreen === 'function') {
     safariVideo.webkitEnterFullscreen()
   }

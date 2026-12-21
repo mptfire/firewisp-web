@@ -20,6 +20,7 @@ import { connectWhepStream, type WhepSession } from '../lib/nostr/whepClient'
 import { sanitizePublicHttpsUrl } from '../lib/sanitize'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import {
+  addFullscreenChangeListener,
   exitVideoPiPIfActive,
   getNextPlaybackSpeed,
   isDocumentFullscreen,
@@ -36,6 +37,8 @@ interface HlsVideoPlayerProps {
   isLive?: boolean
   autoStart?: boolean
   compact?: boolean
+  /** Expand to fill parent height (e.g. when hosted inside a fullscreen mini-player). */
+  fillContainer?: boolean
   forceMuted?: boolean
   onPopOut?: () => void
   onPlaybackStart?: () => void
@@ -56,6 +59,7 @@ export function HlsVideoPlayer({
   isLive = true,
   autoStart = false,
   compact = false,
+  fillContainer = false,
   forceMuted,
   onPopOut,
   onPlaybackStart,
@@ -160,10 +164,10 @@ export function HlsVideoPlayer({
     const onVis = () => {
       setTabHidden(document.hidden)
     }
-    document.addEventListener('fullscreenchange', onFs)
+    const unsubFs = addFullscreenChangeListener(onFs)
     document.addEventListener('visibilitychange', onVis)
     return () => {
-      document.removeEventListener('fullscreenchange', onFs)
+      unsubFs()
       document.removeEventListener('visibilitychange', onVis)
       if (hideTimerRef.current) clearTimeout(hideTimerRef.current)
     }
@@ -705,8 +709,10 @@ export function HlsVideoPlayer({
       onMouseLeave={() => {
         if (playing) setControlsVisible(false)
       }}
-      className={`relative z-[6] w-full aspect-video bg-black overflow-hidden group/player focus:outline-none ${
-        compact ? '' : 'rounded-xl border border-[#232530]'
+      className={`fw-fs-host relative z-[6] w-full bg-black overflow-hidden group/player focus:outline-none ${
+        isFullscreen || fillContainer
+          ? 'h-full'
+          : `aspect-video ${compact ? '' : 'rounded-xl border border-[#232530]'}`
       }`}
     >
       {!started ? (
@@ -862,7 +868,7 @@ export function HlsVideoPlayer({
               bufferedEnd={bufferedEnd}
               behindLiveSec={behindLiveSec}
               playbackRate={playbackRate}
-              isFullscreen={isFullscreen}
+              isFullscreen={isFullscreen || fillContainer}
               qualityLevels={qualityLevels}
               selectedQuality={selectedQuality}
               activeQualityHeight={activeQualityHeight}

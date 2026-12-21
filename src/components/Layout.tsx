@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { requeueScheduledPost, takeDueScheduledPosts } from '../lib/scheduledPosts'
+import { containsNsecSecret } from '../lib/nostr/nsecGuard'
 import { useComposerUiStore } from '../lib/store/useComposerUiStore'
 import { Link, NavLink, matchPath, useLocation, useNavigate } from 'react-router-dom'
 import {
@@ -105,13 +106,17 @@ export function Layout({ children }: { children: ReactNode }) {
   )
   const pubkey = useAuthStore((s) => s.pubkey)
 
-  // Scheduled posts runner (local queue): every 30 s publish any post whose time has arrived.
+  // Scheduled posts runner (local queue): every 30 s publish any due post owned by the active pubkey.
   useEffect(() => {
     if (!pubkey) return
+    const ownerPk = pubkey.toLowerCase()
     const sweep = () => {
-      const due = takeDueScheduledPosts()
+      const auth = useAuthStore.getState()
+      if (!auth.pubkey || auth.pubkey.toLowerCase() !== ownerPk || !auth.signer?.canSign) return
+      const due = takeDueScheduledPosts(ownerPk)
       if (due.length === 0) return
       for (const post of due) {
+        if (containsNsecSecret(post.text)) continue
         void useNostrStore
           .getState()
           .publishNote({ kind: 1, content: post.text })

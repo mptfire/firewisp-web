@@ -36,9 +36,11 @@ export interface EmoteTextProps {
   allowRemoteImages?: boolean
 }
 
+const LOCAL_FIRST_PARTY_EMOTE_RE = /^\/emotes\/[a-zA-Z0-9/_-]+\.(?:webp|png|gif|svg)$/
+
 function isLocalFirstPartyEmoteUrl(url: string): boolean {
   // First-party static assets under /emotes/ never contact third-party hosts or leak viewer IP.
-  return url.startsWith('/emotes/') && !url.startsWith('//')
+  return !url.includes('..') && LOCAL_FIRST_PARTY_EMOTE_RE.test(url)
 }
 
 export const EmoteText: React.FC<EmoteTextProps> = ({

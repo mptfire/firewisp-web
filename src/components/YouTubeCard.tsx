@@ -114,7 +114,7 @@ export const YouTubeCard = memo(function YouTubeCard({
               : `Open ${meta?.title || 'YouTube video'} on YouTube`
           }
         >
-          {inlineMediaPlayback && !thumbFailed ? (
+          {inlineMediaPlayback && !mobileDataSaving && !thumbFailed ? (
             <img
               src={thumbSrc}
               alt={meta?.title || 'YouTube video preview'}

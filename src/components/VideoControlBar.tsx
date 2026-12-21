@@ -374,7 +374,7 @@ export function VideoControlBar({
               </button>
 
               {!hideVolumeSlider && (
-                <div className={`relative flex items-center ${compact ? 'w-[168px] sm:w-48' : big ? 'w-[800px] max-w-[92vw] sm:w-[1120px]' : 'w-40 sm:w-56'}`}>
+                <div className={`relative flex items-center ${compact ? 'w-[168px] sm:w-48' : big ? 'w-[min(800px,46vw)] max-w-[92vw] sm:w-[min(1120px,50vw)]' : 'w-40 sm:w-56'}`}>
                   {canBoost && (
                     <span
                       aria-hidden="true"

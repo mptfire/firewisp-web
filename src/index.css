@@ -480,3 +480,17 @@
     animation: none;
   }
 }
+
+/* Guarantee fullscreen player hosts expand edge-to-edge on every monitor (overrides inline mini-player dimensions). */
+.fw-fs-host:fullscreen,
+.fw-fs-host:-webkit-full-screen {
+  width: 100vw !important;
+  height: 100vh !important;
+  max-width: none !important;
+  max-height: none !important;
+  inset: 0 !important;
+  margin: 0 !important;
+  border-radius: 0 !important;
+  border-width: 0 !important;
+  background-color: black !important;
+}

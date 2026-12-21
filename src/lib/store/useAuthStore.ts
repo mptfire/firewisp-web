@@ -37,6 +37,8 @@ import {
   useNostrStore,
 } from './useNostrStore'
 import { useSettingsStore } from './useSettingsStore'
+import { useComposerUiStore } from './useComposerUiStore'
+import { clearAllScheduledPosts } from '../scheduledPosts'
 import { useScrupleStore } from './useScrupleStore'
 import { useWotStore } from './useWotStore'
 import { deleteAllNip85CacheFromDb } from '../nostr/wot'
@@ -973,6 +975,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     useGroupsStore.getState().resetGroups()
     useStatusStore.getState().resetStatuses()
     useWotStore.getState().resetSession()
+    useComposerUiStore.getState().clearDraft()
     useSettingsStore.getState().switchSettingsAccount(null)
     if (prevMeta) {
       writeMeta({ ...prevMeta, locked: true })
@@ -1013,6 +1016,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     useSettingsStore.getState().clearAllAccountSettings()
     clearAllChatMeta()
     clearAllSearchHistory()
+    clearAllScheduledPosts()
+    useComposerUiStore.getState().clearDraft()
     clearAllBookmarksStorage()
     clearAllReplaceableBaselines()
     clearNip05Cache()

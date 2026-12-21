@@ -41,6 +41,11 @@ import {
   type MediaAttachment,
 } from '../lib/nostr/content'
 import { formatAudioSourceLabel } from '../lib/mediaAudio'
+import {
+  addFullscreenChangeListener,
+  isDocumentFullscreen,
+  toggleElementFullscreen,
+} from '../lib/videoPlayerHelpers'
 import { decodeLiveNaddr } from '../lib/nostr/nip53'
 import { containsNsecSecret, NSEC_BLOCK_MESSAGE } from '../lib/nostr/nsecGuard'
 import { sanitizePublicHttpsUrl } from '../lib/sanitize'
@@ -1016,17 +1021,12 @@ function FloatingMiniWindow({
 
   // Mini-player fullscreen (yellow Full button)
   useEffect(() => {
-    const onFs = () => setMiniFullscreen(document.fullscreenElement === containerRef.current)
-    document.addEventListener('fullscreenchange', onFs)
-    return () => document.removeEventListener('fullscreenchange', onFs)
+    const onFs = () => setMiniFullscreen(isDocumentFullscreen(containerRef.current))
+    return addFullscreenChangeListener(onFs)
   }, [])
 
   const toggleMiniFullscreen = () => {
-    if (document.fullscreenElement) {
-      void document.exitFullscreen().catch(() => {})
-    } else if (containerRef.current?.requestFullscreen) {
-      void containerRef.current.requestFullscreen().catch(() => {})
-    }
+    toggleElementFullscreen(containerRef.current, videoElRef.current)
   }
 
   const handleUploadFiles = async (files: FileList | File[] | null) => {
@@ -1156,43 +1156,54 @@ function FloatingMiniWindow({
       <div
         ref={containerRef}
         onPointerDownCapture={onBringToFront}
-        style={{
-          width: `${size.width}px`,
-          ...(pos
-            ? { left: `${pos.x}px`, top: `${pos.y}px` }
-            : clampedDockBottomPx !== undefined
-              ? { bottom: `${clampedDockBottomPx}px` }
-              : {}),
-          ...(nativePipActive
-            ? { left: '-10000px', top: '-10000px', opacity: 0, pointerEvents: 'none' as const }
-            : {}),
-        }}
+        style={
+          miniFullscreen
+            ? undefined
+            : {
+                width: `${size.width}px`,
+                ...(pos
+                  ? { left: `${pos.x}px`, top: `${pos.y}px` }
+                  : clampedDockBottomPx !== undefined
+                    ? { bottom: `${clampedDockBottomPx}px` }
+                    : {}),
+                ...(nativePipActive
+                  ? { left: '-10000px', top: '-10000px', opacity: 0, pointerEvents: 'none' as const }
+                  : {}),
+              }
+        }
         aria-hidden={nativePipActive || undefined}
         data-native-pip={nativePipActive ? 'active' : undefined}
-        className={`fixed ${isFront ? 'z-[42]' : 'z-40'} rounded-2xl overflow-visible bg-fw-surface-1/95 backdrop-blur-md border shadow-2xl shadow-black/75 max-w-[calc(100vw-16px)] max-h-[calc(100dvh-16px)] flex flex-col ${
-          pos
-            ? ''
-            : clampedDockBottomPx !== undefined
-              ? 'right-2 sm:right-4'
-              : 'bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] md:bottom-4 right-2 sm:right-4'
-        } ${
-          dragging || resizing
-            ? 'border-fw-primary select-none'
-            : miniHasAudio
-              ? 'border-fw-primary/65 ring-1 ring-fw-primary/25 transition-[width]'
-              : 'border-fw-outline-variant transition-[width]'
+        className={`fw-fs-host ${
+          miniFullscreen
+            ? 'fixed inset-0 z-50 w-screen h-screen max-w-none max-h-none rounded-none border-0 bg-black flex flex-col overflow-hidden'
+            : `fixed ${isFront ? 'z-[42]' : 'z-40'} rounded-2xl overflow-visible bg-fw-surface-1/95 backdrop-blur-md border shadow-2xl shadow-black/75 max-w-[calc(100vw-16px)] max-h-[calc(100dvh-16px)] flex flex-col ${
+                pos
+                  ? ''
+                  : clampedDockBottomPx !== undefined
+                    ? 'right-2 sm:right-4'
+                    : 'bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] md:bottom-4 right-2 sm:right-4'
+              } ${
+                dragging || resizing
+                  ? 'border-fw-primary select-none'
+                  : miniHasAudio
+                    ? 'border-fw-primary/65 ring-1 ring-fw-primary/25 transition-[width]'
+                    : 'border-fw-outline-variant transition-[width]'
+              }`
         }`}
       >
         {/* Top-left corner drag-to-resize handle (ideal when docked at bottom-right) */}
-        <div
-          data-no-drag
-          onPointerDown={(e) => handleResizePointerDown('tl', e)}
-          title="Drag corner to resize mini-player"
-          aria-label="Resize mini-player from top-left corner"
-          className="absolute top-0 left-0 w-3.5 h-3.5 z-30 cursor-nwse-resize touch-none"
-        />
+        {!miniFullscreen && (
+          <div
+            data-no-drag
+            onPointerDown={(e) => handleResizePointerDown('tl', e)}
+            title="Drag corner to resize mini-player"
+            aria-label="Resize mini-player from top-left corner"
+            className="absolute top-0 left-0 w-3.5 h-3.5 z-30 cursor-nwse-resize touch-none"
+          />
+        )}
 
-        {/* Draggable compact control header (double-click to snap back to corner) */}
+        {/* Draggable compact control header (hidden in fullscreen so video fills 100% of screen) */}
+        {!miniFullscreen && (
         <div
           onPointerDown={handleHeaderPointerDown}
           onDoubleClick={() => setPos(null)}
@@ -1337,9 +1348,16 @@ function FloatingMiniWindow({
             </button>
           </div>
         </div>
+        )}
 
         {/* Persistent video / stream / YouTube player — hover group scoped strictly to the video frame */}
-        <div className={`group/mini relative shrink-0 ${showChatPanel ? 'overflow-hidden' : 'overflow-hidden rounded-b-2xl'}`}>
+        <div
+          className={`group/mini relative ${
+            miniFullscreen
+              ? 'flex-1 min-h-0 w-full h-full overflow-hidden bg-black'
+              : `shrink-0 ${showChatPanel ? 'overflow-hidden' : 'overflow-hidden rounded-b-2xl'}`
+          }`}
+        >
           {/* Top-corner actions (floating mini player): top-left = yellow Full/Live + red Live/Mini;
               top-right = green screen-size M / L / XL (hidden in fullscreen). Revealed on video hover
               or keyboard focus-visible (always on touch); clicks blur so buttons never stick visible. */}
@@ -1456,7 +1474,7 @@ function FloatingMiniWindow({
             )}
           </div>
           {stream.kind === 'youtube' ? (
-            <div className="w-full aspect-video bg-black">
+            <div className={miniFullscreen ? 'w-full h-full bg-black' : 'w-full aspect-video bg-black'}>
               <iframe
                 key={stream.aTag}
                 src={stream.streamUrl}
@@ -1474,14 +1492,19 @@ function FloatingMiniWindow({
               poster={stream.posterUrl}
               sourceLabel={stream.title}
               notePath={stream.notePath}
-              compact
+              compact={!miniFullscreen}
               autoPlay
               disablePopOut
               forceMuted={!miniHasAudio}
               initialTimeSec={stream.initialTimeSec}
               onRequestFocus={() => setAudioOwner(stream.aTag)}
               onVideoElement={handleVideoElement}
-              videoClassName="w-full max-h-[280px] object-contain bg-black"
+              className={miniFullscreen ? 'w-full h-full flex items-center justify-center' : ''}
+              videoClassName={
+                miniFullscreen
+                  ? 'w-full h-full object-contain bg-black'
+                  : 'w-full max-h-[280px] object-contain bg-black'
+              }
             />
           ) : (
             <HlsVideoPlayer
@@ -1493,7 +1516,8 @@ function FloatingMiniWindow({
               sourceLabel={formatAudioSourceLabel(stream.hostName, stream.title, stream.streamUrl)}
               isLive={stream.isLive}
               autoStart
-              compact
+              compact={!miniFullscreen}
+              fillContainer={miniFullscreen}
               forceMuted={!miniHasAudio}
               centerOverlay={<></>}
               onRequestFocus={() => setAudioOwner(stream.aTag)}
@@ -1505,7 +1529,7 @@ function FloatingMiniWindow({
         </div>
 
         {/* Compact Collapsible Live Chat (full emote, upload & reply parity) */}
-        {showChatPanel && (
+        {!miniFullscreen && showChatPanel && (
           <div
             onDragOver={(e) => {
               if (e.dataTransfer.types.includes('Files')) {
@@ -1757,17 +1781,19 @@ function FloatingMiniWindow({
         )}
 
         {/* Bottom-right corner drag-to-resize handle with subtle visual grip */}
-        <div
-          data-no-drag
-          onPointerDown={(e) => handleResizePointerDown('br', e)}
-          title="Drag corner to resize mini-player"
-          aria-label="Resize mini-player from bottom-right corner"
-          className="absolute bottom-0 right-0 w-4 h-4 z-30 cursor-nwse-resize touch-none flex items-end justify-end p-0.5 opacity-60 hover:opacity-100 transition"
-        >
-          <svg viewBox="0 0 10 10" className="w-2.5 h-2.5 text-fw-muted pointer-events-none">
-            <path d="M9 1L1 9M9 5L5 9" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
-          </svg>
-        </div>
+        {!miniFullscreen && (
+          <div
+            data-no-drag
+            onPointerDown={(e) => handleResizePointerDown('br', e)}
+            title="Drag corner to resize mini-player"
+            aria-label="Resize mini-player from bottom-right corner"
+            className="absolute bottom-0 right-0 w-4 h-4 z-30 cursor-nwse-resize touch-none flex items-end justify-end p-0.5 opacity-60 hover:opacity-100 transition"
+          >
+            <svg viewBox="0 0 10 10" className="w-2.5 h-2.5 text-fw-muted pointer-events-none">
+              <path d="M9 1L1 9M9 5L5 9" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+            </svg>
+          </div>
+        )}
       </div>
 
       <MediaLightbox media={lightboxMedia} onClose={() => setLightboxMedia(null)} />

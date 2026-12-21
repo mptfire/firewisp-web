@@ -654,7 +654,11 @@ export function Composer({
       setError('Scheduled time must be in the future')
       return
     }
-    const post = addScheduledPost(cleanText, ts)
+    if (!pubkey || !signer?.canSign) {
+      openAuthModal()
+      return
+    }
+    const post = addScheduledPost(cleanText, ts, pubkey)
     if (!post) {
       setError('Could not schedule this post')
       return

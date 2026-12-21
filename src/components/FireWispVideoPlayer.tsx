@@ -15,6 +15,7 @@ import { withVideoPreviewFragment } from '../lib/nostr/content'
 import { useLiveStore } from '../lib/store/useLiveStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import {
+  addFullscreenChangeListener,
   getNextPlaybackSpeed,
   isDocumentFullscreen,
   toggleElementFullscreen,
@@ -144,8 +145,7 @@ export function FireWispVideoPlayer({
     const onFs = () => {
       setIsFullscreen(isDocumentFullscreen(containerRef.current))
     }
-    document.addEventListener('fullscreenchange', onFs)
-    return () => document.removeEventListener('fullscreenchange', onFs)
+    return addFullscreenChangeListener(onFs)
   }, [])
 
   const bumpControlsVisibility = () => {
@@ -275,7 +275,9 @@ export function FireWispVideoPlayer({
       onMouseLeave={() => {
         if (playing) setControlsVisible(false)
       }}
-      className={`relative z-[6] w-full overflow-hidden bg-black group/fwvid focus:outline-none ${className}`}
+      className={`fw-fs-host relative z-[6] w-full overflow-hidden bg-black group/fwvid focus:outline-none ${
+        isFullscreen ? 'h-full flex items-center justify-center' : className
+      }`}
     >
       <video
         key={`${src}:${useCors ? 'cors' : 'nocors'}`}
@@ -372,7 +374,9 @@ export function FireWispVideoPlayer({
             setBufferedEnd(v.buffered.end(v.buffered.length - 1))
           }
         }}
-        className={`block cursor-pointer ${videoClassName}`}
+        className={`block cursor-pointer ${
+          isFullscreen ? 'w-full h-full object-contain bg-black' : videoClassName
+        }`}
       />
 
       {/* Centre overlay (owner 2026-12-21 rev2): big orange Play when paused + the same round-circle

@@ -84,9 +84,9 @@ describe('stream/feed UI source pins', () => {
     expect(bar).not.toContain('aria-label={isFullscreen ? \'Exit fullscreen\' : \'Fullscreen\'}')
     // fullscreen toolbar sizing + volume 5x + compact slider +50%
     expect(bar).toContain('const big = isFullscreen && !compact')
-    // owner round 7: volume sliders doubled (100% wider)
+    // owner round 7 + 1080p DPI-scaling clamp so right-side controls never clip
     expect(bar).toContain("w-[168px] sm:w-48")
-    expect(bar).toContain("w-[800px] max-w-[92vw] sm:w-[1120px]")
+    expect(bar).toContain("w-[min(800px,46vw)] max-w-[92vw] sm:w-[min(1120px,50vw)]")
     expect(bar).toContain("w-40 sm:w-56")
     const hls = read('src/components/HlsVideoPlayer.tsx')
     expect(hls).toContain('data-testid="hls-center-actions"')
@@ -216,5 +216,36 @@ describe('stream/feed UI source pins', () => {
 
     const settings = read('src/pages/SettingsPage.tsx')
     expect(settings).not.toContain('bg-fw-primary-container border-fw-primary text-fw-text')
+  })
+
+  it('fullscreen 1080p + security audit (AUD-01/02/03) pins', () => {
+    const css = read('src/index.css')
+    expect(css).toContain('.fw-fs-host:fullscreen')
+    const mini = read('src/components/FloatingStreamPlayer.tsx')
+    expect(mini).toContain('fw-fs-host')
+    expect(mini).toContain('? undefined')
+    expect(mini).toContain('fillContainer={miniFullscreen}')
+    expect(mini).toContain('!miniFullscreen && showChatPanel')
+    const fwVid = read('src/components/FireWispVideoPlayer.tsx')
+    expect(fwVid).toContain("isFullscreen ? 'w-full h-full object-contain bg-black' : videoClassName")
+    const hls = read('src/components/HlsVideoPlayer.tsx')
+    expect(hls).toContain('isFullscreen || fillContainer')
+    const helpers = read('src/lib/videoPlayerHelpers.ts')
+    expect(helpers).toContain('webkitfullscreenchange')
+    expect(helpers).toContain('webkitExitFullscreen')
+
+    // AUD-01: logout clears scheduled posts & in-RAM composer draft
+    const auth = read('src/lib/store/useAuthStore.ts')
+    expect(auth).toContain('clearAllScheduledPosts()')
+    expect(auth).toContain('useComposerUiStore.getState().clearDraft()')
+
+    // AUD-02: YouTubeCard blocks thumbnail fetch under Mobile Data Saving
+    const yt = read('src/components/YouTubeCard.tsx')
+    expect(yt).toContain('inlineMediaPlayback && !mobileDataSaving && !thumbFailed')
+
+    // AUD-03: EmoteText enforces strict path containment on /emotes/
+    const emoteText = read('src/components/emotes/EmoteText.tsx')
+    expect(emoteText).toContain("LOCAL_FIRST_PARTY_EMOTE_RE")
+    expect(emoteText).toContain("!url.includes('..')")
   })
 })

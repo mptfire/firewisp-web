@@ -91,8 +91,8 @@ export function FeedPage() {
   const closeNewPost = useComposerUiStore((s) => s.closeNewPost)
   const [scheduledPosts, setScheduledPosts] = useState<ScheduledPost[]>([])
   useEffect(() => {
-    if (newPostOpen) setScheduledPosts(listScheduledPosts())
-  }, [newPostOpen])
+    if (newPostOpen) setScheduledPosts(listScheduledPosts(pubkey))
+  }, [newPostOpen, pubkey])
   const interestSets = useListsStore((s) => s.interestSets)
   const relaySets = useListsStore((s) => s.relaySets)
   const listsLoading = useListsStore((s) => s.loading)
@@ -1119,7 +1119,7 @@ export function FeedPage() {
             persistDraft
             onCancel={closeNewPost}
             onScheduled={() => {
-              setScheduledPosts(listScheduledPosts())
+              setScheduledPosts(listScheduledPosts(pubkey))
               closeNewPost()
             }}
             onPublished={() => {
@@ -1149,7 +1149,7 @@ export function FeedPage() {
                     type="button"
                     aria-label="Cancel scheduled post"
                     title="Cancel scheduled post"
-                    onClick={() => setScheduledPosts(removeScheduledPost(p.id))}
+                    onClick={() => setScheduledPosts(removeScheduledPost(p.id, pubkey))}
                     className="p-1 rounded-lg text-fw-muted hover:text-fw-error-text hover:bg-fw-surface-3 cursor-pointer shrink-0"
                   >
                     <X className="w-3.5 h-3.5" />
