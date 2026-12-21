@@ -36,6 +36,11 @@ export interface EmoteTextProps {
   allowRemoteImages?: boolean
 }
 
+function isLocalFirstPartyEmoteUrl(url: string): boolean {
+  // First-party static assets under /emotes/ never contact third-party hosts or leak viewer IP.
+  return url.startsWith('/emotes/') && !url.startsWith('//')
+}
+
 export const EmoteText: React.FC<EmoteTextProps> = ({
   text,
   emojiMap,
@@ -44,7 +49,7 @@ export const EmoteText: React.FC<EmoteTextProps> = ({
 }) => {
   const inlineMediaPlayback = useSettingsStore((s) => s.inlineMediaPlayback)
   const mobileDataSaving = useSettingsStore((s) => s.mobileDataSaving)
-  const canRenderImages = allowRemoteImages ?? (inlineMediaPlayback && !mobileDataSaving)
+  const canRenderRemoteImages = allowRemoteImages ?? (inlineMediaPlayback && !mobileDataSaving)
 
   const tokens = useMemo(
     () => tokenizeTextWithEmotes(text, emojiMap),
@@ -56,7 +61,7 @@ export const EmoteText: React.FC<EmoteTextProps> = ({
       {tokens.map((tok, idx) =>
         tok.type === 'text' ? (
           <React.Fragment key={idx}>{tok.value}</React.Fragment>
-        ) : !canRenderImages ? (
+        ) : !canRenderRemoteImages && !isLocalFirstPartyEmoteUrl(tok.url) ? (
           <React.Fragment key={`${idx}-${tok.shortcode}`}>:{tok.shortcode}:</React.Fragment>
         ) : (
           <Nip30EmojiImg

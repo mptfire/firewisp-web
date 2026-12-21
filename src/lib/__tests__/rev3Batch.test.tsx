@@ -1,7 +1,12 @@
 // @vitest-environment jsdom
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it } from 'vitest'
+import { EmoteText } from '../../components/emotes/EmoteText'
+import { parseNip30Reaction, tokenizeTextWithEmotes } from '../emotes/nip30'
+import { useSettingsStore } from '../store/useSettingsStore'
 import {
   addScheduledPost,
   listScheduledPosts,
@@ -107,5 +112,58 @@ describe('animated Pepe emotes (folded into the FireWisp inventory)', () => {
     expect(catalog).not.toContain('STANDARD_PEPE_EMOTE_DEFS')
     expect(catalog).toContain('PEPE_REACTION_EMOTES')
     expect(read('src/components/emotes/EmotePicker.tsx')).not.toContain('STANDARD_PEPE_EMOTE_DEFS')
+  })
+
+  it('T15: renders local first-party /emotes/ under Links-only while blocking remote https emotes, and matches NIP-30 shortcodes case-insensitively', () => {
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    // Mixed-case text matches lowercase tag (e.g. :PepeLaugh: vs ["emoji", "pepelaugh", ...])
+    const tokens = tokenizeTextWithEmotes(
+      'gm :PepeLaugh: :peepoHey:',
+      new Map([['pepelaugh', '/emotes/standard/PepeLaugh.webp']]),
+    )
+    expect(tokens.some((t) => t.type === 'emoji' && t.url === '/emotes/standard/PepeLaugh.webp')).toBe(true)
+
+    const reaction = parseNip30Reaction({
+      content: ':PepeLaugh:',
+      tags: [['emoji', 'pepelaugh', 'https://firewisp.de/emotes/standard/PepeLaugh.webp']],
+    })
+    expect(reaction).toEqual({
+      kind: 'custom',
+      shortcode: 'PepeLaugh',
+      url: '/emotes/standard/PepeLaugh.webp',
+    })
+
+    // Under Links-only (inlineMediaPlayback: false), first-party /emotes/ renders as <img>
+    // while remote third-party https:// emotes stay held back as literal :shortcode:
+    useSettingsStore.setState({ inlineMediaPlayback: false, mobileDataSaving: false })
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    act(() => {
+      root.render(
+        <EmoteText
+          text="hi :PepeLaugh: and :remote:"
+          emojiMap={
+            new Map([
+              ['pepelaugh', '/emotes/standard/PepeLaugh.webp'],
+              ['remote', 'https://tracker.example.com/remote.webp'],
+            ])
+          }
+        />,
+      )
+    })
+    const imgs = Array.from(container.querySelectorAll('img'))
+    expect(imgs).toHaveLength(1)
+    expect(imgs[0].getAttribute('src')).toBe('/emotes/standard/PepeLaugh.webp')
+    expect(container.textContent).toContain(':remote:')
+    act(() => root.unmount())
+    container.remove()
+    useSettingsStore.setState({ inlineMediaPlayback: true, mobileDataSaving: false })
+
+    // Live chat & mini-player chat merge built-ins via mergeEmojiMaps (never object spread)
+    const liveSrc = read('src/pages/LiveStreamPage.tsx')
+    const miniSrc = read('src/components/FloatingStreamPlayer.tsx')
+    expect(liveSrc).toContain('mergeEmojiMaps(\n        buildBuiltinEmojiMapFromText(msg.content),')
+    expect(miniSrc).toContain('mergeEmojiMaps(\n        buildBuiltinEmojiMapFromText(msg.content),')
   })
 })

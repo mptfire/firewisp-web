@@ -21,7 +21,8 @@ import {
   Zap,
 } from 'lucide-react'
 import { useEmoteInput } from '../hooks/useEmoteInput'
-import { buildEmojiMapFromRecord, extractNip30EmojiMap } from '../lib/emotes/nip30'
+import { buildEmojiMapFromRecord, extractNip30EmojiMap, mergeEmojiMaps } from '../lib/emotes/nip30'
+import { buildBuiltinEmojiMapFromText } from '../lib/nostr/customEmotes'
 import { EmoteAutocomplete } from './emotes/EmoteAutocomplete'
 import { EmotePicker } from './emotes/EmotePicker'
 import { EmoteText } from './emotes/EmoteText'
@@ -197,7 +198,14 @@ const MiniChatRow = memo(function MiniChatRow({
     () => parseNoteContent({ content: msg.content, tags: msg.tags }),
     [msg.content, msg.tags],
   )
-  const emojiMap = useMemo(() => extractNip30EmojiMap(msg.tags), [msg.tags])
+  const emojiMap = useMemo(
+    () =>
+      mergeEmojiMaps(
+        buildBuiltinEmojiMapFromText(msg.content),
+        extractNip30EmojiMap(msg.tags),
+      ),
+    [msg.content, msg.tags],
+  )
   const parsedMediaUrls = useMemo(
     () => new Set(parsed.media.map((m) => m.url)),
     [parsed.media],

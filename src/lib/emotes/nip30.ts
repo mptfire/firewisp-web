@@ -83,6 +83,14 @@ export function tokenizeTextWithEmotes(
     return text ? [{ type: 'text', value: text }] : []
   }
 
+  // Case-insensitive fallback map so mixed-case typed shortcodes (e.g. :PepeLaugh:)
+  // still match lowercase NIP-30 emoji tags (e.g. ["emoji", "pepelaugh", ...]).
+  const lowerMap = new Map<string, string>()
+  for (const [key, url] of eventEmojiMap) {
+    const lk = key.toLowerCase()
+    if (!lowerMap.has(lk)) lowerMap.set(lk, url)
+  }
+
   const tokens: EmoteToken[] = []
   let lastIndex = 0
   SHORTCODE_SCAN_RE.lastIndex = 0
@@ -90,7 +98,7 @@ export function tokenizeTextWithEmotes(
   let match: RegExpExecArray | null
   while ((match = SHORTCODE_SCAN_RE.exec(text)) !== null) {
     const shortcode = match[1]
-    const resolvedUrl = eventEmojiMap.get(shortcode)
+    const resolvedUrl = eventEmojiMap.get(shortcode) ?? lowerMap.get(shortcode.toLowerCase())
     if (!resolvedUrl) {
       // Backtrack by 1 char so `:not_an_emote:real_emote:` still matches `:real_emote:`
       SHORTCODE_SCAN_RE.lastIndex = match.index + match[0].length - 1
@@ -118,7 +126,17 @@ export function parseNip30Reaction(
   if (trimmed.startsWith(':') && trimmed.endsWith(':') && trimmed.length >= 3) {
     const shortcode = trimmed.slice(1, -1)
     if (NIP30_SHORTCODE_RE.test(shortcode)) {
-      const url = extractNip30EmojiMap(ev.tags, 4).get(shortcode)
+      const map = extractNip30EmojiMap(ev.tags, 4)
+      let url = map.get(shortcode)
+      if (!url) {
+        const lower = shortcode.toLowerCase()
+        for (const [k, v] of map) {
+          if (k.toLowerCase() === lower) {
+            url = v
+            break
+          }
+        }
+      }
       if (url) return { kind: 'custom', shortcode, url }
     }
   }
