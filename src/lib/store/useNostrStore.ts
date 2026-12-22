@@ -4929,48 +4929,88 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       activeDmSub = null
     }
 
+    const isMetadataOnlyDmHost = (url: string): boolean => {
+      try {
+        return new URL(url).hostname.toLowerCase() === 'purplepag.es'
+      } catch {
+        return false
+      }
+    }
+    const DM_GIFT_WRAP_LIMIT = 500
+    const DM_DECRYPT_CONCURRENCY = 4
+
     const strictOnlyInit = useSettingsStore.getState().strictRelayOnly
     const configuredRead = [
       ...new Set([...useSettingsStore.getState().getReadRelays(), ...get().userReadRelays]),
     ]
       .map((u) => sanitizeRelayUrl(u))
-      .filter((u): u is string => Boolean(u))
+      .filter((u): u is string => u !== null && !isMetadataOnlyDmHost(u))
     const configuredReadSet = new Set(configuredRead)
     const initialDmRelays = get().userDmRelays
       .map((u) => sanitizeRelayUrl(u))
-      .filter((u): u is string => Boolean(u))
+      .filter((u): u is string => u !== null && !isMetadataOnlyDmHost(u))
       .filter((u) => !strictOnlyInit || configuredReadSet.has(u))
-    const baseRelays = [...new Set([...configuredRead, ...initialDmRelays])].slice(0, 10)
+    // Put own kind:10050 DM relays FIRST so general read relays can never push them past the cap.
+    const baseRelays = [...new Set([...initialDmRelays, ...configuredRead])].slice(0, 14)
     const baseNormalizedSet = new Set(baseRelays)
     const authenticatedBaseSet = new Set(initialDmRelays)
-    const filter = { kinds: [1059], '#p': [myPubkey], limit: 100 }
+    const filter = { kinds: [1059], '#p': [myPubkey], limit: DM_GIFT_WRAP_LIMIT }
     let active = true
+
+    // Bounded newest-first decrypt queue so NIP-07 extensions (Sidecar/Alby) and NIP-46 bunkers
+    // are never flooded with 200+ concurrent nip44Decrypt IPC calls on initial sync.
+    // Only record wrap.id in seenDmWraps AFTER unwrapGiftWrapPayload settles cleanly — transient
+    // signer timeouts stay retryable via Refresh instead of poisoning seenDmWraps permanently.
+    const pendingWraps: Event[] = []
+    const queuedOrInFlightWraps = new Set<string>()
+    let activeDecrypts = 0
+
+    const pumpDecryptQueue = () => {
+      while (active && activeDecrypts < DM_DECRYPT_CONCURRENCY && pendingWraps.length > 0) {
+        const wrap = pendingWraps.shift()!
+        activeDecrypts += 1
+        void unwrapGiftWrapPayload(wrap, signer)
+          .then((payload) => {
+            // Structurally valid or invalid/spoofed — mark seen so we don't re-decrypt endlessly.
+            recordSeenDmWrap(wrap.id)
+            if (!active || !payload) return
+            if (payload.type === 'dm') {
+              const dm = payload.dm
+              void get().fetchProfiles([dm.peerPubkey])
+              set((s) => {
+                const next = insertDmSorted(s.dms, dm)
+                return next === s.dms ? s : { dms: next }
+              })
+              return
+            }
+            const reaction = payload.reaction
+            set((s) => {
+              const nextReactions = appendDmReactionBounded(s.dmReactions, reaction)
+              return nextReactions ? { dmReactions: nextReactions } : s
+            })
+          })
+          .catch(() => {
+            // Transient signer failure/timeout — leave out of seenDmWraps so Refresh can retry.
+          })
+          .finally(() => {
+            queuedOrInFlightWraps.delete(wrap.id)
+            activeDecrypts -= 1
+            if (active) pumpDecryptQueue()
+          })
+      }
+    }
 
     const handleWrap = (wrap: Event) => {
       if (!active) return
-      if (seenDmWraps.has(wrap.id)) return
-      recordSeenDmWrap(wrap.id)
-      void unwrapGiftWrapPayload(wrap, signer)
-        .then((payload) => {
-          if (!active || !payload) return
-          if (payload.type === 'dm') {
-            const dm = payload.dm
-            void get().fetchProfiles([dm.peerPubkey])
-            set((s) => {
-              const next = insertDmSorted(s.dms, dm)
-              return next === s.dms ? s : { dms: next }
-            })
-            return
-          }
-          const reaction = payload.reaction
-          set((s) => {
-            const nextReactions = appendDmReactionBounded(s.dmReactions, reaction)
-            return nextReactions ? { dmReactions: nextReactions } : s
-          })
-        })
-        .catch(() => {
-          // Ignore undecryptable or spoofed wraps fail-closed
-        })
+      if (seenDmWraps.has(wrap.id) || queuedOrInFlightWraps.has(wrap.id)) return
+      queuedOrInFlightWraps.add(wrap.id)
+      // Insert newest-first so latest conversations decrypt and appear immediately.
+      let idx = pendingWraps.length
+      while (idx > 0 && pendingWraps[idx - 1].created_at < wrap.created_at) {
+        idx -= 1
+      }
+      pendingWraps.splice(idx, 0, wrap)
+      pumpDecryptQueue()
     }
 
     const baseOnAuth =
@@ -4995,9 +5035,12 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       const eligibleOwnRelays = strictOnly
         ? nextRelays.filter((url) => {
             const clean = sanitizeRelayUrl(url)
-            return Boolean(clean && baseNormalizedSet.has(clean))
+            return Boolean(clean && !isMetadataOnlyDmHost(clean) && baseNormalizedSet.has(clean))
           })
-        : nextRelays
+        : nextRelays.filter((url) => {
+            const clean = sanitizeRelayUrl(url)
+            return Boolean(clean && !isMetadataOnlyDmHost(clean))
+          })
       const relaysNeedingSub = eligibleOwnRelays.filter((url) => {
         const clean = sanitizeRelayUrl(url)
         return Boolean(clean && !authenticatedBaseSet.has(clean))
@@ -5034,6 +5077,8 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       refreshDmRelays,
       cleanup: () => {
         active = false
+        pendingWraps.length = 0
+        queuedOrInFlightWraps.clear()
         baseSub.close()
         extraSub?.close()
       },
@@ -5058,18 +5103,28 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     if (!signer || !signer.canEncrypt) {
       return { foundCount: 0, relayCount: 0 }
     }
+    const isMetadataOnlyDmHost = (url: string): boolean => {
+      try {
+        return new URL(url).hostname.toLowerCase() === 'purplepag.es'
+      } catch {
+        return false
+      }
+    }
+    const DM_GIFT_WRAP_LIMIT = 500
+    const DM_REFRESH_TIMEOUT_MS = 8_000
     const myPubkey = signer.pubkey.toLowerCase()
     const ownDmRelays = get().userDmRelays
     const strictOnly = useSettingsStore.getState().strictRelayOnly
     const baseRelays = [...useSettingsStore.getState().getReadRelays(), ...get().userReadRelays]
       .map((u) => sanitizeRelayUrl(u))
-      .filter((u): u is string => Boolean(u))
+      .filter((u): u is string => u !== null && !isMetadataOnlyDmHost(u))
     const baseSet = new Set(baseRelays)
     const eligibleOwn = ownDmRelays
       .map((u) => sanitizeRelayUrl(u))
-      .filter((u): u is string => Boolean(u))
+      .filter((u): u is string => u !== null && !isMetadataOnlyDmHost(u))
       .filter((u) => !strictOnly || baseSet.has(u))
-    const targets = [...new Set([...baseRelays, ...eligibleOwn])].slice(0, 12)
+    // Put own kind:10050 DM relays FIRST so general read relays never crowd them out.
+    const targets = [...new Set([...eligibleOwn, ...baseRelays])].slice(0, 14)
     if (targets.length === 0) {
       return { foundCount: 0, relayCount: 0 }
     }
@@ -5086,7 +5141,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
           })
         : undefined
 
-    const wraps: Event[] = []
+    const wrapsById = new Map<string, Event>()
     let sub: { close: () => void } | null = null
     try {
       await new Promise<void>((resolve) => {
@@ -5097,10 +5152,11 @@ export const useNostrStore = create<NostrState>((set, get) => ({
           clearTimeout(timer)
           resolve()
         }
-        const timer = setTimeout(finish, 3500)
-        sub = nostrPool.subscribeVerified(targets, [{ kinds: [1059], '#p': [myPubkey], limit: 100 }], {
+        const timer = setTimeout(finish, DM_REFRESH_TIMEOUT_MS)
+        sub = nostrPool.subscribeVerified(targets, [{ kinds: [1059], '#p': [myPubkey], limit: DM_GIFT_WRAP_LIMIT }], {
           onevent: (ev) => {
-            wraps.push(ev as Event)
+            const wrap = ev as Event
+            if (!wrapsById.has(wrap.id)) wrapsById.set(wrap.id, wrap)
           },
           oneose: finish,
           ...(onauth ? { onauth } : {}),
@@ -5117,6 +5173,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       }
     }
 
+    const wraps = [...wrapsById.values()].sort((a, b) => b.created_at - a.created_at)
     let foundCount = 0
     const peerPubkeys = new Set<string>()
     for (const wrap of wraps) {
@@ -5124,9 +5181,9 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         return { foundCount: 0, relayCount: targets.length }
       }
       if (seenDmWraps.has(wrap.id)) continue
-      recordSeenDmWrap(wrap.id)
       try {
         const payload = await unwrapGiftWrapPayload(wrap, signer)
+        recordSeenDmWrap(wrap.id)
         if (useAuthStore.getState().pubkey?.toLowerCase() !== myPubkey) {
           return { foundCount: 0, relayCount: targets.length }
         }
@@ -5148,7 +5205,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
           })
         }
       } catch {
-        // Ignore undecryptable or spoofed wraps fail-closed
+        // Transient signer error — leave wrap.id unrecorded so the next Refresh retries it.
       }
     }
     if (peerPubkeys.size > 0) {
