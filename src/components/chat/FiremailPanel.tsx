@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
 import {
   ArrowLeft,
+  Check,
+  Copy,
   Download,
   Forward,
   Inbox,
@@ -16,6 +18,7 @@ import { formatRelativeTime } from '../../lib/format'
 import {
   decryptFiremailMimeFromBlossom,
   parseRfc2822Email,
+  pubkeyToNostrMailAddress,
   triggerAttachmentDownload,
   type FiremailMessage,
 } from '../../lib/nostr/firemail'
@@ -41,8 +44,12 @@ export function FiremailPanel({
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [decryptingId, setDecryptingId] = useState<string | null>(null)
   const [decryptError, setDecryptError] = useState<string | null>(null)
+  const [copiedAddr, setCopiedAddr] = useState(false)
 
   const myPk = pubkey?.toLowerCase() ?? ''
+  const myProfile = myPk ? profiles[myPk] : undefined
+  const myFiremailAddress = myPk ? pubkeyToNostrMailAddress(myPk, myProfile?.nip05) : ''
+  const myNpubAddress = myPk ? pubkeyToNostrMailAddress(myPk) : ''
 
   const filtered = useMemo(() => {
     const list = firemails.filter((m) =>
@@ -121,6 +128,36 @@ export function FiremailPanel({
           </button>
         </div>
       </div>
+
+      {/* User's Firemail address bar */}
+      {myFiremailAddress && (
+        <div className="px-4 py-2 bg-fw-surface-0 border-b border-fw-outline-variant/60 flex items-center justify-between gap-2 flex-wrap text-xs shrink-0">
+          <div className="min-w-0 flex items-center gap-2 flex-wrap">
+            <span className="text-[11px] font-semibold text-fw-muted shrink-0">Your address:</span>
+            <code className="text-sky-400 font-mono text-[11px] truncate max-w-[280px] sm:max-w-[420px]">
+              {myFiremailAddress}
+            </code>
+            <button
+              type="button"
+              onClick={() => {
+                void navigator.clipboard?.writeText(myFiremailAddress)
+                setCopiedAddr(true)
+                setTimeout(() => setCopiedAddr(false), 1800)
+              }}
+              className="px-2 py-0.5 bg-fw-surface-2 hover:bg-fw-surface-3 text-[10px] font-medium text-fw-text inline-flex items-center gap-1 cursor-pointer"
+              title="Copy your Firemail address"
+            >
+              {copiedAddr ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+              {copiedAddr ? 'Copied' : 'Copy'}
+            </button>
+          </div>
+          {myNpubAddress !== myFiremailAddress && (
+            <span className="text-[10px] text-fw-muted truncate max-w-[220px]" title={myNpubAddress}>
+              Also accepts npub@nostr
+            </span>
+          )}
+        </div>
+      )}
 
       {selected ? (
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
@@ -248,8 +285,7 @@ export function FiremailPanel({
               {folder === 'inbox' ? 'Your Firemail inbox is empty' : 'No sent Firemail yet'}
             </h3>
             <p className="text-xs text-fw-muted leading-relaxed">
-              Send end-to-end encrypted Nostr-to-Nostr email (<code className="text-fw-text">kind:1301</code> over NIP-59)
-              with subjects and Blossom AES-GCM attachments — compatible with Nmail and delivered via your <code className="text-fw-text">kind:10050</code> inbox relays.
+              Your Nostr identity already has a Firemail address above. Send encrypted emails with attachments to any contact, NIP-05, or <code className="text-fw-text">npub@nostr</code>.
             </p>
           </div>
           <button

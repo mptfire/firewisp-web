@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   ArrowLeft,
+  Check,
   ExternalLink,
   Heart,
   Landmark,
@@ -10,6 +11,7 @@ import {
   Plus,
   RefreshCw,
   Send,
+  ShieldCheck,
   Trash2,
   X,
 } from 'lucide-react'
@@ -119,7 +121,11 @@ export function ForumsPanel() {
     description?: string
     paymentsUrl?: string
     authRequired?: boolean
+    pubkey?: string
   } | null>(null)
+  const [admissionState, setAdmissionState] = useState<
+    'checking' | 'admin' | 'whitelisted' | 'verified' | 'required'
+  >('checking')
 
   const [creatingTopic, setCreatingTopic] = useState(false)
   const [newTitle, setNewTitle] = useState('')
@@ -138,47 +144,74 @@ export function ForumsPanel() {
     setLoading(true)
     setError(null)
     setRestrictedMsg(null)
+    setAdmissionState('checking')
     setTopics([])
     setSelectedTopic(null)
 
+    const myPk = useAuthStore.getState().pubkey?.toLowerCase() ?? ''
+
     try {
       // 1. Fetch NIP-11 relay metadata (best-effort)
-      const httpUrl = relayUrl.replace(/^wss:\/\//i, 'https://').replace(/^ws:\/\//i, 'http://')
+      const httpUrl = relayUrl.replace(/^wss:\/\//i, 'https://').replace(/^ws:\/\//i, 'http://').replace(/\/+$/, '')
       let authRequired = true
+      let relayAdminPubkey: string | undefined
       try {
-        const res = await fetch(httpUrl, { headers: { Accept: 'application/nostr+json' } })
+        const res = await fetch(`${httpUrl}/`, { headers: { Accept: 'application/nostr+json' } })
         if (res.ok) {
           const doc = (await res.json()) as {
             name?: string
             description?: string
             payments_url?: string
+            pubkey?: string
             limitation?: { auth_required?: boolean; restricted_writes?: boolean }
           }
           authRequired = Boolean(doc.limitation?.auth_required || doc.limitation?.restricted_writes)
+          relayAdminPubkey = typeof doc.pubkey === 'string' ? doc.pubkey.toLowerCase() : undefined
           setNip11Meta({
             name: doc.name,
             description: doc.description,
             paymentsUrl: doc.payments_url ? sanitizePublicHttpsUrl(doc.payments_url) ?? undefined : undefined,
             authRequired,
+            pubkey: relayAdminPubkey,
           })
         }
       } catch {
         setNip11Meta(null)
       }
 
-      // 2. Query NIP-7D kind:11 topics with scoped NIP-42 AUTH handler
+      // 1b. Best-effort admission check via /api/status/<pubkey> (works when forum allows CORS, e.g. talk.firewisp.de)
+      let apiWhitelisted: boolean | null = null
+      if (myPk) {
+        try {
+          const stRes = await fetch(`${httpUrl}/api/status/${myPk}`, {
+            headers: { Accept: 'application/json' },
+          })
+          if (stRes.ok) {
+            const st = (await stRes.json()) as { whitelisted?: boolean }
+            if (typeof st.whitelisted === 'boolean') {
+              apiWhitelisted = st.whitelisted
+            }
+          }
+        } catch {
+          // External forum may not expose CORS on /api/status; WebSocket NIP-42 AUTH confirms access below
+        }
+      }
+
+      // 2. Query NIP-7D kind:11 topics with scoped NIP-42 AUTH handler (allowPaidRelays: true for user-chosen forum)
       const onauth =
         signer?.canSign
           ? createScopedRelayAuthHandler({
               allowedRelays: [relayUrl],
               signer,
               getActivePubkey: () => useAuthStore.getState().pubkey,
+              allowPaidRelays: true,
             })
           : undefined
 
       const collected: Event[] = []
       const seen = new Set<string>()
       let closedReason: string | null = null
+      let eoseReceived = false
 
       await new Promise<void>((resolve) => {
         let done = false
@@ -189,7 +222,7 @@ export function ForumsPanel() {
           sub.close()
           resolve()
         }
-        const timer = setTimeout(finish, 6000)
+        const timer = setTimeout(finish, 7000)
         const sub = nostrPool.subscribeVerified([relayUrl], [{ kinds: [11], limit: 80 }], {
           onevent: (ev) => {
             if (!seen.has(ev.id)) {
@@ -197,11 +230,14 @@ export function ForumsPanel() {
               collected.push(ev as Event)
             }
           },
-          oneose: finish,
-          onclose: (reason) => {
-            if (typeof reason === 'string' && /restricted|auth-required|payment/i.test(reason)) {
-              closedReason = reason
-            }
+          oneose: () => {
+            eoseReceived = true
+            finish()
+          },
+          onclose: (_url, reasons) => {
+            const list = Array.isArray(reasons) ? reasons : [String(reasons ?? '')]
+            const hit = list.find((r) => /restricted|auth-required|payment/i.test(r))
+            if (hit) closedReason = hit
           },
           ...(onauth ? { onauth } : {}),
         })
@@ -209,14 +245,26 @@ export function ForumsPanel() {
 
       collected.sort((a, b) => b.created_at - a.created_at)
       setTopics(collected)
-      if (collected.length === 0 && closedReason) {
-        setRestrictedMsg(closedReason)
+
+      const isAdmin = Boolean(myPk && relayAdminPubkey && myPk === relayAdminPubkey)
+      if (isAdmin) {
+        setAdmissionState('admin')
+      } else if (apiWhitelisted === true) {
+        setAdmissionState('whitelisted')
+      } else if (eoseReceived && !closedReason) {
+        setAdmissionState('verified')
+      } else if (apiWhitelisted === false || closedReason) {
+        setAdmissionState('required')
+        if (closedReason) setRestrictedMsg(closedReason)
+      } else {
+        setAdmissionState(collected.length > 0 ? 'verified' : 'required')
       }
 
       const authors = [...new Set(collected.map((e) => e.pubkey))]
       if (authors.length > 0) void fetchProfiles(authors)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load forum topics.')
+      setAdmissionState('required')
     } finally {
       setLoading(false)
     }
@@ -230,6 +278,7 @@ export function ForumsPanel() {
               allowedRelays: [relayUrl],
               signer,
               getActivePubkey: () => useAuthStore.getState().pubkey,
+              allowPaidRelays: true,
             })
           : undefined
 
@@ -335,8 +384,17 @@ export function ForumsPanel() {
         tags,
         content: newBody.trim(),
       })
-      const ok = await nostrPool.publish([activeUrl], signed)
-      if (ok.length === 0) throw new Error('Forum relay rejected topic (check admission/whitelist).')
+      const onauth = createScopedRelayAuthHandler({
+        allowedRelays: [activeUrl],
+        signer,
+        getActivePubkey: () => useAuthStore.getState().pubkey,
+        allowPaidRelays: true,
+      })
+      const results = await nostrPool.publish([activeUrl], signed, { onauth })
+      if (!results.some((r) => r.ok)) {
+        const reason = results.find((r) => r.reason)?.reason
+        throw new Error(reason || 'Forum relay rejected topic (check admission/whitelist).')
+      }
       setTopics((prev) => [signed, ...prev])
       setNewTitle('')
       setNewBody('')
@@ -376,8 +434,17 @@ export function ForumsPanel() {
         tags,
         content: replyText.trim(),
       })
-      const ok = await nostrPool.publish([activeUrl], signed)
-      if (ok.length === 0) throw new Error('Forum relay rejected reply.')
+      const onauth = createScopedRelayAuthHandler({
+        allowedRelays: [activeUrl],
+        signer,
+        getActivePubkey: () => useAuthStore.getState().pubkey,
+        allowPaidRelays: true,
+      })
+      const results = await nostrPool.publish([activeUrl], signed, { onauth })
+      if (!results.some((r) => r.ok)) {
+        const reason = results.find((r) => r.reason)?.reason
+        throw new Error(reason || 'Forum relay rejected reply.')
+      }
       setRepliesByTopic((prev) => ({
         ...prev,
         [selectedTopic.id]: [...(prev[selectedTopic.id] ?? []), signed],
@@ -403,7 +470,13 @@ export function ForumsPanel() {
         ],
         content: '🔥',
       })
-      await nostrPool.publish([activeUrl], signed)
+      const onauth = createScopedRelayAuthHandler({
+        allowedRelays: [activeUrl],
+        signer,
+        getActivePubkey: () => useAuthStore.getState().pubkey,
+        allowPaidRelays: true,
+      })
+      await nostrPool.publish([activeUrl], signed, { onauth })
     } catch {
       // non-fatal
     }
@@ -421,7 +494,13 @@ export function ForumsPanel() {
         ],
         content: '',
       })
-      await nostrPool.publish([activeUrl], signed)
+      const onauth = createScopedRelayAuthHandler({
+        allowedRelays: [activeUrl],
+        signer,
+        getActivePubkey: () => useAuthStore.getState().pubkey,
+        allowPaidRelays: true,
+      })
+      await nostrPool.publish([activeUrl], signed, { onauth })
       if (target.kind === 11) {
         setTopics((prev) => prev.filter((t) => t.id !== target.id))
         if (selectedTopic?.id === target.id) setSelectedTopic(null)
@@ -470,6 +549,21 @@ export function ForumsPanel() {
         </div>
 
         <div className="flex items-center gap-1.5">
+          {admissionState === 'admin' && (
+            <span className="px-2 py-0.5 bg-amber-500/15 text-amber-300 text-[10px] font-semibold inline-flex items-center gap-1">
+              <ShieldCheck className="w-3 h-3" /> Admin
+            </span>
+          )}
+          {admissionState === 'whitelisted' && (
+            <span className="px-2 py-0.5 bg-emerald-500/15 text-emerald-400 text-[10px] font-semibold inline-flex items-center gap-1">
+              <Check className="w-3 h-3" /> Whitelisted
+            </span>
+          )}
+          {admissionState === 'verified' && (
+            <span className="px-2 py-0.5 bg-emerald-500/15 text-emerald-400 text-[10px] font-semibold inline-flex items-center gap-1">
+              <Check className="w-3 h-3" /> NIP-42 Verified
+            </span>
+          )}
           {(activeForum?.webUrl || nip11Meta?.paymentsUrl) && (
             <a
               href={activeForum?.webUrl || nip11Meta?.paymentsUrl}
@@ -747,7 +841,7 @@ export function ForumsPanel() {
               <Loader2 className="w-4 h-4 animate-spin text-fw-accent-text" />
               Connecting to {activeForum?.name || activeUrl} (NIP-42)…
             </div>
-          ) : restrictedMsg || (topics.length === 0 && nip11Meta?.authRequired) ? (
+          ) : admissionState === 'required' && topics.length === 0 ? (
             <div className="p-8 text-center space-y-3 max-w-md mx-auto">
               <Lock className="w-7 h-7 text-fw-accent-text mx-auto" />
               <h3 className="text-sm font-bold text-fw-text">
@@ -756,23 +850,40 @@ export function ForumsPanel() {
               <p className="text-xs text-fw-muted leading-relaxed">
                 {restrictedMsg
                   ? `Relay notice: ${restrictedMsg}`
-                  : 'This NIP-42 + NIP-70 protected forum requires whitelisted admission or has no topics yet.'}
+                  : 'Your pubkey is not whitelisted on this forum yet.'}
               </p>
               {(nip11Meta?.paymentsUrl || activeForum?.paymentsUrl) && (
                 <a
                   href={nip11Meta?.paymentsUrl || activeForum?.paymentsUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-xs font-semibold"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-xs font-semibold"
                 >
                   Open Admission Gate <ExternalLink className="w-3.5 h-3.5" />
                 </a>
               )}
             </div>
           ) : visibleTopics.length === 0 ? (
-            <div className="p-10 text-center space-y-2 text-xs text-fw-muted">
+            <div className="p-10 text-center space-y-3 text-xs text-fw-muted">
               <MessageSquare className="w-6 h-6 mx-auto opacity-60" />
-              <p>No topics loaded from {activeForum?.name || activeUrl} yet.</p>
+              <p>
+                Connected to {activeForum?.name || activeUrl}
+                {admissionState === 'admin'
+                  ? ' (Admin)'
+                  : admissionState === 'whitelisted'
+                    ? ' (Whitelisted)'
+                    : ''}
+                . No topics posted yet.
+              </p>
+              {signer?.canSign && (
+                <button
+                  type="button"
+                  onClick={() => setCreatingTopic(true)}
+                  className="px-3.5 py-1.5 bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Create First Topic
+                </button>
+              )}
             </div>
           ) : (
             <div className="divide-y divide-fw-outline-variant/60">

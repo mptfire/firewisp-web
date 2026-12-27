@@ -136,7 +136,7 @@ import {
 } from '../components/chat/FiremailComposeWindow'
 import { FiremailPanel } from '../components/chat/FiremailPanel'
 import { ForumsPanel } from '../components/chat/ForumsPanel'
-import { PROTOCOL_META, STARTER_ROOMS, type TransportProtocol } from '../messaging/api/transport'
+import { PROTOCOL_META, type TransportProtocol } from '../messaging/api/transport'
 
 type ChatTab = DmTrustBucket | 'groups' | 'firemail' | 'forums'
 
@@ -389,6 +389,9 @@ interface ChatComposerProps {
   isDm?: boolean
   e2eFilesEnabled?: boolean
   onToggleE2eFiles?: () => void
+  sendProtocol?: 'nip17' | 'marmot' | 'cordn'
+  onChangeSendProtocol?: (proto: 'nip17' | 'marmot' | 'cordn') => void
+  showMlsProtocols?: boolean
   mentionChatterPubkeys?: readonly string[]
   followPubkeys?: readonly string[]
   excludePubkey?: string | null
@@ -417,6 +420,9 @@ function ChatComposer({
   isDm = false,
   e2eFilesEnabled = false,
   onToggleE2eFiles,
+  sendProtocol = 'nip17',
+  onChangeSendProtocol,
+  showMlsProtocols = true,
   mentionChatterPubkeys,
   followPubkeys,
   excludePubkey,
@@ -662,6 +668,35 @@ function ChatComposer({
                 {uploading ? 'Uploading…' : allowAnyFiles ? 'File' : 'Media'}
               </span>
             </button>
+            {isDm && onChangeSendProtocol && showMlsProtocols && (
+              <div
+                role="group"
+                aria-label="Send protocol"
+                className="inline-flex items-stretch bg-fw-surface-0 shrink-0"
+              >
+                {(
+                  [
+                    { id: 'nip17', label: 'E2E', activeCls: 'bg-amber-500/20 text-amber-300' },
+                    { id: 'marmot', label: 'Marmot', activeCls: 'bg-emerald-500/20 text-emerald-300' },
+                    { id: 'cordn', label: 'Cordn', activeCls: 'bg-violet-500/20 text-violet-300' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={sendProtocol === opt.id}
+                    onClick={() => onChangeSendProtocol(opt.id)}
+                    className={`px-2 py-1 text-[11px] font-semibold cursor-pointer transition ${
+                      sendProtocol === opt.id
+                        ? opt.activeCls
+                        : 'text-fw-muted hover:text-fw-text hover:bg-fw-surface-2'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            )}
             {isDm && onToggleE2eFiles && (
               <button
                 type="button"
@@ -672,10 +707,10 @@ function ChatComposer({
                     ? 'Attachments are AES-GCM encrypted (kind: 15) before Blossom upload — click to switch to plain Blossom URLs'
                     : 'Plain Blossom image/video URLs — click to enable AES-GCM E2E file encryption (kind: 15)'
                 }
-                className={`px-2 py-1 rounded-xl border text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0 transition ${
+                className={`px-2 py-1 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0 transition ${
                   e2eFilesEnabled
-                    ? 'bg-emerald-500/15 border-emerald-500/40 text-fw-success-text'
-                    : 'bg-fw-surface-2 border-fw-outline-variant text-fw-muted hover:text-fw-text'
+                    ? 'bg-emerald-500/15 text-fw-success-text'
+                    : 'bg-fw-surface-2 text-fw-muted hover:text-fw-text'
                 }`}
               >
                 {e2eFilesEnabled ? (
@@ -683,7 +718,7 @@ function ChatComposer({
                 ) : (
                   <Unlock className="w-3 h-3" />
                 )}
-                <span>{e2eFilesEnabled ? 'E2E' : 'Plain'}</span>
+                <span>{e2eFilesEnabled ? 'Enc File' : 'Plain'}</span>
               </button>
             )}
             <button
@@ -1194,8 +1229,9 @@ export function MessagesPage() {
     seed?: FiremailComposeSeed | null
   }>({ open: false, seed: null })
   const [newProtocol, setNewProtocol] = useState<TransportProtocol>('nip17')
+  const [sendProtocol, setSendProtocol] = useState<'nip17' | 'marmot' | 'cordn'>('nip17')
+  const [inboxProtoFilter, setInboxProtoFilter] = useState<'all' | TransportProtocol>('all')
   const [cordnInviteInput, setCordnInviteInput] = useState('')
-  const [cordnDisclosureAccepted, setCordnDisclosureAccepted] = useState(false)
 
   useEffect(() => {
     if (searchParams.get('compose') !== 'firemail') return
@@ -2092,6 +2128,14 @@ export function MessagesPage() {
 
   const handleSend = async () => {
     if (!activePeer || sending) return
+    if (sendProtocol === 'marmot') {
+      setSendError('Marmot MLS transport is not connected yet — switch to E2E to send now, or install the Marmot MLS engine.')
+      return
+    }
+    if (sendProtocol === 'cordn') {
+      setSendError('Cordn MLS requires joining a Cordn coordinator room via invite link — switch to E2E to send a direct message.')
+      return
+    }
     const encryptedFiles = pendingAttachments.filter((a) => Boolean(a.encryptedFile))
     const plainUrls = pendingAttachments.filter((a) => !a.encryptedFile).map((a) => a.url)
     const textPart = draft.trim()
@@ -2849,6 +2893,43 @@ export function MessagesPage() {
           </div>
         )}
 
+        {/* Square borderless protocol filter: All | E2E | Mail | Marmot | Cordn */}
+        {!isGroupsSection && !isSpecialRightSection && (
+          <div
+            role="group"
+            aria-label="Filter inbox by protocol"
+            className="px-2 py-1.5 border-b border-fw-outline-variant bg-fw-surface-0 grid grid-cols-5 gap-0.5 shrink-0 text-[10px]"
+          >
+            {(
+              [
+                { id: 'all' as const, label: 'All', activeCls: 'bg-fw-surface-3 text-fw-text' },
+                { id: 'nip17' as const, label: 'E2E', activeCls: 'bg-amber-500/20 text-amber-300' },
+                { id: 'firemail' as const, label: 'Mail', activeCls: 'bg-sky-500/20 text-sky-400' },
+                ...(experimentalProtocols
+                  ? [
+                      { id: 'marmot' as const, label: 'Marmot', activeCls: 'bg-emerald-500/20 text-emerald-400' },
+                      { id: 'cordn' as const, label: 'Cordn', activeCls: 'bg-violet-500/20 text-violet-300' },
+                    ]
+                  : []),
+              ] satisfies Array<{ id: 'all' | TransportProtocol; label: string; activeCls: string }>
+            ).map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                aria-pressed={inboxProtoFilter === f.id}
+                onClick={() => setInboxProtoFilter(f.id)}
+                className={`py-1 px-1 font-semibold transition cursor-pointer ${
+                  inboxProtoFilter === f.id
+                    ? f.activeCls
+                    : 'bg-fw-surface-1 text-fw-muted hover:text-fw-text hover:bg-fw-surface-2'
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+        )}
+
         {/* Search conversations / groups */}
         {!isSpecialRightSection && (
           <div className="px-2.5 py-2 border-b border-fw-outline-variant shrink-0">
@@ -2909,96 +2990,68 @@ export function MessagesPage() {
 
         {newChatOpen && activeTab !== 'groups' && (
           <div className="border-b border-fw-outline-variant bg-fw-surface-1 p-2.5 space-y-2 shrink-0">
-            {/* Protocol Picker: NIP-17 | Firemail | Marmot | CRDN */}
-            <div className="space-y-1">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-fw-muted">
-                Protocol
-              </div>
-              <div className="grid grid-cols-4 gap-1 text-[10px]">
-                {(['nip17', 'firemail', ...(experimentalProtocols ? (['marmot', 'cordn'] as const) : [])] as TransportProtocol[]).map(
-                  (proto) => {
-                    const meta = PROTOCOL_META[proto]
-                    const active = newProtocol === proto
-                    return (
-                      <button
-                        key={proto}
-                        type="button"
-                        onClick={() => {
-                          setNewProtocol(proto)
-                          if (proto === 'firemail') {
-                            setNewChatOpen(false)
-                            setFiremailCompose({ open: true, seed: null })
-                          }
-                        }}
-                        className={`py-1.5 px-1 rounded-lg font-semibold inline-flex items-center justify-center gap-1 transition cursor-pointer ${
-                          active
-                            ? meta.badgeClass
-                            : 'bg-fw-surface-0 text-fw-muted hover:text-fw-text'
-                        }`}
-                      >
-                        <span className={`w-1.5 h-1.5 rounded-full ${meta.dotClass}`} />
-                        <span>{meta.shortLabel}</span>
-                      </button>
-                    )
-                  },
-                )}
-              </div>
+            {/* Square borderless Protocol Picker: E2E | Mail | Marmot | Cordn */}
+            <div className="grid grid-cols-4 gap-0.5 text-[10px]">
+              {(['nip17', 'firemail', ...(experimentalProtocols ? (['marmot', 'cordn'] as const) : [])] as TransportProtocol[]).map(
+                (proto) => {
+                  const meta = PROTOCOL_META[proto]
+                  const label =
+                    proto === 'nip17'
+                      ? 'E2E'
+                      : proto === 'firemail'
+                        ? 'Mail'
+                        : proto === 'marmot'
+                          ? 'Marmot'
+                          : 'Cordn'
+                  const active = newProtocol === proto
+                  return (
+                    <button
+                      key={proto}
+                      type="button"
+                      onClick={() => {
+                        setNewProtocol(proto)
+                        if (proto === 'firemail') {
+                          setNewChatOpen(false)
+                          setFiremailCompose({ open: true, seed: null })
+                        } else if (proto === 'nip17' || proto === 'marmot') {
+                          setSendProtocol(proto)
+                        }
+                      }}
+                      className={`py-1.5 px-1 font-semibold inline-flex items-center justify-center gap-1 transition cursor-pointer ${
+                        active
+                          ? meta.badgeClass
+                          : 'bg-fw-surface-0 text-fw-muted hover:text-fw-text'
+                      }`}
+                    >
+                      <span className={`w-1.5 h-1.5 rounded-full ${meta.dotClass}`} />
+                      <span>{label}</span>
+                    </button>
+                  )
+                },
+              )}
             </div>
 
-            {(newProtocol === 'marmot' || newProtocol === 'cordn') ? (
-              <div className="rounded-xl bg-fw-surface-0 p-2.5 space-y-2 text-[11px]">
-                <div className="flex items-center justify-between gap-2">
-                  <span className={`px-1.5 py-0.5 rounded font-semibold ${PROTOCOL_META[newProtocol].badgeClass}`}>
-                    {PROTOCOL_META[newProtocol].fullLabel}
-                  </span>
-                  <span className="text-[10px] text-fw-muted">Experimental</span>
-                </div>
-                <p className="text-fw-muted leading-relaxed">
-                  {newProtocol === 'cordn'
-                    ? 'Coordinator MLS over ContextVM (kind:25910). Coordinator sees group timing/volume metadata but never plaintext. Admin approval required to join; 1-tap MLS epoch kick removes spammers immediately.'
-                    : 'Marmot RFC 9420 MLS over Nostr (kinds 443/444/445/10051/30443). relay.firewisp.de is prepped; browser MLS engine rolls out via lazy chunk in Gate 2.'}
-                </p>
-                {newProtocol === 'cordn' && (
-                  <div className="space-y-2">
-                    <div className="rounded-lg bg-violet-500/10 p-2 space-y-1">
-                      <div className="flex items-center gap-1.5 font-semibold text-violet-300">
-                        <Flame className="w-3.5 h-3.5" />
-                        <span>Starter Room: {STARTER_ROOMS[0].name}</span>
-                      </div>
-                      <p className="text-[10px] text-fw-muted">{STARTER_ROOMS[0].description}</p>
-                    </div>
-                    <label className="flex items-start gap-1.5 text-[10px] text-fw-text-secondary cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={cordnDisclosureAccepted}
-                        onChange={(e) => setCordnDisclosureAccepted(e.target.checked)}
-                        className="mt-0.5"
-                      />
-                      <span>
-                        I understand Cordn is unaudited experimental MLS and the coordinator observes timing/size metadata.
-                      </span>
-                    </label>
-                    <input
-                      type="text"
-                      value={cordnInviteInput}
-                      onChange={(e) => setCordnInviteInput(e.target.value)}
-                      placeholder="Paste cordn1… invite link or room ID"
-                      className="w-full px-2.5 py-1.5 rounded-lg bg-fw-surface-1 text-xs font-mono text-fw-text placeholder:text-fw-muted focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      disabled={!cordnDisclosureAccepted || !cordnInviteInput.trim()}
-                      onClick={() => {
-                        useNostrStore
-                          .getState()
-                          .setToast('Cordn invite queued — full browser MLS coordinator transport activates in Gate 3')
-                      }}
-                      className="w-full py-1.5 rounded-lg bg-violet-500/20 hover:bg-violet-500/30 disabled:opacity-40 text-violet-300 text-xs font-semibold cursor-pointer"
-                    >
-                      Request to Join Cordn Room
-                    </button>
-                  </div>
-                )}
+            {newProtocol === 'cordn' ? (
+              <div className="bg-fw-surface-0 p-2 space-y-2 text-[11px]">
+                <input
+                  type="text"
+                  value={cordnInviteInput}
+                  onChange={(e) => setCordnInviteInput(e.target.value)}
+                  placeholder="Paste cordn1… invite link or room ID"
+                  className="w-full px-2.5 py-1.5 bg-fw-surface-1 text-xs font-mono text-fw-text placeholder:text-fw-muted focus:outline-none"
+                />
+                <button
+                  type="button"
+                  disabled={!cordnInviteInput.trim()}
+                  onClick={() => {
+                    useNostrStore
+                      .getState()
+                      .setToast('Cordn MLS coordinator client not yet connected — invite saved in field.')
+                  }}
+                  className="w-full py-1.5 bg-violet-500/20 hover:bg-violet-500/30 disabled:opacity-40 text-violet-300 text-xs font-semibold cursor-pointer"
+                >
+                  Join Cordn Room
+                </button>
               </div>
             ) : (
             <>
@@ -3287,6 +3340,9 @@ export function MessagesPage() {
                       <div className="flex items-center justify-between gap-1.5">
                         <span className="text-sm font-semibold text-fw-text truncate">{title}</span>
                         <div className="flex items-center gap-1 shrink-0">
+                          <span className="px-1 py-0.5 bg-amber-500/15 text-amber-300 text-[9px] font-bold uppercase">
+                            E2E
+                          </span>
                           {isPinned && <Pin className="w-3 h-3 text-fw-accent-text" />}
                           {isMuted && <BellOff className="w-3 h-3 text-fw-muted" />}
                           {meta?.isPrivate && (
@@ -3302,7 +3358,85 @@ export function MessagesPage() {
                 )
               })
             )
-          ) : filteredConvs.length === 0 ? (
+          ) : inboxProtoFilter === 'cordn' ? (
+            <div className="p-3.5 space-y-2.5">
+              <div className="text-xs font-semibold text-violet-300">Join a Cordn Room</div>
+              <p className="text-[11px] text-fw-muted leading-relaxed">
+                Cordn rooms are coordinator-based and do not broadcast to your npub. Paste an invite link or room ID to join.
+              </p>
+              <input
+                type="text"
+                value={cordnInviteInput}
+                onChange={(e) => setCordnInviteInput(e.target.value)}
+                placeholder="Paste cordn1… invite link or room ID"
+                className="w-full px-2.5 py-1.5 bg-fw-surface-1 text-xs font-mono text-fw-text placeholder:text-fw-muted focus:outline-none"
+              />
+              <button
+                type="button"
+                disabled={!cordnInviteInput.trim()}
+                onClick={() => {
+                  useNostrStore
+                    .getState()
+                    .setToast('Cordn MLS coordinator client is not connected yet.')
+                }}
+                className="w-full py-1.5 bg-violet-500/20 hover:bg-violet-500/30 disabled:opacity-40 text-violet-300 text-xs font-semibold cursor-pointer"
+              >
+                Join Cordn Room
+              </button>
+            </div>
+          ) : inboxProtoFilter === 'marmot' ? (
+            <div className="p-8 text-center space-y-2">
+              <MessageSquare className="w-7 h-7 mx-auto text-emerald-400/70" />
+              <p className="text-xs text-fw-muted">No Marmot MLS threads yet.</p>
+            </div>
+          ) : inboxProtoFilter === 'firemail' ? (
+            firemails.length === 0 ? (
+              <div className="p-8 text-center space-y-2">
+                <Mail className="w-7 h-7 mx-auto text-sky-400/70" />
+                <p className="text-xs text-fw-muted">No Firemail messages yet.</p>
+                <button
+                  type="button"
+                  onClick={() => setFiremailCompose({ open: true, seed: null })}
+                  className="px-3 py-1.5 bg-sky-500/15 hover:bg-sky-500/25 text-xs font-semibold text-sky-400 cursor-pointer"
+                >
+                  Compose Firemail
+                </button>
+              </div>
+            ) : (
+              firemails.map((mail) => {
+                const peerPk = mail.senderPubkey === pubkey.toLowerCase() ? mail.recipientPubkey : mail.senderPubkey
+                const peerProfile = profiles[peerPk]
+                const peerName = formatPeerLabel(peerPk, peerProfile)
+                return (
+                  <button
+                    key={`fm:${mail.id}`}
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('firemail')
+                      setActiveGroupKey(null)
+                    }}
+                    className="w-full px-3.5 py-3 flex items-center gap-2.5 text-left hover:bg-fw-surface-2/60 transition cursor-pointer"
+                  >
+                    <Avatar src={peerProfile?.picture} pubkey={peerPk} name={peerName} size="md" disableHoverPreview />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="text-sm font-semibold text-fw-text truncate">{peerName}</span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <span className="px-1 py-0.5 bg-sky-500/15 text-sky-400 text-[9px] font-bold uppercase">
+                            Mail
+                          </span>
+                          <span className="text-[10px] text-fw-muted">
+                            {formatRelativeTime(mail.createdAt, { underMinuteLabel: 'now' })}
+                          </span>
+                        </div>
+                      </div>
+                      <p className="text-xs text-fw-muted truncate mt-0.5">{mail.subject}</p>
+                    </div>
+                  </button>
+                )
+              })
+            )
+          ) : filteredConvs.length === 0 && (inboxProtoFilter !== 'all' || firemails.length === 0) ? (
             <div className="p-8 text-center space-y-2">
               <MessageSquare className="w-7 h-7 mx-auto text-fw-muted" />
               <p className="text-xs text-fw-muted">
@@ -3316,14 +3450,70 @@ export function MessagesPage() {
                 <button
                   type="button"
                   onClick={() => setNewChatOpen(true)}
-                  className="px-3 py-1.5 rounded-lg bg-fw-primary/15 hover:bg-fw-primary/25 border border-fw-primary/40 text-xs font-semibold text-fw-accent-text cursor-pointer"
+                  className="px-3 py-1.5 bg-fw-primary/15 hover:bg-fw-primary/25 text-xs font-semibold text-fw-accent-text cursor-pointer"
                 >
                   Start a conversation
                 </button>
               )}
             </div>
           ) : (
-            filteredConvs.map(({ conv, unread }) => {
+            <>
+              {inboxProtoFilter === 'all' &&
+                firemails
+                  .filter((mail) => {
+                    const q = listFilterQuery.trim().toLowerCase()
+                    if (!q) return true
+                    return (
+                      mail.subject.toLowerCase().includes(q) ||
+                      mail.from.toLowerCase().includes(q) ||
+                      mail.to.toLowerCase().includes(q)
+                    )
+                  })
+                  .slice(0, 15)
+                  .map((mail) => {
+                    const peerPk =
+                      mail.senderPubkey === pubkey.toLowerCase()
+                        ? mail.recipientPubkey
+                        : mail.senderPubkey
+                    const peerProfile = profiles[peerPk]
+                    const peerName = formatPeerLabel(peerPk, peerProfile)
+                    return (
+                      <button
+                        key={`all-fm:${mail.id}`}
+                        type="button"
+                        onClick={() => {
+                          setActiveTab('firemail')
+                          setActiveGroupKey(null)
+                        }}
+                        className="w-full px-3.5 py-3 flex items-center gap-2.5 text-left hover:bg-fw-surface-2/60 transition cursor-pointer"
+                      >
+                        <Avatar
+                          src={peerProfile?.picture}
+                          pubkey={peerPk}
+                          name={peerName}
+                          size="md"
+                          disableHoverPreview
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-baseline justify-between gap-2">
+                            <span className="text-sm font-semibold text-fw-text truncate">
+                              {peerName}
+                            </span>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <span className="px-1 py-0.5 bg-sky-500/15 text-sky-400 text-[9px] font-bold uppercase">
+                                Mail
+                              </span>
+                              <span className="text-[10px] text-fw-muted">
+                                {formatRelativeTime(mail.createdAt, { underMinuteLabel: 'now' })}
+                              </span>
+                            </div>
+                          </div>
+                          <p className="text-xs text-fw-muted truncate mt-0.5">{mail.subject}</p>
+                        </div>
+                      </button>
+                    )
+                  })}
+              {filteredConvs.map(({ conv, unread }) => {
               const isGroupConv = Boolean(conv.isGroup && conv.participants?.length)
               const participants = conv.participants ?? []
               const firstParticipant = isGroupConv ? participants[0] : conv.peerPubkey
@@ -3462,6 +3652,9 @@ export function MessagesPage() {
                           </span>
                         </div>
                         <div className="flex items-center gap-1 shrink-0">
+                          <span className="px-1 py-0.5 bg-amber-500/15 text-amber-300 text-[9px] font-bold uppercase">
+                            E2E
+                          </span>
                           {isPinned && <Pin className="w-3 h-3 text-fw-accent-text" />}
                           {isMuted && <BellOff className="w-3 h-3 text-fw-muted" />}
                           {unread > 0 && (
@@ -3497,7 +3690,8 @@ export function MessagesPage() {
                   </button>
                 </div>
               )
-            })
+            })}
+            </>
           )}
 
           {!isGroupsSection && !isSpecialRightSection && (
@@ -4297,11 +4491,11 @@ export function MessagesPage() {
           <>
             {/* Colored protocol header bar */}
             <div className="shrink-0">
-              <div className={`h-1 w-full ${PROTOCOL_META.nip17.barClass}`} />
+              <div className={`h-1 w-full ${PROTOCOL_META[sendProtocol].barClass}`} />
               <div className="px-3.5 py-1 bg-fw-surface-1/70 border-b border-fw-outline-variant flex items-center justify-between gap-2 text-[10px]">
-                <span className="inline-flex items-center gap-1.5 font-semibold text-amber-300">
-                  <span className={`w-1.5 h-1.5 rounded-full ${PROTOCOL_META.nip17.dotClass}`} />
-                  <span>{PROTOCOL_META.nip17.fullLabel}</span>
+                <span className={`inline-flex items-center gap-1.5 font-semibold px-1.5 py-0.5 ${PROTOCOL_META[sendProtocol].badgeClass}`}>
+                  <span className={`w-1.5 h-1.5 rounded-full ${PROTOCOL_META[sendProtocol].dotClass}`} />
+                  <span>{PROTOCOL_META[sendProtocol].fullLabel}</span>
                 </span>
                 <div className="flex items-center gap-2 text-fw-muted">
                   <button
@@ -4860,6 +5054,12 @@ export function MessagesPage() {
               isDm
               e2eFilesEnabled={e2eFilesEnabled}
               onToggleE2eFiles={() => setE2eFilesEnabled((prev) => !prev)}
+              sendProtocol={sendProtocol}
+              onChangeSendProtocol={(proto) => {
+                setSendProtocol(proto)
+                if (sendError) setSendError(null)
+              }}
+              showMlsProtocols={experimentalProtocols}
               mentionChatterPubkeys={activeMentionChatters}
               followPubkeys={follows}
               excludePubkey={pubkey}

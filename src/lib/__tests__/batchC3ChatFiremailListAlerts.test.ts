@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { generateSecretKey, getPublicKey } from 'nostr-tools/pure'
 import { LocalKeySigner } from '../nostr/signer'
+import { createScopedRelayAuthHandler, KIND_RELAY_AUTH } from '../nostr/nip42'
 import {
   buildRfc2822Email,
   decryptFiremailMimeFromBlossom,
@@ -197,6 +198,46 @@ describe('Batch C.3 — Firemail (kind: 1301) & Replaceable List Change Alerts (
       })
       expect(echo).toBeNull()
       expect(getPendingListChangeAlerts(pk)).toHaveLength(0)
+    })
+  })
+
+  describe('Forums NIP-42 allowPaidRelays opt-in', () => {
+    it('blocks payment_required relays by default and allows them only with explicit allowPaidRelays: true', async () => {
+      const sk = generateSecretKey()
+      const signer = new LocalKeySigner(sk)
+      const relayUrl = 'wss://talk.firewisp.de'
+      const challengeEvt = {
+        kind: KIND_RELAY_AUTH,
+        created_at: Math.floor(Date.now() / 1000),
+        tags: [
+          ['relay', relayUrl],
+          ['challenge', 'test-challenge-123'],
+        ],
+        content: '',
+      }
+
+      const defaultResolver = createScopedRelayAuthHandler({
+        allowedRelays: [relayUrl],
+        signer,
+        getActivePubkey: () => signer.pubkey,
+        isRelayPaymentRequiredImpl: async () => true,
+      })
+      const defaultSign = defaultResolver(relayUrl)
+      expect(defaultSign).toBeDefined()
+      await expect(defaultSign!(challengeEvt)).rejects.toThrow(/requires payment/i)
+
+      const forumResolver = createScopedRelayAuthHandler({
+        allowedRelays: [relayUrl],
+        signer,
+        getActivePubkey: () => signer.pubkey,
+        allowPaidRelays: true,
+        isRelayPaymentRequiredImpl: async () => true,
+      })
+      const forumSign = forumResolver(relayUrl)
+      expect(forumSign).toBeDefined()
+      const signed = await forumSign!(challengeEvt)
+      expect(signed.kind).toBe(KIND_RELAY_AUTH)
+      expect(signed.pubkey).toBe(signer.pubkey)
     })
   })
 })

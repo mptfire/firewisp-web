@@ -135,7 +135,8 @@ export function FiremailComposeWindow({
     let recipientPk = selectedPubkey
     const rawTo = toInput.trim()
     if (!recipientPk) {
-      const parsed = parseDmPeerInput(rawTo)
+      const normalizedPeer = rawTo.replace(/@nostr$/i, '')
+      const parsed = parseDmPeerInput(normalizedPeer)
       if (parsed) {
         recipientPk = parsed
       } else if (rawTo.includes('@')) {
@@ -255,6 +256,16 @@ export function FiremailComposeWindow({
 
       {!minimized && (
         <form onSubmit={(e) => void handleSend(e)} className="flex-1 flex flex-col min-h-0">
+          {/* From field (user's automatic Firemail address) */}
+          {pubkey && (
+            <div className="px-3.5 py-1.5 border-b border-fw-outline-variant/40 flex items-center gap-2 bg-fw-surface-0/50">
+              <span className="text-[11px] font-semibold text-fw-muted w-12 shrink-0">From</span>
+              <span className="text-[11px] font-mono text-sky-400 truncate">
+                {pubkeyToNostrMailAddress(pubkey, profiles[pubkey]?.nip05)}
+              </span>
+            </div>
+          )}
+
           {/* To field with autocomplete */}
           <div className="relative px-3.5 py-2 border-b border-fw-outline-variant/60 flex items-center gap-2">
             <span className="text-[11px] font-semibold text-fw-muted w-12 shrink-0">To</span>

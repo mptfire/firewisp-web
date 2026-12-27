@@ -18,7 +18,6 @@ import {
   saveFiremailBridgeDomain,
 } from '../../lib/nostr/firemail'
 import { sanitizeRelayUrl } from '../../lib/sanitize'
-import { PROTOCOL_META, STARTER_ROOMS } from '../../messaging/api/transport'
 import { wipeAccountMessagingDatabases } from '../../messaging/store/dmIndexedDb'
 import { useAuthStore } from '../../lib/store/useAuthStore'
 import { useNostrStore } from '../../lib/store/useNostrStore'
@@ -329,30 +328,26 @@ export function ChatSettingsModal({
           </div>
         </section>
 
-        {/* 4. Experimental MLS Protocols (Marmot & Cordn) */}
+        {/* 4. MLS Protocols (Marmot & Cordn) */}
         <section className="space-y-2 pt-3 border-t border-fw-outline-variant/60">
           <div className="flex items-center justify-between gap-2">
             <div className="text-[11px] font-semibold uppercase tracking-wider text-fw-muted flex items-center gap-1.5">
               <Flame className="w-3.5 h-3.5 text-violet-400" />
-              Experimental MLS Protocols (Marmot &amp; Cordn)
+              Show Marmot &amp; Cordn in Chat
             </div>
             <button
               type="button"
               aria-pressed={experimentalProtocols}
               onClick={() => onToggleExperimentalProtocols(!experimentalProtocols)}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold cursor-pointer transition ${
+              className={`px-2.5 py-1 text-[11px] font-semibold cursor-pointer transition ${
                 experimentalProtocols
                   ? 'bg-violet-500/20 text-violet-300'
                   : 'bg-fw-surface-2 text-fw-muted hover:text-fw-text'
               }`}
             >
-              {experimentalProtocols ? 'Enabled' : 'Off'}
+              {experimentalProtocols ? 'On' : 'Off'}
             </button>
           </div>
-          <p className="text-[11px] text-fw-muted leading-relaxed">
-            {PROTOCOL_META.marmot.securitySummary}. {PROTOCOL_META.cordn.securitySummary}.
-            Starter room ready: <strong className="text-fw-text">{STARTER_ROOMS[0].name}</strong> (admin-approved join + instant MLS epoch kick).
-          </p>
         </section>
 
         {/* 5. Isolated Local Messaging Cache */}

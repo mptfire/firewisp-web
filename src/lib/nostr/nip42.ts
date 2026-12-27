@@ -17,6 +17,8 @@ export interface ScopedRelayAuthParams {
   allowedRelays: Iterable<string>
   signer: Pick<FireWispSigner, 'canSign' | 'pubkey' | 'signEvent'>
   getActivePubkey: () => string | null
+  /** Explicit opt-in for user-selected admission-gated forum relays (e.g. talk.firewisp.de). Default false. */
+  allowPaidRelays?: boolean
   isRelayPaymentRequiredImpl?: (relayUrl: string) => Promise<boolean>
 }
 
@@ -156,9 +158,11 @@ export function createScopedRelayAuthHandler(params: ScopedRelayAuthParams): Rel
         throw new Error('NIP-42 auth rejected: relay tag mismatch')
       }
 
-      const paywalled = await paymentCheck(cleanTarget)
-      if (paywalled) {
-        throw new Error('NIP-42 auth skipped: relay requires payment')
+      if (!params.allowPaidRelays) {
+        const paywalled = await paymentCheck(cleanTarget)
+        if (paywalled) {
+          throw new Error('NIP-42 auth skipped: relay requires payment')
+        }
       }
 
       if (!params.signer.canSign || params.getActivePubkey()?.toLowerCase() !== expectedPubkey) {
