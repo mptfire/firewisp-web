@@ -34,6 +34,7 @@ import { DmRelaysCard } from '../components/settings/DmRelaysCard'
 import { PowSection } from '../components/settings/PowSection'
 import {
   getRelayHealthRating,
+  getUnhealthyRelays,
   RelayHealthBadge,
   relayHealthDotClass,
   relayHealthRowBg,
@@ -245,8 +246,10 @@ export function SettingsPage() {
     setArchivalRelayInput(settings.archivalRelay)
   }, [settings.archivalRelay])
 
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const requestedSection = searchParams.get('section')
+  const autoCheckHealth = searchParams.get('checkHealth') === '1'
+  const autoCheckedRef = useRef(false)
   useEffect(() => {
     if (requestedSection === 'relays') {
       setActiveGroup((prev) => (prev === 'all' || prev === 'network' ? prev : 'all'))
@@ -575,6 +578,57 @@ export function SettingsPage() {
       return clean ? !localSet.has(clean) : false
     })
   }, [settings.relays, syncedNip65Relays])
+
+  const unhealthyConfiguredRelays = getUnhealthyRelays(
+    [...settings.relays.map((r) => r.url), ...syncedNip65Relays, ...userDmRelays],
+    relayStatuses,
+  )
+
+  const runRelayHealthCheck = async () => {
+    relayProbeAbortRef.current?.abort()
+    const controller = new AbortController()
+    relayProbeAbortRef.current = controller
+    const targets = [
+      ...settings.relays.map((r) => r.url),
+      ...syncedNip65Relays,
+      ...userDmRelays,
+    ]
+    setProbingRelays(true)
+    setRelayProbeSummary(null)
+    setRelayProbeProgress({ done: 0, total: new Set(targets).size })
+    try {
+      const res = await probeRelaysBatch(targets, {
+        signal: controller.signal,
+        concurrency: 4,
+        timeoutMs: 4_500,
+        onProgress: (done, total) => setRelayProbeProgress({ done, total }),
+      })
+      if (!controller.signal.aborted) {
+        const healthy = res.filter((r) => r.ok).length
+        const down = res.length - healthy
+        setRelayProbeSummary(
+          down > 0
+            ? `Checked ${res.length} relays: ${healthy} healthy, ${down} unreachable.`
+            : `Checked ${res.length} relays: all healthy.`,
+        )
+      }
+    } finally {
+      if (!controller.signal.aborted) {
+        setProbingRelays(false)
+        setRelayProbeProgress(null)
+      }
+    }
+  }
+
+  useEffect(() => {
+    if (!autoCheckHealth || autoCheckedRef.current) return
+    autoCheckedRef.current = true
+    const next = new URLSearchParams(searchParams)
+    next.delete('checkHealth')
+    setSearchParams(next, { replace: true })
+    void runRelayHealthCheck()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoCheckHealth])
 
   const localUnsyncedMutesCount = useMemo(() => {
     const pubRemote = extractMuteItemsFromTags(rawMuteListEvent?.tags || [])
@@ -1251,8 +1305,13 @@ export function SettingsPage() {
             icon={Radio}
             accent="network"
             badge={
-              <span className="text-[11px] text-fw-muted">
-                {settings.relays.length} relays
+              <span className="text-[11px] text-fw-muted flex items-center gap-1.5">
+                <span>{settings.relays.length} relays</span>
+                {unhealthyConfiguredRelays.length > 0 && (
+                  <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-[10px] font-semibold text-fw-warning-text">
+                    {unhealthyConfiguredRelays.length} unhealthy
+                  </span>
+                )}
               </span>
             }
             isOpen={Boolean(openSections['relays'])}
@@ -1263,41 +1322,7 @@ export function SettingsPage() {
             <button
               type="button"
               disabled={probingRelays}
-              onClick={async () => {
-                relayProbeAbortRef.current?.abort()
-                const controller = new AbortController()
-                relayProbeAbortRef.current = controller
-                const targets = [
-                  ...settings.relays.map((r) => r.url),
-                  ...syncedNip65Relays,
-                  ...userDmRelays,
-                ]
-                setProbingRelays(true)
-                setRelayProbeSummary(null)
-                setRelayProbeProgress({ done: 0, total: new Set(targets).size })
-                try {
-                  const res = await probeRelaysBatch(targets, {
-                    signal: controller.signal,
-                    concurrency: 4,
-                    timeoutMs: 4_500,
-                    onProgress: (done, total) => setRelayProbeProgress({ done, total }),
-                  })
-                  if (!controller.signal.aborted) {
-                    const healthy = res.filter((r) => r.ok).length
-                    const down = res.length - healthy
-                    setRelayProbeSummary(
-                      down > 0
-                        ? `Checked ${res.length} relays: ${healthy} healthy, ${down} unreachable.`
-                        : `Checked ${res.length} relays: all healthy.`,
-                    )
-                  }
-                } finally {
-                  if (!controller.signal.aborted) {
-                    setProbingRelays(false)
-                    setRelayProbeProgress(null)
-                  }
-                }
-              }}
+              onClick={() => void runRelayHealthCheck()}
               className="px-2.5 py-1 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 disabled:opacity-50 text-xs font-medium text-fw-text-secondary hover:text-fw-text flex items-center gap-1.5 cursor-pointer transition"
               title="Run a direct local WS + EOSE + NIP-11 health probe against your listed relays (zero third-party APIs)"
             >
@@ -1322,6 +1347,31 @@ export function SettingsPage() {
             <RotateCcw className="w-3 h-3" /> Reset defaults
           </button>
         </div>
+
+        {unhealthyConfiguredRelays.length > 0 && (
+          <div className="px-3 py-2 rounded-xl bg-amber-500/10 text-xs text-fw-warning-text flex items-center justify-between gap-2 flex-wrap">
+            <span>
+              Fire Wisp noticed {unhealthyConfiguredRelays.length} unhealthy{' '}
+              {unhealthyConfiguredRelays.length === 1 ? 'relay' : 'relays'} (
+              <span className="font-mono">
+                {unhealthyConfiguredRelays
+                  .slice(0, 3)
+                  .map((u) => u.replace(/^wss:\/\//, ''))
+                  .join(', ')}
+              </span>
+              ). Remove dead relays and publish your updated NIP-65 list.
+            </span>
+            {!probingRelays && (
+              <button
+                type="button"
+                onClick={() => void runRelayHealthCheck()}
+                className="px-2 py-0.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-[11px] font-semibold text-fw-warning-text shrink-0 cursor-pointer"
+              >
+                Re-check
+              </button>
+            )}
+          </div>
+        )}
 
         <label className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl bg-fw-surface-1 text-xs cursor-pointer">
           <div>

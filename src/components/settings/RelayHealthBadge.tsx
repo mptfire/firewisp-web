@@ -7,7 +7,7 @@ import {
   type RelayHealthTier,
 } from '../../lib/nostr/relayHealth'
 
-/** Subscribes a Settings/DM component to local relayHealth updates without polling. */
+/** Subscribes a Settings/DM/Layout component to local relayHealth updates without polling. */
 export function useRelayHealthVersion(): number {
   const [version, setVersion] = useState(0)
   useEffect(() => relayHealth.subscribe(() => setVersion((v) => v + 1)), [])
@@ -19,6 +19,24 @@ export function getRelayHealthRating(
   status: RelayStatus | string | undefined,
 ): RelayHealthRating {
   return classifyRelayHealth(url, status, relayHealth.getSnapshot(url))
+}
+
+/** Returns unique relay URLs currently classified as down / error / in-cooldown. */
+export function getUnhealthyRelays(
+  urls: readonly string[],
+  relayStatuses: Record<string, RelayStatus | string | undefined>,
+): string[] {
+  const seen = new Set<string>()
+  const unhealthy: string[] = []
+  for (const url of urls) {
+    if (!url || seen.has(url)) continue
+    seen.add(url)
+    const rating = getRelayHealthRating(url, relayStatuses[url])
+    if (rating.tier === 'down') {
+      unhealthy.push(url)
+    }
+  }
+  return unhealthy
 }
 
 export function relayHealthRowBg(tier: RelayHealthTier): string {
@@ -53,19 +71,28 @@ export function relayHealthDotClass(tier: RelayHealthTier): string {
   }
 }
 
-function gradeBadgeClass(tier: RelayHealthTier): string {
+function barFillClass(tier: RelayHealthTier, score: number | null): string {
+  if (tier === 'down' || (score !== null && score < 40)) return 'bg-red-400'
+  if (tier === 'slow' || tier === 'degraded' || tier === 'checking' || (score !== null && score < 75)) {
+    return 'bg-amber-400'
+  }
+  if (tier === 'fast' || tier === 'ok') return 'bg-emerald-400'
+  return 'bg-fw-surface-3'
+}
+
+function scoreTextClass(tier: RelayHealthTier): string {
   switch (tier) {
     case 'fast':
     case 'ok':
-      return 'bg-emerald-500/15 text-fw-success-text'
+      return 'text-fw-success-text'
     case 'slow':
     case 'degraded':
     case 'checking':
-      return 'bg-amber-500/15 text-fw-warning-text'
+      return 'text-fw-warning-text'
     case 'down':
-      return 'bg-red-500/15 text-fw-error-text'
+      return 'text-fw-error-text'
     default:
-      return 'bg-fw-surface-2 text-fw-muted'
+      return 'text-fw-muted'
   }
 }
 
@@ -74,11 +101,18 @@ interface RelayHealthBadgeProps {
   compact?: boolean
 }
 
-/** Borderless inline health indicator: flat tinted grade + monospace RTT + capability flags. */
+/**
+ * Borderless inline relay health meter:
+ * capability flags (AUTH / Meta / Paid / PoW) + RTT + color-coded health bar + health %.
+ */
 export function RelayHealthBadge({ rating, compact = false }: RelayHealthBadgeProps) {
+  const pct = rating.score
+  const barWidth =
+    pct !== null ? `${Math.max(pct === 0 ? 0 : 12, Math.min(100, pct))}%` : rating.tier === 'checking' ? '45%' : '0%'
+
   return (
     <div
-      className="flex items-center gap-1 shrink-0"
+      className="flex items-center gap-1.5 shrink-0"
       title={rating.tooltip}
       aria-label={rating.tooltip}
     >
@@ -92,14 +126,25 @@ export function RelayHealthBadge({ rating, compact = false }: RelayHealthBadgePr
           </span>
         ))}
       {rating.latencyLabel && (
-        <span className="text-[10px] font-mono tabular-nums text-fw-muted">
+        <span className="hidden sm:inline text-[10px] font-mono tabular-nums text-fw-muted">
           {rating.latencyLabel}
         </span>
       )}
       <span
-        className={`px-1.5 py-0.5 rounded text-[10px] font-semibold leading-none ${gradeBadgeClass(rating.tier)}`}
+        className="w-10 h-1.5 rounded-full bg-fw-surface-3 overflow-hidden shrink-0"
+        aria-hidden="true"
       >
-        {rating.label}
+        <span
+          className={`block h-full rounded-full transition-all duration-300 ${barFillClass(rating.tier, pct)} ${
+            rating.tier === 'checking' ? 'animate-pulse' : ''
+          }`}
+          style={{ width: barWidth }}
+        />
+      </span>
+      <span
+        className={`min-w-[2.25rem] text-right text-[10px] font-mono font-semibold tabular-nums leading-none ${scoreTextClass(rating.tier)}`}
+      >
+        {pct !== null ? `${pct}%` : rating.tier === 'checking' ? '…' : '—'}
       </span>
     </div>
   )

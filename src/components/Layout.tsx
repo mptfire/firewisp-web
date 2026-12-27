@@ -64,6 +64,7 @@ import { QuickSearchBar } from './QuickSearchBar'
 import { ThemeBrandLogo } from './ThemeBrandLogo'
 import { SquarePen } from 'lucide-react'
 import { ProfileHoverCard } from './ProfileHoverCard'
+import { getUnhealthyRelays, useRelayHealthVersion } from './settings/RelayHealthBadge'
 import { StreamTopZappersCard } from './StreamTopZappersCard'
 import { TrendingSidebar } from './TrendingSidebar'
 
@@ -529,6 +530,13 @@ export function Layout({ children }: { children: ReactNode }) {
   const connectedCount = Object.values(relayStatuses).filter((s) => s === 'connected').length
   const totalCount = Math.max(Object.keys(relayStatuses).length, 1)
   const firewispRelayUp = relayStatuses[FIREWISP_RELAY] === 'connected'
+  const settingsRelays = useSettingsStore((s) => s.relays)
+  const userDmRelays = useNostrStore((s) => s.userDmRelays)
+  useRelayHealthVersion()
+  const unhealthyConfiguredRelays = getUnhealthyRelays(
+    [...settingsRelays.map((r) => r.url), ...userReadRelays, ...userDmRelays],
+    relayStatuses,
+  )
   const sortedRelayEntries = Object.entries(relayStatuses).sort((a, b) => {
     if (a[1] === 'connected' && b[1] !== 'connected') return -1
     if (b[1] === 'connected' && a[1] !== 'connected') return 1
@@ -798,6 +806,19 @@ export function Layout({ children }: { children: ReactNode }) {
                       </div>
                     ))}
                   </div>
+                )}
+                {unhealthyConfiguredRelays.length > 0 && (
+                  <Link
+                    to="/settings?section=relays&checkHealth=1"
+                    className="mt-1.5 flex items-center justify-between gap-1.5 px-2 py-1 rounded-lg bg-amber-500/12 hover:bg-amber-500/20 text-[11px] text-fw-warning-text transition"
+                    title={`Unhealthy relays: ${unhealthyConfiguredRelays.map((u) => u.replace(/^wss:\/\//, '')).join(', ')}`}
+                  >
+                    <span className="truncate font-medium">
+                      {unhealthyConfiguredRelays.length}{' '}
+                      {unhealthyConfiguredRelays.length === 1 ? 'relay' : 'relays'} unhealthy
+                    </span>
+                    <span className="shrink-0 font-semibold">Check →</span>
+                  </Link>
                 )}
                 {method === 'bunker' && bunkerStatus && (
                   <div
