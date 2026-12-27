@@ -56,13 +56,16 @@
   function setupCopyButtons() {
     for (const button of document.querySelectorAll('[data-copy]')) {
       button.addEventListener('click', async () => {
-        const status = button.closest('.napp-install')?.querySelector('.copy-status') ?? null;
+        const status =
+          button.closest('.napp-install')?.querySelector('.copy-status') ??
+          button.closest('.game-body')?.querySelector('.copy-status') ??
+          null;
         const text = button.getAttribute('data-copy') || '';
         try {
           await navigator.clipboard.writeText(text);
-          if (status) status.textContent = 'Copied — paste into Verdana\u2019s Open box, then Install.';
+          if (status) status.textContent = 'Copied — paste into Fire Wisp Android or Verdana, then Install.';
         } catch {
-          if (status) status.textContent = 'Copy failed — open “Install in Verdana” below and copy the address manually.';
+          if (status) status.textContent = 'Copy failed — open the NAPP details below and copy the address manually.';
         }
       });
     }

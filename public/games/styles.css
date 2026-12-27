@@ -561,6 +561,13 @@ h2 {
 
 .tag--live { color: #bbf7d0; border-color: #22c55e66; background: #062e1a; }
 .tag--soon { color: #fde68a; border-color: #fbbf2459; background: #2b1f0f; }
+.tag--new { color: #090711; border-color: #fb923c; background: linear-gradient(120deg, #fbbf24, #fb923c); font-weight: 850; }
+
+.game-card--spotlight {
+  border-color: #a855f788;
+  background: linear-gradient(155deg, #25173b, #140d21 62%, #1b1128);
+  box-shadow: 0 28px 80px #00000055, 0 0 0 1px #fbbf2428, inset 0 1px 0 #ffffff14;
+}
 
 @media (max-width: 760px) {
   .arcade-hero {

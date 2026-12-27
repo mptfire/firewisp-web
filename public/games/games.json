@@ -1,6 +1,39 @@
 {
   "games": [
     {
+      "id": "nostrblastmas",
+      "title": "NOSTRBLASTMAS",
+      "category": "shooter",
+      "categoryLabel": "Vertical Shmup",
+      "status": "live",
+      "featured": true,
+      "url": "https://nostrblastmas.vercel.app/",
+      "nappAddress": "nostr:naddr1qvzqqqyf8gpzq8y4pj06ayjqlweaskyjj6e8nltzepzx37nmc3acnad7ce7u6s6aqy28wumn8ghj7un9d3shjtnyv9kh2uewd9hsz9nhwden5te0wfjkccte9ec8y6tdv9kzumn9wsq3wamnwvaz7tmjv4kxz7fwve5hyethd9ehqtnyv5qpymn0wd68ycnvv9ehgmtpwvkkuctswqflww05",
+      "image": "media/nostrblastmas-cover.png"
+    },
+    {
+      "id": "operation-citadel",
+      "title": "Operation Citadel",
+      "category": "shooter",
+      "categoryLabel": "Rail Shooter",
+      "status": "live",
+      "featured": true,
+      "url": "https://operationcitadel.vercel.app/",
+      "nappAddress": "nostr:naddr1qvzqqqyf8gpzq8y4pj06ayjqlweaskyjj6e8nltzepzx37nmc3acnad7ce7u6s6aqy28wumn8ghj7un9d3shjtnyv9kh2uewd9hsz9nhwden5te0wfjkccte9ec8y6tdv9kzumn9wsq3wamnwvaz7tmjv4kxz7fwve5hyethd9ehqtnyv5qpvmmsv4exzarfdahz6cmfw3skgetv94hxzurszgnrt4",
+      "image": "media/operation-citadel-cover.png"
+    },
+    {
+      "id": "nostr-snow-void",
+      "title": "Nostr Snow Void",
+      "category": "racing",
+      "categoryLabel": "Ski Slalom",
+      "status": "live",
+      "featured": true,
+      "url": "https://slalom-v2.vercel.app/",
+      "nappAddress": "nostr:naddr1qvzqqqyf8gpzq8y4pj06ayjqlweaskyjj6e8nltzepzx37nmc3acnad7ce7u6s6aqy28wumn8ghj7un9d3shjtnyv9kh2uewd9hsz9nhwden5te0wfjkccte9ec8y6tdv9kzumn9wsq3wamnwvaz7tmjv4kxz7fwve5hyethd9ehqtnyv5qpgmn0wd68yttndehhwttkda5kgttwv9c8q4g29dk",
+      "image": "media/nostr-snow-void-cover.jpg"
+    },
+    {
       "id": "minefield",
       "title": "Minefield",
       "category": "puzzle",

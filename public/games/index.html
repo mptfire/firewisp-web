@@ -8,20 +8,20 @@
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <title>Firewisp Arcade — Nostr games</title>
-  <meta name="description" content="Firewisp Arcade — small, sovereign browser games. 11 games, 1 arcade: Minefield, Relay Rush, Relay Defenders and more. Play instantly in your browser, or open as sandboxed NIP-5D napplets and Verdana NAPPs.">
+  <meta name="description" content="Firewisp Arcade — small, sovereign browser games. 14 games, 1 arcade: NOSTRBLASTMAS, Operation Citadel, Nostr Snow Void, Minefield, Relay Rush and more. Play instantly in your browser, or open as sandboxed NIP-5D napplets and NAPPs.">
   <meta name="robots" content="index, follow">
   <link rel="canonical" href="https://arcade.firewisp.de/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Firewisp">
   <meta property="og:title" content="Firewisp Arcade">
-  <meta property="og:description" content="11 games. 1 arcade. Small games. Sovereign fun. Play in the browser, or open as NIP-5D napplets / Verdana NAPPs.">
+  <meta property="og:description" content="14 games. 1 arcade. Small games. Sovereign fun. Play in the browser, or open as NIP-5D napplets / kind:35130 NAPPs.">
   <meta property="og:url" content="https://arcade.firewisp.de/">
   <meta property="og:image" content="https://arcade.firewisp.de/v2/arcade-og.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Firewisp Arcade">
-  <meta name="twitter:description" content="11 games. 1 arcade. Small games. Sovereign fun.">
+  <meta name="twitter:description" content="14 games. 1 arcade. Small games. Sovereign fun.">
   <meta name="twitter:image" content="https://arcade.firewisp.de/v2/arcade-og.jpg">
   <link rel="stylesheet" href="styles.css">
   <script src="app.js" defer></script>
@@ -54,9 +54,9 @@
     <section class="arcade-hero" aria-labelledby="hero-title">
       <div class="hero-art" aria-hidden="true"></div>
       <div class="hero-copy">
-        <p class="eyebrow">Firewisp Arcade · 11 games · 1 arcade</p>
+        <p class="eyebrow">Firewisp Arcade · 14 games · 1 arcade</p>
         <h1 id="hero-title">Small games.<br><span>Sovereign fun.</span></h1>
-        <p class="lede">Play instantly in your browser — no account, no tracking, no installs. Games here also run as sandboxed NIP-5D napplets on Nostr and as NAPPs in the Verdana launcher.</p>
+        <p class="lede">Play instantly in your browser — no account, no tracking, no installs. Games here also run as sandboxed NIP-5D napplets on Nostr and as multi-file kind:35130 NAPPs in Fire Wisp Android and Verdana.</p>
         <div class="hero-actions">
           <a class="btn btn--primary" href="#games">Explore games</a>
           <a class="btn btn--ghost" href="https://firewisp.de/">Open Fire Wisp</a>
@@ -64,13 +64,94 @@
       </div>
     </section>
 
-    <section class="games" aria-labelledby="games-title">
+    <section class="games" id="games" aria-labelledby="games-title">
       <div class="section-head">
         <h2 id="games-title">Games</h2>
         <div class="filters" id="filters" role="group" aria-label="Filter games by category"></div>
       </div>
 
       <div class="games-grid" id="games-grid">
+
+        <article class="game-card game-card--featured game-card--spotlight" data-game="nostrblastmas" data-category="shooter">
+          <a class="game-media" href="https://nostrblastmas.vercel.app/" target="_blank" rel="noopener noreferrer" aria-label="Play NOSTRBLASTMAS in your browser">
+            <img src="media/nostrblastmas-cover.png" alt="NOSTRBLASTMAS — neo-arcade vertical shoot-'em-up across 4 sovereign sectors." width="1200" height="630" loading="eager">
+          </a>
+          <div class="game-body">
+            <div class="game-tags">
+              <span class="tag tag--new">New</span>
+              <span class="tag tag--gold">NAPP · kind:35130</span>
+              <span class="tag tag--primary">Vertical Shmup</span>
+            </div>
+            <h3>NOSTRBLASTMAS</h3>
+            <p class="game-desc">Neo-arcade vertical shmup across 4 levels (Frozen Relay Trench, Sovereign Citadel, Obsidian Magma Vein, Fiat Dreadnought Core) with Swop Shop, Hydra &amp; Dreadnought bosses, vSats, and supply drops. Zero trackers.</p>
+            <div class="game-actions">
+              <a class="btn btn--primary" href="https://nostrblastmas.vercel.app/" target="_blank" rel="noopener noreferrer">Play in Browser ↗</a>
+              <button class="btn btn--napp" type="button" data-copy="nostr:naddr1qvzqqqyf8gpzq8y4pj06ayjqlweaskyjj6e8nltzepzx37nmc3acnad7ce7u6s6aqy28wumn8ghj7un9d3shjtnyv9kh2uewd9hsz9nhwden5te0wfjkccte9ec8y6tdv9kzumn9wsq3wamnwvaz7tmjv4kxz7fwve5hyethd9ehqtnyv5qpymn0wd68ycnvv9ehgmtpwvkkuctswqflww05">Copy NAPP address</button>
+            </div>
+            <div class="napp-install">
+              <span class="copy-status" role="status" aria-live="polite"></span>
+            </div>
+            <details class="napp-details">
+              <summary>Install NOSTRBLASTMAS NAPP (Fire Wisp Android / Verdana)</summary>
+              <p>Copy the address, paste into your NAPP launcher's Open box, and press <strong>Install</strong>. Every file is verified against its Blossom SHA-256 hash.</p>
+              <code class="napp-address">nostr:naddr1qvzqqqyf8gpzq8y4pj06ayjqlweaskyjj6e8nltzepzx37nmc3acnad7ce7u6s6aqy28wumn8ghj7un9d3shjtnyv9kh2uewd9hsz9nhwden5te0wfjkccte9ec8y6tdv9kzumn9wsq3wamnwvaz7tmjv4kxz7fwve5hyethd9ehqtnyv5qpymn0wd68ycnvv9ehgmtpwvkkuctswqflww05</code>
+            </details>
+          </div>
+        </article>
+
+        <article class="game-card game-card--featured game-card--spotlight" data-game="operation-citadel" data-category="shooter">
+          <a class="game-media" href="https://operationcitadel.vercel.app/" target="_blank" rel="noopener noreferrer" aria-label="Play Operation Citadel in your browser">
+            <img src="media/operation-citadel-cover.png" alt="Operation Citadel — sovereign 60Hz rail-shooter with Standard and Night Mode campaigns." width="1200" height="630" loading="eager">
+          </a>
+          <div class="game-body">
+            <div class="game-tags">
+              <span class="tag tag--new">New</span>
+              <span class="tag tag--gold">NAPP · kind:35130</span>
+              <span class="tag tag--primary">Rail Shooter</span>
+            </div>
+            <h3>Operation Citadel</h3>
+            <p class="game-desc">Sovereign 60Hz rail-shooter with Standard &amp; Night Mode across 3 six-zone campaigns (Standard, Return Home, NWO Missions). Offline-first, zero trackers, optional NIP-07 score receipts.</p>
+            <div class="game-actions">
+              <a class="btn btn--primary" href="https://operationcitadel.vercel.app/" target="_blank" rel="noopener noreferrer">Play in Browser ↗</a>
+              <button class="btn btn--napp" type="button" data-copy="nostr:naddr1qvzqqqyf8gpzq8y4pj06ayjqlweaskyjj6e8nltzepzx37nmc3acnad7ce7u6s6aqy28wumn8ghj7un9d3shjtnyv9kh2uewd9hsz9nhwden5te0wfjkccte9ec8y6tdv9kzumn9wsq3wamnwvaz7tmjv4kxz7fwve5hyethd9ehqtnyv5qpvmmsv4exzarfdahz6cmfw3skgetv94hxzurszgnrt4">Copy NAPP address</button>
+            </div>
+            <div class="napp-install">
+              <span class="copy-status" role="status" aria-live="polite"></span>
+            </div>
+            <details class="napp-details">
+              <summary>Install Operation Citadel NAPP (Fire Wisp Android / Verdana)</summary>
+              <p>Copy the address, paste into your NAPP launcher's Open box, and press <strong>Install</strong>. Every file is verified against its Blossom SHA-256 hash.</p>
+              <code class="napp-address">nostr:naddr1qvzqqqyf8gpzq8y4pj06ayjqlweaskyjj6e8nltzepzx37nmc3acnad7ce7u6s6aqy28wumn8ghj7un9d3shjtnyv9kh2uewd9hsz9nhwden5te0wfjkccte9ec8y6tdv9kzumn9wsq3wamnwvaz7tmjv4kxz7fwve5hyethd9ehqtnyv5qpvmmsv4exzarfdahz6cmfw3skgetv94hxzurszgnrt4</code>
+            </details>
+          </div>
+        </article>
+
+        <article class="game-card game-card--featured game-card--spotlight" data-game="nostr-snow-void" data-category="racing">
+          <a class="game-media" href="https://slalom-v2.vercel.app/" target="_blank" rel="noopener noreferrer" aria-label="Play Nostr Snow Void in your browser">
+            <img src="media/nostr-snow-void-cover.jpg" alt="Nostr Snow Void — retro pixel-art ski slalom time attack over Nostr." width="1200" height="675" loading="eager">
+          </a>
+          <div class="game-body">
+            <div class="game-tags">
+              <span class="tag tag--new">New</span>
+              <span class="tag tag--gold">NAPP · kind:35130</span>
+              <span class="tag tag--primary">Ski Slalom</span>
+            </div>
+            <h3>Nostr Snow Void</h3>
+            <p class="game-desc">Retro pixel-art ski slalom time attack over Nostr — three runs (Void Run, Back To X, The Chase) in Quick &amp; Full modes with local + shared scoreboards and NIP-07 autofill. Works offline after install.</p>
+            <div class="game-actions">
+              <a class="btn btn--primary" href="https://slalom-v2.vercel.app/" target="_blank" rel="noopener noreferrer">Play in Browser ↗</a>
+              <button class="btn btn--napp" type="button" data-copy="nostr:naddr1qvzqqqyf8gpzq8y4pj06ayjqlweaskyjj6e8nltzepzx37nmc3acnad7ce7u6s6aqy28wumn8ghj7un9d3shjtnyv9kh2uewd9hsz9nhwden5te0wfjkccte9ec8y6tdv9kzumn9wsq3wamnwvaz7tmjv4kxz7fwve5hyethd9ehqtnyv5qpgmn0wd68yttndehhwttkda5kgttwv9c8q4g29dk">Copy NAPP address</button>
+            </div>
+            <div class="napp-install">
+              <span class="copy-status" role="status" aria-live="polite"></span>
+            </div>
+            <details class="napp-details">
+              <summary>Install Nostr Snow Void NAPP (Fire Wisp Android / Verdana)</summary>
+              <p>Copy the address, paste into your NAPP launcher's Open box, and press <strong>Install</strong>. Every file is verified against its Blossom SHA-256 hash.</p>
+              <code class="napp-address">nostr:naddr1qvzqqqyf8gpzq8y4pj06ayjqlweaskyjj6e8nltzepzx37nmc3acnad7ce7u6s6aqy28wumn8ghj7un9d3shjtnyv9kh2uewd9hsz9nhwden5te0wfjkccte9ec8y6tdv9kzumn9wsq3wamnwvaz7tmjv4kxz7fwve5hyethd9ehqtnyv5qpgmn0wd68yttndehhwttkda5kgttwv9c8q4g29dk</code>
+            </details>
+          </div>
+        </article>
 
         <article class="game-card" data-game="minefield" data-category="puzzle">
           <a class="game-media" href="minefield/" aria-label="Play Minefield in your browser">
@@ -402,7 +483,7 @@
         </div>
         <div class="about-card">
           <h3>Built by Firewisp</h3>
-          <p>Firewisp Arcade is part of the Firewisp project — sovereign, privacy-first tools for the open web and Nostr. 11 games planned; more may follow.</p>
+          <p>Firewisp Arcade is part of the Firewisp project — sovereign, privacy-first tools for the open web and Nostr. 14 games live and growing.</p>
         </div>
       </div>
     </section>
