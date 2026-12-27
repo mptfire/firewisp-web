@@ -1168,7 +1168,7 @@ export function FeedPage() {
         </div>
       )}
 
-      {/* Jumble-style buffered new-notes pill (zero scroll jumping while reading!) */}
+      {/* Buffered new-notes indicator (zero scroll jumping while reading) */}
       {pendingCount > 0 && (
         <div className="sticky top-[calc(102px+env(safe-area-inset-top,0px))] md:top-[52px] z-20 flex justify-center py-2 pointer-events-none">
           <button

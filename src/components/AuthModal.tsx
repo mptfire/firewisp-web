@@ -387,8 +387,8 @@ export function AuthModal() {
         {tab === 'extension' && (
           <div className="space-y-3">
             <p className="text-xs text-fw-muted leading-relaxed">
-              Recommended for web: sign in using a NIP-07 Nostr browser extension (Sidecar, Alby,
-              nos2x, Flamingo). Your private key never touches this page.
+              Recommended for web: sign in using any NIP-07 Nostr browser extension. Your private
+              key never touches this page.
             </p>
             <button
               disabled={busy}

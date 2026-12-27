@@ -1453,7 +1453,7 @@ export const NoteCard = memo(function NoteCard({
             onOpenLightbox={setLightboxMedia}
           />
 
-          {/* Body segments (collapses long walls of text cleanly like Jumble) */}
+          {/* Body segments (collapses long walls of text cleanly) */}
           {hasVisibleBody && (
             <div className="relative">
               <div

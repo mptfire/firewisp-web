@@ -1469,7 +1469,7 @@ export function SettingsPage() {
         {authMethod === 'nip07' && typeof window !== 'undefined' && typeof window.nostr?.getRelays === 'function' && (
           <div className="flex items-center justify-between gap-2 pt-1">
             <span className="text-[11px] text-fw-muted">
-              Optional: pull relays configured inside your NIP-07 extension (Sidecar / Alby).
+              Optional: pull relays configured inside your NIP-07 browser extension.
             </span>
             <button
               type="button"

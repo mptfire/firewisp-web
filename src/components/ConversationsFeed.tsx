@@ -1,6 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Loader2, MessageSquare, RefreshCw, Search, ShieldCheck, X } from 'lucide-react'
+import {
+  Globe,
+  LayoutList,
+  Loader2,
+  MessageSquare,
+  RefreshCw,
+  Rows3,
+  Search,
+  ShieldCheck,
+  User,
+  X,
+} from 'lucide-react'
 import type { Event } from 'nostr-tools/pure'
 import { formatRelativeTime } from '../lib/format'
 import { buildEmojiMapFromRecord, extractNip30EmojiMap } from '../lib/emotes/nip30'
@@ -16,6 +27,10 @@ import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { useWotStore } from '../lib/store/useWotStore'
 import { Avatar } from './Avatar'
 import { EmoteText } from './emotes/EmoteText'
+import { NoteCard } from './NoteCard'
+
+export type ConversationScope = 'mine' | 'global'
+export type ConversationDensity = 'compact' | 'expanded'
 
 export interface ConversationEntry {
   event: Event
@@ -38,6 +53,7 @@ function compactConversationPreview(raw: string): string {
 
 export function buildConversationEntries(params: {
   pubkey: string
+  scope?: ConversationScope
   events: Record<string, Event>
   notificationIds: readonly string[]
   follows: readonly string[]
@@ -56,6 +72,7 @@ export function buildConversationEntries(params: {
   wotCollectiveMuteDownrank: boolean
   wotCollectiveMuteThreshold: number
 }): { entries: ConversationEntry[]; spamBlocked: number } {
+  const scope: ConversationScope = params.scope ?? 'mine'
   const myPk = params.pubkey.toLowerCase()
   const followSet = new Set(params.follows.map((f) => f.toLowerCase()))
   const notifIdSet = new Set(params.notificationIds)
@@ -68,9 +85,21 @@ export function buildConversationEntries(params: {
     if (!ev || !CONVERSATION_KINDS.has(ev.kind)) continue
     if (seenIds.has(ev.id)) continue
     const author = ev.pubkey.toLowerCase()
-    const isOwn = author === myPk
-    const tagsMe = ev.tags.some((t) => t[0] === 'p' && t[1]?.toLowerCase() === myPk)
-    if (!isOwn && !tagsMe && !notifIdSet.has(ev.id)) continue
+    const isOwn = Boolean(myPk) && author === myPk
+
+    if (scope === 'mine') {
+      if (!myPk) continue
+      const tagsMe = ev.tags.some((t) => t[0] === 'p' && t[1]?.toLowerCase() === myPk)
+      if (!isOwn && !tagsMe && !notifIdSet.has(ev.id)) continue
+    } else {
+      // Global conversations: surface active multi-party reply threads across Nostr
+      // (kind:1 notes with reply/root `e` references or NIP-22 kind:1111 replies),
+      // excluding standalone broadcast monologues.
+      const refs = extractReplyRefs(ev)
+      const isGlobalReply = Boolean(refs.replyId || refs.rootId || ev.kind === 1111)
+      if (!isGlobalReply) continue
+    }
+
     seenIds.add(ev.id)
     candidates.push(ev)
   }
@@ -84,7 +113,7 @@ export function buildConversationEntries(params: {
 
   for (const ev of candidates) {
     if (params.isEventDeleted(ev) || params.isEventMuted(ev)) continue
-    const isOwn = ev.pubkey.toLowerCase() === myPk
+    const isOwn = Boolean(myPk) && ev.pubkey.toLowerCase() === myPk
 
     if (!isOwn && params.spamFilterEnabled) {
       const verdict = evaluateNoteSpam(ev, {
@@ -100,7 +129,7 @@ export function buildConversationEntries(params: {
       }
     }
 
-    if (!isOwn && params.wotOnly) {
+    if (!isOwn && params.wotOnly && myPk) {
       const wot = evaluateWotStatus({
         targetPubkey: ev.pubkey,
         myPubkey: myPk,
@@ -123,10 +152,11 @@ export function buildConversationEntries(params: {
       if (!hay.includes(q)) continue
     }
 
-    const cls = classifyNotification(ev, { ownPubkey: myPk, events: params.events })
-    const targetPath = isOwn
-      ? `/e/${ev.id}`
-      : notificationLinkTarget(ev, cls, params.events, ev.pubkey)
+    const cls = myPk ? classifyNotification(ev, { ownPubkey: myPk, events: params.events }) : null
+    const targetPath =
+      scope === 'global' || isOwn || !cls
+        ? `/e/${ev.id}`
+        : notificationLinkTarget(ev, cls, params.events, ev.pubkey)
     const refs = extractReplyRefs(ev)
     const isReply = Boolean(refs.replyId || refs.rootId || ev.kind === 1111 || ev.kind === 1311)
 
@@ -143,9 +173,11 @@ export function buildConversationEntries(params: {
 }
 
 /**
- * Compact scannable Conversations feed (between Favorites and Trending):
- * aggregates your own threads + mentions/replies involving you, guarded by Fire Wisp's
- * spam filter, mute lists, and optional WoT gate. Fetches on-demand only (zero polling).
+ * Conversations feed (between Favorites and Trending):
+ * - Sub-split: "My Conversations" (own threads + mentions/replies) & "Global" (active Nostr reply threads)
+ * - Density toggle: "Compact" (default scannable 1–2 line rows) & "Expanded" (full NoteCard view)
+ * - Guarded by Fire Wisp's spam filter, mute lists, and optional WoT gate.
+ * - Fetches strictly on-demand (tab/scope switch or manual Refresh — zero background polling).
  */
 export function ConversationsFeed() {
   const navigate = useNavigate()
@@ -173,57 +205,79 @@ export function ConversationsFeed() {
   const muteCounts = useWotStore((s) => s.muteCounts)
   const nip85Scores = useWotStore((s) => s.nip85Scores)
 
+  const [scope, setScope] = useState<ConversationScope>(() => (pubkey ? 'mine' : 'global'))
+  const [density, setDensity] = useState<ConversationDensity>('compact')
   const [query, setQuery] = useState('')
   const [wotOnly, setWotOnly] = useState(false)
   const [loading, setLoading] = useState(false)
   const [visibleLimit, setVisibleLimit] = useState(50)
-  const fetchedForPkRef = useRef<string | null>(null)
+  const fetchedKeysRef = useRef<Set<string>>(new Set())
 
-  const loadConversations = useCallback(async () => {
-    if (!pubkey) return
-    const relays = [
-      ...new Set([...getReadRelays(), ...userReadRelays].filter((u) => !METADATA_ONLY_HOST_RE.test(u))),
-    ].slice(0, 10)
-    if (relays.length === 0) return
+  const loadConversations = useCallback(
+    async (targetScope: ConversationScope) => {
+      const relays = [
+        ...new Set(
+          [...getReadRelays(), ...userReadRelays].filter((u) => !METADATA_ONLY_HOST_RE.test(u)),
+        ),
+      ].slice(0, 10)
+      if (relays.length === 0) return
 
-    setLoading(true)
-    try {
-      const [ownNotes, mentions] = await Promise.all([
-        nostrPool.query(relays, { kinds: [1, 1111], authors: [pubkey], limit: 60 }, 4500),
-        nostrPool.query(relays, { kinds: [1, 1111], '#p': [pubkey], limit: 80 }, 4500),
-      ])
-      const authors = new Set<string>()
-      for (const ev of [...ownNotes, ...mentions]) {
-        ingestEvent(ev)
-        authors.add(ev.pubkey)
+      if (targetScope === 'mine' && !pubkey) return
+
+      setLoading(true)
+      try {
+        const fetched: Event[] = []
+        if (targetScope === 'mine' && pubkey) {
+          const [ownNotes, mentions] = await Promise.all([
+            nostrPool.query(relays, { kinds: [1, 1111], authors: [pubkey], limit: 60 }, 4500),
+            nostrPool.query(relays, { kinds: [1, 1111], '#p': [pubkey], limit: 80 }, 4500),
+          ])
+          fetched.push(...ownNotes, ...mentions)
+        } else {
+          const recent = await nostrPool.query(
+            relays,
+            { kinds: [1, 1111], limit: 140 },
+            4500,
+          )
+          fetched.push(...recent)
+        }
+
+        const authors = new Set<string>()
+        for (const ev of fetched) {
+          ingestEvent(ev)
+          authors.add(ev.pubkey)
+        }
+        if (authors.size > 0) {
+          void fetchProfiles(Array.from(authors))
+        }
+      } catch {
+        // keep existing cached items on relay timeout
+      } finally {
+        setLoading(false)
       }
-      if (authors.size > 0) {
-        void fetchProfiles(Array.from(authors))
-      }
-    } catch {
-      // keep existing cached items on relay timeout
-    } finally {
-      setLoading(false)
-    }
-  }, [pubkey, getReadRelays, userReadRelays, ingestEvent, fetchProfiles])
+    },
+    [pubkey, getReadRelays, userReadRelays, ingestEvent, fetchProfiles],
+  )
 
   useEffect(() => {
-    if (!pubkey) return
-    if (fetchedForPkRef.current === pubkey) return
-    fetchedForPkRef.current = pubkey
-    void loadConversations()
-  }, [pubkey, loadConversations])
+    const fetchKey = `${scope}:${pubkey ?? 'anon'}`
+    if (fetchedKeysRef.current.has(fetchKey)) return
+    if (scope === 'mine' && !pubkey) return
+    fetchedKeysRef.current.add(fetchKey)
+    void loadConversations(scope)
+  }, [scope, pubkey, loadConversations])
 
   const { entries, spamBlocked } = useMemo(() => {
-    if (!pubkey) return { entries: [], spamBlocked: 0 }
+    if (scope === 'mine' && !pubkey) return { entries: [], spamBlocked: 0 }
     return buildConversationEntries({
-      pubkey,
+      pubkey: pubkey ?? '',
+      scope,
       events,
       notificationIds,
       follows,
       profiles,
       query,
-      wotOnly,
+      wotOnly: Boolean(pubkey) && wotOnly,
       spamFilterEnabled,
       isEventDeleted,
       isEventMuted,
@@ -237,6 +291,7 @@ export function ConversationsFeed() {
       wotCollectiveMuteThreshold,
     })
   }, [
+    scope,
     pubkey,
     events,
     notificationIds,
@@ -257,26 +312,79 @@ export function ConversationsFeed() {
     wotCollectiveMuteThreshold,
   ])
 
-  if (!pubkey) {
-    return (
-      <div className="py-16 px-6 text-center space-y-3">
-        <MessageSquare className="w-8 h-8 text-fw-muted mx-auto" />
-        <p className="text-sm text-fw-text-secondary font-medium">
-          Sign in to view your active Nostr conversations and mentions.
-        </p>
-        <button
-          type="button"
-          onClick={openAuthModal}
-          className="px-4 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-xs font-semibold cursor-pointer transition"
-        >
-          Sign in
-        </button>
-      </div>
-    )
-  }
-
   return (
     <div>
+      {/* Scope sub-split (My Conversations | Global) + Density toggle (Compact | Expanded) */}
+      <div className="px-4 py-2 border-b border-fw-outline-variant bg-fw-surface-0 flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-1" role="tablist" aria-label="Conversation scope">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={scope === 'mine'}
+            onClick={() => {
+              setScope('mine')
+              setVisibleLimit(50)
+            }}
+            className={`px-2.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer ${
+              scope === 'mine'
+                ? 'bg-fw-primary/15 text-fw-accent-text'
+                : 'bg-fw-surface-1 hover:bg-fw-surface-2 text-fw-muted hover:text-fw-text'
+            }`}
+          >
+            <User className="w-3.5 h-3.5" />
+            <span>My Conversations</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={scope === 'global'}
+            onClick={() => {
+              setScope('global')
+              setVisibleLimit(50)
+            }}
+            className={`px-2.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer ${
+              scope === 'global'
+                ? 'bg-fw-primary/15 text-fw-accent-text'
+                : 'bg-fw-surface-1 hover:bg-fw-surface-2 text-fw-muted hover:text-fw-text'
+            }`}
+          >
+            <Globe className="w-3.5 h-3.5" />
+            <span>Global</span>
+          </button>
+        </div>
+
+        <div className="flex items-center gap-1" role="group" aria-label="Conversation density">
+          <button
+            type="button"
+            aria-pressed={density === 'compact'}
+            onClick={() => setDensity('compact')}
+            className={`px-2.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1 transition cursor-pointer ${
+              density === 'compact'
+                ? 'bg-fw-surface-2 text-fw-text'
+                : 'bg-fw-surface-1 hover:bg-fw-surface-2 text-fw-muted hover:text-fw-text'
+            }`}
+            title="Compact 1–2 line conversation rows"
+          >
+            <Rows3 className="w-3.5 h-3.5" />
+            <span>Compact</span>
+          </button>
+          <button
+            type="button"
+            aria-pressed={density === 'expanded'}
+            onClick={() => setDensity('expanded')}
+            className={`px-2.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1 transition cursor-pointer ${
+              density === 'expanded'
+                ? 'bg-fw-surface-2 text-fw-text'
+                : 'bg-fw-surface-1 hover:bg-fw-surface-2 text-fw-muted hover:text-fw-text'
+            }`}
+            title="Expanded full note cards with media and reply actions"
+          >
+            <LayoutList className="w-3.5 h-3.5" />
+            <span>Expanded</span>
+          </button>
+        </div>
+      </div>
+
       {/* Compact filter bar */}
       <div className="px-4 py-2.5 border-b border-fw-outline-variant bg-fw-surface-0 flex items-center gap-2 flex-wrap">
         <div className="flex-1 min-w-[180px] flex items-center gap-2 px-3 py-1.5 rounded-xl bg-fw-surface-1">
@@ -300,24 +408,26 @@ export function ConversationsFeed() {
             </button>
           )}
         </div>
-        <button
-          type="button"
-          aria-pressed={wotOnly}
-          onClick={() => setWotOnly((v) => !v)}
-          className={`px-2.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1 transition cursor-pointer shrink-0 ${
-            wotOnly
-              ? 'bg-emerald-500/20 text-fw-success-text'
-              : 'bg-fw-surface-1 hover:bg-fw-surface-2 text-fw-muted hover:text-fw-text'
-          }`}
-          title="Only show conversations from authors inside your Web of Trust"
-        >
-          <ShieldCheck className="w-3.5 h-3.5" />
-          <span>WoT only</span>
-        </button>
+        {pubkey && (
+          <button
+            type="button"
+            aria-pressed={wotOnly}
+            onClick={() => setWotOnly((v) => !v)}
+            className={`px-2.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1 transition cursor-pointer shrink-0 ${
+              wotOnly
+                ? 'bg-emerald-500/20 text-fw-success-text'
+                : 'bg-fw-surface-1 hover:bg-fw-surface-2 text-fw-muted hover:text-fw-text'
+            }`}
+            title="Only show conversations from authors inside your Web of Trust"
+          >
+            <ShieldCheck className="w-3.5 h-3.5" />
+            <span>WoT only</span>
+          </button>
+        )}
         <button
           type="button"
           disabled={loading}
-          onClick={() => void loadConversations()}
+          onClick={() => void loadConversations(scope)}
           className="px-2.5 py-1.5 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 text-xs font-medium text-fw-text-secondary hover:text-fw-text inline-flex items-center gap-1 transition cursor-pointer disabled:opacity-50 shrink-0"
           title="Refresh conversations from relays"
         >
@@ -331,10 +441,33 @@ export function ConversationsFeed() {
         )}
       </div>
 
-      {loading && entries.length === 0 ? (
+      {scope === 'mine' && !pubkey ? (
+        <div className="py-16 px-6 text-center space-y-3">
+          <MessageSquare className="w-8 h-8 text-fw-muted mx-auto" />
+          <p className="text-sm text-fw-text-secondary font-medium">
+            Sign in to view your personal conversations, or switch to Global to browse active Nostr threads.
+          </p>
+          <div className="flex items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={openAuthModal}
+              className="px-4 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-xs font-semibold cursor-pointer transition"
+            >
+              Sign in
+            </button>
+            <button
+              type="button"
+              onClick={() => setScope('global')}
+              className="px-4 py-2 rounded-xl bg-fw-surface-1 hover:bg-fw-surface-2 text-fw-text text-xs font-medium cursor-pointer transition"
+            >
+              Browse Global
+            </button>
+          </div>
+        </div>
+      ) : loading && entries.length === 0 ? (
         <div className="py-12 flex items-center justify-center gap-2 text-xs text-fw-muted">
           <Loader2 className="w-4 h-4 animate-spin text-fw-accent-text" />
-          Loading conversations…
+          Loading {scope === 'global' ? 'global' : ''} conversations…
         </div>
       ) : entries.length === 0 ? (
         <div className="py-16 px-6 text-center space-y-2">
@@ -345,6 +478,25 @@ export function ConversationsFeed() {
                 ? 'No WoT conversations found yet.'
                 : 'No recent conversations loaded yet.'}
           </p>
+        </div>
+      ) : density === 'expanded' ? (
+        <div className="divide-y divide-fw-outline-variant/60">
+          {entries.slice(0, visibleLimit).map((item) => (
+            <div key={item.event.id} className="fw-feed-item">
+              <NoteCard event={item.event} />
+            </div>
+          ))}
+          {visibleLimit < entries.length && (
+            <div className="py-4 flex justify-center">
+              <button
+                type="button"
+                onClick={() => setVisibleLimit((n) => n + 50)}
+                className="px-4 py-1.5 rounded-xl bg-fw-surface-1 hover:bg-fw-surface-2 text-xs font-medium text-fw-text-secondary cursor-pointer transition"
+              >
+                Show more ({entries.length - visibleLimit} remaining)
+              </button>
+            </div>
+          )}
         </div>
       ) : (
         <div className="divide-y divide-fw-outline-variant/60">

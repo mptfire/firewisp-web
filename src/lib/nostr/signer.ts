@@ -173,7 +173,7 @@ export class Nip07Signer implements FireWispSigner {
     const nostr = await waitForWindowNostr(opts?.waitMs ?? 300)
     if (!nostr) {
       throw new Error(
-        'No Nostr browser extension (NIP-07) detected. Install Sidecar, Alby, nos2x, or Flamingo.',
+        'No Nostr browser extension (NIP-07) detected. Install a compatible NIP-07 extension.',
       )
     }
     const pubkey = await withTimeout(
@@ -187,7 +187,7 @@ export class Nip07Signer implements FireWispSigner {
     const clean = pubkey.toLowerCase()
     if (opts?.expectedPubkey && opts.expectedPubkey.toLowerCase() !== clean) {
       throw new Error(
-        'Extension is on a different account. Switch accounts in Sidecar/your extension or sign in as the active extension account.',
+        'Extension is on a different account. Switch accounts in your NIP-07 extension or sign in as the active extension account.',
       )
     }
     return new Nip07Signer(clean)
@@ -221,7 +221,7 @@ export class Nip07Signer implements FireWispSigner {
     const signed = await withTimeout(
       window.nostr.signEvent(template),
       NIP07_SIGN_TIMEOUT_MS,
-      'Extension signing timed out. Check Sidecar/your extension popup and retry.',
+      'Extension signing timed out. Check your NIP-07 extension popup and retry.',
     )
     if (signed?.pubkey && signed.pubkey.toLowerCase() !== this.pubkey.toLowerCase()) {
       throw new Error(

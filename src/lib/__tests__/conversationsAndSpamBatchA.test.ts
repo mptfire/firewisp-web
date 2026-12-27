@@ -106,4 +106,58 @@ describe('Batch A — Conversations feed & ETH-drop spam hardening', () => {
 
     expect(filtered.entries.map((e) => e.event.id)).toEqual([reply.id])
   })
+
+  it('supports Global conversation scope showing active reply threads while excluding standalone notes and spam', () => {
+    const standalone = makeNote({
+      id: 'd'.repeat(64),
+      pubkey: FRIEND,
+      created_at: 400,
+      tags: [],
+      content: 'Standalone broadcast post',
+    })
+    const globalReply = makeNote({
+      id: 'e'.repeat(64),
+      pubkey: '4'.repeat(64),
+      created_at: 500,
+      tags: [['e', standalone.id, '', 'reply'], ['p', FRIEND]],
+      content: 'Active global reply thread on Nostr',
+    })
+    const globalSpamReply = makeNote({
+      id: 'f'.repeat(64),
+      pubkey: SPAMMER,
+      created_at: 600,
+      tags: [['e', standalone.id, '', 'reply']],
+      content: '🎁❄️ HOLIDAY ETH DROP! https://happy.evmorbit.cc/?ref=abc',
+    })
+
+    const res = buildConversationEntries({
+      pubkey: ME,
+      scope: 'global',
+      events: {
+        [standalone.id]: standalone,
+        [globalReply.id]: globalReply,
+        [globalSpamReply.id]: globalSpamReply,
+      },
+      notificationIds: [],
+      follows: [FRIEND],
+      profiles: {},
+      query: '',
+      wotOnly: false,
+      spamFilterEnabled: true,
+      isEventDeleted: () => false,
+      isEventMuted: () => false,
+      wotEntries: {},
+      muteCounts: {},
+      wotMinVouches: 2,
+      nip85Enabled: false,
+      nip85Scores: {},
+      nip85MinRank: 10,
+      wotCollectiveMuteDownrank: false,
+      wotCollectiveMuteThreshold: 5,
+    })
+
+    expect(res.spamBlocked).toBe(1)
+    expect(res.entries.map((e) => e.event.id)).toEqual([globalReply.id])
+    expect(res.entries[0].targetPath).toBe(`/e/${globalReply.id}`)
+  })
 })

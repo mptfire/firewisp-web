@@ -4962,7 +4962,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     const filter = { kinds: [1059], '#p': [myPubkey], limit: DM_GIFT_WRAP_LIMIT }
     let active = true
 
-    // Bounded newest-first decrypt queue so NIP-07 extensions (Sidecar/Alby) and NIP-46 bunkers
+    // Bounded newest-first decrypt queue so NIP-07 browser extensions and NIP-46 bunkers
     // are never flooded with 200+ concurrent nip44Decrypt IPC calls on initial sync.
     // Only record wrap.id in seenDmWraps AFTER unwrapGiftWrapPayload settles cleanly — transient
     // signer timeouts stay retryable via Refresh instead of poisoning seenDmWraps permanently.

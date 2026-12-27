@@ -647,7 +647,7 @@ export function ZapModal({
               if (hasWebln) {
                 // When NWC is configured (and not explicitly preferred as WebLN), NWC is the
                 // primary action and WebLN is a secondary option — an injected but locked/unconfigured
-                // WebLN extension (e.g. Sidecar with no active account) must never outrank NWC.
+                // WebLN extension (e.g. an extension with no active account) must never outrank NWC.
                 const weblnPrimary = !nwcUri || preferredZapMethod === 'webln'
                 buttonNodes.push({
                   key: 'webln',
