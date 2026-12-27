@@ -1,6 +1,6 @@
 import { Suspense, lazy, useState, type ReactNode } from 'react'
-import { Link, useLocation } from 'react-router-dom'
-import { ExternalLink, LogIn, LogOut, Radio, Wallet, X } from 'lucide-react'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
+import { ExternalLink, Film, LogIn, LogOut, Mic, Music, Radio, Wallet, X } from 'lucide-react'
 import { buildMainFirewispLiveUrl } from '../lib/liveHostMode'
 import { useAuthStore } from '../lib/store/useAuthStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
@@ -20,6 +20,10 @@ const WalletSection = lazy(() =>
  */
 export function LiveOnlyShell({ children }: { children: ReactNode }) {
   const location = useLocation()
+  const [searchParams] = useSearchParams()
+  const activeView = location.pathname === '/' || location.pathname === '/live'
+    ? (searchParams.get('view') || 'live')
+    : ''
   const fullAppHref = buildMainFirewispLiveUrl(location.pathname)
   const pubkey = useAuthStore((s) => s.pubkey)
   const authMethod = useAuthStore((s) => s.method)
@@ -133,7 +137,39 @@ export function LiveOnlyShell({ children }: { children: ReactNode }) {
         </div>
       </header>
 
-      <main className="flex-1 w-full max-w-7xl mx-auto min-w-0">{children}</main>
+      <div className="flex-1 w-full max-w-[1440px] mx-auto flex flex-col md:flex-row min-w-0">
+        {/* Left navigation menu for live.firewisp.de (Live Now / Replays / Audio Spaces / Listening) */}
+        <aside
+          aria-label="Live navigation"
+          className="md:w-44 md:shrink-0 border-b md:border-b-0 md:border-r border-fw-outline-variant bg-fw-surface-0 px-2.5 py-2 md:py-3"
+        >
+          <nav className="flex md:flex-col gap-1 overflow-x-auto">
+            {[
+              { id: 'live', label: 'Live Now', to: '/', Icon: Radio },
+              { id: 'replays', label: 'Replays', to: '/?view=replays', Icon: Film },
+              { id: 'spaces', label: 'Audio Spaces', to: '/?view=spaces', Icon: Mic },
+              { id: 'listening', label: 'Listening', to: '/?view=listening', Icon: Music },
+            ].map(({ id, label, to, Icon }) => {
+              const active = activeView === id
+              return (
+                <Link
+                  key={id}
+                  to={to}
+                  className={`px-3 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-2 whitespace-nowrap transition shrink-0 ${
+                    active
+                      ? 'bg-fw-primary/15 text-fw-accent-text'
+                      : 'text-fw-text-secondary hover:text-fw-text hover:bg-fw-surface-1'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span>{label}</span>
+                </Link>
+              )
+            })}
+          </nav>
+        </aside>
+        <main className="flex-1 min-w-0">{children}</main>
+      </div>
       <FloatingStreamPlayer />
 
       {toastMessage && (

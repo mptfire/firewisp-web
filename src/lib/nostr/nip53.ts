@@ -6,6 +6,9 @@ export const KIND_LIVE_ACTIVITY = 30311
 export const KIND_AUDIO_SPACE = 30312
 export const KIND_LIVE_CHAT_MESSAGE = 1311
 
+export const LIVELIER_DISCOVERY_RELAY = 'wss://livestream.livelier.live'
+export const LIVELIER_CHAT_RELAY = 'wss://livechat.livelier.live'
+
 export const LIVE_DISCOVERY_RELAYS = [
   'wss://relay.snort.social',
   'wss://relay.primal.net',
@@ -31,6 +34,8 @@ export interface LiveActivity {
   currentParticipants?: number
   participants: Array<{ pubkey: string; role?: string }>
   hashtags?: string[]
+  contentWarning?: string
+  isNsfw?: boolean
   relayHints: string[]
   createdAt: number
 }
@@ -143,6 +148,9 @@ export function parseLiveActivity(event: Pick<Event, 'id' | 'kind' | 'pubkey' | 
     }
   }
   const serviceUrl = deriveListeningPartyServiceUrl(event, dTag, hashtags)
+  const cwTag = event.tags.find((t) => t[0] === 'content-warning')
+  const contentWarning = cwTag ? (cwTag[1]?.trim() || 'NSFW') : undefined
+  const isNsfw = detectNsfwLiveActivity({ title, summary, hashtags, contentWarning })
 
   return {
     eventId: event.id,
@@ -162,9 +170,46 @@ export function parseLiveActivity(event: Pick<Event, 'id' | 'kind' | 'pubkey' | 
     currentParticipants,
     participants,
     hashtags,
+    ...(contentWarning ? { contentWarning } : {}),
+    isNsfw,
     relayHints: relayHints.slice(0, 8),
     createdAt: event.created_at,
   }
+}
+
+const NSFW_TAG_SET = new Set(['nsfw', '18+', 'adult', 'explicit', 'xxx', 'lewd', 'porn', 'erotic'])
+const NSFW_TITLE_RE = /(?:🔞|\bnsfw\b|\b18\+\b)/i
+
+export function detectNsfwLiveActivity(input: {
+  title?: string
+  summary?: string
+  hashtags?: readonly string[]
+  contentWarning?: string
+}): boolean {
+  if (input.contentWarning !== undefined) return true
+  if (input.hashtags?.some((t) => NSFW_TAG_SET.has(t.trim().toLowerCase()))) return true
+  if (input.title && NSFW_TITLE_RE.test(input.title)) return true
+  return false
+}
+
+export function isLiveActivityNsfw(activity: LiveActivity): boolean {
+  return Boolean(activity.isNsfw || detectNsfwLiveActivity(activity))
+}
+
+export function getReplayTimestamp(activity: LiveActivity): number {
+  return activity.ends ?? activity.starts ?? activity.createdAt
+}
+
+export interface LiveReplayItem {
+  aTag: string
+  activity: LiveActivity
+  sourceRelay: string
+  naddr: string
+  timestamp: number
+}
+
+export function sortReplaysByRecency(items: readonly LiveReplayItem[]): LiveReplayItem[] {
+  return [...items].sort((a, b) => b.timestamp - a.timestamp)
 }
 
 export function getChatActivityRef(event: Pick<Event, 'kind' | 'tags'>): string | null {

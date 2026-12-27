@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { formatCompactCount } from '../lib/format'
 import {
   ArrowRight,
   CheckCircle2,
   ExternalLink,
+  Eye,
+  EyeOff,
+  Film,
   Loader2,
   Mic,
   Music,
@@ -13,22 +16,30 @@ import {
   RefreshCw,
   Search,
   Users,
+  Waves,
   X,
 } from 'lucide-react'
 import { FAVORITES_LIST_DTAG } from '../lib/nostr/followSets'
 import { selectActiveMusicListeners } from '../lib/nostr/nip38'
 import {
+  buildLiveATag,
   decodeLiveNaddr,
   encodeLiveNaddr,
   filterActiveAudioSpaces,
   getStreamPrimaryPubkey,
   isAudioOnlyLiveActivity,
+  isLiveActivityNsfw,
   isLiveStreamFresh,
   isStreamFollowed,
+  KIND_LIVE_ACTIVITY,
   liveActivityToAudioSpace,
+  LIVELIER_CHAT_RELAY,
+  LIVELIER_DISCOVERY_RELAY,
+  parseLiveActivity,
   sortLiveStreams,
   type AudioSpace,
 } from '../lib/nostr/nip53'
+import { nostrPool } from '../lib/nostr/pool'
 import { probeLiveStreamsBatch } from '../lib/nostr/streamProbe'
 import { formatAudioSourceLabel, isConnectionSaveData } from '../lib/mediaAudio'
 import { useAuthStore } from '../lib/store/useAuthStore'
@@ -40,8 +51,11 @@ import { useStatusStore } from '../lib/store/useStatusStore'
 import { AudioSpaceCard } from '../components/AudioSpaceCard'
 import { Avatar } from '../components/Avatar'
 import { LiveHoverPreview, type HoverPreviewStatus } from '../components/LiveHoverPreview'
+import { LiveReplaysPanel } from '../components/LiveReplaysPanel'
 
 const HOVER_PREVIEW_DELAY_MS = 350
+const LIVELIER_PREF_KEY = 'firewisp_live_livelier_v1'
+const LIVE_NSFW_PREF_KEY = 'firewisp_live_show_nsfw_v1'
 
 function extractNaddr(raw: string): string | null {
   const m = /(naddr1[0-9a-z]+)/i.exec(raw.trim())
@@ -286,6 +300,8 @@ function LiveDirectoryCard({
 
 export function LiveDirectoryPage() {
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const urlView = searchParams.get('view') || ''
   const liveStreams = useLiveStore((s) => s.liveStreams)
   const audioSpacesMap = useLiveStore((s) => s.audioSpaces)
   const followerCounts = useLiveStore((s) => s.streamerFollowerCounts)
@@ -301,12 +317,113 @@ export function LiveDirectoryPage() {
 
   const [query, setQuery] = useState('')
   const [filterMode, setFilterMode] = useState<'all' | 'following'>('all')
-  const [spacesOpen, setSpacesOpen] = useState(false)
-  const [listeningOpen, setListeningOpen] = useState(false)
+  const [spacesOpen, setSpacesOpen] = useState(() => urlView === 'spaces')
+  const [listeningOpen, setListeningOpen] = useState(() => urlView === 'listening')
+  const [replaysOpen, setReplaysOpen] = useState(() => urlView === 'replays')
+  const [livelierEnabled, setLivelierEnabled] = useState(() => {
+    try {
+      return typeof localStorage !== 'undefined' && localStorage.getItem(LIVELIER_PREF_KEY) === '1'
+    } catch {
+      return false
+    }
+  })
+  const [livelierStreams, setLivelierStreams] = useState<Record<string, LiveStreamEntry>>({})
+  const [livelierLoading, setLivelierLoading] = useState(false)
+  const [showNsfw, setShowNsfw] = useState(() => {
+    try {
+      return typeof localStorage !== 'undefined' && localStorage.getItem(LIVE_NSFW_PREF_KEY) === '1'
+    } catch {
+      return false
+    }
+  })
   const [selectedTag, setSelectedTag] = useState<string | null>(null)
   const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000))
   const [verifyingLive, setVerifyingLive] = useState(false)
   const [verifySummary, setVerifySummary] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (urlView === 'replays') {
+      setReplaysOpen(true)
+      setSpacesOpen(false)
+      setListeningOpen(false)
+    } else if (urlView === 'spaces') {
+      setReplaysOpen(false)
+      setSpacesOpen(true)
+      setListeningOpen(false)
+    } else if (urlView === 'listening') {
+      setReplaysOpen(false)
+      setSpacesOpen(false)
+      setListeningOpen(true)
+    } else if (urlView === 'live' || urlView === '') {
+      setReplaysOpen(false)
+    }
+  }, [urlView])
+
+  // Opt-in Livelier Bridge discovery (on-demand only when toggled ON)
+  useEffect(() => {
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(LIVELIER_PREF_KEY, livelierEnabled ? '1' : '0')
+      }
+    } catch {
+      // ignore storage errors
+    }
+    if (!livelierEnabled) {
+      setLivelierStreams({})
+      return
+    }
+    let cancelled = false
+    setLivelierLoading(true)
+    const since = Math.floor(Date.now() / 1000) - 12 * 3600
+    void nostrPool
+      .query([LIVELIER_DISCOVERY_RELAY], { kinds: [KIND_LIVE_ACTIVITY], since, limit: 80 }, 4500)
+      .then((evs) => {
+        if (cancelled) return
+        const next: Record<string, LiveStreamEntry> = {}
+        const authors = new Set<string>()
+        for (const ev of evs) {
+          const act = parseLiveActivity(ev)
+          if (!act || act.status !== 'live' || !act.streamingUrl) continue
+          const aTag = buildLiveATag(act.hostPubkey, act.dTag)
+          const mergedHints = Array.from(
+            new Set([LIVELIER_DISCOVERY_RELAY, LIVELIER_CHAT_RELAY, ...act.relayHints]),
+          ).slice(0, 8)
+          const prev = next[aTag]
+          if (!prev || act.createdAt > prev.activity.createdAt) {
+            next[aTag] = {
+              activity: { ...act, relayHints: mergedHints },
+              aTagValue: aTag,
+              chatters: [],
+              lastChatAt: 0,
+            }
+          }
+          authors.add(getStreamPrimaryPubkey(act))
+        }
+        setLivelierStreams(next)
+        if (authors.size > 0) void fetchProfiles(Array.from(authors))
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLivelierLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [livelierEnabled, fetchProfiles])
+
+  const toggleShowNsfw = () => {
+    setShowNsfw((prev) => {
+      const next = !prev
+      try {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem(LIVE_NSFW_PREF_KEY, next ? '1' : '0')
+        }
+      } catch {
+        // ignore storage errors
+      }
+      return next
+    })
+  }
 
   useEffect(() => {
     const t = setInterval(() => setNowSec(Math.floor(Date.now() / 1000)), 60_000)
@@ -318,18 +435,29 @@ export function LiveDirectoryPage() {
     [follows],
   )
 
-  const allFreshSorted = useMemo(() => {
+  const { allFreshSorted, hiddenNsfwCount } = useMemo(() => {
     const mutedSet = new Set([...mutedPubkeys, ...privateMutedPubkeys].map((p) => p.toLowerCase()))
-    const fresh = Object.values(liveStreams).filter((s) => {
+    const combined: Record<string, LiveStreamEntry> = livelierEnabled
+      ? { ...livelierStreams, ...liveStreams }
+      : liveStreams
+    let nsfwHidden = 0
+    const fresh = Object.values(combined).filter((s) => {
       if (!isLiveStreamFresh(s, nowSec)) return false
       const primaryPk = getStreamPrimaryPubkey(s.activity)
       if (mutedSet.has(primaryPk) || mutedSet.has(s.activity.hostPubkey.toLowerCase())) {
         return false
       }
+      if (!showNsfw && isLiveActivityNsfw(s.activity)) {
+        nsfwHidden++
+        return false
+      }
       return true
     })
-    return sortLiveStreams(fresh, followSet, followerCounts)
-  }, [liveStreams, mutedPubkeys, privateMutedPubkeys, followSet, followerCounts, nowSec])
+    return {
+      allFreshSorted: sortLiveStreams(fresh, followSet, followerCounts),
+      hiddenNsfwCount: nsfwHidden,
+    }
+  }, [liveStreams, livelierEnabled, livelierStreams, showNsfw, mutedPubkeys, privateMutedPubkeys, followSet, followerCounts, nowSec])
 
   const followedCount = useMemo(
     () => allFreshSorted.filter((s) => isStreamFollowed(s.activity, followSet)).length,
@@ -519,6 +647,74 @@ export function LiveDirectoryPage() {
               <Music className="w-3 h-3" />
               <span>Listening ({activeListeners.length})</span>
             </button>
+            <button
+              type="button"
+              onClick={() => {
+                setReplaysOpen((o) => {
+                  const next = !o
+                  if (next) {
+                    setSpacesOpen(false)
+                    setListeningOpen(false)
+                    setSearchParams({ view: 'replays' }, { replace: true })
+                  } else if (urlView === 'replays') {
+                    setSearchParams({}, { replace: true })
+                  }
+                  return next
+                })
+              }}
+              aria-pressed={replaysOpen}
+              className={`px-2 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 shrink-0 transition cursor-pointer ${
+                replaysOpen
+                  ? 'bg-fw-primary/20 text-fw-accent-text'
+                  : 'bg-fw-surface-2/70 hover:bg-fw-surface-2 text-fw-text-secondary'
+              }`}
+              title="Browse NIP-53 recorded stream replays (most recent first)"
+            >
+              <Film className="w-3 h-3" />
+              <span>Replays</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setLivelierEnabled((v) => !v)}
+              aria-pressed={livelierEnabled}
+              className={`px-2 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 shrink-0 transition cursor-pointer ${
+                livelierEnabled
+                  ? 'bg-cyan-500/20 text-cyan-300'
+                  : 'bg-fw-surface-2/70 hover:bg-fw-surface-2 text-fw-muted hover:text-fw-text'
+              }`}
+              title="Include Owncast / self-hosted streams bridged via wss://livestream.livelier.live"
+            >
+              {livelierLoading ? (
+                <Loader2 className="w-3 h-3 animate-spin" />
+              ) : (
+                <Waves className="w-3 h-3" />
+              )}
+              <span>Livelier Bridge</span>
+            </button>
+            <button
+              type="button"
+              onClick={toggleShowNsfw}
+              aria-pressed={showNsfw}
+              className={`px-2 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 shrink-0 transition cursor-pointer ${
+                showNsfw
+                  ? 'bg-red-500/20 text-fw-error-text'
+                  : 'bg-fw-surface-2/70 hover:bg-fw-surface-2 text-fw-muted hover:text-fw-text'
+              }`}
+              title={
+                showNsfw
+                  ? 'NSFW streams are visible — click to hide NSFW streams'
+                  : 'NSFW streams are hidden — click to show NSFW streams'
+              }
+            >
+              {showNsfw ? <Eye className="w-3 h-3" /> : <EyeOff className="w-3 h-3" />}
+              <span>
+                {showNsfw
+                  ? 'NSFW: Shown'
+                  : hiddenNsfwCount > 0
+                    ? `NSFW: Hidden (${hiddenNsfwCount})`
+                    : 'NSFW: Hidden'}
+              </span>
+            </button>
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
@@ -704,7 +900,14 @@ export function LiveDirectoryPage() {
         </div>
       )}
 
-      {/* Stream Grid */}
+      {/* Replays view OR Live Stream Grid */}
+      {replaysOpen ? (
+        <LiveReplaysPanel
+          query={query}
+          showNsfw={showNsfw}
+          includeLivelier={livelierEnabled}
+        />
+      ) : (
       <div className="p-4">
         {visibleStreams.length === 0 ? (
           <div className="py-16 text-center space-y-2.5">
@@ -751,6 +954,7 @@ export function LiveDirectoryPage() {
           </div>
         )}
       </div>
+      )}
     </div>
   )
 }

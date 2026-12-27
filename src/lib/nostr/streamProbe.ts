@@ -116,3 +116,67 @@ export async function probeLiveStreamsBatch(
   await Promise.all(Array.from({ length: Math.min(limit, items.length) }, () => worker()))
   return results
 }
+
+export type ReplayVideoHealth = 'healthy' | 'unavailable' | 'unknown'
+
+/**
+ * Privacy-safe, opt-in replay/VOD video health check (HLS manifest or direct MP4/WebM HEAD).
+ * Sends zero cookies or referrer; treats both live and ended HLS playlists as healthy replays.
+ */
+export async function probeReplayVideoHealth(
+  rawUrl?: string | null,
+  opts: { timeoutMs?: number; bypassCache?: boolean } = {},
+): Promise<ReplayVideoHealth> {
+  const safeUrl = sanitizePublicHttpsUrl(rawUrl)
+  if (!safeUrl) return 'unavailable'
+
+  if (/\.m3u8(?:[?#].*)?$/i.test(safeUrl)) {
+    const hls = await probeHlsManifestLiveness(safeUrl, opts)
+    if (hls === 'live' || hls === 'ended') return 'healthy'
+    if (hls === 'offline') return 'unavailable'
+    return 'unknown'
+  }
+
+  const controller = new AbortController()
+  const timeoutId = setTimeout(() => controller.abort(), opts.timeoutMs ?? DEFAULT_PROBE_TIMEOUT_MS)
+  try {
+    const res = await fetch(safeUrl, {
+      method: 'HEAD',
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+      redirect: 'follow',
+      signal: controller.signal,
+    })
+    if (res.status === 404 || res.status === 410) return 'unavailable'
+    if (res.ok || res.status === 206) return 'healthy'
+    return 'unknown'
+  } catch {
+    return 'unknown'
+  } finally {
+    clearTimeout(timeoutId)
+  }
+}
+
+export async function probeReplaysBatch(
+  items: Array<{ aTag: string; url?: string }>,
+  opts: { concurrency?: number; bypassCache?: boolean; timeoutMs?: number } = {},
+): Promise<Record<string, ReplayVideoHealth>> {
+  const results: Record<string, ReplayVideoHealth> = {}
+  if (items.length === 0) return results
+
+  const limit = Math.max(1, Math.min(6, opts.concurrency ?? 4))
+  let nextIdx = 0
+
+  const worker = async () => {
+    while (nextIdx < items.length) {
+      const current = items[nextIdx++]
+      results[current.aTag] = await probeReplayVideoHealth(current.url, {
+        bypassCache: opts.bypassCache,
+        timeoutMs: opts.timeoutMs,
+      })
+    }
+  }
+
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, () => worker()))
+  return results
+}
