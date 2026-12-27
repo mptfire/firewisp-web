@@ -3,6 +3,7 @@ import type { RelayStatus } from '../../lib/nostr/pool'
 import {
   classifyRelayHealth,
   relayHealth,
+  type RelayDayTrendPoint,
   type RelayHealthRating,
   type RelayHealthTier,
 } from '../../lib/nostr/relayHealth'
@@ -39,19 +40,25 @@ export function getUnhealthyRelays(
   return unhealthy
 }
 
-export function relayHealthRowBg(tier: RelayHealthTier): string {
+/** Neutral row container — no full-width colored wash. */
+export function relayHealthRowBg(_tier: RelayHealthTier): string {
+  return 'bg-fw-surface-1'
+}
+
+/** Text-width tint tightly hugging only the relay URL text (borderless). */
+export function relayUrlChipClass(tier: RelayHealthTier): string {
   switch (tier) {
     case 'fast':
     case 'ok':
-      return 'bg-emerald-500/8'
+      return 'bg-emerald-500/14 text-fw-text'
     case 'slow':
     case 'degraded':
     case 'checking':
-      return 'bg-amber-500/10'
+      return 'bg-amber-500/15 text-fw-text'
     case 'down':
-      return 'bg-red-500/10'
+      return 'bg-red-500/15 text-fw-error-text'
     default:
-      return 'bg-fw-surface-1'
+      return 'bg-fw-surface-2/70 text-fw-text-secondary'
   }
 }
 
@@ -71,15 +78,6 @@ export function relayHealthDotClass(tier: RelayHealthTier): string {
   }
 }
 
-function barFillClass(tier: RelayHealthTier, score: number | null): string {
-  if (tier === 'down' || (score !== null && score < 40)) return 'bg-red-400'
-  if (tier === 'slow' || tier === 'degraded' || tier === 'checking' || (score !== null && score < 75)) {
-    return 'bg-amber-400'
-  }
-  if (tier === 'fast' || tier === 'ok') return 'bg-emerald-400'
-  return 'bg-fw-surface-3'
-}
-
 function scoreTextClass(tier: RelayHealthTier): string {
   switch (tier) {
     case 'fast':
@@ -96,6 +94,27 @@ function scoreTextClass(tier: RelayHealthTier): string {
   }
 }
 
+function trendBarColor(point: RelayDayTrendPoint): string {
+  switch (point.status) {
+    case 'good':
+      return 'bg-emerald-400'
+    case 'warn':
+      return 'bg-amber-400'
+    case 'bad':
+      return 'bg-red-400'
+    default:
+      return 'bg-fw-surface-3/70'
+  }
+}
+
+function trendBarHeightClass(point: RelayDayTrendPoint): string {
+  if (point.status === 'none') return 'h-1'
+  if (point.score === null) return 'h-1.5'
+  if (point.score >= 85) return 'h-3'
+  if (point.score >= 55) return 'h-2'
+  return 'h-1.5'
+}
+
 interface RelayHealthBadgeProps {
   rating: RelayHealthRating
   compact?: boolean
@@ -103,12 +122,14 @@ interface RelayHealthBadgeProps {
 
 /**
  * Borderless inline relay health meter:
- * capability flags (AUTH / Meta / Paid / PoW) + RTT + color-coded health bar + health %.
+ * capability flags (AUTH / Meta / Paid / PoW) + RTT + 5-day trend sparkbars + traffic-light + %.
  */
 export function RelayHealthBadge({ rating, compact = false }: RelayHealthBadgeProps) {
   const pct = rating.score
-  const barWidth =
-    pct !== null ? `${Math.max(pct === 0 ? 0 : 12, Math.min(100, pct))}%` : rating.tier === 'checking' ? '45%' : '0%'
+  const isRed = rating.tier === 'down'
+  const isAmber =
+    rating.tier === 'slow' || rating.tier === 'degraded' || rating.tier === 'checking'
+  const isGreen = rating.tier === 'fast' || rating.tier === 'ok'
 
   return (
     <div
@@ -126,19 +147,46 @@ export function RelayHealthBadge({ rating, compact = false }: RelayHealthBadgePr
           </span>
         ))}
       {rating.latencyLabel && (
-        <span className="hidden sm:inline text-[10px] font-mono tabular-nums text-fw-muted">
+        <span className="hidden md:inline text-[10px] font-mono tabular-nums text-fw-muted">
           {rating.latencyLabel}
         </span>
       )}
+      {/* Last 5-day local health trend (oldest -> today) */}
       <span
-        className="w-10 h-1.5 rounded-full bg-fw-surface-3 overflow-hidden shrink-0"
+        className="hidden sm:inline-flex items-end gap-0.5 h-3.5 px-1 py-0.5 rounded bg-fw-surface-2/60 shrink-0"
+        title={rating.trend5d
+          .map((d) => `${d.day.slice(5)}: ${d.score !== null ? `${d.score}%` : 'no data'}`)
+          .join(' · ')}
+        aria-label="Last 5 days relay health trend"
+      >
+        {rating.trend5d.map((point) => (
+          <span
+            key={point.day}
+            className={`w-1 rounded-full ${trendBarHeightClass(point)} ${trendBarColor(point)}`}
+          />
+        ))}
+      </span>
+      {/* Traffic-light indicator (Red / Amber / Green) */}
+      <span
+        className="inline-flex items-center gap-0.5 px-1.5 py-1 rounded-full bg-fw-surface-2 shrink-0"
         aria-hidden="true"
       >
         <span
-          className={`block h-full rounded-full transition-all duration-300 ${barFillClass(rating.tier, pct)} ${
-            rating.tier === 'checking' ? 'animate-pulse' : ''
+          className={`w-1.5 h-1.5 rounded-full ${
+            isRed ? 'bg-red-400 shadow-[0_0_5px_rgba(248,113,113,0.75)]' : 'bg-fw-surface-3/60'
           }`}
-          style={{ width: barWidth }}
+        />
+        <span
+          className={`w-1.5 h-1.5 rounded-full ${
+            isAmber
+              ? `bg-amber-400 shadow-[0_0_5px_rgba(251,191,36,0.75)] ${rating.tier === 'checking' ? 'animate-pulse' : ''}`
+              : 'bg-fw-surface-3/60'
+          }`}
+        />
+        <span
+          className={`w-1.5 h-1.5 rounded-full ${
+            isGreen ? 'bg-emerald-400 shadow-[0_0_5px_rgba(52,211,153,0.75)]' : 'bg-fw-surface-3/60'
+          }`}
         />
       </span>
       <span

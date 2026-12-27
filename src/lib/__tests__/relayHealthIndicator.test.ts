@@ -209,4 +209,26 @@ describe('inline relay health classification & local probe', () => {
     expect(deadRes.ok).toBe(false)
     expect(tracker.isInCooldown('wss://dead.example.com')).toBe(true)
   })
+
+  it('tracks a rolling 5-day health trend per relay', () => {
+    const tracker = new RelayHealthTracker()
+    const day0 = Date.UTC(2026, 11, 27, 12, 0, 0)
+    const dayMinus2 = day0 - 2 * 86_400_000
+    const dayMinus1 = day0 - 1 * 86_400_000
+
+    tracker.recordSuccess('wss://relay.firewisp.de', 90, dayMinus2)
+    tracker.recordFailure('wss://relay.firewisp.de', dayMinus1, 'timeout')
+    tracker.recordSuccess('wss://relay.firewisp.de', 110, day0)
+
+    const snap = tracker.getSnapshot('wss://relay.firewisp.de', day0)!
+    expect(snap.trend5d).toHaveLength(5)
+    expect(snap.trend5d[0].status).toBe('none')
+    expect(snap.trend5d[1].status).toBe('none')
+    expect(snap.trend5d[2].status).toBe('good')
+    expect(snap.trend5d[2].score).toBe(100)
+    expect(snap.trend5d[3].status).toBe('bad')
+    expect(snap.trend5d[3].score).toBe(0)
+    expect(snap.trend5d[4].status).toBe('good')
+    expect(snap.trend5d[4].score).toBe(100)
+  })
 })

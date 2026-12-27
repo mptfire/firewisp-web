@@ -13,6 +13,52 @@ const COOLDOWN_SCHEDULE_MS = [
 
 const EWMA_ALPHA = 0.3
 const RATE_LIMIT_PENALTY_WINDOW_MS = 5 * 60_000
+const RELAY_HISTORY_STORAGE_KEY = 'firewisp_relay_health_history_v1'
+const RELAY_HISTORY_DAYS = 5
+const MAX_STORED_RELAY_HISTORIES = 64
+
+export interface RelayDayBucket {
+  day: string // YYYY-MM-DD (UTC)
+  ok: number
+  fail: number
+  avgMs: number | null
+}
+
+export interface RelayDayTrendPoint {
+  day: string
+  status: 'good' | 'warn' | 'bad' | 'none'
+  score: number | null
+  ok: number
+  fail: number
+  avgMs: number | null
+}
+
+function toDayKey(ts: number): string {
+  return new Date(ts).toISOString().slice(0, 10)
+}
+
+export function getLastNDaysKeys(days = RELAY_HISTORY_DAYS, now = Date.now()): string[] {
+  const out: string[] = []
+  for (let i = days - 1; i >= 0; i--) {
+    out.push(toDayKey(now - i * 86_400_000))
+  }
+  return out
+}
+
+function scoreDayBucket(b: RelayDayBucket): { status: 'good' | 'warn' | 'bad'; score: number } {
+  const total = b.ok + b.fail
+  if (total === 0) return { status: 'bad', score: 0 }
+  const ratio = b.ok / total
+  let score = Math.round(ratio * 100)
+  if (b.ok > 0 && b.avgMs !== null && b.avgMs > 1200) {
+    score = Math.min(score, 65)
+  } else if (b.ok > 0 && b.avgMs !== null && b.avgMs > 500) {
+    score = Math.min(score, 85)
+  }
+  if (ratio < 0.5) return { status: 'bad', score }
+  if (ratio < 0.85 || score < 75) return { status: 'warn', score }
+  return { status: 'good', score }
+}
 
 export interface CachedRelayList {
   pubkey: string
@@ -184,6 +230,7 @@ export interface RelayHealthSnapshot {
   nip11: RelayNip11Summary | null
   inCooldown: boolean
   weight: number
+  trend5d: RelayDayTrendPoint[]
 }
 
 export type RelayHealthTier =
@@ -201,6 +248,7 @@ export interface RelayHealthRating {
   score: number | null
   latencyLabel: string | null
   flags: string[]
+  trend5d: RelayDayTrendPoint[]
   tooltip: string
 }
 
@@ -329,12 +377,32 @@ export function classifyRelayHealth(
         : null
       : latencyLabel
 
+  const trend5d: RelayDayTrendPoint[] =
+    snapshot?.trend5d ??
+    getLastNDaysKeys(RELAY_HISTORY_DAYS, now).map((day) => ({
+      day,
+      status: 'none',
+      score: null,
+      ok: 0,
+      fail: 0,
+      avgMs: null,
+    }))
+
+  const activeTrendDays = trend5d.filter((d) => d.status !== 'none')
+  if (activeTrendDays.length > 0) {
+    const summary = activeTrendDays
+      .map((d) => `${d.day.slice(5)} ${d.score ?? 0}%`)
+      .join(', ')
+    parts.push(`5d trend: ${summary}`)
+  }
+
   return {
     tier,
     label,
     score,
     latencyLabel: displayLatency,
     flags,
+    trend5d,
     tooltip: parts.join(' · '),
   }
 }
@@ -344,7 +412,116 @@ export function classifyRelayHealth(
  */
 export class RelayHealthTracker {
   private readonly entries = new Map<string, RelayHealthEntry>()
+  private readonly history = new Map<string, RelayDayBucket[]>()
   private readonly listeners = new Set<() => void>()
+  private readonly persistHistory: boolean
+
+  constructor(options?: { persistHistory?: boolean }) {
+    this.persistHistory = options?.persistHistory ?? false
+    if (this.persistHistory) {
+      this.loadHistoryFromStorage()
+    }
+  }
+
+  private loadHistoryFromStorage(): void {
+    if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return
+    try {
+      const raw = window.localStorage.getItem(RELAY_HISTORY_STORAGE_KEY)
+      if (!raw) return
+      const parsed = JSON.parse(raw) as Record<string, unknown>
+      if (!parsed || typeof parsed !== 'object') return
+      const cutoff = getLastNDaysKeys(RELAY_HISTORY_DAYS)[0]
+      for (const [rawUrl, list] of Object.entries(parsed)) {
+        const key = sanitizeOutboxRelayUrl(rawUrl)
+        if (!key || !Array.isArray(list)) continue
+        const cleanBuckets: RelayDayBucket[] = []
+        for (const item of list) {
+          if (!item || typeof item !== 'object') continue
+          const rec = item as Record<string, unknown>
+          const day = typeof rec.day === 'string' ? rec.day : ''
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day < cutoff) continue
+          const ok = typeof rec.ok === 'number' && Number.isFinite(rec.ok) ? Math.max(0, Math.floor(rec.ok)) : 0
+          const fail =
+            typeof rec.fail === 'number' && Number.isFinite(rec.fail) ? Math.max(0, Math.floor(rec.fail)) : 0
+          const avgMs =
+            typeof rec.avgMs === 'number' && Number.isFinite(rec.avgMs) && rec.avgMs >= 0
+              ? Math.round(rec.avgMs)
+              : null
+          if (ok + fail > 0) cleanBuckets.push({ day, ok, fail, avgMs })
+        }
+        if (cleanBuckets.length > 0) {
+          this.history.set(key, cleanBuckets.slice(-RELAY_HISTORY_DAYS))
+        }
+      }
+    } catch {
+      // ignore corrupt storage
+    }
+  }
+
+  private saveHistoryToStorage(): void {
+    if (!this.persistHistory) return
+    if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return
+    try {
+      const out: Record<string, RelayDayBucket[]> = {}
+      let count = 0
+      for (const [key, buckets] of this.history) {
+        if (count >= MAX_STORED_RELAY_HISTORIES) break
+        if (buckets.length > 0) {
+          out[key] = buckets.slice(-RELAY_HISTORY_DAYS)
+          count++
+        }
+      }
+      window.localStorage.setItem(RELAY_HISTORY_STORAGE_KEY, JSON.stringify(out))
+    } catch {
+      // ignore storage quota errors
+    }
+  }
+
+  private recordHistorySample(key: string, ok: boolean, ms: number | undefined, now: number): void {
+    const day = toDayKey(now)
+    const cutoff = getLastNDaysKeys(RELAY_HISTORY_DAYS, now)[0]
+    const prev = (this.history.get(key) ?? []).filter((b) => b.day >= cutoff)
+    let bucket = prev.find((b) => b.day === day)
+    if (!bucket) {
+      bucket = { day, ok: 0, fail: 0, avgMs: null }
+      prev.push(bucket)
+    }
+    if (ok) {
+      if (typeof ms === 'number' && Number.isFinite(ms) && ms >= 0) {
+        bucket.avgMs =
+          bucket.avgMs === null
+            ? Math.round(ms)
+            : Math.round((bucket.avgMs * bucket.ok + ms) / (bucket.ok + 1))
+      }
+      bucket.ok++
+    } else {
+      bucket.fail++
+    }
+    prev.sort((a, b) => a.day.localeCompare(b.day))
+    this.history.set(key, prev.slice(-RELAY_HISTORY_DAYS))
+    this.saveHistoryToStorage()
+  }
+
+  getTrend5d(url: string, now = Date.now()): RelayDayTrendPoint[] {
+    const key = sanitizeOutboxRelayUrl(url)
+    const buckets = key ? this.history.get(key) ?? [] : []
+    const byDay = new Map(buckets.map((b) => [b.day, b]))
+    return getLastNDaysKeys(RELAY_HISTORY_DAYS, now).map((day) => {
+      const b = byDay.get(day)
+      if (!b || b.ok + b.fail === 0) {
+        return { day, status: 'none', score: null, ok: 0, fail: 0, avgMs: null }
+      }
+      const scored = scoreDayBucket(b)
+      return {
+        day,
+        status: scored.status,
+        score: scored.score,
+        ok: b.ok,
+        fail: b.fail,
+        avgMs: b.avgMs,
+      }
+    })
+  }
 
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener)
@@ -383,8 +560,9 @@ export class RelayHealthTracker {
   }
 
   recordSuccess(url: string, eoseLatencyMs?: number, now = Date.now()): void {
+    const key = sanitizeOutboxRelayUrl(url)
     const entry = this.getOrCreate(url)
-    if (!entry) return
+    if (!entry || !key) return
     entry.consecutiveFailures = 0
     entry.cooldownUntil = 0
     entry.lastCheckedAt = now
@@ -396,17 +574,20 @@ export class RelayHealthTracker {
           ? eoseLatencyMs
           : entry.ewmaLatencyMs * (1 - EWMA_ALPHA) + eoseLatencyMs * EWMA_ALPHA
     }
+    this.recordHistorySample(key, true, eoseLatencyMs, now)
     this.emit()
   }
 
   recordFailure(url: string, now = Date.now(), reason?: string): void {
+    const key = sanitizeOutboxRelayUrl(url)
     const entry = this.getOrCreate(url)
-    if (!entry) return
+    if (!entry || !key) return
     entry.consecutiveFailures++
     entry.lastCheckedAt = now
     if (reason) entry.lastError = reason.slice(0, 80)
     const idx = Math.min(entry.consecutiveFailures - 1, COOLDOWN_SCHEDULE_MS.length - 1)
     entry.cooldownUntil = now + COOLDOWN_SCHEDULE_MS[idx]
+    this.recordHistorySample(key, false, undefined, now)
     this.emit()
   }
 
@@ -475,18 +656,21 @@ export class RelayHealthTracker {
     const key = sanitizeOutboxRelayUrl(url)
     if (!key) return null
     const entry = this.entries.get(key)
-    if (!entry) return null
+    const trend5d = this.getTrend5d(key, now)
+    const hasHistory = trend5d.some((d) => d.status !== 'none')
+    if (!entry && !hasHistory) return null
     return {
       url: key,
-      ewmaLatencyMs: entry.ewmaLatencyMs,
-      consecutiveFailures: entry.consecutiveFailures,
-      cooldownUntil: entry.cooldownUntil,
-      lastRateLimitedAt: entry.lastRateLimitedAt,
-      lastCheckedAt: entry.lastCheckedAt,
-      lastError: entry.lastError,
-      nip11: entry.nip11 ? { ...entry.nip11 } : null,
-      inCooldown: entry.cooldownUntil > now,
+      ewmaLatencyMs: entry?.ewmaLatencyMs ?? null,
+      consecutiveFailures: entry?.consecutiveFailures ?? 0,
+      cooldownUntil: entry?.cooldownUntil ?? 0,
+      lastRateLimitedAt: entry?.lastRateLimitedAt ?? 0,
+      lastCheckedAt: entry?.lastCheckedAt ?? null,
+      lastError: entry?.lastError ?? null,
+      nip11: entry?.nip11 ? { ...entry.nip11 } : null,
+      inCooldown: Boolean(entry && entry.cooldownUntil > now),
       weight: this.getHealthWeight(key, now),
+      trend5d,
     }
   }
 
@@ -496,4 +680,4 @@ export class RelayHealthTracker {
   }
 }
 
-export const relayHealth = new RelayHealthTracker()
+export const relayHealth = new RelayHealthTracker({ persistHistory: true })

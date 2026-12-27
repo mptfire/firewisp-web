@@ -38,6 +38,7 @@ import {
   RelayHealthBadge,
   relayHealthDotClass,
   relayHealthRowBg,
+  relayUrlChipClass,
   useRelayHealthVersion,
 } from '../components/settings/RelayHealthBadge'
 import { SettingsSection, type SettingsGroupAccent } from '../components/settings/SettingsSection'
@@ -1400,9 +1401,13 @@ export function SettingsPage() {
                 className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs ${relayHealthRowBg(rating.tier)}`}
                 title={rating.tooltip}
               >
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className={`w-2 h-2 rounded-full shrink-0 ${relayHealthDotClass(rating.tier)}`} />
-                  <span className="font-mono truncate">{r.url}</span>
+                <div className="flex items-center min-w-0">
+                  <span
+                    className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg font-mono truncate max-w-full ${relayUrlChipClass(rating.tier)}`}
+                  >
+                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${relayHealthDotClass(rating.tier)}`} />
+                    <span className="truncate">{r.url}</span>
+                  </span>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <RelayHealthBadge rating={rating} />
@@ -1639,9 +1644,13 @@ export function SettingsPage() {
                   className={`flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl text-xs ${relayHealthRowBg(rating.tier)}`}
                   title={rating.tooltip}
                 >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className={`w-2 h-2 rounded-full shrink-0 ${relayHealthDotClass(rating.tier)}`} />
-                    <span className="font-mono truncate text-fw-text-secondary">{url}</span>
+                  <div className="flex items-center min-w-0">
+                    <span
+                      className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg font-mono truncate max-w-full ${relayUrlChipClass(rating.tier)}`}
+                    >
+                      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${relayHealthDotClass(rating.tier)}`} />
+                      <span className="truncate">{url}</span>
+                    </span>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
                     <RelayHealthBadge rating={rating} />
