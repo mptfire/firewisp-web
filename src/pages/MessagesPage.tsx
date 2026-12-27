@@ -172,7 +172,7 @@ function DayDivider({ timestampSec }: { timestampSec: number }) {
   return (
     <div className="flex items-center gap-2 py-1">
       <div className="h-px flex-1 bg-fw-outline-variant" />
-      <span className="px-2 py-0.5 rounded-full bg-fw-surface-1 border border-fw-outline-variant text-[10px] font-medium text-fw-muted">
+      <span className="px-2 py-0.5 bg-fw-surface-1 text-[10px] font-medium text-fw-muted">
         {formatChatDayLabel(timestampSec)}
       </span>
       <div className="h-px flex-1 bg-fw-outline-variant" />
@@ -204,7 +204,7 @@ function UnreadDivider() {
   return (
     <div className="flex items-center gap-2 py-1">
       <div className="h-px flex-1 bg-fw-primary/50" />
-      <span className="px-2 py-0.5 rounded-full bg-fw-primary/15 border border-fw-primary/40 text-[10px] font-semibold uppercase tracking-wider text-fw-accent-text">
+      <span className="px-2 py-0.5 bg-fw-primary/15 text-[10px] font-semibold uppercase tracking-wider text-fw-accent-text">
         New messages
       </span>
       <div className="h-px flex-1 bg-fw-primary/50" />
@@ -235,10 +235,10 @@ function ThreadHeaderControls({
         aria-pressed={searchOpen}
         aria-label="Search in conversation"
         title="Search in conversation"
-        className={`p-1.5 rounded-lg border transition cursor-pointer ${
+        className={`p-1.5 transition cursor-pointer ${
           searchOpen
-            ? 'bg-fw-primary/20 border-fw-primary text-fw-accent-text'
-            : 'bg-fw-surface-1 hover:bg-fw-surface-2 border-fw-outline-variant text-fw-muted hover:text-fw-text'
+            ? 'bg-fw-primary/20 text-fw-accent-text'
+            : 'bg-fw-surface-1 hover:bg-fw-surface-2 text-fw-muted hover:text-fw-text'
         }`}
       >
         <Search className="w-3.5 h-3.5" />
@@ -249,10 +249,10 @@ function ThreadHeaderControls({
         aria-pressed={isPinned}
         aria-label={isPinned ? 'Unpin conversation' : 'Pin conversation'}
         title={isPinned ? 'Unpin conversation' : 'Pin conversation'}
-        className={`p-1.5 rounded-lg border transition cursor-pointer ${
+        className={`p-1.5 transition cursor-pointer ${
           isPinned
-            ? 'bg-fw-primary/20 border-fw-primary text-fw-accent-text'
-            : 'bg-fw-surface-1 hover:bg-fw-surface-2 border-fw-outline-variant text-fw-muted hover:text-fw-text'
+            ? 'bg-fw-primary/20 text-fw-accent-text'
+            : 'bg-fw-surface-1 hover:bg-fw-surface-2 text-fw-muted hover:text-fw-text'
         }`}
       >
         {isPinned ? <PinOff className="w-3.5 h-3.5" /> : <Pin className="w-3.5 h-3.5" />}
@@ -263,10 +263,10 @@ function ThreadHeaderControls({
         aria-pressed={isMuted}
         aria-label={isMuted ? 'Unmute notifications' : 'Mute notifications'}
         title={isMuted ? 'Unmute notifications' : 'Mute notifications'}
-        className={`p-1.5 rounded-lg border transition cursor-pointer ${
+        className={`p-1.5 transition cursor-pointer ${
           isMuted
-            ? 'bg-amber-500/15 border-amber-500/40 text-fw-warning-text'
-            : 'bg-fw-surface-1 hover:bg-fw-surface-2 border-fw-outline-variant text-fw-muted hover:text-fw-text'
+            ? 'bg-amber-500/15 text-fw-warning-text'
+            : 'bg-fw-surface-1 hover:bg-fw-surface-2 text-fw-muted hover:text-fw-text'
         }`}
       >
         {isMuted ? <Bell className="w-3.5 h-3.5" /> : <BellOff className="w-3.5 h-3.5" />}
@@ -309,7 +309,7 @@ function ThreadSearchBar({
           }}
           placeholder="Search messages or filenames in this thread…"
           aria-label="Search messages in thread"
-          className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-fw-surface-0 border border-fw-outline-variant focus:border-fw-primary text-xs text-fw-text focus:outline-none"
+          className="w-full pl-8 pr-3 py-1.5 bg-fw-surface-0 text-xs text-fw-text focus:outline-none"
           autoFocus
         />
       </div>
@@ -327,7 +327,7 @@ function ThreadSearchBar({
           onClick={() => onStep(-1)}
           aria-label="Previous match"
           title="Previous match (Shift+Enter)"
-          className="p-1 rounded-lg bg-fw-surface-0 hover:bg-fw-surface-2 disabled:opacity-40 border border-fw-outline-variant text-fw-text cursor-pointer"
+          className="p-1 bg-fw-surface-0 hover:bg-fw-surface-2 disabled:opacity-40 text-fw-text cursor-pointer"
         >
           <ChevronUp className="w-3.5 h-3.5" />
         </button>
@@ -337,7 +337,7 @@ function ThreadSearchBar({
           onClick={() => onStep(1)}
           aria-label="Next match"
           title="Next match (Enter)"
-          className="p-1 rounded-lg bg-fw-surface-0 hover:bg-fw-surface-2 disabled:opacity-40 border border-fw-outline-variant text-fw-text cursor-pointer"
+          className="p-1 bg-fw-surface-0 hover:bg-fw-surface-2 disabled:opacity-40 text-fw-text cursor-pointer"
         >
           <ChevronDown className="w-3.5 h-3.5" />
         </button>
@@ -345,7 +345,7 @@ function ThreadSearchBar({
           type="button"
           onClick={onClose}
           aria-label="Close thread search"
-          className="p-1 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-2 cursor-pointer"
+          className="p-1 text-fw-muted hover:text-fw-text hover:bg-fw-surface-2 cursor-pointer"
         >
           <X className="w-3.5 h-3.5" />
         </button>
@@ -488,14 +488,12 @@ function ChatComposer({
         }}
       />
       <div
-        className={`relative max-w-5xl mx-auto w-full rounded-xl bg-fw-surface-1 border shadow-sm transition ${
-          dragOver
-            ? 'border-fw-primary ring-2 ring-fw-primary/40'
-            : 'border-fw-outline-variant focus-within:border-fw-primary focus-within:ring-1 focus-within:ring-fw-primary/30'
+        className={`relative max-w-5xl mx-auto w-full bg-fw-surface-1 transition ${
+          dragOver ? 'ring-1 ring-fw-primary' : ''
         }`}
       >
         {dragOver && (
-          <div className="px-4 py-2 border-b border-fw-primary/30 bg-fw-primary/10 text-xs font-medium text-fw-accent-text rounded-t-2xl">
+          <div className="px-4 py-2 border-b border-fw-primary/30 bg-fw-primary/10 text-xs font-medium text-fw-accent-text">
             {allowAnyFiles
               ? 'Drop file, image, or video to AES-GCM encrypt & upload via Blossom'
               : 'Drop image or video to upload via Blossom (EXIF stripped)'}
@@ -503,7 +501,7 @@ function ChatComposer({
         )}
 
         {replyTarget && (
-          <div className="px-3.5 py-2 border-b border-fw-outline-variant/70 bg-fw-surface-2/60 rounded-t-2xl flex items-center justify-between gap-2">
+          <div className="px-3.5 py-2 border-b border-fw-outline-variant/70 bg-fw-surface-2/60 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0 text-xs">
               <CornerUpLeft className="w-3.5 h-3.5 text-fw-accent-text shrink-0" />
               <div className="min-w-0 truncate">
@@ -2543,7 +2541,7 @@ export function MessagesPage() {
             value={contactsFilter}
             onChange={(e) => setContactsFilter(e.target.value)}
             placeholder="Quick search contacts…"
-            className="w-full pl-8 pr-7 py-1.5 rounded-lg bg-fw-surface-1 border border-fw-outline-variant focus:border-fw-primary text-xs text-fw-text focus:outline-none"
+            className="w-full pl-8 pr-7 py-1.5 bg-fw-surface-1 text-xs text-fw-text focus:outline-none"
           />
           {contactsFilter && (
             <button
@@ -2665,7 +2663,7 @@ export function MessagesPage() {
               <h1 className="font-bold text-base truncate">Chat</h1>
               {!isGroupsSection ? (
                 <span
-                  className="px-1.5 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-500/35 text-[10px] font-semibold text-fw-success-text inline-flex items-center gap-1 shrink-0"
+                  className="px-1.5 py-0.5 bg-emerald-500/15 text-[10px] font-semibold text-fw-success-text inline-flex items-center gap-1 shrink-0"
                   title="NIP-17 / NIP-44 gift-wrapped direct messages with strict seal verification"
                 >
                   <ShieldCheck className="w-3 h-3" />
@@ -2673,7 +2671,7 @@ export function MessagesPage() {
                 </span>
               ) : (
                 <span
-                  className="px-1.5 py-0.5 rounded-md bg-fw-surface-2 border border-fw-outline-variant text-[10px] font-semibold text-fw-accent-text inline-flex items-center gap-1 shrink-0"
+                  className="px-1.5 py-0.5 bg-fw-surface-2 text-[10px] font-semibold text-fw-accent-text inline-flex items-center gap-1 shrink-0"
                   title="NIP-29 relay-hosted group chats"
                 >
                   <Users className="w-3 h-3" />
@@ -2689,10 +2687,10 @@ export function MessagesPage() {
                     setJoinGroupOpen((o) => !o)
                     setGroupError(null)
                   }}
-                  className={`px-2.5 py-1 rounded-lg border text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer ${
+                  className={`px-2.5 py-1 text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer ${
                     joinGroupOpen
-                      ? 'bg-fw-primary/20 border-fw-primary text-fw-accent-text'
-                      : 'bg-fw-surface-1 hover:bg-fw-surface-2 border-fw-outline-variant text-fw-text'
+                      ? 'bg-fw-primary/20 text-fw-accent-text'
+                      : 'bg-fw-surface-1 hover:bg-fw-surface-2 text-fw-text'
                   }`}
                 >
                   {joinGroupOpen ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
@@ -2705,10 +2703,10 @@ export function MessagesPage() {
                     setNewChatOpen((o) => !o)
                     setPeerQuery('')
                   }}
-                  className={`px-2.5 py-1 rounded-lg border text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer ${
+                  className={`px-2.5 py-1 text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer ${
                     newChatOpen
-                      ? 'bg-fw-primary/20 border-fw-primary text-fw-accent-text'
-                      : 'bg-fw-surface-1 hover:bg-fw-surface-2 border-fw-outline-variant text-fw-text'
+                      ? 'bg-fw-primary/20 text-fw-accent-text'
+                      : 'bg-fw-surface-1 hover:bg-fw-surface-2 text-fw-text'
                   }`}
                 >
                   {newChatOpen ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
@@ -2718,8 +2716,8 @@ export function MessagesPage() {
             </div>
           </div>
 
-          {/* Primary section switch: DMs | Mail | Forums | Groups (borderless) */}
-          <div className="px-2.5 pb-2 grid grid-cols-4 gap-1 text-[11px]">
+          {/* Primary section switch: DMs | Mail | Forums | Groups (square, borderless) */}
+          <div className="px-2.5 pb-2 grid grid-cols-4 gap-0.5 text-[11px]">
             <button
               type="button"
               aria-pressed={!isGroupsSection && !isFiremailSection && !isForumsSection}
@@ -2729,7 +2727,7 @@ export function MessagesPage() {
                 setDiscoverGroupsOpen(false)
                 setActiveGroupKey(null)
               }}
-              className={`py-1.5 px-1.5 rounded-lg font-semibold inline-flex items-center justify-center gap-1 transition cursor-pointer ${
+              className={`py-1.5 px-1.5 font-semibold inline-flex items-center justify-center gap-1 transition cursor-pointer ${
                 !isGroupsSection && !isFiremailSection && !isForumsSection
                   ? 'bg-fw-primary text-fw-on-primary'
                   : 'bg-fw-surface-1 text-fw-muted hover:text-fw-text hover:bg-fw-surface-2'
@@ -2738,7 +2736,7 @@ export function MessagesPage() {
               <MessageSquare className="w-3.5 h-3.5 shrink-0" />
               <span>DMs</span>
               {totalUnreadCount > 0 && (
-                <span className="px-1 rounded-full text-[9px] tabular-nums bg-black/20">
+                <span className="px-1 text-[9px] tabular-nums bg-black/20">
                   {totalUnreadCount > 99 ? '99+' : totalUnreadCount}
                 </span>
               )}
@@ -2753,7 +2751,7 @@ export function MessagesPage() {
                 setDiscoverGroupsOpen(false)
                 setActiveGroupKey(null)
               }}
-              className={`py-1.5 px-1.5 rounded-lg font-semibold inline-flex items-center justify-center gap-1 transition cursor-pointer ${
+              className={`py-1.5 px-1.5 font-semibold inline-flex items-center justify-center gap-1 transition cursor-pointer ${
                 isFiremailSection
                   ? 'bg-sky-500 text-black'
                   : 'bg-fw-surface-1 text-fw-muted hover:text-fw-text hover:bg-fw-surface-2'
@@ -2762,7 +2760,7 @@ export function MessagesPage() {
               <Mail className="w-3.5 h-3.5 shrink-0" />
               <span>Mail</span>
               {firemails.length > 0 && (
-                <span className="px-1 rounded-full text-[9px] tabular-nums bg-black/20">
+                <span className="px-1 text-[9px] tabular-nums bg-black/20">
                   {firemails.length > 99 ? '99+' : firemails.length}
                 </span>
               )}
@@ -2777,7 +2775,7 @@ export function MessagesPage() {
                 setDiscoverGroupsOpen(false)
                 setActiveGroupKey(null)
               }}
-              className={`py-1.5 px-1.5 rounded-lg font-semibold inline-flex items-center justify-center gap-1 transition cursor-pointer ${
+              className={`py-1.5 px-1.5 font-semibold inline-flex items-center justify-center gap-1 transition cursor-pointer ${
                 isForumsSection
                   ? 'bg-orange-500 text-black'
                   : 'bg-fw-surface-1 text-fw-muted hover:text-fw-text hover:bg-fw-surface-2'
@@ -2794,7 +2792,7 @@ export function MessagesPage() {
                 setNewChatOpen(false)
                 setContactsDrawerOpen(false)
               }}
-              className={`py-1.5 px-1.5 rounded-lg font-semibold inline-flex items-center justify-center gap-1 transition cursor-pointer ${
+              className={`py-1.5 px-1.5 font-semibold inline-flex items-center justify-center gap-1 transition cursor-pointer ${
                 isGroupsSection
                   ? 'bg-fw-primary text-fw-on-primary'
                   : 'bg-fw-surface-1 text-fw-muted hover:text-fw-text hover:bg-fw-surface-2'
@@ -2805,8 +2803,8 @@ export function MessagesPage() {
             </button>
           </div>
 
-          {/* Section-specific utility bar */}
-          <div className="px-2.5 pb-2 flex flex-wrap items-center gap-1.5">
+          {/* Section-specific utility bar (square, borderless) */}
+          <div className="px-2.5 pb-2 flex flex-wrap items-center gap-1">
             {isGroupsSection ? (
               <button
                 type="button"
@@ -2818,10 +2816,10 @@ export function MessagesPage() {
                   }
                 }}
                 title="Discover public NIP-29 groups"
-                className={`px-2.5 py-1 rounded-lg border text-[11px] font-medium inline-flex items-center gap-1 transition cursor-pointer ${
+                className={`px-2.5 py-1 text-[11px] font-medium inline-flex items-center gap-1 transition cursor-pointer ${
                   discoverGroupsOpen
-                    ? 'bg-fw-primary/20 border-fw-primary text-fw-accent-text'
-                    : 'bg-fw-surface-1 hover:bg-fw-surface-2 border-fw-outline-variant text-fw-text-secondary hover:text-fw-text'
+                    ? 'bg-fw-primary/20 text-fw-accent-text'
+                    : 'bg-fw-surface-1 hover:bg-fw-surface-2 text-fw-text-secondary hover:text-fw-text'
                 }`}
               >
                 <Compass className="w-3.5 h-3.5 text-fw-accent-text" />
@@ -2835,7 +2833,7 @@ export function MessagesPage() {
                   disabled={refreshingDms}
                   title="Recheck relays for new messages"
                   aria-label="Refresh chat inbox"
-                  className="px-2 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 disabled:opacity-50 border border-fw-outline-variant text-[11px] font-medium text-fw-text-secondary hover:text-fw-text inline-flex items-center gap-1 transition cursor-pointer"
+                  className="px-2 py-1 bg-fw-surface-1 hover:bg-fw-surface-2 disabled:opacity-50 text-[11px] font-medium text-fw-text-secondary hover:text-fw-text inline-flex items-center gap-1 transition cursor-pointer"
                 >
                   <RefreshCw
                     className={`w-3.5 h-3.5 text-fw-accent-text ${
@@ -2849,7 +2847,7 @@ export function MessagesPage() {
                   onClick={() => setChatSettingsOpen(true)}
                   title="Manage DM inbox relays (kind: 10050) & chat settings"
                   aria-label="Manage DM inbox relays and chat settings"
-                  className="px-2 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 text-[11px] font-medium text-fw-text-secondary hover:text-fw-text inline-flex items-center gap-1 transition cursor-pointer"
+                  className="px-2 py-1 bg-fw-surface-1 hover:bg-fw-surface-2 text-[11px] font-medium text-fw-text-secondary hover:text-fw-text inline-flex items-center gap-1 transition cursor-pointer"
                 >
                   <Radio className="w-3.5 h-3.5 text-fw-accent-text" />
                   <span>Manage DM</span>
@@ -2862,7 +2860,7 @@ export function MessagesPage() {
                   onClick={() => setChatSettingsOpen(true)}
                   title="Chat settings (layout, Firemail bridge, cache)"
                   aria-label="Open chat settings"
-                  className="p-1.5 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 text-fw-muted hover:text-fw-text transition cursor-pointer"
+                  className="p-1.5 bg-fw-surface-1 hover:bg-fw-surface-2 text-fw-muted hover:text-fw-text transition cursor-pointer"
                 >
                   <Settings className="w-3.5 h-3.5" />
                 </button>
@@ -2872,10 +2870,10 @@ export function MessagesPage() {
                   aria-pressed={contactsRailOpen}
                   aria-label={contactsRailOpen ? 'Hide contacts rail' : 'Show contacts rail'}
                   title={contactsRailOpen ? 'Hide contacts rail' : 'Show contacts rail'}
-                  className={`hidden lg:inline-flex px-2 py-1 rounded-lg border text-[11px] font-medium items-center gap-1 transition cursor-pointer ${
+                  className={`hidden lg:inline-flex px-2 py-1 text-[11px] font-medium items-center gap-1 transition cursor-pointer ${
                     contactsRailOpen
-                      ? 'bg-fw-primary/15 border-fw-primary/40 text-fw-accent-text'
-                      : 'bg-fw-surface-1 hover:bg-fw-surface-2 border-fw-outline-variant text-fw-text-secondary hover:text-fw-text'
+                      ? 'bg-fw-primary/15 text-fw-accent-text'
+                      : 'bg-fw-surface-1 hover:bg-fw-surface-2 text-fw-text-secondary hover:text-fw-text'
                   }`}
                 >
                   {contactsRailOpen ? (
@@ -2891,10 +2889,10 @@ export function MessagesPage() {
                   aria-pressed={contactsDrawerOpen}
                   aria-label={contactsDrawerOpen ? 'Hide contacts' : 'Show contacts'}
                   title={contactsDrawerOpen ? 'Hide contacts' : 'Show contacts'}
-                  className={`inline-flex lg:hidden px-2 py-1 rounded-lg border text-[11px] font-medium items-center gap-1 transition cursor-pointer ${
+                  className={`inline-flex lg:hidden px-2 py-1 text-[11px] font-medium items-center gap-1 transition cursor-pointer ${
                     contactsDrawerOpen
-                      ? 'bg-fw-primary/15 border-fw-primary/40 text-fw-accent-text'
-                      : 'bg-fw-surface-1 hover:bg-fw-surface-2 border-fw-outline-variant text-fw-text-secondary hover:text-fw-text'
+                      ? 'bg-fw-primary/15 text-fw-accent-text'
+                      : 'bg-fw-surface-1 hover:bg-fw-surface-2 text-fw-text-secondary hover:text-fw-text'
                   }`}
                 >
                   {contactsDrawerOpen ? (
@@ -2910,7 +2908,7 @@ export function MessagesPage() {
                     onClick={handleMarkAllRead}
                     title="Mark all conversations read"
                     aria-label="Mark all conversations read"
-                    className="ml-auto px-2 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-[11px] font-medium text-fw-text-secondary hover:text-fw-text inline-flex items-center gap-1 transition cursor-pointer"
+                    className="ml-auto px-2 py-1 bg-fw-surface-1 hover:bg-fw-surface-2 text-[11px] font-medium text-fw-text-secondary hover:text-fw-text inline-flex items-center gap-1 transition cursor-pointer"
                   >
                     <CheckCheck className="w-3.5 h-3.5 text-fw-success-text" />
                     <span>Mark read</span>
@@ -2921,12 +2919,12 @@ export function MessagesPage() {
           </div>
         </div>
 
-        {/* DM Trust Tabs (Chats section only): Inbox | WoT | Requests */}
+        {/* DM Trust Tabs (Chats section only): Inbox | WoT | Requests (square, borderless) */}
         {!isGroupsSection && !isSpecialRightSection && (
           <div
             role="tablist"
             aria-label="Chat categories"
-            className="px-2 py-1.5 border-b border-fw-outline-variant bg-fw-surface-1 grid grid-cols-3 gap-1 shrink-0 text-[11px]"
+            className="px-2 py-1.5 border-b border-fw-outline-variant bg-fw-surface-1 grid grid-cols-3 gap-0.5 shrink-0 text-[11px]"
           >
             {(
               [
@@ -2957,7 +2955,7 @@ export function MessagesPage() {
                   setLastDmTab(t.id)
                   setJoinGroupOpen(false)
                 }}
-                className={`px-1.5 py-1.5 rounded-lg font-semibold inline-flex items-center justify-center gap-1 transition cursor-pointer ${
+                className={`px-1.5 py-1.5 font-semibold inline-flex items-center justify-center gap-1 transition cursor-pointer ${
                   activeTab === t.id
                     ? 'bg-fw-primary text-fw-on-primary'
                     : 'text-fw-muted hover:text-fw-text hover:bg-fw-surface-2'
@@ -2966,7 +2964,7 @@ export function MessagesPage() {
                 <span className="truncate">{t.label}</span>
                 {t.count > 0 && (
                   <span
-                    className={`px-1 rounded-full text-[9px] tabular-nums ${
+                    className={`px-1 text-[9px] tabular-nums ${
                       activeTab === t.id
                         ? 'bg-black/20 text-fw-on-primary'
                         : 'bg-fw-surface-3 text-fw-text-secondary'
@@ -3027,7 +3025,7 @@ export function MessagesPage() {
                 value={listFilterQuery}
                 onChange={(e) => setListFilterQuery(e.target.value)}
                 placeholder={activeTab === 'groups' ? 'Search groups…' : 'Search conversations…'}
-                className="w-full pl-8 pr-7 py-1.5 rounded-lg bg-fw-surface-1 border border-fw-outline-variant focus:border-fw-primary text-xs text-fw-text focus:outline-none"
+                className="w-full pl-8 pr-7 py-1.5 bg-fw-surface-1 text-xs text-fw-text focus:outline-none"
               />
               {listFilterQuery && (
                 <button
@@ -3068,7 +3066,7 @@ export function MessagesPage() {
                   setPublishingDmRelays(false)
                 }
               }}
-              className="px-2 py-1 rounded-md bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 font-semibold whitespace-nowrap cursor-pointer disabled:opacity-50 shrink-0"
+              className="px-2 py-1 bg-amber-500/20 hover:bg-amber-500/30 font-semibold whitespace-nowrap cursor-pointer disabled:opacity-50 shrink-0"
             >
               {publishingDmRelays ? 'Publishing…' : 'Publish DM Relays'}
             </button>
@@ -3182,11 +3180,11 @@ export function MessagesPage() {
               </div>
             ) : (
             <>
-            <div className="grid grid-cols-2 gap-1 p-0.5 rounded-lg bg-fw-surface-0 text-[11px]">
+            <div className="grid grid-cols-2 gap-0.5 bg-fw-surface-0 text-[11px]">
               <button
                 type="button"
                 onClick={() => setNewChatMode('dm')}
-                className={`py-1 rounded-md font-semibold transition cursor-pointer ${
+                className={`py-1 font-semibold transition cursor-pointer ${
                   newChatMode === 'dm'
                     ? 'bg-fw-primary text-fw-on-primary'
                     : 'text-fw-muted hover:text-fw-text'
@@ -3197,7 +3195,7 @@ export function MessagesPage() {
               <button
                 type="button"
                 onClick={() => setNewChatMode('group')}
-                className={`py-1 rounded-md font-semibold transition cursor-pointer ${
+                className={`py-1 font-semibold transition cursor-pointer ${
                   newChatMode === 'group'
                     ? 'bg-fw-primary text-fw-on-primary'
                     : 'text-fw-muted hover:text-fw-text'
@@ -3668,28 +3666,26 @@ export function MessagesPage() {
                         navigate('/chat')
                         setActiveCordnGid(room.gid)
                       }}
-                      className={`w-full px-3.5 py-3 flex items-center gap-2.5 text-left transition cursor-pointer ${
+                      className={`relative w-full px-3.5 pt-4 pb-3 flex items-center gap-2.5 text-left transition cursor-pointer ${
                         isSelected
                           ? 'bg-violet-500/15 border-l-2 border-l-violet-400'
                           : 'hover:bg-fw-surface-2/60'
                       }`}
                     >
+                      <span className="absolute top-0 right-0 px-1.5 py-0.5 bg-violet-500/20 text-violet-300 text-[9px] font-bold uppercase tracking-wider leading-none pointer-events-none">
+                        Cordn
+                      </span>
                       <div className="w-10 h-10 bg-violet-500/15 flex items-center justify-center shrink-0 text-violet-300 font-bold text-xs">
                         MLS
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-baseline justify-between gap-2">
                           <span className="text-sm font-semibold text-fw-text truncate">{room.name}</span>
-                          <div className="flex items-center gap-1 shrink-0">
-                            <span className="px-1 py-0.5 bg-violet-500/20 text-violet-300 text-[9px] font-bold uppercase">
-                              Cordn
+                          {room.pendingRequests.length > 0 && (
+                            <span className="px-1 py-0.5 bg-amber-500/25 text-amber-300 text-[9px] font-bold tabular-nums shrink-0">
+                              +{room.pendingRequests.length}
                             </span>
-                            {room.pendingRequests.length > 0 && (
-                              <span className="px-1 py-0.5 bg-amber-500/25 text-amber-300 text-[9px] font-bold tabular-nums">
-                                +{room.pendingRequests.length}
-                              </span>
-                            )}
-                          </div>
+                          )}
                         </div>
                         <p className="text-xs text-fw-muted truncate mt-0.5">
                           {room.members.length} {room.members.length === 1 ? 'member' : 'members'} · {room.lastMessagePreview}
@@ -3750,20 +3746,18 @@ export function MessagesPage() {
                         setActiveGroupKey(null)
                         navigate(`/chat/${encodeURIComponent(peerPk)}`)
                       }}
-                      className="w-full px-3.5 py-3 flex items-center gap-2.5 text-left hover:bg-fw-surface-2/60 transition cursor-pointer"
+                      className="relative w-full px-3.5 pt-4 pb-3 flex items-center gap-2.5 text-left hover:bg-fw-surface-2/60 transition cursor-pointer"
                     >
+                      <span className="absolute top-0 right-0 px-1.5 py-0.5 bg-emerald-500/20 text-emerald-300 text-[9px] font-bold uppercase tracking-wider leading-none pointer-events-none">
+                        Marmot
+                      </span>
                       <Avatar src={peerProfile?.picture} pubkey={peerPk} name={peerName} size="md" disableHoverPreview />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-baseline justify-between gap-2">
                           <span className="text-sm font-semibold text-fw-text truncate">{peerName}</span>
-                          <div className="flex items-center gap-1 shrink-0">
-                            <span className="px-1 py-0.5 bg-emerald-500/15 text-emerald-300 text-[9px] font-bold uppercase">
-                              Marmot
-                            </span>
-                            <span className="text-[10px] text-fw-muted">
-                              {formatRelativeTime(last.createdAt, { underMinuteLabel: 'now' })}
-                            </span>
-                          </div>
+                          <span className="text-[10px] text-fw-muted shrink-0">
+                            {formatRelativeTime(last.createdAt, { underMinuteLabel: 'now' })}
+                          </span>
                         </div>
                         <p className="text-xs text-fw-muted truncate mt-0.5">{last.content}</p>
                       </div>
@@ -3798,20 +3792,18 @@ export function MessagesPage() {
                       setActiveTab('firemail')
                       setActiveGroupKey(null)
                     }}
-                    className="w-full px-3.5 py-3 flex items-center gap-2.5 text-left hover:bg-fw-surface-2/60 transition cursor-pointer"
+                    className="relative w-full px-3.5 pt-4 pb-3 flex items-center gap-2.5 text-left hover:bg-fw-surface-2/60 transition cursor-pointer"
                   >
+                    <span className="absolute top-0 right-0 px-1.5 py-0.5 bg-sky-500/20 text-sky-400 text-[9px] font-bold uppercase tracking-wider leading-none pointer-events-none">
+                      Mail
+                    </span>
                     <Avatar src={peerProfile?.picture} pubkey={peerPk} name={peerName} size="md" disableHoverPreview />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-baseline justify-between gap-2">
                         <span className="text-sm font-semibold text-fw-text truncate">{peerName}</span>
-                        <div className="flex items-center gap-1 shrink-0">
-                          <span className="px-1 py-0.5 bg-sky-500/15 text-sky-400 text-[9px] font-bold uppercase">
-                            Mail
-                          </span>
-                          <span className="text-[10px] text-fw-muted">
-                            {formatRelativeTime(mail.createdAt, { underMinuteLabel: 'now' })}
-                          </span>
-                        </div>
+                        <span className="text-[10px] text-fw-muted shrink-0">
+                          {formatRelativeTime(mail.createdAt, { underMinuteLabel: 'now' })}
+                        </span>
                       </div>
                       <p className="text-xs text-fw-muted truncate mt-0.5">{mail.subject}</p>
                     </div>
@@ -3860,12 +3852,15 @@ export function MessagesPage() {
                         navigate('/chat')
                         setActiveCordnGid(room.gid)
                       }}
-                      className={`w-full px-3.5 py-3 flex items-center gap-2.5 text-left transition cursor-pointer ${
+                      className={`relative w-full px-3.5 pt-4 pb-3 flex items-center gap-2.5 text-left transition cursor-pointer ${
                         activeCordnGid === room.gid
                           ? 'bg-violet-500/15 border-l-2 border-l-violet-400'
                           : 'hover:bg-fw-surface-2/60'
                       }`}
                     >
+                      <span className="absolute top-0 right-0 px-1.5 py-0.5 bg-violet-500/20 text-violet-300 text-[9px] font-bold uppercase tracking-wider leading-none pointer-events-none">
+                        Cordn
+                      </span>
                       <div className="w-10 h-10 bg-violet-500/15 flex items-center justify-center shrink-0 text-violet-300 font-bold text-xs">
                         MLS
                       </div>
@@ -3874,14 +3869,9 @@ export function MessagesPage() {
                           <span className="text-sm font-semibold text-fw-text truncate">
                             {room.name}
                           </span>
-                          <div className="flex items-center gap-1 shrink-0">
-                            <span className="px-1 py-0.5 bg-violet-500/20 text-violet-300 text-[9px] font-bold uppercase">
-                              Cordn
-                            </span>
-                            <span className="text-[10px] text-fw-muted">
-                              {formatRelativeTime(room.lastMessageAt, { underMinuteLabel: 'now' })}
-                            </span>
-                          </div>
+                          <span className="text-[10px] text-fw-muted shrink-0">
+                            {formatRelativeTime(room.lastMessageAt, { underMinuteLabel: 'now' })}
+                          </span>
                         </div>
                         <p className="text-xs text-fw-muted truncate mt-0.5">
                           {room.lastMessagePreview}
@@ -3916,8 +3906,11 @@ export function MessagesPage() {
                           setActiveTab('firemail')
                           setActiveGroupKey(null)
                         }}
-                        className="w-full px-3.5 py-3 flex items-center gap-2.5 text-left hover:bg-fw-surface-2/60 transition cursor-pointer"
+                        className="relative w-full px-3.5 pt-4 pb-3 flex items-center gap-2.5 text-left hover:bg-fw-surface-2/60 transition cursor-pointer"
                       >
+                        <span className="absolute top-0 right-0 px-1.5 py-0.5 bg-sky-500/20 text-sky-400 text-[9px] font-bold uppercase tracking-wider leading-none pointer-events-none">
+                          Mail
+                        </span>
                         <Avatar
                           src={peerProfile?.picture}
                           pubkey={peerPk}
@@ -3930,14 +3923,9 @@ export function MessagesPage() {
                             <span className="text-sm font-semibold text-fw-text truncate">
                               {peerName}
                             </span>
-                            <div className="flex items-center gap-1 shrink-0">
-                              <span className="px-1 py-0.5 bg-sky-500/15 text-sky-400 text-[9px] font-bold uppercase">
-                                Mail
-                              </span>
-                              <span className="text-[10px] text-fw-muted">
-                                {formatRelativeTime(mail.createdAt, { underMinuteLabel: 'now' })}
-                              </span>
-                            </div>
+                            <span className="text-[10px] text-fw-muted shrink-0">
+                              {formatRelativeTime(mail.createdAt, { underMinuteLabel: 'now' })}
+                            </span>
                           </div>
                           <p className="text-xs text-fw-muted truncate mt-0.5">{mail.subject}</p>
                         </div>
@@ -4025,19 +4013,33 @@ export function MessagesPage() {
                       ],
                     })
                   }}
-                  className={`group/conv flex items-stretch transition ${
+                  className={`relative group/conv flex items-stretch transition ${
                     isSelected
                       ? 'bg-fw-primary/12 border-l-2 border-l-fw-primary'
                       : 'hover:bg-fw-surface-2/60'
                   }`}
                 >
+                  {(() => {
+                    const mList = marmotMessagesByPeer[conv.peerPubkey.toLowerCase()]
+                    const lastMarmot = mList?.[mList.length - 1]
+                    const isMarmotLatest = Boolean(lastMarmot && lastMarmot.createdAt >= conv.latestAt)
+                    return isMarmotLatest ? (
+                      <span className="absolute top-0 right-0 z-10 px-1.5 py-0.5 bg-emerald-500/20 text-emerald-300 text-[9px] font-bold uppercase tracking-wider leading-none pointer-events-none">
+                        Marmot
+                      </span>
+                    ) : (
+                      <span className="absolute top-0 right-0 z-10 px-1.5 py-0.5 bg-amber-500/20 text-amber-300 text-[9px] font-bold uppercase tracking-wider leading-none pointer-events-none">
+                        E2E
+                      </span>
+                    )
+                  })()}
                   <button
                     type="button"
                     onClick={() => {
                       setActiveGroupKey(null)
                       navigate(`/chat/${encodeURIComponent(conv.peerPubkey)}`)
                     }}
-                    className="flex-1 min-w-0 px-3.5 py-3 flex items-center gap-2.5 text-left cursor-pointer"
+                    className="flex-1 min-w-0 px-3.5 pt-4 pb-3 flex items-center gap-2.5 text-left cursor-pointer"
                   >
                     {isGroupConv && secondParticipant ? (
                       <div className="relative w-10 h-10 shrink-0">
@@ -4083,25 +4085,11 @@ export function MessagesPage() {
                           </span>
                         </div>
                         <div className="flex items-center gap-1 shrink-0">
-                          {(() => {
-                            const mList = marmotMessagesByPeer[conv.peerPubkey.toLowerCase()]
-                            const lastMarmot = mList?.[mList.length - 1]
-                            const isMarmotLatest = Boolean(lastMarmot && lastMarmot.createdAt >= conv.latestAt)
-                            return isMarmotLatest ? (
-                              <span className="px-1 py-0.5 bg-emerald-500/15 text-emerald-300 text-[9px] font-bold uppercase">
-                                Marmot
-                              </span>
-                            ) : (
-                              <span className="px-1 py-0.5 bg-amber-500/15 text-amber-300 text-[9px] font-bold uppercase">
-                                E2E
-                              </span>
-                            )
-                          })()}
                           {isPinned && <Pin className="w-3 h-3 text-fw-accent-text" />}
                           {isMuted && <BellOff className="w-3 h-3 text-fw-muted" />}
                           {unread > 0 && (
                             <span
-                              className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${
+                              className={`px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
                                 isMuted
                                   ? 'bg-fw-surface-3 text-fw-muted'
                                   : 'bg-fw-primary text-fw-on-primary'
@@ -4126,7 +4114,7 @@ export function MessagesPage() {
                     onClick={() => handleDeleteConversation(conv.peerPubkey, conv.latestAt, peerName)}
                     aria-label={`Remove conversation with ${peerName}`}
                     title="Remove from inbox"
-                    className="px-2.5 flex items-center justify-center text-fw-muted opacity-65 sm:opacity-0 sm:group-hover/conv:opacity-100 focus:opacity-100 hover:text-fw-error-text hover:bg-red-500/10 transition cursor-pointer shrink-0"
+                    className="px-2.5 pt-3 flex items-center justify-center text-fw-muted opacity-65 sm:opacity-0 sm:group-hover/conv:opacity-100 focus:opacity-100 hover:text-fw-error-text hover:bg-red-500/10 transition cursor-pointer shrink-0"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -4151,7 +4139,7 @@ export function MessagesPage() {
                         : 'No older messages found on your DM relays',
                     )
                 }}
-                className="w-full py-1.5 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 disabled:opacity-50 text-[11px] font-medium text-fw-text-secondary inline-flex items-center justify-center gap-1.5 cursor-pointer transition"
+                className="w-full py-1.5 bg-fw-surface-1 hover:bg-fw-surface-2 disabled:opacity-50 text-[11px] font-medium text-fw-text-secondary inline-flex items-center justify-center gap-1.5 cursor-pointer transition"
               >
                 {loadingOlderDms ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -4577,7 +4565,7 @@ export function MessagesPage() {
                 <button
                   type="button"
                   onClick={jumpToBottom}
-                  className="absolute bottom-3 right-5 z-20 px-3 py-1.5 rounded-full bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline text-xs font-semibold text-fw-text shadow-lg inline-flex items-center gap-1.5 cursor-pointer"
+                  className="absolute bottom-3 right-5 z-20 px-3 py-1.5 bg-fw-surface-2 hover:bg-fw-surface-3 text-xs font-semibold text-fw-text shadow-lg inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <ArrowDown className="w-3.5 h-3.5 text-fw-accent-text" />
                   <span>{unseenBelowCount > 0 ? `${unseenBelowCount} new` : 'Jump to latest'}</span>
@@ -5096,7 +5084,7 @@ export function MessagesPage() {
                   onToggleMute={() => toggleMuteThread(activePeer)}
                 />
                 <span
-                  className="hidden sm:inline-flex px-2 py-0.5 rounded-full bg-emerald-500/12 border border-emerald-500/30 text-[10px] font-medium text-fw-success-text items-center gap-1 shrink-0"
+                  className="hidden sm:inline-flex px-2 py-0.5 bg-emerald-500/12 text-[10px] font-medium text-fw-success-text items-center gap-1 shrink-0"
                   title="Messages are verified against the authenticated NIP-17 seal pubkey"
                 >
                   <ShieldCheck className="w-3 h-3" />
@@ -5188,34 +5176,34 @@ export function MessagesPage() {
                     : 'Message request from outside your follows & WoT.'}
                 </span>
                 <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => handleAcceptPeer(activePeer)}
-                    className="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-fw-success-text font-semibold inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <Check className="w-3.5 h-3.5" />
-                    Accept
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      mutePubkey(activePeer)
-                      navigate('/chat')
-                      useNostrStore.getState().setToast(`Muted ${activePeerName}`)
-                    }}
-                    className="px-2.5 py-1 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline-variant text-fw-text-secondary inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    <VolumeX className="w-3.5 h-3.5" />
-                    Mute
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void blockPubkey(activePeer, activePeerName)
-                      navigate('/chat')
-                    }}
-                    className="px-2.5 py-1 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/30 text-fw-error-text inline-flex items-center gap-1 cursor-pointer"
-                  >
+                    <button
+                      type="button"
+                      onClick={() => handleAcceptPeer(activePeer)}
+                      className="px-2.5 py-1 bg-emerald-500/15 hover:bg-emerald-500/25 text-fw-success-text font-semibold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      Accept
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        mutePubkey(activePeer)
+                        navigate('/chat')
+                        useNostrStore.getState().setToast(`Muted ${activePeerName}`)
+                      }}
+                      className="px-2.5 py-1 bg-fw-surface-2 hover:bg-fw-surface-3 text-fw-text-secondary inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <VolumeX className="w-3.5 h-3.5" />
+                      Mute
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void blockPubkey(activePeer, activePeerName)
+                        navigate('/chat')
+                      }}
+                      className="px-2.5 py-1 bg-red-500/10 hover:bg-red-500/20 text-fw-error-text inline-flex items-center gap-1 cursor-pointer"
+                    >
                     <Ban className="w-3.5 h-3.5" />
                     Block
                   </button>
@@ -5250,7 +5238,7 @@ export function MessagesPage() {
                                 : 'No older messages found on your DM relays',
                             )
                         }}
-                        className="px-3 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 disabled:opacity-50 text-[11px] font-medium text-fw-muted hover:text-fw-text inline-flex items-center gap-1.5 cursor-pointer transition"
+                        className="px-3 py-1 bg-fw-surface-1 hover:bg-fw-surface-2 disabled:opacity-50 text-[11px] font-medium text-fw-muted hover:text-fw-text inline-flex items-center gap-1.5 cursor-pointer transition"
                       >
                         {loadingOlderDms ? (
                           <Loader2 className="w-3 h-3 animate-spin" />
@@ -5439,7 +5427,7 @@ export function MessagesPage() {
                 <button
                   type="button"
                   onClick={jumpToBottom}
-                  className="absolute bottom-3 right-5 z-20 px-3 py-1.5 rounded-full bg-fw-surface-2 hover:bg-fw-surface-3 border border-fw-outline text-xs font-semibold text-fw-text shadow-lg inline-flex items-center gap-1.5 cursor-pointer"
+                  className="absolute bottom-3 right-5 z-20 px-3 py-1.5 bg-fw-surface-2 hover:bg-fw-surface-3 text-xs font-semibold text-fw-text shadow-lg inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <ArrowDown className="w-3.5 h-3.5 text-fw-accent-text" />
                   <span>{unseenBelowCount > 0 ? `${unseenBelowCount} new` : 'Jump to latest'}</span>

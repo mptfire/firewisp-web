@@ -90,18 +90,18 @@ export function FiremailPanel({
         <div className="flex items-center gap-2">
           <FiremailLogo size={18} />
           <span className="text-xs font-bold text-fw-text">Firemail</span>
-          <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${PROTOCOL_META.firemail.badgeClass}`}>
+          <span className={`px-1.5 py-0.5 text-[10px] font-semibold ${PROTOCOL_META.firemail.badgeClass}`}>
             {PROTOCOL_META.firemail.fullLabel}
           </span>
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1">
           <button
             type="button"
             onClick={() => {
               setFolder('inbox')
               setSelectedId(null)
             }}
-            className={`px-2.5 py-1 rounded-lg text-xs font-medium inline-flex items-center gap-1 cursor-pointer ${
+            className={`px-2.5 py-1 text-xs font-medium inline-flex items-center gap-1 cursor-pointer ${
               folder === 'inbox' ? 'bg-sky-500/15 text-sky-400' : 'bg-fw-surface-2 text-fw-muted hover:text-fw-text'
             }`}
           >
@@ -113,7 +113,7 @@ export function FiremailPanel({
               setFolder('sent')
               setSelectedId(null)
             }}
-            className={`px-2.5 py-1 rounded-lg text-xs font-medium inline-flex items-center gap-1 cursor-pointer ${
+            className={`px-2.5 py-1 text-xs font-medium inline-flex items-center gap-1 cursor-pointer ${
               folder === 'sent' ? 'bg-sky-500/15 text-sky-400' : 'bg-fw-surface-2 text-fw-muted hover:text-fw-text'
             }`}
           >
@@ -122,7 +122,7 @@ export function FiremailPanel({
           <button
             type="button"
             onClick={() => onCompose()}
-            className="px-3 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-black text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition"
+            className="px-3 py-1 bg-sky-500 hover:bg-sky-400 text-black text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition"
           >
             <Plus className="w-3.5 h-3.5" /> Compose
           </button>
@@ -168,11 +168,11 @@ export function FiremailPanel({
                 setSelectedId(null)
                 setDecryptError(null)
               }}
-              className="px-2.5 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 text-xs font-medium text-fw-text inline-flex items-center gap-1 cursor-pointer"
+              className="px-2.5 py-1 bg-fw-surface-1 hover:bg-fw-surface-2 text-xs font-medium text-fw-text inline-flex items-center gap-1 cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5" /> Back to {folder}
             </button>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1">
               <button
                 type="button"
                 onClick={() =>
@@ -184,7 +184,7 @@ export function FiremailPanel({
                     inReplyTo: `<${selected.emailId}@firemail.nostr>`,
                   })
                 }
-                className="px-2.5 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 text-xs font-medium text-fw-text inline-flex items-center gap-1 cursor-pointer"
+                className="px-2.5 py-1 bg-fw-surface-1 hover:bg-fw-surface-2 text-xs font-medium text-fw-text inline-flex items-center gap-1 cursor-pointer"
               >
                 <Reply className="w-3.5 h-3.5" /> Reply
               </button>
@@ -196,14 +196,14 @@ export function FiremailPanel({
                     bodyText: `\n\n--- Forwarded Firemail ---\nFrom: ${selected.from}\nSubject: ${selected.subject}\n\n${selected.bodyText}`,
                   })
                 }
-                className="px-2.5 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 text-xs font-medium text-fw-text inline-flex items-center gap-1 cursor-pointer"
+                className="px-2.5 py-1 bg-fw-surface-1 hover:bg-fw-surface-2 text-xs font-medium text-fw-text inline-flex items-center gap-1 cursor-pointer"
               >
                 <Forward className="w-3.5 h-3.5" /> Forward
               </button>
             </div>
           </div>
 
-          <div className="rounded-2xl bg-fw-surface-1 p-4 space-y-3">
+          <div className="bg-fw-surface-1 p-4 space-y-3">
             <h2 className="text-base font-bold text-fw-text">{selected.subject}</h2>
             <div className="flex items-center justify-between gap-2 text-xs text-fw-muted flex-wrap">
               <div className="space-y-0.5">
@@ -223,7 +223,7 @@ export function FiremailPanel({
             </div>
 
             {selected.requiresBlossomDecrypt && selected.blossomRef ? (
-              <div className="rounded-xl bg-fw-surface-2 p-4 text-center space-y-2">
+              <div className="bg-fw-surface-2 p-4 text-center space-y-2">
                 <Lock className="w-5 h-5 text-sky-400 mx-auto" />
                 <p className="text-xs text-fw-text-secondary">
                   This large Firemail / attachment payload is AES-256-GCM encrypted on Blossom.
@@ -233,7 +233,7 @@ export function FiremailPanel({
                   type="button"
                   disabled={decryptingId === selected.id}
                   onClick={() => void handleDecryptBlossomMail(selected)}
-                  className="px-4 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-black text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  className="px-4 py-1.5 bg-sky-500 hover:bg-sky-400 text-black text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
                   {decryptingId === selected.id ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -262,7 +262,7 @@ export function FiremailPanel({
                       type="button"
                       disabled={!att.base64Data}
                       onClick={() => triggerAttachmentDownload(att)}
-                      className="px-3 py-1.5 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 text-xs text-fw-text inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      className="px-3 py-1.5 bg-fw-surface-2 hover:bg-fw-surface-3 text-xs text-fw-text inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                     >
                       <Paperclip className="w-3.5 h-3.5 text-sky-400" />
                       <span>{att.filename}</span>
@@ -291,7 +291,7 @@ export function FiremailPanel({
           <button
             type="button"
             onClick={() => onCompose()}
-            className="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-black text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition"
+            className="px-4 py-2 bg-sky-500 hover:bg-sky-400 text-black text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition"
           >
             <Plus className="w-3.5 h-3.5" /> Compose Firemail
           </button>

@@ -530,7 +530,7 @@ export function ForumsPanel() {
                 setActiveUrl(f.url)
                 setSelectedBoard('all')
               }}
-              className={`px-2.5 py-1 rounded-lg text-xs font-medium transition cursor-pointer ${
+              className={`px-2.5 py-1 text-xs font-medium transition cursor-pointer ${
                 activeUrl === f.url
                   ? 'bg-fw-primary/15 text-fw-accent-text'
                   : 'bg-fw-surface-2 text-fw-muted hover:text-fw-text'
@@ -542,7 +542,7 @@ export function ForumsPanel() {
           <button
             type="button"
             onClick={() => setShowAddForm((v) => !v)}
-            className="px-2 py-1 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 text-xs text-fw-muted hover:text-fw-text inline-flex items-center gap-1 cursor-pointer"
+            className="px-2 py-1 bg-fw-surface-2 hover:bg-fw-surface-3 text-xs text-fw-muted hover:text-fw-text inline-flex items-center gap-1 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" /> Add
           </button>
@@ -569,7 +569,7 @@ export function ForumsPanel() {
               href={activeForum?.webUrl || nip11Meta?.paymentsUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="px-2.5 py-1 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 text-[11px] font-medium text-fw-text-secondary hover:text-fw-text inline-flex items-center gap-1"
+              className="px-2.5 py-1 bg-fw-surface-2 hover:bg-fw-surface-3 text-[11px] font-medium text-fw-text-secondary hover:text-fw-text inline-flex items-center gap-1"
             >
               Open full forum <ExternalLink className="w-3 h-3" />
             </a>
@@ -578,7 +578,7 @@ export function ForumsPanel() {
             type="button"
             disabled={loading}
             onClick={() => void loadForumTopics(activeUrl)}
-            className="p-1.5 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 text-fw-muted hover:text-fw-text cursor-pointer"
+            className="p-1.5 bg-fw-surface-2 hover:bg-fw-surface-3 text-fw-muted hover:text-fw-text cursor-pointer"
             title="Refresh forum"
           >
             {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
@@ -587,7 +587,7 @@ export function ForumsPanel() {
             <button
               type="button"
               onClick={() => setCreatingTopic((v) => !v)}
-              className="px-2.5 py-1 rounded-lg bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+              className="px-2.5 py-1 bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" /> New Topic
             </button>
@@ -605,11 +605,11 @@ export function ForumsPanel() {
             value={addInput}
             onChange={(e) => setAddInput(e.target.value)}
             placeholder="wss://talk.example.com (NIP-7D / NIP-42 forum relay)"
-            className="flex-1 px-3 py-1.5 rounded-xl bg-fw-surface-0 text-xs font-mono text-fw-text placeholder:text-fw-muted focus:outline-none"
+            className="flex-1 px-3 py-1.5 bg-fw-surface-0 text-xs font-mono text-fw-text placeholder:text-fw-muted focus:outline-none"
           />
           <button
             type="submit"
-            className="px-3 py-1.5 rounded-xl bg-fw-primary text-fw-on-primary text-xs font-semibold cursor-pointer"
+            className="px-3 py-1.5 bg-fw-primary text-fw-on-primary text-xs font-semibold cursor-pointer"
           >
             Join Relay
           </button>
@@ -634,7 +634,7 @@ export function ForumsPanel() {
               value={newTitle}
               onChange={(e) => setNewTitle(e.target.value)}
               placeholder="Topic title"
-              className="flex-1 min-w-[200px] px-3 py-1.5 rounded-xl bg-fw-surface-0 text-xs text-fw-text placeholder:text-fw-muted focus:outline-none"
+              className="flex-1 min-w-[200px] px-3 py-1.5 bg-fw-surface-0 text-xs text-fw-text placeholder:text-fw-muted focus:outline-none"
               required
             />
             <input
@@ -642,7 +642,7 @@ export function ForumsPanel() {
               value={newBoard}
               onChange={(e) => setNewBoard(e.target.value)}
               placeholder="Board slug (e.g. general-discussion)"
-              className="w-48 px-3 py-1.5 rounded-xl bg-fw-surface-0 text-xs font-mono text-fw-text placeholder:text-fw-muted focus:outline-none"
+              className="w-48 px-3 py-1.5 bg-fw-surface-0 text-xs font-mono text-fw-text placeholder:text-fw-muted focus:outline-none"
             />
           </div>
           <textarea
@@ -650,21 +650,21 @@ export function ForumsPanel() {
             value={newBody}
             onChange={(e) => setNewBody(e.target.value)}
             placeholder="Write topic body (NIP-7D kind:11, NIP-70 protected automatically)…"
-            className="w-full px-3 py-2 rounded-xl bg-fw-surface-0 text-xs text-fw-text placeholder:text-fw-muted focus:outline-none resize-none"
+            className="w-full px-3 py-2 bg-fw-surface-0 text-xs text-fw-text placeholder:text-fw-muted focus:outline-none resize-none"
             required
           />
           <div className="flex justify-end gap-2">
             <button
               type="button"
               onClick={() => setCreatingTopic(false)}
-              className="px-3 py-1.5 rounded-lg bg-fw-surface-2 text-xs text-fw-muted hover:text-fw-text cursor-pointer"
+              className="px-3 py-1.5 bg-fw-surface-2 text-xs text-fw-muted hover:text-fw-text cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={busyAction}
-              className="px-4 py-1.5 rounded-lg bg-fw-primary text-fw-on-primary text-xs font-semibold cursor-pointer disabled:opacity-50"
+              className="px-4 py-1.5 bg-fw-primary text-fw-on-primary text-xs font-semibold cursor-pointer disabled:opacity-50"
             >
               {busyAction ? 'Publishing…' : 'Publish Topic'}
             </button>
@@ -673,7 +673,7 @@ export function ForumsPanel() {
       )}
 
       {error && (
-        <div className="mx-4 mt-2 rounded-xl bg-red-500/15 px-3 py-2 text-xs text-fw-error-text">
+        <div className="mx-4 mt-2 bg-red-500/15 px-3 py-2 text-xs text-fw-error-text">
           {error}
         </div>
       )}
@@ -684,7 +684,7 @@ export function ForumsPanel() {
             <button
               type="button"
               onClick={() => setSelectedTopic(null)}
-              className="px-2.5 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 text-xs font-medium text-fw-text inline-flex items-center gap-1 cursor-pointer"
+              className="px-2.5 py-1 bg-fw-surface-1 hover:bg-fw-surface-2 text-xs font-medium text-fw-text inline-flex items-center gap-1 cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5" /> Back to topics
             </button>
@@ -695,7 +695,7 @@ export function ForumsPanel() {
 
           <div className="flex-1 overflow-y-auto p-4 space-y-4">
             {/* Topic OP */}
-            <article className="rounded-2xl bg-fw-surface-1 p-4 space-y-2.5">
+            <article className="bg-fw-surface-1 p-4 space-y-2.5">
               <h2 className="text-base font-bold text-fw-text">
                 {getTag(selectedTopic, 'title') || 'Untitled Topic'}
               </h2>
@@ -746,7 +746,7 @@ export function ForumsPanel() {
                 const rp = profiles[rep.pubkey]
                 const rName = rp?.display_name || rp?.name || `${rep.pubkey.slice(0, 10)}…`
                 return (
-                  <div key={rep.id} className="rounded-xl bg-fw-surface-1/60 px-3.5 py-2.5 space-y-1">
+                  <div key={rep.id} className="bg-fw-surface-1/60 px-3.5 py-2.5 space-y-1">
                     <div className="flex items-center justify-between gap-2 text-[11px] text-fw-muted">
                       <div className="flex items-center gap-1.5">
                         <Avatar src={rp?.picture} pubkey={rep.pubkey} name={rName} size="xs" />
@@ -791,12 +791,12 @@ export function ForumsPanel() {
                 value={replyText}
                 onChange={(e) => setReplyText(e.target.value)}
                 placeholder="Write a NIP-22 reply…"
-                className="flex-1 px-3 py-2 rounded-xl bg-fw-surface-0 text-xs text-fw-text placeholder:text-fw-muted focus:outline-none"
+                className="flex-1 px-3 py-2 bg-fw-surface-0 text-xs text-fw-text placeholder:text-fw-muted focus:outline-none"
               />
               <button
                 type="submit"
                 disabled={busyAction || !replyText.trim()}
-                className="px-3.5 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-xs font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                className="px-3.5 py-2 bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-xs font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
               >
                 <Send className="w-3.5 h-3.5" /> Reply
               </button>
@@ -805,13 +805,13 @@ export function ForumsPanel() {
         </div>
       ) : (
         <div className="flex-1 overflow-y-auto">
-          {/* Board filter pills (borderless) */}
+          {/* Board filter tabs (square, borderless) */}
           {boards.length > 0 && (
-            <div className="px-4 py-2 border-b border-fw-outline-variant/60 flex items-center gap-1.5 flex-wrap">
+            <div className="px-4 py-2 border-b border-fw-outline-variant/60 flex items-center gap-1 flex-wrap">
               <button
                 type="button"
                 onClick={() => setSelectedBoard('all')}
-                className={`px-2 py-1 rounded-lg text-[11px] font-medium cursor-pointer ${
+                className={`px-2 py-1 text-[11px] font-medium cursor-pointer ${
                   selectedBoard === 'all'
                     ? 'bg-fw-primary/15 text-fw-accent-text'
                     : 'bg-fw-surface-1 text-fw-muted hover:text-fw-text'
@@ -824,7 +824,7 @@ export function ForumsPanel() {
                   key={slug}
                   type="button"
                   onClick={() => setSelectedBoard(slug)}
-                  className={`px-2 py-1 rounded-lg text-[11px] font-medium cursor-pointer ${
+                  className={`px-2 py-1 text-[11px] font-medium cursor-pointer ${
                     selectedBoard === slug
                       ? 'bg-fw-primary/15 text-fw-accent-text'
                       : 'bg-fw-surface-1 text-fw-muted hover:text-fw-text'
@@ -913,7 +913,7 @@ export function ForumsPanel() {
                       </div>
                       <div className="flex items-center gap-2 mt-0.5 text-[11px] text-fw-muted">
                         <span>{name}</span>
-                        <span className="px-1.5 py-0.5 rounded bg-fw-surface-2 text-[10px] font-mono">
+                        <span className="px-1.5 py-0.5 bg-fw-surface-2 text-[10px] font-mono">
                           #{board}
                         </span>
                       </div>
