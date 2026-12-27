@@ -41,6 +41,7 @@ import {
   relayUrlChipClass,
   useRelayHealthVersion,
 } from '../components/settings/RelayHealthBadge'
+import { ReplaceableListAlertBanner } from '../components/ReplaceableListAlertBanner'
 import { SettingsSection, type SettingsGroupAccent } from '../components/settings/SettingsSection'
 import { WalletSection } from '../components/settings/WalletSection'
 import { WotSocialGraphPanel } from '../components/settings/WotSocialGraphPanel'
@@ -728,6 +729,8 @@ export function SettingsPage() {
           </Link>
         )}
       </div>
+
+      <ReplaceableListAlertBanner />
 
       {/* Group filter pills */}
       <div

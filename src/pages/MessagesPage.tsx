@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import * as nip19 from 'nostr-tools/nip19'
 import {
   AlertTriangle,
@@ -14,13 +14,17 @@ import {
   ChevronUp,
   Cloud,
   Compass,
+  Copy,
   CornerUpLeft,
   FileText,
   Film,
+  Flame,
   Heart,
   ImagePlus,
+  Landmark,
   Loader2,
   Lock,
+  Mail,
   Maximize2,
   MessageSquare,
   MessageSquarePlus,
@@ -36,6 +40,7 @@ import {
   RefreshCw,
   Search,
   Send,
+  Settings,
   Shield,
   ShieldCheck,
   Smile,
@@ -123,8 +128,17 @@ import { EncryptedChatFileCard } from '../components/chat/EncryptedChatFileCard'
 import { EmotePicker } from '../components/emotes/EmotePicker'
 import { EmoteText } from '../components/emotes/EmoteText'
 import { MediaLightbox } from '../components/MediaLightbox'
+import { ChatContextMenu, type ContextMenuState } from '../components/chat/ChatContextMenu'
+import { ChatSettingsModal } from '../components/chat/ChatSettingsModal'
+import {
+  FiremailComposeWindow,
+  type FiremailComposeSeed,
+} from '../components/chat/FiremailComposeWindow'
+import { FiremailPanel } from '../components/chat/FiremailPanel'
+import { ForumsPanel } from '../components/chat/ForumsPanel'
+import { PROTOCOL_META, STARTER_ROOMS, type TransportProtocol } from '../messaging/api/transport'
 
-type ChatTab = DmTrustBucket | 'groups'
+type ChatTab = DmTrustBucket | 'groups' | 'firemail' | 'forums'
 
 function formatPeerLabel(pubkey: string, profile?: NostrProfile): string {
   if (profile?.display_name?.trim()) return profile.display_name.trim()
@@ -738,6 +752,7 @@ function ChatComposer({
 function DmBubble({
   dm,
   isMine,
+  chatLayout = 'stream',
   groupedWithPrev,
   showSenderHeader = false,
   senderLabel,
@@ -753,9 +768,11 @@ function DmBubble({
   onReact,
   onOpenFullReactPicker,
   onJumpToMessage,
+  onContextMenu,
 }: {
   dm: DecryptedDm
   isMine: boolean
+  chatLayout?: 'stream' | 'bubbles'
   groupedWithPrev: boolean
   showSenderHeader?: boolean
   senderLabel?: string
@@ -771,13 +788,106 @@ function DmBubble({
   onReact: (emoji: string, emojiUrl?: string) => void
   onOpenFullReactPicker: (anchorEl: HTMLButtonElement) => void
   onJumpToMessage: (messageId: string) => void
+  onContextMenu?: (e: React.MouseEvent) => void
 }) {
   const profiles = useNostrStore((s) => s.profiles)
   const effectiveLabel = senderLabel || formatPeerLabel(dm.senderPubkey, senderProfile)
 
+  if (chatLayout === 'stream') {
+    return (
+      <div
+        id={`msg-${dm.id}`}
+        onContextMenu={onContextMenu}
+        className={`group/msg flex items-start gap-2.5 px-2 py-1 rounded-xl hover:bg-fw-surface-1/70 transition ${
+          highlighted ? 'ring-2 ring-fw-primary bg-fw-primary/10' : ''
+        }`}
+      >
+        <div className="w-7 shrink-0 pt-0.5">
+          {!groupedWithPrev ? (
+            <Link to={`/p/${dm.senderPubkey}`} aria-label={`View ${effectiveLabel} profile`}>
+              <Avatar
+                src={senderProfile?.picture}
+                pubkey={dm.senderPubkey}
+                name={effectiveLabel}
+                size="xs"
+                disableHoverPreview
+              />
+            </Link>
+          ) : (
+            <span className="text-[9px] text-fw-muted/0 group-hover/msg:text-fw-muted tabular-nums block text-right pr-0.5 pt-1">
+              {formatChatTime(dm.createdAt)}
+            </span>
+          )}
+        </div>
+        <div className="min-w-0 flex-1 space-y-1">
+          {!groupedWithPrev && (
+            <div className="flex items-baseline gap-2">
+              <span className={`text-xs font-semibold ${isMine ? 'text-fw-accent-text' : 'text-fw-text'}`}>
+                {effectiveLabel}
+              </span>
+              <span
+                className="text-[10px] text-fw-muted tabular-nums"
+                title={new Date(dm.createdAt * 1000).toLocaleString()}
+              >
+                {formatChatTime(dm.createdAt)}
+              </span>
+            </div>
+          )}
+          {replyParent && (
+            <ReplyQuoteBanner
+              replyToId={replyParent.id}
+              authorLabel={replyParent.authorLabel}
+              content={replyParent.content}
+              isMine={false}
+              onJumpToMessage={onJumpToMessage}
+            />
+          )}
+          <div className="text-sm text-fw-text">
+            {dm.kind === KIND_DM_FILE && dm.encryptedFile ? (
+              <EncryptedChatFileCard
+                file={dm.encryptedFile}
+                autoLoadMedia={dmAutoLoadMedia}
+                revealedMediaUrls={revealedMediaUrls}
+                onRevealMedia={onRevealMedia}
+                onOpenLightbox={onOpenLightbox}
+              />
+            ) : (
+              <ChatMessageContent
+                content={dm.content}
+                tags={dm.tags}
+                profiles={profiles}
+                autoLoadMedia={dmAutoLoadMedia}
+                allowRelayHints={false}
+                revealedMediaUrls={revealedMediaUrls}
+                onRevealMedia={onRevealMedia}
+                onOpenLightbox={onOpenLightbox}
+                mediaGateLabel="external"
+              />
+            )}
+          </div>
+          {reactions.length > 0 && (
+            <MessageReactionPills
+              reactions={reactions}
+              alignRight={false}
+              onReact={(emoji, emojiUrl) => onReact(emoji, emojiUrl)}
+            />
+          )}
+        </div>
+        <MessageActionBar
+          content={dm.kind === KIND_DM_FILE && dm.encryptedFile ? dm.encryptedFile.fileName || dm.content : dm.content}
+          alignRight={false}
+          onReply={onReply}
+          onQuickReact={(emoji) => onReact(emoji)}
+          onOpenFullReactPicker={onOpenFullReactPicker}
+        />
+      </div>
+    )
+  }
+
   return (
     <div
       id={`msg-${dm.id}`}
+      onContextMenu={onContextMenu}
       className={`group/msg flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
     >
       <div
@@ -1013,6 +1123,11 @@ export function MessagesPage() {
   const publishDmRelayList = useNostrStore((s) => s.publishDmRelayList)
   const blockPubkey = useNostrStore((s) => s.blockPubkey)
   const fetchProfiles = useNostrStore((s) => s.fetchProfiles)
+  const firemails = useNostrStore((s) => s.firemails)
+  const loadOlderDms = useNostrStore((s) => s.loadOlderDms)
+  const loadingOlderDms = useNostrStore((s) => s.loadingOlderDms)
+  const clearLocalMessagingState = useNostrStore((s) => s.clearLocalMessagingState)
+  const [searchParams, setSearchParams] = useSearchParams()
 
   const lists = useListsStore((s) => s.lists)
   const wotEntries = useWotStore((s) => s.entries)
@@ -1061,6 +1176,39 @@ export function MessagesPage() {
   const [activeTab, setActiveTab] = useState<ChatTab>('inbox')
   const [lastDmTab, setLastDmTab] = useState<DmTrustBucket>('inbox')
   const isGroupsSection = activeTab === 'groups'
+  const isFiremailSection = activeTab === 'firemail'
+  const isForumsSection = activeTab === 'forums'
+  const isSpecialRightSection = isFiremailSection || isForumsSection
+  const [chatLayout, setChatLayout] = useState<'stream' | 'bubbles'>(() => {
+    if (typeof localStorage === 'undefined') return 'stream'
+    return localStorage.getItem('firewisp_chat_layout_v1') === 'bubbles' ? 'bubbles' : 'stream'
+  })
+  const [experimentalProtocols, setExperimentalProtocols] = useState<boolean>(() => {
+    if (typeof localStorage === 'undefined') return true
+    return localStorage.getItem('firewisp_chat_experimental_v1') !== '0'
+  })
+  const [chatSettingsOpen, setChatSettingsOpen] = useState(false)
+  const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null)
+  const [firemailCompose, setFiremailCompose] = useState<{
+    open: boolean
+    seed?: FiremailComposeSeed | null
+  }>({ open: false, seed: null })
+  const [newProtocol, setNewProtocol] = useState<TransportProtocol>('nip17')
+  const [cordnInviteInput, setCordnInviteInput] = useState('')
+  const [cordnDisclosureAccepted, setCordnDisclosureAccepted] = useState(false)
+
+  useEffect(() => {
+    if (searchParams.get('compose') !== 'firemail') return
+    const to = searchParams.get('to') || undefined
+    const subject = searchParams.get('subject') || undefined
+    setActiveTab('firemail')
+    setFiremailCompose({ open: true, seed: { toPubkey: to, subject } })
+    const next = new URLSearchParams(searchParams)
+    next.delete('compose')
+    next.delete('to')
+    next.delete('subject')
+    setSearchParams(next, { replace: true })
+  }, [searchParams, setSearchParams])
   const [activeGroupKey, setActiveGroupKey] = useState<string | null>(null)
   const [listFilterQuery, setListFilterQuery] = useState('')
   const [newChatOpen, setNewChatOpen] = useState(false)
@@ -1578,7 +1726,7 @@ export function MessagesPage() {
   }, [newChatOpen, peerQuery, follows, profiles, mutedSet, followSet, directParsedPeer])
 
   const filteredConvs = useMemo(() => {
-    if (activeTab === 'groups') return []
+    if (activeTab === 'groups' || activeTab === 'firemail' || activeTab === 'forums') return []
     const list = bucketed.byBucket[activeTab]
     const needle = listFilterQuery.trim().toLowerCase()
     const matched = !needle
@@ -1754,7 +1902,7 @@ export function MessagesPage() {
     )
   }
 
-  if (!signer?.canEncrypt && activeTab !== 'groups') {
+  if (!signer?.canEncrypt && activeTab !== 'groups' && activeTab !== 'forums') {
     return (
       <div className="p-10 text-center space-y-3">
         <Lock className="w-8 h-8 mx-auto text-fw-warning-text" />
@@ -1784,7 +1932,7 @@ export function MessagesPage() {
       ? formatGroupDmTitle(activeRoomParticipants, profiles, activeGroupDmSubject)
       : formatPeerLabel(activePeer, activeProfile)
     : ''
-  const isThreadSelected = Boolean(activePeer || activeGroup || discoverGroupsOpen)
+  const isThreadSelected = Boolean(activePeer || activeGroup || discoverGroupsOpen || isSpecialRightSection)
   const scopedReplyTarget =
     replyTarget && currentThreadKey && replyTarget.threadKey === currentThreadKey
       ? replyTarget
@@ -2439,36 +2587,73 @@ export function MessagesPage() {
             </div>
           </div>
 
-          {/* Primary section switch: Chats | Groups */}
-          <div className="px-2.5 pb-2 grid grid-cols-2 gap-1 text-xs">
+          {/* Primary section switch: DMs | Mail | Forums | Groups (borderless) */}
+          <div className="px-2.5 pb-2 grid grid-cols-4 gap-1 text-[11px]">
             <button
               type="button"
-              aria-pressed={!isGroupsSection}
+              aria-pressed={!isGroupsSection && !isFiremailSection && !isForumsSection}
               onClick={() => {
                 setActiveTab(lastDmTab)
                 setJoinGroupOpen(false)
                 setDiscoverGroupsOpen(false)
                 setActiveGroupKey(null)
               }}
-              className={`py-1.5 px-2 rounded-lg font-semibold inline-flex items-center justify-center gap-1.5 border transition cursor-pointer ${
-                !isGroupsSection
-                  ? 'bg-fw-primary text-fw-on-primary border-fw-primary'
-                  : 'bg-fw-surface-1 text-fw-muted hover:text-fw-text border-fw-outline-variant'
+              className={`py-1.5 px-1.5 rounded-lg font-semibold inline-flex items-center justify-center gap-1 transition cursor-pointer ${
+                !isGroupsSection && !isFiremailSection && !isForumsSection
+                  ? 'bg-fw-primary text-fw-on-primary'
+                  : 'bg-fw-surface-1 text-fw-muted hover:text-fw-text hover:bg-fw-surface-2'
               }`}
             >
-              <MessageSquare className="w-3.5 h-3.5" />
-              <span>Chats</span>
+              <MessageSquare className="w-3.5 h-3.5 shrink-0" />
+              <span>DMs</span>
               {totalUnreadCount > 0 && (
-                <span
-                  className={`px-1.5 rounded-full text-[10px] tabular-nums ${
-                    !isGroupsSection
-                      ? 'bg-black/20 text-fw-on-primary'
-                      : 'bg-fw-surface-3 text-fw-text-secondary'
-                  }`}
-                >
+                <span className="px-1 rounded-full text-[9px] tabular-nums bg-black/20">
                   {totalUnreadCount > 99 ? '99+' : totalUnreadCount}
                 </span>
               )}
+            </button>
+            <button
+              type="button"
+              aria-pressed={isFiremailSection}
+              onClick={() => {
+                setActiveTab('firemail')
+                setNewChatOpen(false)
+                setJoinGroupOpen(false)
+                setDiscoverGroupsOpen(false)
+                setActiveGroupKey(null)
+              }}
+              className={`py-1.5 px-1.5 rounded-lg font-semibold inline-flex items-center justify-center gap-1 transition cursor-pointer ${
+                isFiremailSection
+                  ? 'bg-sky-500 text-black'
+                  : 'bg-fw-surface-1 text-fw-muted hover:text-fw-text hover:bg-fw-surface-2'
+              }`}
+            >
+              <Mail className="w-3.5 h-3.5 shrink-0" />
+              <span>Mail</span>
+              {firemails.length > 0 && (
+                <span className="px-1 rounded-full text-[9px] tabular-nums bg-black/20">
+                  {firemails.length > 99 ? '99+' : firemails.length}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              aria-pressed={isForumsSection}
+              onClick={() => {
+                setActiveTab('forums')
+                setNewChatOpen(false)
+                setJoinGroupOpen(false)
+                setDiscoverGroupsOpen(false)
+                setActiveGroupKey(null)
+              }}
+              className={`py-1.5 px-1.5 rounded-lg font-semibold inline-flex items-center justify-center gap-1 transition cursor-pointer ${
+                isForumsSection
+                  ? 'bg-orange-500 text-black'
+                  : 'bg-fw-surface-1 text-fw-muted hover:text-fw-text hover:bg-fw-surface-2'
+              }`}
+            >
+              <Landmark className="w-3.5 h-3.5 shrink-0" />
+              <span>Forums</span>
             </button>
             <button
               type="button"
@@ -2478,25 +2663,14 @@ export function MessagesPage() {
                 setNewChatOpen(false)
                 setContactsDrawerOpen(false)
               }}
-              className={`py-1.5 px-2 rounded-lg font-semibold inline-flex items-center justify-center gap-1.5 border transition cursor-pointer ${
+              className={`py-1.5 px-1.5 rounded-lg font-semibold inline-flex items-center justify-center gap-1 transition cursor-pointer ${
                 isGroupsSection
-                  ? 'bg-fw-primary text-fw-on-primary border-fw-primary'
-                  : 'bg-fw-surface-1 text-fw-muted hover:text-fw-text border-fw-outline-variant'
+                  ? 'bg-fw-primary text-fw-on-primary'
+                  : 'bg-fw-surface-1 text-fw-muted hover:text-fw-text hover:bg-fw-surface-2'
               }`}
             >
-              <Users className="w-3.5 h-3.5" />
+              <Users className="w-3.5 h-3.5 shrink-0" />
               <span>Groups</span>
-              {groups.length > 0 && (
-                <span
-                  className={`px-1.5 rounded-full text-[10px] tabular-nums ${
-                    isGroupsSection
-                      ? 'bg-black/20 text-fw-on-primary'
-                      : 'bg-fw-surface-3 text-fw-text-secondary'
-                  }`}
-                >
-                  {groups.length > 99 ? '99+' : groups.length}
-                </span>
-              )}
             </button>
           </div>
 
@@ -2539,18 +2713,28 @@ export function MessagesPage() {
                   />
                   <span>Refresh</span>
                 </button>
-                <Link
-                  to="/settings?section=relays"
-                  title="Manage DM inbox relays (kind: 10050)"
-                  aria-label="Manage DM inbox relays"
-                  className="px-2 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-[11px] font-medium text-fw-text-secondary hover:text-fw-text inline-flex items-center gap-1 transition"
+                <button
+                  type="button"
+                  onClick={() => setChatSettingsOpen(true)}
+                  title="Manage DM inbox relays (kind: 10050) & chat settings"
+                  aria-label="Manage DM inbox relays and chat settings"
+                  className="px-2 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 text-[11px] font-medium text-fw-text-secondary hover:text-fw-text inline-flex items-center gap-1 transition cursor-pointer"
                 >
                   <Radio className="w-3.5 h-3.5 text-fw-accent-text" />
                   <span>Manage DM</span>
                   {userDmRelays.length > 0 && (
                     <span className="tabular-nums opacity-80">({userDmRelays.length})</span>
                   )}
-                </Link>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setChatSettingsOpen(true)}
+                  title="Chat settings (layout, Firemail bridge, cache)"
+                  aria-label="Open chat settings"
+                  className="p-1.5 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 text-fw-muted hover:text-fw-text transition cursor-pointer"
+                >
+                  <Settings className="w-3.5 h-3.5" />
+                </button>
                 <button
                   type="button"
                   onClick={toggleContactsRail}
@@ -2607,7 +2791,7 @@ export function MessagesPage() {
         </div>
 
         {/* DM Trust Tabs (Chats section only): Inbox | WoT | Requests */}
-        {!isGroupsSection && (
+        {!isGroupsSection && !isSpecialRightSection && (
           <div
             role="tablist"
             aria-label="Chat categories"
@@ -2666,31 +2850,33 @@ export function MessagesPage() {
         )}
 
         {/* Search conversations / groups */}
-        <div className="px-2.5 py-2 border-b border-fw-outline-variant shrink-0">
-          <div className="relative">
-            <Search className="w-3.5 h-3.5 text-fw-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={listFilterQuery}
-              onChange={(e) => setListFilterQuery(e.target.value)}
-              placeholder={activeTab === 'groups' ? 'Search groups…' : 'Search conversations…'}
-              className="w-full pl-8 pr-7 py-1.5 rounded-lg bg-fw-surface-1 border border-fw-outline-variant focus:border-fw-primary text-xs text-fw-text focus:outline-none"
-            />
-            {listFilterQuery && (
-              <button
-                type="button"
-                onClick={() => setListFilterQuery('')}
-                aria-label="Clear search"
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-fw-muted hover:text-fw-text cursor-pointer"
-              >
-                <X className="w-3 h-3" />
-              </button>
-            )}
+        {!isSpecialRightSection && (
+          <div className="px-2.5 py-2 border-b border-fw-outline-variant shrink-0">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-fw-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={listFilterQuery}
+                onChange={(e) => setListFilterQuery(e.target.value)}
+                placeholder={activeTab === 'groups' ? 'Search groups…' : 'Search conversations…'}
+                className="w-full pl-8 pr-7 py-1.5 rounded-lg bg-fw-surface-1 border border-fw-outline-variant focus:border-fw-primary text-xs text-fw-text focus:outline-none"
+              />
+              {listFilterQuery && (
+                <button
+                  type="button"
+                  onClick={() => setListFilterQuery('')}
+                  aria-label="Clear search"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-fw-muted hover:text-fw-text cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
           </div>
-        </div>
+        )}
 
         {/* NIP-17 kind:10050 warning banner */}
-        {activeTab !== 'groups' && userDmRelays.length === 0 && (
+        {!isGroupsSection && !isSpecialRightSection && userDmRelays.length === 0 && (
           <div className="px-3 py-2 border-b border-fw-outline-variant bg-amber-500/10 text-[11px] text-fw-warning-text flex items-center justify-between gap-2 shrink-0">
             <span className="inline-flex items-center gap-1.5 min-w-0">
               <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
@@ -2723,7 +2909,100 @@ export function MessagesPage() {
 
         {newChatOpen && activeTab !== 'groups' && (
           <div className="border-b border-fw-outline-variant bg-fw-surface-1 p-2.5 space-y-2 shrink-0">
-            <div className="grid grid-cols-2 gap-1 p-0.5 rounded-lg bg-fw-surface-0 border border-fw-outline-variant text-[11px]">
+            {/* Protocol Picker: NIP-17 | Firemail | Marmot | CRDN */}
+            <div className="space-y-1">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-fw-muted">
+                Protocol
+              </div>
+              <div className="grid grid-cols-4 gap-1 text-[10px]">
+                {(['nip17', 'firemail', ...(experimentalProtocols ? (['marmot', 'cordn'] as const) : [])] as TransportProtocol[]).map(
+                  (proto) => {
+                    const meta = PROTOCOL_META[proto]
+                    const active = newProtocol === proto
+                    return (
+                      <button
+                        key={proto}
+                        type="button"
+                        onClick={() => {
+                          setNewProtocol(proto)
+                          if (proto === 'firemail') {
+                            setNewChatOpen(false)
+                            setFiremailCompose({ open: true, seed: null })
+                          }
+                        }}
+                        className={`py-1.5 px-1 rounded-lg font-semibold inline-flex items-center justify-center gap-1 transition cursor-pointer ${
+                          active
+                            ? meta.badgeClass
+                            : 'bg-fw-surface-0 text-fw-muted hover:text-fw-text'
+                        }`}
+                      >
+                        <span className={`w-1.5 h-1.5 rounded-full ${meta.dotClass}`} />
+                        <span>{meta.shortLabel}</span>
+                      </button>
+                    )
+                  },
+                )}
+              </div>
+            </div>
+
+            {(newProtocol === 'marmot' || newProtocol === 'cordn') ? (
+              <div className="rounded-xl bg-fw-surface-0 p-2.5 space-y-2 text-[11px]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className={`px-1.5 py-0.5 rounded font-semibold ${PROTOCOL_META[newProtocol].badgeClass}`}>
+                    {PROTOCOL_META[newProtocol].fullLabel}
+                  </span>
+                  <span className="text-[10px] text-fw-muted">Experimental</span>
+                </div>
+                <p className="text-fw-muted leading-relaxed">
+                  {newProtocol === 'cordn'
+                    ? 'Coordinator MLS over ContextVM (kind:25910). Coordinator sees group timing/volume metadata but never plaintext. Admin approval required to join; 1-tap MLS epoch kick removes spammers immediately.'
+                    : 'Marmot RFC 9420 MLS over Nostr (kinds 443/444/445/10051/30443). relay.firewisp.de is prepped; browser MLS engine rolls out via lazy chunk in Gate 2.'}
+                </p>
+                {newProtocol === 'cordn' && (
+                  <div className="space-y-2">
+                    <div className="rounded-lg bg-violet-500/10 p-2 space-y-1">
+                      <div className="flex items-center gap-1.5 font-semibold text-violet-300">
+                        <Flame className="w-3.5 h-3.5" />
+                        <span>Starter Room: {STARTER_ROOMS[0].name}</span>
+                      </div>
+                      <p className="text-[10px] text-fw-muted">{STARTER_ROOMS[0].description}</p>
+                    </div>
+                    <label className="flex items-start gap-1.5 text-[10px] text-fw-text-secondary cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={cordnDisclosureAccepted}
+                        onChange={(e) => setCordnDisclosureAccepted(e.target.checked)}
+                        className="mt-0.5"
+                      />
+                      <span>
+                        I understand Cordn is unaudited experimental MLS and the coordinator observes timing/size metadata.
+                      </span>
+                    </label>
+                    <input
+                      type="text"
+                      value={cordnInviteInput}
+                      onChange={(e) => setCordnInviteInput(e.target.value)}
+                      placeholder="Paste cordn1… invite link or room ID"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-fw-surface-1 text-xs font-mono text-fw-text placeholder:text-fw-muted focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      disabled={!cordnDisclosureAccepted || !cordnInviteInput.trim()}
+                      onClick={() => {
+                        useNostrStore
+                          .getState()
+                          .setToast('Cordn invite queued — full browser MLS coordinator transport activates in Gate 3')
+                      }}
+                      className="w-full py-1.5 rounded-lg bg-violet-500/20 hover:bg-violet-500/30 disabled:opacity-40 text-violet-300 text-xs font-semibold cursor-pointer"
+                    >
+                      Request to Join Cordn Room
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+            <>
+            <div className="grid grid-cols-2 gap-1 p-0.5 rounded-lg bg-fw-surface-0 text-[11px]">
               <button
                 type="button"
                 onClick={() => setNewChatMode('dm')}
@@ -2890,6 +3169,8 @@ export function MessagesPage() {
               >
                 Start encrypted group ({selectedGroupPeers.length})
               </button>
+            )}
+            </>
             )}
           </div>
         )}
@@ -3064,6 +3345,65 @@ export function MessagesPage() {
               return (
                 <div
                   key={conv.peerPubkey}
+                  onContextMenu={(e) => {
+                    e.preventDefault()
+                    setContextMenu({
+                      x: e.clientX,
+                      y: e.clientY,
+                      title: peerName,
+                      items: [
+                        {
+                          id: 'pin',
+                          label: isPinned ? 'Unpin conversation' : 'Pin conversation',
+                          icon: isPinned ? <PinOff className="w-3.5 h-3.5" /> : <Pin className="w-3.5 h-3.5" />,
+                          onSelect: () => togglePinThread(conv.peerPubkey),
+                        },
+                        {
+                          id: 'mute',
+                          label: isMuted ? 'Unmute conversation' : 'Mute conversation',
+                          icon: isMuted ? <Bell className="w-3.5 h-3.5" /> : <BellOff className="w-3.5 h-3.5" />,
+                          onSelect: () => toggleMuteThread(conv.peerPubkey),
+                        },
+                        ...(!isGroupConv
+                          ? [
+                              {
+                                id: 'firemail',
+                                label: 'Send Firemail',
+                                icon: <Mail className="w-3.5 h-3.5" />,
+                                onSelect: () => {
+                                  setFiremailCompose({
+                                    open: true,
+                                    seed: { toPubkey: conv.peerPubkey, toLabel: peerName },
+                                  })
+                                },
+                              },
+                              {
+                                id: 'copy-npub',
+                                label: 'Copy npub',
+                                icon: <Copy className="w-3.5 h-3.5" />,
+                                onSelect: () => {
+                                  try {
+                                    const npub = nip19.npubEncode(conv.peerPubkey)
+                                    void navigator.clipboard?.writeText(npub)
+                                    useNostrStore.getState().setToast('Copied npub')
+                                  } catch {
+                                    // ignore
+                                  }
+                                },
+                              },
+                            ]
+                          : []),
+                        {
+                          id: 'remove',
+                          label: 'Remove from inbox',
+                          icon: <Trash2 className="w-3.5 h-3.5" />,
+                          danger: true,
+                          onSelect: () =>
+                            handleDeleteConversation(conv.peerPubkey, conv.latestAt, peerName),
+                        },
+                      ],
+                    })
+                  }}
                   className={`group/conv flex items-stretch transition ${
                     isSelected
                       ? 'bg-fw-primary/12 border-l-2 border-l-fw-primary'
@@ -3159,16 +3499,75 @@ export function MessagesPage() {
               )
             })
           )}
+
+          {!isGroupsSection && !isSpecialRightSection && (
+            <div className="p-2.5 text-center">
+              <button
+                type="button"
+                disabled={loadingOlderDms}
+                onClick={async () => {
+                  const added = await loadOlderDms()
+                  useNostrStore
+                    .getState()
+                    .setToast(
+                      added > 0
+                        ? `Loaded ${added} older message${added === 1 ? '' : 's'}`
+                        : 'No older messages found on your DM relays',
+                    )
+                }}
+                className="w-full py-1.5 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 disabled:opacity-50 text-[11px] font-medium text-fw-text-secondary inline-flex items-center justify-center gap-1.5 cursor-pointer transition"
+              >
+                {loadingOlderDms ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <RefreshCw className="w-3 h-3" />
+                )}
+                <span>{loadingOlderDms ? 'Loading older DMs…' : 'Load older DMs'}</span>
+              </button>
+            </div>
+          )}
         </div>
       </section>
 
-      {/* Right pane: active DM thread or NIP-29 group chat */}
+      {/* Right pane: Firemail, Forums, active DM thread, or NIP-29 group chat */}
       <section
         className={`${
           isThreadSelected ? 'flex' : 'hidden md:flex'
         } flex-col flex-1 min-w-0 bg-fw-surface-0 min-h-0`}
       >
-        {activeGroup ? (
+        {isFiremailSection ? (
+          <div className="flex-1 flex flex-col min-h-0">
+            <div className="md:hidden px-3 py-2 border-b border-fw-outline-variant bg-fw-surface-0 flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setActiveTab(lastDmTab)}
+                className="p-1 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-2 cursor-pointer"
+                aria-label="Back to chat sidebar"
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </button>
+              <span className="text-xs font-semibold text-fw-text">Firemail</span>
+            </div>
+            <FiremailPanel
+              onCompose={(seed) => setFiremailCompose({ open: true, seed: seed ?? null })}
+            />
+          </div>
+        ) : isForumsSection ? (
+          <div className="flex-1 flex flex-col min-h-0">
+            <div className="md:hidden px-3 py-2 border-b border-fw-outline-variant bg-fw-surface-0 flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setActiveTab(lastDmTab)}
+                className="p-1 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-2 cursor-pointer"
+                aria-label="Back to chat sidebar"
+              >
+                <ArrowLeft className="w-4 h-4" />
+              </button>
+              <span className="text-xs font-semibold text-fw-text">Forums</span>
+            </div>
+            <ForumsPanel />
+          </div>
+        ) : activeGroup ? (
           <>
             {(() => {
               const gKey = makeGroupKey(activeGroup.relay, activeGroup.id)
@@ -3896,6 +4295,50 @@ export function MessagesPage() {
           )
         ) : (
           <>
+            {/* Colored protocol header bar */}
+            <div className="shrink-0">
+              <div className={`h-1 w-full ${PROTOCOL_META.nip17.barClass}`} />
+              <div className="px-3.5 py-1 bg-fw-surface-1/70 border-b border-fw-outline-variant flex items-center justify-between gap-2 text-[10px]">
+                <span className="inline-flex items-center gap-1.5 font-semibold text-amber-300">
+                  <span className={`w-1.5 h-1.5 rounded-full ${PROTOCOL_META.nip17.dotClass}`} />
+                  <span>{PROTOCOL_META.nip17.fullLabel}</span>
+                </span>
+                <div className="flex items-center gap-2 text-fw-muted">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = chatLayout === 'stream' ? 'bubbles' : 'stream'
+                      setChatLayout(next)
+                      try {
+                        localStorage.setItem('firewisp_chat_layout_v1', next)
+                      } catch {
+                        // ignore
+                      }
+                    }}
+                    className="hover:text-fw-text transition cursor-pointer"
+                    title="Toggle flat stream vs bubble chat layout"
+                  >
+                    {chatLayout === 'stream' ? 'Flat stream' : 'Bubbles'}
+                  </button>
+                  {!isActiveGroupDm && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setFiremailCompose({
+                          open: true,
+                          seed: { toPubkey: activePeer, toLabel: activePeerName },
+                        })
+                      }
+                      className="inline-flex items-center gap-1 text-sky-400 hover:text-sky-300 transition cursor-pointer"
+                      title="Send encrypted Firemail to this contact"
+                    >
+                      <Mail className="w-3 h-3" />
+                      <span>Firemail</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
             <header className="px-3.5 py-2.5 border-b border-fw-outline-variant flex items-center justify-between gap-2 bg-fw-surface-0 shrink-0">
               <div className="flex items-center gap-2.5 min-w-0">
                 <button
@@ -4141,6 +4584,30 @@ export function MessagesPage() {
                   </div>
                 ) : (
                   <div className="max-w-4xl mx-auto w-full">
+                    <div className="mb-3 flex justify-center">
+                      <button
+                        type="button"
+                        disabled={loadingOlderDms}
+                        onClick={async () => {
+                          const added = await loadOlderDms()
+                          useNostrStore
+                            .getState()
+                            .setToast(
+                              added > 0
+                                ? `Loaded ${added} older message${added === 1 ? '' : 's'}`
+                                : 'No older messages found on your DM relays',
+                            )
+                        }}
+                        className="px-3 py-1 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 disabled:opacity-50 text-[11px] font-medium text-fw-muted hover:text-fw-text inline-flex items-center gap-1.5 cursor-pointer transition"
+                      >
+                        {loadingOlderDms ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : (
+                          <RefreshCw className="w-3 h-3" />
+                        )}
+                        <span>{loadingOlderDms ? 'Loading older…' : 'Load older messages'}</span>
+                      </button>
+                    </div>
                     {activeMessages.map((dm, idx) => {
                       const prev = activeMessages[idx - 1]
                       const showDay =
@@ -4200,6 +4667,7 @@ export function MessagesPage() {
                           <DmBubble
                             dm={dm}
                             isMine={dm.senderPubkey.toLowerCase() === pubkey.toLowerCase()}
+                            chatLayout={chatLayout}
                             groupedWithPrev={groupedWithPrev}
                             showSenderHeader={isActiveGroupDm}
                             senderLabel={senderLabel}
@@ -4245,6 +4713,67 @@ export function MessagesPage() {
                               })
                             }}
                             onJumpToMessage={jumpToMessage}
+                            onContextMenu={(e) => {
+                              e.preventDefault()
+                              const plainText =
+                                dm.kind === KIND_DM_FILE
+                                  ? formatDmLastMessagePreview(dm)
+                                  : dm.content
+                              setContextMenu({
+                                x: e.clientX,
+                                y: e.clientY,
+                                title: senderLabel,
+                                items: [
+                                  {
+                                    id: 'reply',
+                                    label: 'Reply',
+                                    icon: <CornerUpLeft className="w-3.5 h-3.5" />,
+                                    onSelect: () => {
+                                      if (!currentThreadKey) return
+                                      setReplyTarget({
+                                        id: dm.id,
+                                        pubkey: dm.senderPubkey,
+                                        authorLabel: senderLabel,
+                                        content: plainText,
+                                        threadKey: currentThreadKey,
+                                      })
+                                      requestAnimationFrame(() => inputRef.current?.focus())
+                                    },
+                                  },
+                                  {
+                                    id: 'react-fire',
+                                    label: 'React 🔥',
+                                    icon: <Flame className="w-3.5 h-3.5" />,
+                                    onSelect: () => {
+                                      void handleReactDm(dm.id, '🔥')
+                                    },
+                                  },
+                                  {
+                                    id: 'copy-text',
+                                    label: 'Copy message',
+                                    icon: <Copy className="w-3.5 h-3.5" />,
+                                    onSelect: () => {
+                                      void navigator.clipboard?.writeText(plainText)
+                                      useNostrStore.getState().setToast('Copied message')
+                                    },
+                                  },
+                                  {
+                                    id: 'forward-firemail',
+                                    label: 'Forward via Firemail',
+                                    icon: <Mail className="w-3.5 h-3.5" />,
+                                    onSelect: () => {
+                                      setFiremailCompose({
+                                        open: true,
+                                        seed: {
+                                          subject: `Fwd: Message from ${senderLabel}`,
+                                          bodyText: `> ${plainText}\n\n`,
+                                        },
+                                      })
+                                    },
+                                  },
+                                ],
+                              })
+                            }}
                           />
                         </div>
                       )
@@ -4342,7 +4871,7 @@ export function MessagesPage() {
       </section>
 
       {/* Right pane (desktop lg+, Chats section only): collapsible Favorites -> Following contacts rail */}
-      {!isGroupsSection && contactsRailOpen && (
+      {!isGroupsSection && !isSpecialRightSection && contactsRailOpen && (
         <aside
           aria-label="Chat contacts"
           className="hidden lg:flex flex-col w-56 xl:w-64 shrink-0 border-l border-fw-outline-variant bg-fw-surface-0 min-h-0"
@@ -4352,7 +4881,7 @@ export function MessagesPage() {
       )}
 
       {/* Slide-over contacts drawer on narrower viewports (< lg, Chats section only) */}
-      {!isGroupsSection && contactsDrawerOpen && (
+      {!isGroupsSection && !isSpecialRightSection && contactsDrawerOpen && (
         <>
           <div
             className="fixed inset-0 z-30 bg-black/50 lg:hidden"
@@ -4366,6 +4895,41 @@ export function MessagesPage() {
             {contactsAsideBody}
           </aside>
         </>
+      )}
+
+      <ChatContextMenu menu={contextMenu} onClose={() => setContextMenu(null)} />
+      <ChatSettingsModal
+        open={chatSettingsOpen}
+        onClose={() => setChatSettingsOpen(false)}
+        chatLayout={chatLayout}
+        onChangeChatLayout={(next) => {
+          setChatLayout(next)
+          try {
+            localStorage.setItem('firewisp_chat_layout_v1', next)
+          } catch {
+            // ignore
+          }
+        }}
+        experimentalProtocols={experimentalProtocols}
+        onToggleExperimentalProtocols={(enabled) => {
+          setExperimentalProtocols(enabled)
+          try {
+            localStorage.setItem('firewisp_chat_experimental_v1', enabled ? '1' : '0')
+          } catch {
+            // ignore
+          }
+        }}
+        onWipedLocalCache={() => {
+          clearLocalMessagingState()
+        }}
+      />
+      {firemailCompose.open && (
+        <FiremailComposeWindow
+          key={`${firemailCompose.seed?.toPubkey ?? ''}:${firemailCompose.seed?.subject ?? ''}:${firemailCompose.seed?.inReplyTo ?? ''}`}
+          open
+          seed={firemailCompose.seed}
+          onClose={() => setFiremailCompose({ open: false, seed: null })}
+        />
       )}
 
       <EmotePicker

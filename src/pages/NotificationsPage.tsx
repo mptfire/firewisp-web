@@ -62,6 +62,7 @@ import { useWotStore } from '../lib/store/useWotStore'
 import { AddToListButton } from '../components/AddToListButton'
 import { Avatar } from '../components/Avatar'
 import { ReactionEmote } from '../components/ReactionEmote'
+import { ReplaceableListAlertBanner } from '../components/ReplaceableListAlertBanner'
 
 export function NotificationsPage() {
   const navigate = useNavigate()
@@ -468,6 +469,8 @@ export function NotificationsPage() {
           )}
         </div>
       </div>
+
+      <ReplaceableListAlertBanner />
 
       {visibleNotificationIds.length > 0 && (
         <div

@@ -118,6 +118,7 @@ import {
   createGiftWrappedDm,
   createGiftWrappedDmFile,
   createGiftWrappedDmReaction,
+  createGiftWrappedFiremail,
   createGiftWrappedGroupDm,
   createGiftWrappedGroupDmReaction,
   KIND_DM_RELAYS,
@@ -127,6 +128,19 @@ import {
   type DecryptedDmReaction,
   type Nip17EncryptedFileMeta,
 } from '../nostr/nip17'
+import type { FiremailDraftAttachment, FiremailMessage } from '../nostr/firemail'
+import {
+  loadCachedFiremail,
+  loadCachedNip17Dms,
+  persistFiremailMessages,
+  persistNip17Dms,
+  wipeAccountMessagingDatabases,
+} from '../../messaging/store/dmIndexedDb'
+import {
+  observeRemoteListEvent,
+  recordLocalListPublish,
+} from '../nostr/replaceableListAlert'
+import { uploadToBlossom } from '../nostr/blossom'
 import { createScopedRelayAuthHandler } from '../nostr/nip42'
 import { extractDmRelayUrls } from '../nostr/dmView'
 import { useAuthStore } from './useAuthStore'
@@ -333,6 +347,9 @@ export interface NostrState {
   userEmojiPacksLoading: boolean
   dms: DecryptedDm[]
   dmReactions: Record<string, DecryptedDmReaction[]>
+  firemails: FiremailMessage[]
+  oldestDmWrapCursor: number | null
+  loadingOlderDms: boolean
 
   loadingFeed: boolean
   powBusyMessage: string | null
@@ -382,6 +399,21 @@ export interface NostrState {
   markNotificationsRead: (pubkey: string, latestSec?: number) => void
   subscribeDms: () => () => void
   refreshDms: () => Promise<{ foundCount: number; relayCount: number }>
+  loadOlderDms: () => Promise<number>
+  sendFiremail: (params: {
+    recipientPubkey: string
+    subject: string
+    bodyText: string
+    fromAddress?: string
+    toAddress?: string
+    inReplyTo?: string
+    attachments?: readonly FiremailDraftAttachment[]
+  }) => Promise<FiremailMessage>
+  updateFiremailDecrypted: (
+    mailId: string,
+    patch: { bodyText: string; subject: string; attachments: FiremailMessage['attachments'] },
+  ) => void
+  clearLocalMessagingState: () => Promise<void>
 
   publishNote: (params: {
     content: string
@@ -1373,6 +1405,9 @@ export const useNostrStore = create<NostrState>((set, get) => ({
   userEmojiPacksLoading: false,
   dms: [],
   dmReactions: {},
+  firemails: [],
+  oldestDmWrapCursor: null,
+  loadingOlderDms: false,
 
   loadingFeed: false,
   powBusyMessage: null,
@@ -2575,6 +2610,23 @@ export const useNostrStore = create<NostrState>((set, get) => ({
           ),
         ]
         recordReplaceableBaseline(pubkey, 3, nextFollows.length)
+        observeRemoteListEvent({
+          pubkey,
+          kind: 3,
+          createdAt: latestContacts.created_at,
+          items: nextFollows,
+        })
+      }
+      if (latestMute) {
+        const muteItems = latestMute.tags
+          .filter((t) => (t[0] === 'p' || t[0] === 't' || t[0] === 'word' || t[0] === 'e') && t[1])
+          .map((t) => `${t[0]}:${t[1].toLowerCase()}`)
+        observeRemoteListEvent({
+          pubkey,
+          kind: 10000,
+          createdAt: latestMute.created_at,
+          items: muteItems,
+        })
       }
 
       let nextBookmarks: string[] | null = null
@@ -4962,6 +5014,34 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     const filter = { kinds: [1059], '#p': [myPubkey], limit: DM_GIFT_WRAP_LIMIT }
     let active = true
 
+    // Hydrate decrypted NIP-17 DMs and Firemail instantly from isolated per-pubkey IndexedDB
+    void Promise.all([loadCachedNip17Dms(myPubkey), loadCachedFiremail(myPubkey)])
+      .then(([cachedDms, cachedMails]) => {
+        if (!active || useAuthStore.getState().pubkey?.toLowerCase() !== myPubkey) return
+        set((s) => {
+          let nextDms = s.dms
+          for (const dm of cachedDms.dms) {
+            nextDms = insertDmSorted(nextDms, dm)
+          }
+          const mailMap = new Map<string, FiremailMessage>()
+          for (const m of [...s.firemails, ...cachedMails]) {
+            if (!mailMap.has(m.id)) mailMap.set(m.id, m)
+          }
+          const nextMails = [...mailMap.values()].sort((a, b) => b.createdAt - a.createdAt)
+          return {
+            dms: nextDms,
+            firemails: nextMails,
+            oldestDmWrapCursor:
+              cachedDms.oldestWrapCreatedAt !== null
+                ? Math.min(s.oldestDmWrapCursor ?? Infinity, cachedDms.oldestWrapCreatedAt)
+                : s.oldestDmWrapCursor,
+          }
+        })
+      })
+      .catch(() => {
+        // IndexedDB hydration is best-effort
+      })
+
     // Bounded newest-first decrypt queue so NIP-07 browser extensions and NIP-46 bunkers
     // are never flooded with 200+ concurrent nip44Decrypt IPC calls on initial sync.
     // Only record wrap.id in seenDmWraps AFTER unwrapGiftWrapPayload settles cleanly — transient
@@ -4984,7 +5064,25 @@ export const useNostrStore = create<NostrState>((set, get) => ({
               void get().fetchProfiles([dm.peerPubkey])
               set((s) => {
                 const next = insertDmSorted(s.dms, dm)
-                return next === s.dms ? s : { dms: next }
+                if (next !== s.dms) {
+                  void persistNip17Dms(myPubkey, [dm], wrap.created_at)
+                }
+                const nextCursor = Math.min(s.oldestDmWrapCursor ?? Infinity, wrap.created_at)
+                return {
+                  ...(next === s.dms ? {} : { dms: next }),
+                  oldestDmWrapCursor: Number.isFinite(nextCursor) ? nextCursor : s.oldestDmWrapCursor,
+                }
+              })
+              return
+            }
+            if (payload.type === 'firemail') {
+              const mail = payload.mail
+              void get().fetchProfiles([mail.senderPubkey, mail.recipientPubkey])
+              set((s) => {
+                if (s.firemails.some((m) => m.id === mail.id)) return s
+                const nextMails = [mail, ...s.firemails].sort((a, b) => b.createdAt - a.createdAt)
+                void persistFiremailMessages(myPubkey, [mail])
+                return { firemails: nextMails }
               })
               return
             }
@@ -5200,7 +5298,23 @@ export const useNostrStore = create<NostrState>((set, get) => ({
             const next = insertDmSorted(s.dms, dm)
             if (next === s.dms) return s
             foundCount += 1
-            return { dms: next }
+            void persistNip17Dms(myPubkey, [dm], wrap.created_at)
+            const nextCursor = Math.min(s.oldestDmWrapCursor ?? Infinity, wrap.created_at)
+            return {
+              dms: next,
+              oldestDmWrapCursor: Number.isFinite(nextCursor) ? nextCursor : s.oldestDmWrapCursor,
+            }
+          })
+        } else if (payload.type === 'firemail') {
+          const mail = payload.mail
+          peerPubkeys.add(mail.senderPubkey)
+          set((s) => {
+            if (s.firemails.some((m) => m.id === mail.id)) return s
+            foundCount += 1
+            void persistFiremailMessages(myPubkey, [mail])
+            return {
+              firemails: [mail, ...s.firemails].sort((a, b) => b.createdAt - a.createdAt),
+            }
           })
         } else {
           const reaction = payload.reaction
@@ -6486,9 +6600,220 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       throw new Error('Relays did not accept your kind:10050 DM relay list')
     }
     set({ userDmRelays: cleanRelays })
+    recordLocalListPublish(signer.pubkey.toLowerCase(), 10050, signed.created_at, cleanRelays)
     if (activeDmSub && activeDmSub.ownerPubkey === signer.pubkey.toLowerCase()) {
       activeDmSub.refreshDmRelays?.(cleanRelays)
     }
     return { okCount, totalRelays: writeRelays.length }
+  },
+
+  loadOlderDms: async () => {
+    const signer = useAuthStore.getState().signer
+    if (!signer || !signer.canEncrypt || get().loadingOlderDms) return 0
+    const myPubkey = signer.pubkey.toLowerCase()
+    const until =
+      get().oldestDmWrapCursor ??
+      (get().dms.length > 0 ? Math.min(...get().dms.map((d) => d.createdAt)) : Math.floor(Date.now() / 1000))
+    if (!until || until <= 1) return 0
+
+    const isMetadataOnlyDmHost = (url: string): boolean => {
+      try {
+        return new URL(url).hostname.toLowerCase() === 'purplepag.es'
+      } catch {
+        return false
+      }
+    }
+    const ownDmRelays = get().userDmRelays
+    const strictOnly = useSettingsStore.getState().strictRelayOnly
+    const baseRelays = [...useSettingsStore.getState().getReadRelays(), ...get().userReadRelays]
+      .map((u) => sanitizeRelayUrl(u))
+      .filter((u): u is string => u !== null && !isMetadataOnlyDmHost(u))
+    const baseSet = new Set(baseRelays)
+    const eligibleOwn = ownDmRelays
+      .map((u) => sanitizeRelayUrl(u))
+      .filter((u): u is string => u !== null && !isMetadataOnlyDmHost(u))
+      .filter((u) => !strictOnly || baseSet.has(u))
+    const targets = [...new Set([...eligibleOwn, ...baseRelays])].slice(0, 14)
+    if (targets.length === 0) return 0
+
+    set({ loadingOlderDms: true })
+    try {
+      const onauth =
+        eligibleOwn.length > 0
+          ? createScopedRelayAuthHandler({
+              allowedRelays: eligibleOwn,
+              signer,
+              getActivePubkey: () => useAuthStore.getState().pubkey,
+            })
+          : undefined
+      const wrapsById = new Map<string, Event>()
+      await new Promise<void>((resolve) => {
+        let settled = false
+        const finish = () => {
+          if (settled) return
+          settled = true
+          clearTimeout(timer)
+          sub.close()
+          resolve()
+        }
+        const timer = setTimeout(finish, 7_000)
+        const sub = nostrPool.subscribeVerified(
+          targets,
+          [{ kinds: [1059], '#p': [myPubkey], until: until - 1, limit: 250 }],
+          {
+            onevent: (ev) => {
+              if (!wrapsById.has(ev.id)) wrapsById.set(ev.id, ev as Event)
+            },
+            oneose: finish,
+            ...(onauth ? { onauth } : {}),
+          },
+        )
+      })
+
+      const wraps = [...wrapsById.values()].sort((a, b) => b.created_at - a.created_at)
+      let added = 0
+      let minWrapTs = until
+      for (const wrap of wraps) {
+        if (wrap.created_at < minWrapTs) minWrapTs = wrap.created_at
+        if (seenDmWraps.has(wrap.id)) continue
+        try {
+          const payload = await unwrapGiftWrapPayload(wrap, signer)
+          recordSeenDmWrap(wrap.id)
+          if (!payload) continue
+          if (payload.type === 'dm') {
+            const dm = payload.dm
+            set((s) => {
+              const next = insertDmSorted(s.dms, dm)
+              if (next === s.dms) return s
+              added += 1
+              void persistNip17Dms(myPubkey, [dm], wrap.created_at)
+              return { dms: next }
+            })
+          } else if (payload.type === 'firemail') {
+            const mail = payload.mail
+            set((s) => {
+              if (s.firemails.some((m) => m.id === mail.id)) return s
+              added += 1
+              void persistFiremailMessages(myPubkey, [mail])
+              return { firemails: [mail, ...s.firemails].sort((a, b) => b.createdAt - a.createdAt) }
+            })
+          }
+        } catch {
+          // leave retryable
+        }
+      }
+      set({ oldestDmWrapCursor: minWrapTs })
+      return added
+    } finally {
+      set({ loadingOlderDms: false })
+    }
+  },
+
+  sendFiremail: async (params) => {
+    const signer = useAuthStore.getState().signer
+    if (!signer?.canEncrypt || !signer.canSign) {
+      throw new Error('Your sign-in method does not support NIP-44 encrypted Firemail')
+    }
+    const myPubkey = signer.pubkey.toLowerCase()
+    const cleanRecipient = params.recipientPubkey.trim().toLowerCase()
+    if (!isValidHex64(cleanRecipient)) {
+      throw new Error('Invalid recipient pubkey for Firemail')
+    }
+
+    const blossomServers = useSettingsStore.getState().blossomServers
+    const { recipientWrap, selfWrap, mail } = await createGiftWrappedFiremail({
+      signer,
+      recipientPubkey: cleanRecipient,
+      subject: params.subject,
+      bodyText: params.bodyText,
+      fromAddress: params.fromAddress,
+      toAddress: params.toAddress,
+      inReplyTo: params.inReplyTo,
+      attachments: params.attachments,
+      uploadEncryptedBlob: async (bytes, sha256Hex) => {
+        const server = blossomServers[0]
+        if (!server) {
+          throw new Error('Configure a Blossom server in Settings to send Firemail attachments.')
+        }
+        const blobFile = new File([new Uint8Array(bytes)], `${sha256Hex}.bin`, {
+          type: 'application/octet-stream',
+        })
+        const res = await uploadToBlossom(
+          blobFile,
+          'application/octet-stream',
+          signer,
+          blossomServers,
+        )
+        return res.url
+      },
+    })
+
+    const { relaysByRecipient, fallbackRelaysByRecipient, selfTargets, ownDmRelays, writeRelays } =
+      await resolveDmPublishTargetsForRecipients({
+        cleanRecipients: [cleanRecipient],
+        myPubkey,
+        userWriteRelays: get().userWriteRelays,
+        userReadRelays: get().userReadRelays,
+        userDmRelays: get().userDmRelays,
+        relayLists: get().relayLists,
+        setUserDmRelays: (relays) => {
+          if (useAuthStore.getState().pubkey?.toLowerCase() === myPubkey) {
+            set({ userDmRelays: relays })
+          }
+        },
+      })
+    await publishWrappedDmEvents({
+      recipientWraps: [{ pubkey: cleanRecipient, wrap: recipientWrap }],
+      selfWrap,
+      relaysByRecipient,
+      fallbackRelaysByRecipient,
+      writeRelays,
+      selfTargets,
+      ownDmRelays,
+      signer,
+      errorMessage: 'Could not deliver encrypted Firemail to any relay',
+    })
+
+    recordSeenDmWrap(selfWrap.id)
+    set((s) => {
+      if (s.firemails.some((m) => m.id === mail.id)) return s
+      void persistFiremailMessages(myPubkey, [mail])
+      return {
+        firemails: [mail, ...s.firemails].sort((a, b) => b.createdAt - a.createdAt),
+        toastMessage: `Firemail sent: "${mail.subject}"`,
+      }
+    })
+    return mail
+  },
+
+  updateFiremailDecrypted: (mailId, patch) => {
+    const myPubkey = useAuthStore.getState().pubkey?.toLowerCase()
+    set((s) => {
+      const next = s.firemails.map((m) =>
+        m.id === mailId
+          ? {
+              ...m,
+              subject: patch.subject,
+              bodyText: patch.bodyText,
+              attachments: patch.attachments,
+              requiresBlossomDecrypt: false,
+            }
+          : m,
+      )
+      const updated = next.find((m) => m.id === mailId)
+      if (myPubkey && updated) {
+        void persistFiremailMessages(myPubkey, [updated])
+      }
+      return { firemails: next }
+    })
+  },
+
+  clearLocalMessagingState: async () => {
+    const myPubkey = useAuthStore.getState().pubkey?.toLowerCase()
+    if (myPubkey) {
+      await wipeAccountMessagingDatabases(myPubkey)
+    }
+    seenDmWraps.clear()
+    set({ dms: [], firemails: [], dmReactions: {}, oldestDmWrapCursor: null })
   },
 }))

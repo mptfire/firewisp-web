@@ -8,6 +8,17 @@ import {
 } from 'nostr-tools/pure'
 import * as nip44 from 'nostr-tools/nip44'
 import { isValidHex64, sanitizePublicHttpsUrl } from '../sanitize'
+import {
+  buildRfc2822Email,
+  encryptFiremailMimeForBlossom,
+  FIREMAIL_INLINE_MAX_BYTES,
+  generateFiremailUuid,
+  KIND_FIREMAIL_RUMOR,
+  parseFiremailRumor,
+  pubkeyToNostrMailAddress,
+  type FiremailDraftAttachment,
+  type FiremailMessage,
+} from './firemail'
 import type { FireWispSigner } from './signer'
 
 export const KIND_DM_RUMOR = 14
@@ -66,6 +77,7 @@ export interface DecryptedDmReaction {
 export type UnwrappedGiftWrap =
   | { type: 'dm'; dm: DecryptedDm }
   | { type: 'reaction'; reaction: DecryptedDmReaction }
+  | { type: 'firemail'; mail: FiremailMessage }
 
 function randomPastTimestamp(): number {
   const now = Math.floor(Date.now() / 1000)
@@ -391,7 +403,8 @@ export async function unwrapGiftWrapPayload(
   if (
     rumor.kind !== KIND_DM_RUMOR &&
     rumor.kind !== KIND_DM_FILE &&
-    rumor.kind !== KIND_DM_REACTION
+    rumor.kind !== KIND_DM_REACTION &&
+    rumor.kind !== KIND_FIREMAIL_RUMOR
   ) {
     return null
   }
@@ -433,10 +446,27 @@ export async function unwrapGiftWrapPayload(
   }
 
   const allPTags = extractValidHexTags(rumor.tags, 'p')
-  if (allPTags.length === 0) return null
+  if (allPTags.length === 0 && rumor.kind !== KIND_FIREMAIL_RUMOR) return null
 
   const myPubkey = signer.pubkey.toLowerCase()
   const sender = seal.pubkey.toLowerCase()
+  if (rumor.kind === KIND_FIREMAIL_RUMOR) {
+    const recipientPk = allPTags[0] ?? (sender === myPubkey ? myPubkey : myPubkey)
+    if (sender !== myPubkey && allPTags.length > 0 && !allPTags.includes(myPubkey)) {
+      return null
+    }
+    const mail = parseFiremailRumor({
+      id: computedId,
+      wrapId: wrap.id,
+      senderPubkey: sender,
+      recipientPubkey: recipientPk,
+      tags: Array.isArray(rumor.tags) ? rumor.tags : [],
+      content: typeof rumor.content === 'string' ? rumor.content : '',
+      createdAt: rumor.created_at,
+    })
+    return mail ? { type: 'firemail', mail } : null
+  }
+
   if (sender !== myPubkey && !allPTags.includes(myPubkey)) {
     return null
   }
@@ -855,6 +885,127 @@ export async function createGiftWrappedDmFile(
       createdAt: now,
       ...(cleanReplyId && isValidHex64(cleanReplyId) ? { replyToId: cleanReplyId } : {}),
       tags: tags.map((r) => [...r]),
+      sealVerified: true,
+    },
+  }
+}
+
+
+/**
+ * Wraps a Firemail (Nmail-compatible `kind: 1301`) RFC 2822 email rumor into NIP-59 gift wraps
+ * for the recipient and a self-copy. Automatically switches to AES-256-GCM Blossom MIME when
+ * the payload exceeds 30 KB or carries file attachments and `uploadEncryptedBlob` is provided.
+ */
+export async function createGiftWrappedFiremail(params: {
+  signer: FireWispSigner
+  recipientPubkey: string
+  subject: string
+  bodyText: string
+  fromAddress?: string
+  toAddress?: string
+  inReplyTo?: string
+  attachments?: readonly FiremailDraftAttachment[]
+  uploadEncryptedBlob?: (bytes: Uint8Array, sha256Hex: string) => Promise<string>
+}): Promise<{ recipientWrap: Event; selfWrap: Event; mail: FiremailMessage }> {
+  const { signer } = params
+  const sender = signer.pubkey.toLowerCase()
+  const recipient = params.recipientPubkey.trim().toLowerCase()
+  if (!isValidHex64(recipient)) {
+    throw new Error('Invalid recipient pubkey for Firemail')
+  }
+
+  const now = Math.floor(Date.now() / 1000)
+  const emailId = generateFiremailUuid()
+  const from = params.fromAddress?.trim() || pubkeyToNostrMailAddress(sender)
+  const to = params.toAddress?.trim() || pubkeyToNostrMailAddress(recipient)
+  const subject = params.subject.trim() || '(no subject)'
+  const attachments = params.attachments ?? []
+
+  const mimeText = buildRfc2822Email({
+    from,
+    to,
+    subject,
+    bodyText: params.bodyText,
+    dateSec: now,
+    emailId,
+    inReplyTo: params.inReplyTo,
+    attachments,
+  })
+  const mimeBytes = new TextEncoder().encode(mimeText)
+
+  const tags: string[][] = [
+    ['p', recipient],
+    ['email-id', emailId],
+    ['subject', subject],
+    ['from', from],
+    ['to', to],
+    ['date', String(now)],
+  ]
+
+  let content = mimeText
+  let blossomRef: FiremailMessage['blossomRef']
+
+  if (mimeBytes.byteLength >= FIREMAIL_INLINE_MAX_BYTES) {
+    if (!params.uploadEncryptedBlob) {
+      throw new Error(
+        'Email exceeds 30 KB inline limit — configure a Blossom server to send large emails/attachments.',
+      )
+    }
+    const enc = await encryptFiremailMimeForBlossom(mimeText)
+    const uploadedUrl = await params.uploadEncryptedBlob(enc.encryptedBytes, enc.sha256Hex)
+    tags.push(
+      ['encryption-algorithm', 'aes-gcm'],
+      ['decryption-key', enc.decryptionKeyBase64],
+      ['decryption-nonce', enc.decryptionNonceBase64],
+      ['x', enc.sha256Hex],
+      ['size', String(enc.encryptedBytes.byteLength)],
+      ['url', uploadedUrl],
+    )
+    content = ''
+    blossomRef = {
+      url: uploadedUrl,
+      sha256: enc.sha256Hex,
+      decryptionKey: enc.decryptionKeyBase64,
+      decryptionNonce: enc.decryptionNonceBase64,
+      sizeBytes: enc.encryptedBytes.byteLength,
+    }
+  }
+
+  const rumor: UnsignedEvent = {
+    kind: KIND_FIREMAIL_RUMOR,
+    pubkey: sender,
+    created_at: now,
+    tags,
+    content,
+  }
+
+  const { rumorId, recipientWraps, selfWrap } = await wrapRumorForRecipients(
+    signer,
+    [recipient],
+    rumor,
+  )
+
+  return {
+    recipientWrap: recipientWraps[0].wrap,
+    selfWrap,
+    mail: {
+      id: rumorId,
+      wrapId: selfWrap.id,
+      emailId,
+      senderPubkey: sender,
+      recipientPubkey: recipient,
+      from,
+      to,
+      subject,
+      bodyText: params.bodyText,
+      ...(params.inReplyTo ? { inReplyTo: params.inReplyTo } : {}),
+      createdAt: now,
+      attachments: attachments.map((a) => ({
+        filename: a.filename,
+        mimeType: a.mimeType,
+        sizeBytes: a.data.byteLength,
+      })),
+      ...(blossomRef ? { blossomRef } : {}),
       sealVerified: true,
     },
   }
