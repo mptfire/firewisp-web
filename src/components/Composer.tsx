@@ -1366,24 +1366,25 @@ export function Composer({
                 disabled={previewMode}
                 onClick={emotes.togglePicker}
                 aria-label="Insert emoji"
-                title="Insert emoji (or type :shortcode)"
-                className={`p-2 rounded-lg transition flex items-center gap-1 text-xs cursor-pointer shrink-0 disabled:opacity-35 ${
+                title="Insert emoji & custom emotes (or type :shortcode)"
+                className={`px-2 py-1.5 rounded-lg transition flex items-center gap-1.5 text-xs font-medium cursor-pointer shrink-0 disabled:opacity-35 ${
                   emotes.pickerOpen
                     ? 'bg-fw-primary/15 text-fw-accent-text'
                     : 'text-fw-muted hover:text-fw-accent-text hover:bg-fw-surface-3'
                 }`}
               >
                 <Smile className="w-4 h-4" />
+                <span className="hidden sm:inline">Emoji</span>
               </button>
 
               <button
                 type="button"
                 disabled={!hasDraft}
                 onClick={() => setPreviewMode((v) => !v)}
-                className={`px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition cursor-pointer disabled:opacity-35 disabled:cursor-default shrink-0 border ${
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition cursor-pointer disabled:opacity-35 disabled:cursor-default shrink-0 ${
                   previewMode
-                    ? 'bg-fw-primary/15 border-fw-primary/40 text-fw-accent-text'
-                    : 'bg-transparent border-transparent text-fw-muted hover:text-fw-text hover:bg-fw-surface-3'
+                    ? 'bg-fw-primary/15 text-fw-accent-text'
+                    : 'bg-transparent text-fw-muted hover:text-fw-text hover:bg-fw-surface-3'
                 }`}
                 title={previewMode ? 'Return to editing note' : 'Preview how your note will look before posting'}
               >
@@ -1396,10 +1397,10 @@ export function Composer({
                   type="button"
                   disabled={previewMode}
                   onClick={() => setPollMode((v) => !v)}
-                  className={`px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition cursor-pointer disabled:opacity-35 disabled:cursor-default shrink-0 border ${
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition cursor-pointer disabled:opacity-35 disabled:cursor-default shrink-0 ${
                     isPollActive
-                      ? 'bg-fw-primary/15 border-fw-primary/40 text-fw-accent-text'
-                      : 'bg-transparent border-transparent text-fw-muted hover:text-fw-text hover:bg-fw-surface-3'
+                      ? 'bg-fw-primary/15 text-fw-accent-text'
+                      : 'bg-transparent text-fw-muted hover:text-fw-text hover:bg-fw-surface-3'
                   }`}
                   title={isPollActive ? 'Remove poll' : 'Create a poll (Free or Zap)'}
                 >
@@ -1447,7 +1448,7 @@ export function Composer({
                     onCancel()
                   }}
                   data-testid="composer-cancel"
-                  className="px-3 py-1.5 rounded-xl bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-fw-text-secondary hover:text-fw-text text-sm font-semibold transition cursor-pointer"
+                  className="px-3 py-1.5 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 text-fw-text-secondary hover:text-fw-text text-sm font-semibold transition cursor-pointer"
                 >
                   Cancel
                 </button>
@@ -1459,10 +1460,10 @@ export function Composer({
                   aria-expanded={scheduleOpen}
                   data-testid="composer-schedule"
                   title="Schedule this post for later (publishes while Fire Wisp is open)"
-                  className={`px-3 py-1.5 rounded-xl border text-sm font-semibold flex items-center gap-1.5 transition cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-xl text-sm font-semibold flex items-center gap-1.5 transition cursor-pointer ${
                     scheduleOpen
-                      ? 'bg-fw-primary/15 border-fw-primary/60 text-fw-accent-text'
-                      : 'bg-fw-surface-1 hover:bg-fw-surface-2 border-fw-outline-variant text-fw-text-secondary hover:text-fw-text'
+                      ? 'bg-fw-primary/15 text-fw-accent-text'
+                      : 'bg-fw-surface-2 hover:bg-fw-surface-3 text-fw-text-secondary hover:text-fw-text'
                   }`}
                 >
                   <Clock className="w-3.5 h-3.5" />

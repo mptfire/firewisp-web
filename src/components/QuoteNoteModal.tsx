@@ -642,23 +642,24 @@ export function QuoteNoteModal({ target, onClose, onPublished }: QuoteNoteModalP
                   disabled={previewMode || uploading || publishing}
                   onClick={emotes.togglePicker}
                   aria-label="Insert emoji"
-                  title="Insert emoji (or type :shortcode)"
-                  className={`p-2 rounded-lg transition flex items-center gap-1 text-xs cursor-pointer shrink-0 disabled:opacity-35 ${
+                  title="Insert emoji & custom emotes (or type :shortcode)"
+                  className={`px-2 py-1.5 rounded-lg transition flex items-center gap-1.5 text-xs font-medium cursor-pointer shrink-0 disabled:opacity-35 ${
                     emotes.pickerOpen
                       ? 'bg-fw-primary/15 text-fw-accent-text'
                       : 'text-fw-muted hover:text-fw-accent-text hover:bg-fw-surface-3'
                   }`}
                 >
                   <Smile className="w-4 h-4" />
+                  <span className="hidden sm:inline">Emoji</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setPlacement((p) => (p === 'below' ? 'above' : 'below'))}
-                  className={`px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition cursor-pointer shrink-0 border ${
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition cursor-pointer shrink-0 ${
                     placement === 'above'
-                      ? 'bg-fw-primary/15 border-fw-primary/40 text-fw-accent-text'
-                      : 'bg-fw-surface-2 border-fw-outline-variant text-fw-text-secondary hover:text-fw-text'
+                      ? 'bg-fw-primary/15 text-fw-accent-text'
+                      : 'bg-fw-surface-2 text-fw-text-secondary hover:text-fw-text'
                   }`}
                   title="Toggle whether quoted note sits below or above your commentary"
                 >
@@ -669,10 +670,10 @@ export function QuoteNoteModal({ target, onClose, onPublished }: QuoteNoteModalP
                 <button
                   type="button"
                   onClick={() => setPreviewMode((v) => !v)}
-                  className={`px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition cursor-pointer shrink-0 border ${
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-1.5 transition cursor-pointer shrink-0 ${
                     previewMode
-                      ? 'bg-fw-primary/15 border-fw-primary/40 text-fw-accent-text'
-                      : 'bg-transparent border-transparent text-fw-muted hover:text-fw-text hover:bg-fw-surface-3'
+                      ? 'bg-fw-primary/15 text-fw-accent-text'
+                      : 'bg-transparent text-fw-muted hover:text-fw-text hover:bg-fw-surface-3'
                   }`}
                   title={previewMode ? 'Return to editing quote' : 'Preview how your quote post will look'}
                 >

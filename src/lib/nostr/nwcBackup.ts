@@ -16,7 +16,7 @@ export interface RestoredNwcBackup {
 /**
  * Builds and signs a cross-platform NIP-78 (kind 30078, d=nwc-wallet-backup) event
  * containing the NWC URI encrypted with NIP-44 to the user's own public key.
- * Compatible with Fire Wisp Android, Amethyst, zap.cooking, and Sidecar.
+ * Compatible with Fire Wisp Android and other NIP-78 Nostr clients.
  */
 export async function createNwcBackupEvent(
   signer: Pick<FireWispSigner, 'pubkey' | 'canSign' | 'canEncrypt' | 'signEvent' | 'nip44Encrypt'>,

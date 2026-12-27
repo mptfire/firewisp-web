@@ -56,6 +56,7 @@ function stripPreviewText(raw: string): string {
 }
 
 const TrendingPostCard = memo(function TrendingPostCard({ eventId }: { eventId: string }) {
+  const navigate = useNavigate()
   const ev = useNostrStore((s) => s.events[eventId])
   const isEventMuted = useNostrStore((s) => s.isEventMuted)
   const isEventDeleted = useNostrStore((s) => s.isEventDeleted)
@@ -104,26 +105,53 @@ const TrendingPostCard = memo(function TrendingPostCard({ eventId }: { eventId: 
   const hasStats = likes > 0 || reposts > 0 || replies > 0 || zapSats > 0
 
   return (
-    <Link
-      to={`/e/${ev.id}`}
-      className="block py-3 px-1.5 -mx-1.5 rounded-lg hover:bg-fw-surface-1/65 transition group"
+    <div
+      role="link"
+      tabIndex={0}
+      onClick={(e) => {
+        if ((e.target as HTMLElement).closest('a, button')) return
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+        navigate(`/e/${ev.id}`)
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault()
+          navigate(`/e/${ev.id}`)
+        }
+      }}
+      className="block py-3 px-1.5 -mx-1.5 rounded-lg hover:bg-fw-surface-1/65 transition group cursor-pointer"
     >
       {/* Author header */}
       <div className="flex items-center justify-between gap-2 mb-1.5">
         <div className="flex items-center gap-2 min-w-0">
-          <Avatar src={profile?.picture} pubkey={ev.pubkey} name={authorName} size="sm" />
+          <Link
+            to={`/p/${ev.pubkey}`}
+            onClick={(e) => e.stopPropagation()}
+            className="shrink-0 rounded-full hover:opacity-90 transition-opacity"
+            aria-label={`View ${authorName} profile`}
+          >
+            <Avatar src={profile?.picture} pubkey={ev.pubkey} name={authorName} size="sm" />
+          </Link>
           <div className="min-w-0">
-            <div className="text-[13px] font-semibold text-fw-text truncate group-hover:text-fw-accent-text transition leading-tight">
+            <Link
+              to={`/p/${ev.pubkey}`}
+              onClick={(e) => e.stopPropagation()}
+              className="block text-[13px] font-semibold text-fw-text hover:text-fw-accent-text hover:underline truncate transition leading-tight"
+            >
               {authorName}
-            </div>
+            </Link>
             {handle && (
               <div className="text-xs text-fw-muted truncate leading-tight">{handle}</div>
             )}
           </div>
         </div>
-        <span className="text-[11px] text-fw-muted shrink-0 self-start pt-0.5">
+        <Link
+          to={`/e/${ev.id}`}
+          onClick={(e) => e.stopPropagation()}
+          className="text-[11px] text-fw-muted hover:text-fw-text shrink-0 self-start pt-0.5"
+        >
           {formatRelativeTime(ev.created_at, { includeWeeks: false })}
-        </span>
+        </Link>
       </div>
 
       {/* Text snippet */}
@@ -233,7 +261,7 @@ const TrendingPostCard = memo(function TrendingPostCard({ eventId }: { eventId: 
           )}
         </div>
       )}
-    </Link>
+    </div>
   )
 })
 

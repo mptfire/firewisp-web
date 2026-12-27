@@ -25,6 +25,7 @@ import {
   Columns3,
   LayoutGrid,
   LayoutList,
+  MessageSquare,
 } from 'lucide-react'
 import type { Event } from 'nostr-tools/pure'
 import { extractEventBlockHeight } from '../lib/blockClock'
@@ -49,6 +50,7 @@ import { useNostrStore, type FeedTab } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { useWotStore } from '../lib/store/useWotStore'
 import { FeedGalleryGrid } from '../components/FeedGalleryGrid'
+import { ConversationsFeed } from '../components/ConversationsFeed'
 import { LiveNowRow } from '../components/LiveNowRow'
 import { LiveZapsCard } from '../components/LiveZapsCard'
 import { NoteCard } from '../components/NoteCard'
@@ -230,6 +232,7 @@ export function FeedPage() {
             typeof Flame,
           ][])
         : []),
+      ...(pubkey ? ([['conversations', 'Conversations', MessageSquare]] as [FeedTab, string, typeof Flame][]) : []),
       thirdTab,
     ]
     const seen = new Set<FeedTab>(list.map(([id]) => id))
@@ -631,6 +634,10 @@ export function FeedPage() {
         })}
       </div>
 
+      {tab === 'conversations' ? (
+        <ConversationsFeed />
+      ) : (
+        <>
       {/* Status + Controls Strip */}
       <div className="px-4 py-2 border-b border-fw-outline-variant bg-fw-surface-1/80 flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex flex-wrap items-center gap-1.5 text-fw-muted min-w-0">
@@ -1285,6 +1292,8 @@ export function FeedPage() {
             </button>
           )}
         </div>
+      )}
+        </>
       )}
     </div>
   )

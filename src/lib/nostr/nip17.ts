@@ -70,7 +70,7 @@ export type UnwrappedGiftWrap =
 function randomPastTimestamp(): number {
   const now = Math.floor(Date.now() / 1000)
   // Cryptographically random jitter up to 1 day in the past per NIP-59 metadata protection
-  // while keeping interop with clients (e.g. Amethyst) whose kind-1059 since filters stay tight.
+  // while keeping interop with NIP-17 clients whose kind-1059 since filters stay tight.
   const buf = new Uint32Array(1)
   crypto.getRandomValues(buf)
   const jitter = buf[0] % 86400

@@ -169,6 +169,8 @@ function LiveOnlyApp() {
               <Route path="/" element={<LiveDirectoryPage />} />
               <Route path="/live" element={<LiveDirectoryPage />} />
               <Route path="/live/:naddr" element={<LiveStreamPage />} />
+              <Route path="/p/:pubkey" element={<ProfilePage />} />
+              <Route path="/e/:eventId" element={<ThreadPage />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </Suspense>

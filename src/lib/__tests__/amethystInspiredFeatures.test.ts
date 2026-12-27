@@ -35,7 +35,7 @@ function makeEvent(
   return finalizeEvent({ kind, content, tags, created_at }, sk)
 }
 
-describe('Amethyst-inspired non-bloat features', () => {
+describe('Fire Wisp non-bloat protocol features', () => {
   beforeEach(() => {
     clearBlossomFailoverCacheForTests()
     useSettingsStore.setState({

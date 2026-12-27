@@ -11,7 +11,7 @@ import {
 } from '../lib/nostr/notificationChart'
 
 /**
- * Single ultra-light Amethyst-style multi-series SVG line chart for the Notifications summary
+ * Single ultra-light multi-series SVG line chart for the Notifications summary
  * bar. Plots 1..N selected metrics on one shared canvas using smooth hairline monotone curves,
  * whisper-light area fades, and crisp non-distorted proportions (zero chunky bars).
  */
@@ -119,7 +119,7 @@ export function NotificationActivityChart({
       data-testid="notif-activity-chart"
       className="px-4 py-2.5 border-b border-fw-outline-variant/60 bg-fw-surface-0/60"
     >
-      {/* Compact single-row Amethyst-style legend */}
+      {/* Compact single-row chart legend */}
       <div className="flex items-center justify-between gap-2 mb-1.5">
         <div className="flex items-center gap-2.5 flex-wrap min-w-0">
           <span className="text-[10px] font-mono font-semibold text-fw-muted uppercase tracking-wide shrink-0">

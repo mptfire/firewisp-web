@@ -152,6 +152,7 @@ const MAX_CACHED_PROFILES = 400
 
 export type FeedTab =
   | 'foryou'
+  | 'conversations'
   | 'global'
   | 'trending'
   | 'zapped'
@@ -3499,6 +3500,10 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         // ignore previous feed cleanup error
       }
       activeFeedCleanup = null
+    }
+    if (tab === 'conversations') {
+      set({ loadingFeed: false })
+      return () => {}
     }
     if (!preserveFeed) {
       set({ loadingFeed: true })
