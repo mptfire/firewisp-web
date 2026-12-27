@@ -16,7 +16,7 @@ import { useSettingsStore } from '../lib/store/useSettingsStore'
 
 const MUSIC_FALLBACK_RELAYS = [
   'wss://relay.primal.net',
-  'wss://nos.lol',
+  'wss://relay.ditto.pub',
   'wss://relay.damus.io',
   'wss://relay.snort.social',
 ]

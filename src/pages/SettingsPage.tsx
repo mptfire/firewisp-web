@@ -23,6 +23,7 @@ import {
   Database,
   X,
   Zap,
+  Activity,
 } from 'lucide-react'
 import { AboutSection } from '../components/settings/AboutSection'
 import { AndroidSection } from '../components/settings/AndroidSection'
@@ -31,6 +32,13 @@ import { TranslationSection } from '../components/settings/TranslationSection'
 import { BlossomSection } from '../components/settings/BlossomSection'
 import { DmRelaysCard } from '../components/settings/DmRelaysCard'
 import { PowSection } from '../components/settings/PowSection'
+import {
+  getRelayHealthRating,
+  RelayHealthBadge,
+  relayHealthDotClass,
+  relayHealthRowBg,
+  useRelayHealthVersion,
+} from '../components/settings/RelayHealthBadge'
 import { SettingsSection, type SettingsGroupAccent } from '../components/settings/SettingsSection'
 import { WalletSection } from '../components/settings/WalletSection'
 import { WotSocialGraphPanel } from '../components/settings/WotSocialGraphPanel'
@@ -53,6 +61,7 @@ import {
 } from '../lib/nostr/hiddenWordsLists'
 import { MAX_REPLY_BOT_SECONDS } from '../lib/nostr/spamFilter'
 import { nostrPool } from '../lib/nostr/pool'
+import { probeRelaysBatch } from '../lib/nostr/relayHealthProbe'
 import { Nip07Signer } from '../lib/nostr/signer'
 import { getWotAuthorsForThreshold } from '../lib/nostr/wot'
 import { hasSavedVaultForPubkey, useAuthStore } from '../lib/store/useAuthStore'
@@ -133,15 +142,11 @@ function SettingsGroupBanner({
   )
 }
 
-function relayHealthRow(st: string | undefined): string {
-  if (st ==='connected') return'bg-emerald-500/10'
-  if (st ==='connecting') return'bg-amber-500/10'
-  return'bg-red-500/10'
-}
-
 export function SettingsPage() {
   const settings = useSettingsStore()
   const relayStatuses = useNostrStore((s) => s.relayStatuses)
+  const userDmRelays = useNostrStore((s) => s.userDmRelays)
+  useRelayHealthVersion()
   const follows = useNostrStore((s) => s.follows)
   const userReadRelays = useNostrStore((s) => s.userReadRelays)
   const userWriteRelays = useNostrStore((s) => s.userWriteRelays)
@@ -199,6 +204,10 @@ export function SettingsPage() {
   const [publishingRelays, setPublishingRelays] = useState(false)
   const [relayPublishStatus, setRelayPublishStatus] = useState<{ ok: boolean; text: string } | null>(null)
   const [confirmRelayDrop, setConfirmRelayDrop] = useState(false)
+  const [probingRelays, setProbingRelays] = useState(false)
+  const [relayProbeProgress, setRelayProbeProgress] = useState<{ done: number; total: number } | null>(null)
+  const [relayProbeSummary, setRelayProbeSummary] = useState<string | null>(null)
+  const relayProbeAbortRef = useRef<AbortController | null>(null)
   const wotEntries = useWotStore((s) => s.entries)
   const wotHop3Entries = useWotStore((s) => s.hop3Entries)
   const wotMuteCounts = useWotStore((s) => s.muteCounts)
@@ -249,6 +258,7 @@ export function SettingsPage() {
   useEffect(() => {
     return () => {
       backupAbortRef.current?.abort()
+      relayProbeAbortRef.current?.abort()
     }
   }, [])
 
@@ -1248,7 +1258,62 @@ export function SettingsPage() {
             isOpen={Boolean(openSections['relays'])}
             onToggle={toggleSection}
           >
-        <div className="flex justify-end">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-2 flex-wrap">
+            <button
+              type="button"
+              disabled={probingRelays}
+              onClick={async () => {
+                relayProbeAbortRef.current?.abort()
+                const controller = new AbortController()
+                relayProbeAbortRef.current = controller
+                const targets = [
+                  ...settings.relays.map((r) => r.url),
+                  ...syncedNip65Relays,
+                  ...userDmRelays,
+                ]
+                setProbingRelays(true)
+                setRelayProbeSummary(null)
+                setRelayProbeProgress({ done: 0, total: new Set(targets).size })
+                try {
+                  const res = await probeRelaysBatch(targets, {
+                    signal: controller.signal,
+                    concurrency: 4,
+                    timeoutMs: 4_500,
+                    onProgress: (done, total) => setRelayProbeProgress({ done, total }),
+                  })
+                  if (!controller.signal.aborted) {
+                    const healthy = res.filter((r) => r.ok).length
+                    const down = res.length - healthy
+                    setRelayProbeSummary(
+                      down > 0
+                        ? `Checked ${res.length} relays: ${healthy} healthy, ${down} unreachable.`
+                        : `Checked ${res.length} relays: all healthy.`,
+                    )
+                  }
+                } finally {
+                  if (!controller.signal.aborted) {
+                    setProbingRelays(false)
+                    setRelayProbeProgress(null)
+                  }
+                }
+              }}
+              className="px-2.5 py-1 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 disabled:opacity-50 text-xs font-medium text-fw-text-secondary hover:text-fw-text flex items-center gap-1.5 cursor-pointer transition"
+              title="Run a direct local WS + EOSE + NIP-11 health probe against your listed relays (zero third-party APIs)"
+            >
+              {probingRelays ? (
+                <Loader2 className="w-3 h-3 animate-spin" />
+              ) : (
+                <Activity className="w-3 h-3 text-fw-accent-text" />
+              )}
+              {probingRelays && relayProbeProgress
+                ? `Checking ${relayProbeProgress.done}/${relayProbeProgress.total}…`
+                : 'Check health'}
+            </button>
+            {relayProbeSummary && (
+              <span className="text-[11px] text-fw-muted">{relayProbeSummary}</span>
+            )}
+          </div>
           <button
             type="button"
             onClick={settings.resetRelays}
@@ -1278,23 +1343,19 @@ export function SettingsPage() {
         <div className="space-y-1.5">
           {settings.relays.map((r) => {
             const st = relayStatuses[r.url]
-            const dot =
-              st === 'connected'
-                ? 'bg-emerald-400'
-                : st === 'connecting'
-                  ? 'bg-amber-400'
-                  : 'bg-fw-surface-3'
+            const rating = getRelayHealthRating(r.url, st)
             return (
               <div
                 key={r.url}
-                className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs ${relayHealthRow(st)}`}
-                title={st === 'connected' ? 'Connected' : st === 'connecting' ? 'Connecting…' : 'Offline / unreachable'}
+                className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs ${relayHealthRowBg(rating.tier)}`}
+                title={rating.tooltip}
               >
                 <div className="flex items-center gap-2 min-w-0">
-                  <span className={`w-2 h-2 rounded-full shrink-0 ${dot}`} />
+                  <span className={`w-2 h-2 rounded-full shrink-0 ${relayHealthDotClass(rating.tier)}`} />
                   <span className="font-mono truncate">{r.url}</span>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
+                  <RelayHealthBadge rating={rating} />
                   <button
                     onClick={() => settings.toggleRelayMode(r.url, 'read')}
                     className={`px-2 py-0.5 rounded text-[10px] font-semibold cursor-pointer ${
@@ -1519,25 +1580,21 @@ export function SettingsPage() {
             </div>
             {syncedNip65Relays.map((url) => {
               const st = relayStatuses[url]
-              const dot =
-                st === 'connected'
-                  ? 'bg-emerald-400'
-                  : st === 'connecting'
-                    ? 'bg-amber-400'
-                    : 'bg-fw-surface-3'
+              const rating = getRelayHealthRating(url, st)
               const isR = userReadRelays.includes(url)
               const isW = userWriteRelays.includes(url)
               return (
                 <div
                   key={url}
-                  className={`flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl text-xs ${relayHealthRow(st)}`}
-                  title={st === 'connected' ? 'Connected' : st === 'connecting' ? 'Connecting…' : 'Offline / unreachable'}
+                  className={`flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl text-xs ${relayHealthRowBg(rating.tier)}`}
+                  title={rating.tooltip}
                 >
                   <div className="flex items-center gap-2 min-w-0">
-                    <span className={`w-2 h-2 rounded-full shrink-0 ${dot}`} />
+                    <span className={`w-2 h-2 rounded-full shrink-0 ${relayHealthDotClass(rating.tier)}`} />
                     <span className="font-mono truncate text-fw-text-secondary">{url}</span>
                   </div>
-                  <div className="flex items-center gap-1 shrink-0">
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <RelayHealthBadge rating={rating} />
                     {isR && (
                       <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-fw-primary/15 text-fw-accent-text">
                         R

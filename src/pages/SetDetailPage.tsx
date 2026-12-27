@@ -439,7 +439,7 @@ export function SetDetailPage() {
                 ? 'Paste note1…, nevent1…, or 64-hex event ID…'
                 : setObj.kind === KIND_INTEREST_SET
                   ? 'Add hashtag (e.g. #nostr, bitcoin)…'
-                  : 'Add public relay URL (e.g. wss://nos.lol)…'
+                  : 'Add public relay URL (e.g. wss://relay.damus.io)…'
             }
             className="flex-1 px-3 py-2 rounded-xl bg-fw-surface-1 border border-fw-outline-variant text-xs focus:outline-none focus:border-purple-400"
           />

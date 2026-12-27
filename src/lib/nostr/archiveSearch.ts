@@ -19,7 +19,7 @@ export const ARCHIVE_SEARCH_KINDS = [1, 6, 16, 20, 21, 22, 1068, 1111, 6969] as 
 export const ARCHIVE_HISTORY_RELAYS = [
   'wss://relay.nostr.band',
   'wss://relay.damus.io',
-  'wss://nos.lol',
+  'wss://relay.ditto.pub',
   'wss://relay.primal.net',
 ] as const
 export const DEFAULT_ARCHIVE_PAGE_LIMIT = 300

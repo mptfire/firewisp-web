@@ -401,7 +401,7 @@ const pendingChatAt = new Map<string, number>()
 const latestActivitySeen = new Map<string, { createdAt: number; status: string }>()
 const offlineStreamBackup = new Map<string, LiveStreamEntry>()
 const fetchedFollowerPubkeys = new Set<string>()
-const NIP45_COUNT_RELAYS = ['wss://relay.primal.net', 'wss://nos.lol']
+const NIP45_COUNT_RELAYS = ['wss://relay.primal.net', 'wss://relay.damus.io']
 
 function setBoundedMapEntry<K, V>(map: Map<K, V>, key: K, val: V): void {
   if (map.has(key)) map.delete(key)

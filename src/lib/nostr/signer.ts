@@ -19,9 +19,9 @@ export const NIP07_SIGN_TIMEOUT_MS = 60_000
 export const BUNKER_SIGN_TIMEOUT_MS = 25_000
 export const DEFAULT_BUNKER_RELAYS: readonly string[] = [
   FIREWISP_RELAY,
-  'wss://nos.lol',
   'wss://relay.primal.net',
   'wss://offchain.pub',
+  'wss://relay.ditto.pub',
 ]
 
 export type BunkerConnectionStatus = 'connected' | 'checking' | 'disconnected'

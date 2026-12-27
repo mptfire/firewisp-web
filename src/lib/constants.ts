@@ -27,7 +27,6 @@ export const DEFAULT_RELAYS: RelayEntry[] = [
   { url: FIREWISP_RELAY, read: true, write: true },
   { url: 'wss://relay.damus.io', read: true, write: true },
   { url: 'wss://relay.primal.net', read: true, write: true },
-  { url: 'wss://nos.lol', read: true, write: true },
   { url: 'wss://purplepag.es', read: true, write: false },
 ]
 

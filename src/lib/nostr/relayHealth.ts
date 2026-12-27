@@ -154,11 +154,189 @@ export function parseNip65RelayListEvent(
   }
 }
 
+export interface RelayNip11Summary {
+  name?: string
+  software?: string
+  authRequired: boolean
+  paymentRequired: boolean
+  restrictedWrites: boolean
+  minPowDifficulty?: number
+}
+
 interface RelayHealthEntry {
   ewmaLatencyMs: number | null
   consecutiveFailures: number
   cooldownUntil: number
   lastRateLimitedAt: number
+  lastCheckedAt: number | null
+  lastError: string | null
+  nip11: RelayNip11Summary | null
+}
+
+export interface RelayHealthSnapshot {
+  url: string
+  ewmaLatencyMs: number | null
+  consecutiveFailures: number
+  cooldownUntil: number
+  lastRateLimitedAt: number
+  lastCheckedAt: number | null
+  lastError: string | null
+  nip11: RelayNip11Summary | null
+  inCooldown: boolean
+  weight: number
+}
+
+export type RelayHealthTier =
+  | 'fast'
+  | 'ok'
+  | 'slow'
+  | 'degraded'
+  | 'down'
+  | 'checking'
+  | 'idle'
+
+export interface RelayHealthRating {
+  tier: RelayHealthTier
+  label: string
+  score: number | null
+  latencyLabel: string | null
+  flags: string[]
+  tooltip: string
+}
+
+const METADATA_ONLY_HOSTS = new Set(['purplepag.es'])
+
+export function isMetadataOnlyRelayUrl(rawUrl: string): boolean {
+  const key = sanitizeOutboxRelayUrl(rawUrl)
+  if (!key) return false
+  try {
+    return METADATA_ONLY_HOSTS.has(new URL(key).hostname.toLowerCase())
+  } catch {
+    return false
+  }
+}
+
+export function formatRelayLatency(ms: number | null | undefined): string | null {
+  if (typeof ms !== 'number' || !Number.isFinite(ms) || ms < 0) return null
+  if (ms >= 1000) return `${(ms / 1000).toFixed(1)}s`
+  return `${Math.round(ms)}ms`
+}
+
+/**
+ * Classifies a relay's live health from WebSocket status + local EWMA/failure/NIP-11 telemetry.
+ * Pure and side-effect-free for Settings & DM relay rows.
+ */
+export function classifyRelayHealth(
+  rawUrl: string,
+  status: string | undefined,
+  snapshot: RelayHealthSnapshot | null,
+  now = Date.now(),
+): RelayHealthRating {
+  const flags: string[] = []
+  if (isMetadataOnlyRelayUrl(rawUrl)) flags.push('Meta')
+  const nip11 = snapshot?.nip11 ?? null
+  if (nip11?.authRequired) flags.push('AUTH')
+  if (nip11?.paymentRequired) flags.push('Paid')
+  if (nip11?.minPowDifficulty && nip11.minPowDifficulty > 0) {
+    flags.push(`PoW ${nip11.minPowDifficulty}`)
+  } else if (nip11?.restrictedWrites) {
+    flags.push('RO')
+  }
+
+  const parts: string[] = []
+  const latencyLabel = formatRelayLatency(snapshot?.ewmaLatencyMs)
+  const isRateLimited = Boolean(
+    snapshot &&
+      snapshot.lastRateLimitedAt > 0 &&
+      now - snapshot.lastRateLimitedAt < RATE_LIMIT_PENALTY_WINDOW_MS,
+  )
+
+  let tier: RelayHealthTier = 'idle'
+  let label = 'Idle'
+  let score: number | null = null
+
+  if (status === 'connecting') {
+    tier = 'checking'
+    label = 'Connecting'
+    parts.push('Status: Connecting')
+  } else if (snapshot?.inCooldown) {
+    tier = 'down'
+    label = 'Cooldown'
+    score = 0
+    const remainSec = Math.max(1, Math.ceil((snapshot.cooldownUntil - now) / 1000))
+    parts.push(`Status: Cooldown (${remainSec}s left)`)
+  } else if (
+    status === 'error' ||
+    (snapshot && snapshot.consecutiveFailures > 0 && status !== 'connected')
+  ) {
+    tier = 'down'
+    label = 'Down'
+    score = 0
+    parts.push('Status: Unreachable')
+  } else if (
+    status === 'connected' ||
+    (snapshot && snapshot.lastCheckedAt !== null && snapshot.consecutiveFailures === 0)
+  ) {
+    score = Math.round((snapshot?.weight ?? 0.9) * 100)
+    if (isRateLimited) {
+      tier = 'degraded'
+      label = 'Limited'
+      parts.push('Status: Rate-limited')
+    } else if (snapshot?.ewmaLatencyMs !== null && snapshot?.ewmaLatencyMs !== undefined) {
+      if (snapshot.ewmaLatencyMs <= 400) {
+        tier = 'fast'
+        label = 'Fast'
+        parts.push('Status: Healthy (Fast)')
+      } else if (snapshot.ewmaLatencyMs <= 1_200) {
+        tier = 'ok'
+        label = 'OK'
+        parts.push('Status: Healthy')
+      } else {
+        tier = 'slow'
+        label = 'Slow'
+        parts.push('Status: High latency')
+      }
+    } else {
+      tier = 'ok'
+      label = 'OK'
+      parts.push('Status: Connected')
+    }
+  } else {
+    tier = 'idle'
+    label = 'Idle'
+    parts.push('Status: Not checked yet')
+  }
+
+  if (score !== null) parts.push(`Score: ${score}/100`)
+  if (latencyLabel) parts.push(`EOSE RTT: ${latencyLabel}`)
+  if (snapshot?.consecutiveFailures) {
+    parts.push(`Failures: ${snapshot.consecutiveFailures}`)
+  }
+  if (snapshot?.lastError && tier === 'down') {
+    parts.push(`Last error: ${snapshot.lastError}`)
+  }
+  if (nip11?.software) {
+    parts.push(`Software: ${nip11.software}`)
+  }
+  if (flags.length > 0) {
+    parts.push(`Flags: ${flags.join(', ')}`)
+  }
+
+  const displayLatency =
+    tier === 'down'
+      ? snapshot?.lastError === 'timeout'
+        ? 'timeout'
+        : null
+      : latencyLabel
+
+  return {
+    tier,
+    label,
+    score,
+    latencyLabel: displayLatency,
+    flags,
+    tooltip: parts.join(' · '),
+  }
 }
 
 /**
@@ -166,6 +344,24 @@ interface RelayHealthEntry {
  */
 export class RelayHealthTracker {
   private readonly entries = new Map<string, RelayHealthEntry>()
+  private readonly listeners = new Set<() => void>()
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+    }
+  }
+
+  private emit(): void {
+    for (const fn of this.listeners) {
+      try {
+        fn()
+      } catch {
+        // ignore listener errors
+      }
+    }
+  }
 
   private getOrCreate(rawUrl: string): RelayHealthEntry | null {
     const key = sanitizeOutboxRelayUrl(rawUrl)
@@ -177,17 +373,22 @@ export class RelayHealthTracker {
         consecutiveFailures: 0,
         cooldownUntil: 0,
         lastRateLimitedAt: 0,
+        lastCheckedAt: null,
+        lastError: null,
+        nip11: null,
       }
       this.entries.set(key, entry)
     }
     return entry
   }
 
-  recordSuccess(url: string, eoseLatencyMs?: number): void {
+  recordSuccess(url: string, eoseLatencyMs?: number, now = Date.now()): void {
     const entry = this.getOrCreate(url)
     if (!entry) return
     entry.consecutiveFailures = 0
     entry.cooldownUntil = 0
+    entry.lastCheckedAt = now
+    entry.lastError = null
 
     if (typeof eoseLatencyMs === 'number' && Number.isFinite(eoseLatencyMs) && eoseLatencyMs >= 0) {
       entry.ewmaLatencyMs =
@@ -195,21 +396,44 @@ export class RelayHealthTracker {
           ? eoseLatencyMs
           : entry.ewmaLatencyMs * (1 - EWMA_ALPHA) + eoseLatencyMs * EWMA_ALPHA
     }
+    this.emit()
   }
 
-  recordFailure(url: string, now = Date.now()): void {
+  recordFailure(url: string, now = Date.now(), reason?: string): void {
     const entry = this.getOrCreate(url)
     if (!entry) return
     entry.consecutiveFailures++
+    entry.lastCheckedAt = now
+    if (reason) entry.lastError = reason.slice(0, 80)
     const idx = Math.min(entry.consecutiveFailures - 1, COOLDOWN_SCHEDULE_MS.length - 1)
     entry.cooldownUntil = now + COOLDOWN_SCHEDULE_MS[idx]
+    this.emit()
   }
 
   recordRateLimit(url: string, now = Date.now()): void {
     const entry = this.getOrCreate(url)
     if (!entry) return
     entry.lastRateLimitedAt = now
+    entry.lastCheckedAt = now
+    entry.lastError = 'rate-limited'
     entry.cooldownUntil = Math.max(entry.cooldownUntil, now + COOLDOWN_SCHEDULE_MS[0])
+    this.emit()
+  }
+
+  recordNip11(url: string, summary: RelayNip11Summary): void {
+    const entry = this.getOrCreate(url)
+    if (!entry) return
+    entry.nip11 = {
+      ...(summary.name ? { name: summary.name.slice(0, 80) } : {}),
+      ...(summary.software ? { software: summary.software.slice(0, 80) } : {}),
+      authRequired: Boolean(summary.authRequired),
+      paymentRequired: Boolean(summary.paymentRequired),
+      restrictedWrites: Boolean(summary.restrictedWrites),
+      ...(typeof summary.minPowDifficulty === 'number' && summary.minPowDifficulty > 0
+        ? { minPowDifficulty: Math.min(64, Math.floor(summary.minPowDifficulty)) }
+        : {}),
+    }
+    this.emit()
   }
 
   isInCooldown(url: string, now = Date.now()): boolean {
@@ -247,8 +471,28 @@ export class RelayHealthTracker {
     return Math.max(0.1, Math.min(1.0, Number(weight.toFixed(3))))
   }
 
+  getSnapshot(url: string, now = Date.now()): RelayHealthSnapshot | null {
+    const key = sanitizeOutboxRelayUrl(url)
+    if (!key) return null
+    const entry = this.entries.get(key)
+    if (!entry) return null
+    return {
+      url: key,
+      ewmaLatencyMs: entry.ewmaLatencyMs,
+      consecutiveFailures: entry.consecutiveFailures,
+      cooldownUntil: entry.cooldownUntil,
+      lastRateLimitedAt: entry.lastRateLimitedAt,
+      lastCheckedAt: entry.lastCheckedAt,
+      lastError: entry.lastError,
+      nip11: entry.nip11 ? { ...entry.nip11 } : null,
+      inCooldown: entry.cooldownUntil > now,
+      weight: this.getHealthWeight(key, now),
+    }
+  }
+
   clear(): void {
     this.entries.clear()
+    this.emit()
   }
 }
 

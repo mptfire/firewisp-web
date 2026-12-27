@@ -236,7 +236,7 @@ describe('Wave 1 roadmap features', () => {
     })
 
     expect(selectNip45CountRelays(true)).not.toContain('wss://relay.primal.net')
-    expect(selectNip45CountRelays(true)).toContain('wss://nos.lol')
+    expect(selectNip45CountRelays(true)).toContain('wss://relay.damus.io')
     expect(selectNip45CountRelays(false)).toContain('wss://relay.primal.net')
   })
 

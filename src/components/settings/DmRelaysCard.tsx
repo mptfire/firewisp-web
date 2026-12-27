@@ -6,6 +6,13 @@ import { sanitizePublicRelayUrl } from '../../lib/sanitize'
 import { useAuthStore } from '../../lib/store/useAuthStore'
 import { useNostrStore } from '../../lib/store/useNostrStore'
 import { useSettingsStore } from '../../lib/store/useSettingsStore'
+import {
+  getRelayHealthRating,
+  RelayHealthBadge,
+  relayHealthDotClass,
+  relayHealthRowBg,
+  useRelayHealthVersion,
+} from './RelayHealthBadge'
 
 const MAX_DM_RELAYS = 4
 
@@ -21,6 +28,7 @@ export function DmRelaysCard({ relayStatuses }: DmRelaysCardProps) {
   const signer = useAuthStore((s) => s.signer)
   const pubkey = useAuthStore((s) => s.pubkey)
   const settingsRelays = useSettingsStore((s) => s.relays)
+  useRelayHealthVersion()
 
   const [draftRelays, setDraftRelays] = useState<string[]>(() => userDmRelays)
   const [dirty, setDirty] = useState(false)
@@ -178,33 +186,31 @@ export function DmRelaysCard({ relayStatuses }: DmRelaysCardProps) {
         <div className="space-y-1.5">
           {draftRelays.map((url) => {
             const st = relayStatuses[url]
-            const dot =
-              st === 'connected'
-                ? 'bg-emerald-400'
-                : st === 'connecting'
-                  ? 'bg-amber-400'
-                  : 'bg-fw-surface-3'
+            const rating = getRelayHealthRating(url, st)
             return (
               <div
                 key={url}
-                className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-fw-surface-1 text-xs"
+                className={`flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl text-xs ${relayHealthRowBg(rating.tier)}`}
+                title={rating.tooltip}
               >
                 <div className="flex items-center gap-2 min-w-0">
                   <span
-                    className={`w-2 h-2 rounded-full shrink-0 ${dot}`}
-                    title={st === 'connected' ? 'Connected' : st === 'connecting' ? 'Connecting…' : 'Idle / offline'}
+                    className={`w-2 h-2 rounded-full shrink-0 ${relayHealthDotClass(rating.tier)}`}
                   />
                   <span className="font-mono truncate text-fw-text-secondary">{url}</span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => handleRemoveRelay(url)}
-                  aria-label={`Remove DM relay ${url}`}
-                  title="Remove DM relay"
-                  className="p-1 rounded text-fw-muted hover:text-fw-error-text hover:bg-fw-surface-2 cursor-pointer shrink-0"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <RelayHealthBadge rating={rating} />
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveRelay(url)}
+                    aria-label={`Remove DM relay ${url}`}
+                    title="Remove DM relay"
+                    className="p-1 rounded text-fw-muted hover:text-fw-error-text hover:bg-fw-surface-2 cursor-pointer shrink-0"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
             )
           })}

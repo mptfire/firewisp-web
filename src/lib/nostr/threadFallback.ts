@@ -11,12 +11,12 @@ export const MAX_THREAD_SWEEP_RELAYS = 6
 
 export const THREAD_SWEEP_RELAYS = [
   'wss://relay.damus.io',
-  'wss://nos.lol',
+  'wss://relay.ditto.pub',
   'wss://relay.primal.net',
   'wss://relay.snort.social',
   'wss://relay.nostr.band',
   'wss://offchain.pub',
-  'wss://nostr.mom',
+  'wss://nostr.bitcoiner.social',
 ] as const
 
 export interface ParsedThreadParam {

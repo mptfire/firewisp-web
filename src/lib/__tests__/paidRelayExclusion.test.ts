@@ -5,6 +5,8 @@ import { CURATED_EXPLORE_RELAYS, DEFAULT_RELAYS } from '../constants';
 import { THREAD_SWEEP_RELAYS } from '../nostr/threadFallback';
 import { EXTRA_NIP50_SEARCH_RELAYS } from '../nostr/searchHelpers';
 import { ARCHIVE_HISTORY_RELAYS } from '../nostr/archiveSearch';
+import { LIVE_DISCOVERY_RELAYS } from '../nostr/nip53';
+import { DEFAULT_BUNKER_RELAYS } from '../nostr/signer';
 
 /**
  * nostr.wine is a paid relay. Its own NIP-11 document (fetched 2026-12-12) declares:
@@ -22,14 +24,20 @@ import { ARCHIVE_HISTORY_RELAYS } from '../nostr/archiveSearch';
  * is `nostr.wine`. It was hardcoded in EXTRA_NIP50_SEARCH_RELAYS and in the Android
  * DEFAULT_SEARCH_RELAYS, so every search wasted a connection on an unresolvable host.
  *
- * These guards keep both mistakes from being reintroduced.
+ * `wss://nos.lol` and `wss://nostr.mom` were retired from curated/default lists after
+ * prolonged WebSocket outage/close_1006 timeouts (Dec 2026).
+ *
+ * These guards keep these mistakes from being reintroduced.
  */
 const PAID_RELAY = 'nostr.wine';
 const DEAD_HOST = 'relay.nostr.wine';
+const RETIRED_DEAD_RELAYS = ['nos.lol', 'nostr.mom'] as const;
 
 const CURATED_LISTS: ReadonlyArray<readonly [string, readonly string[]]> = [
   ['DEFAULT_RELAYS', DEFAULT_RELAYS.map((r) => r.url)],
   ['CURATED_EXPLORE_RELAYS', CURATED_EXPLORE_RELAYS],
+  ['LIVE_DISCOVERY_RELAYS', LIVE_DISCOVERY_RELAYS],
+  ['DEFAULT_BUNKER_RELAYS', DEFAULT_BUNKER_RELAYS],
   ['THREAD_SWEEP_RELAYS', THREAD_SWEEP_RELAYS],
   ['EXTRA_NIP50_SEARCH_RELAYS', EXTRA_NIP50_SEARCH_RELAYS],
   ['ARCHIVE_HISTORY_RELAYS', ARCHIVE_HISTORY_RELAYS],
@@ -46,6 +54,14 @@ describe('paid and unresolvable relays are excluded from curated lists', () => {
     it(`${name} contains no unresolvable relay.nostr.wine host`, () => {
       for (const url of list) {
         expect(url.includes(DEAD_HOST), `${name} must not list ${url}`).toBe(false);
+      }
+    });
+
+    it(`${name} contains no retired dead default relays (nos.lol / nostr.mom)`, () => {
+      for (const url of list) {
+        for (const dead of RETIRED_DEAD_RELAYS) {
+          expect(url.includes(dead), `${name} must not list ${url}`).toBe(false);
+        }
       }
     });
 

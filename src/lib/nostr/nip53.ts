@@ -10,7 +10,7 @@ export const LIVE_DISCOVERY_RELAYS = [
   'wss://relay.snort.social',
   'wss://relay.primal.net',
   'wss://relay.damus.io',
-  'wss://nos.lol',
+  'wss://relay.ditto.pub',
 ]
 
 export interface LiveActivity {

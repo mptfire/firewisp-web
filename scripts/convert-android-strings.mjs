@@ -23,7 +23,7 @@ const ROOT = path.resolve(__dirname, '..')
 const OUT_DIR = path.join(ROOT, 'src/lib/i18n/locales')
 const DEFAULT_WISP_RES = path.join(
   os.homedir(),
-  '.zcode/workspace/default/wisp/app/src/main/res',
+  'dev/wisp/app/src/main/res',
 )
 
 const TARGET_NON_EN_LOCALES = ['de', 'es', 'fr', 'it', 'ja', 'ko', 'nl', 'pt', 'ru', 'zh']
