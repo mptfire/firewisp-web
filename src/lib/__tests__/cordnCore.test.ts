@@ -8,6 +8,8 @@ import {
 import {
   FIREWISP_CORDN_COORDINATOR_PUBKEY,
   FIREWISP_CORDN_RELAYS,
+  WELCOME_FIREWISP_GID,
+  WELCOME_FIREWISP_INVITE_CODE,
   parseCordnInviteOrGid,
 } from '../../messaging/cordn/cordnRuntime'
 
@@ -15,6 +17,13 @@ const OWNER_PK = '1408bad049bab8a38b976075affe413c3521bbeef62cc4ce3555299f4971f2
 const OTHER_PK = 'a'.repeat(64)
 
 describe('Cordn invite & admin policy', () => {
+  it('decodes the pinned canonical Welcome Fire Wisp invite link', () => {
+    const parsed = parseCordnInviteOrGid(WELCOME_FIREWISP_INVITE_CODE)
+    expect(parsed.gid).toBe(WELCOME_FIREWISP_GID)
+    expect(parsed.coordinatorPubkey).toBe(FIREWISP_CORDN_COORDINATOR_PUBKEY)
+    expect(parsed.relays).toContain('wss://relay.firewisp.de')
+  })
+
   it('round-trips a cordn1 invite link with Fire Wisp coordinator and relays', () => {
     const invite = encodeGroupRef({
       gid: 'welcome-firewisp-test-01',

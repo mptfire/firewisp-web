@@ -69,19 +69,23 @@ import {
 } from 'ts-mls'
 import type { FireWispSigner } from '../../lib/nostr/signer'
 import { isValidHex64, sanitizeRelayUrl } from '../../lib/sanitize'
+import {
+  FIREWISP_CORDN_COORDINATOR_PUBKEY,
+  FIREWISP_CORDN_RELAYS,
+  WELCOME_FIREWISP_GID,
+  WELCOME_FIREWISP_INVITE_CODE,
+  WELCOME_FIREWISP_ROOM_DESC,
+  WELCOME_FIREWISP_ROOM_NAME,
+} from './cordnConstants'
 
-export const FIREWISP_CORDN_COORDINATOR_PUBKEY =
-  'a70ed40c335ea8fb52c3eb8fb2fcf4848b51a3f3ec699fb401a78fa00b9c71e5'
-
-export const FIREWISP_CORDN_RELAYS = [
-  'wss://relay.firewisp.de',
-  'wss://relay.contextvm.org',
-  'wss://relay2.contextvm.org',
-] as const
-
-export const WELCOME_FIREWISP_ROOM_NAME = 'Welcome Fire Wisp'
-export const WELCOME_FIREWISP_ROOM_DESC =
-  'Official Fire Wisp Cordn MLS welcome room. Request to join — admin approval required.'
+export {
+  FIREWISP_CORDN_COORDINATOR_PUBKEY,
+  FIREWISP_CORDN_RELAYS,
+  WELCOME_FIREWISP_GID,
+  WELCOME_FIREWISP_INVITE_CODE,
+  WELCOME_FIREWISP_ROOM_DESC,
+  WELCOME_FIREWISP_ROOM_NAME,
+}
 
 const CIPHERSUITE_NAME = 'MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519' as const
 const DB_VERSION = 1

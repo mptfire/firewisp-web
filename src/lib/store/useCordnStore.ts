@@ -13,6 +13,32 @@ import type {
 } from '../../messaging/cordn/cordnRuntime'
 import { useAuthStore } from './useAuthStore'
 
+function cordnPresenceKey(pubkey: string): string {
+  return `fw_cordn_active_v1_${pubkey.toLowerCase()}`
+}
+
+export function hasLocalCordnActivity(pubkey: string | null | undefined): boolean {
+  if (!pubkey || typeof localStorage === 'undefined') return false
+  try {
+    return localStorage.getItem(cordnPresenceKey(pubkey)) === '1'
+  } catch {
+    return false
+  }
+}
+
+function markLocalCordnActivity(pubkey: string | null | undefined, active: boolean): void {
+  if (!pubkey || typeof localStorage === 'undefined') return
+  try {
+    if (active) {
+      localStorage.setItem(cordnPresenceKey(pubkey), '1')
+    } else {
+      localStorage.removeItem(cordnPresenceKey(pubkey))
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 interface CordnState {
   status: 'idle' | 'loading' | 'ready' | 'error'
   error: string | null
@@ -77,6 +103,9 @@ export const useCordnStore = create<CordnState>((set, get) => ({
         const rt = new mod.FireWispCordnRuntime(signer)
         runtimeInstance = rt
         const loaded = await rt.loadAll()
+        if (loaded.rooms.length > 0 || loaded.outboundJoins.length > 0) {
+          markLocalCordnActivity(pubkey, true)
+        }
         set({
           status: 'ready',
           error: null,
@@ -103,6 +132,7 @@ export const useCordnStore = create<CordnState>((set, get) => ({
       throw new Error(get().error || 'Cordn MLS is not ready')
     }
     const room = await runtimeInstance.createRoom(params)
+    markLocalCordnActivity(get().ownerPubkey, true)
     set((s) => ({
       rooms: [room, ...s.rooms.filter((r) => r.gid !== room.gid)],
       messagesByGid: { ...s.messagesByGid, [room.gid]: s.messagesByGid[room.gid] ?? [] },
@@ -124,6 +154,7 @@ export const useCordnStore = create<CordnState>((set, get) => ({
       throw new Error(get().error || 'Cordn MLS is not ready')
     }
     const outbound = await runtimeInstance.requestJoinRoom(inviteOrGid)
+    markLocalCordnActivity(get().ownerPubkey, true)
     set((s) => ({
       outboundJoins: [outbound, ...s.outboundJoins.filter((j) => j.gid !== outbound.gid)],
     }))
@@ -216,8 +247,12 @@ export const useCordnStore = create<CordnState>((set, get) => ({
     set((s) => {
       const nextMsgs = { ...s.messagesByGid }
       delete nextMsgs[gid]
+      const nextRooms = s.rooms.filter((r) => r.gid !== gid)
+      if (nextRooms.length === 0 && s.outboundJoins.length === 0) {
+        markLocalCordnActivity(s.ownerPubkey, false)
+      }
       return {
-        rooms: s.rooms.filter((r) => r.gid !== gid),
+        rooms: nextRooms,
         messagesByGid: nextMsgs,
       }
     })

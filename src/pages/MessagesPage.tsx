@@ -109,7 +109,7 @@ import {
 import { sanitizePublicHttpsUrl } from '../lib/sanitize'
 import { useMentionInput } from '../hooks/useMentionInput'
 import { useAuthStore } from '../lib/store/useAuthStore'
-import { useCordnStore } from '../lib/store/useCordnStore'
+import { hasLocalCordnActivity, useCordnStore } from '../lib/store/useCordnStore'
 import { useGroupsStore } from '../lib/store/useGroupsStore'
 import { useListsStore } from '../lib/store/useListsStore'
 import { hasLocalMarmotProfile, useMarmotStore } from '../lib/store/useMarmotStore'
@@ -141,6 +141,12 @@ import {
 import { FiremailPanel } from '../components/chat/FiremailPanel'
 import { ForumsPanel } from '../components/chat/ForumsPanel'
 import { PROTOCOL_META, type TransportProtocol } from '../messaging/api/transport'
+import {
+  WELCOME_FIREWISP_GID,
+  WELCOME_FIREWISP_INVITE_CODE,
+  WELCOME_FIREWISP_ROOM_DESC,
+  WELCOME_FIREWISP_ROOM_NAME,
+} from '../messaging/cordn/cordnConstants'
 
 type ChatTab = DmTrustBucket | 'groups' | 'firemail' | 'forums'
 
@@ -1184,7 +1190,6 @@ export function MessagesPage() {
   const cordnOutboundJoins = useCordnStore((s) => s.outboundJoins)
   const initCordn = useCordnStore((s) => s.initCordn)
   const createCordnRoom = useCordnStore((s) => s.createRoom)
-  const createWelcomeFireWispRoom = useCordnStore((s) => s.createWelcomeFireWispRoom)
   const requestJoinCordnRoom = useCordnStore((s) => s.requestJoinRoom)
   const pollCordnWelcomes = useCordnStore((s) => s.pollWelcomes)
 
@@ -1274,10 +1279,20 @@ export function MessagesPage() {
   }, [inboxProtoFilter, marmotStatus, pubkey, signer, initMarmot])
 
   useEffect(() => {
-    if ((inboxProtoFilter === 'cordn' || newProtocol === 'cordn') && cordnStatus === 'idle' && pubkey) {
+    if (cordnStatus !== 'idle' || !pubkey || !signer?.canSign) return
+    if (inboxProtoFilter === 'cordn' || newProtocol === 'cordn' || hasLocalCordnActivity(pubkey)) {
       void initCordn()
     }
-  }, [inboxProtoFilter, newProtocol, cordnStatus, pubkey, initCordn])
+  }, [inboxProtoFilter, newProtocol, cordnStatus, pubkey, signer, initCordn])
+
+  const hasJoinedWelcomeCordn = useMemo(
+    () => cordnRooms.some((r) => r.gid === WELCOME_FIREWISP_GID),
+    [cordnRooms],
+  )
+  const hasPendingWelcomeCordn = useMemo(
+    () => cordnOutboundJoins.some((j) => j.gid === WELCOME_FIREWISP_GID),
+    [cordnOutboundJoins],
+  )
 
   const activeCordnRoom = useMemo(
     () => (activeCordnGid ? cordnRooms.find((r) => r.gid === activeCordnGid) ?? null : null),
@@ -3171,31 +3186,34 @@ export function MessagesPage() {
                   >
                     {cordnBusy ? 'Sending…' : 'Request Join'}
                   </button>
-                  <button
-                    type="button"
-                    disabled={cordnBusy}
-                    onClick={async () => {
-                      setCordnBusy(true)
-                      try {
-                        const room = await createWelcomeFireWispRoom()
-                        setNewChatOpen(false)
-                        setInboxProtoFilter('cordn')
-                        setActiveGroupKey(null)
-                        navigate('/chat')
-                        setActiveCordnGid(room.gid)
-                        useNostrStore.getState().setToast(`Created "${room.name}" — copy Invite to share`)
-                      } catch (err) {
-                        useNostrStore
-                          .getState()
-                          .setToast(err instanceof Error ? err.message : 'Failed to create room')
-                      } finally {
-                        setCordnBusy(false)
-                      }
-                    }}
-                    className="px-2.5 py-1.5 bg-fw-surface-1 hover:bg-fw-surface-2 disabled:opacity-40 text-fw-text text-xs font-semibold cursor-pointer"
-                  >
-                    + Welcome Room
-                  </button>
+                  {!hasJoinedWelcomeCordn && !hasPendingWelcomeCordn && (
+                    <button
+                      type="button"
+                      disabled={cordnBusy}
+                      onClick={async () => {
+                        setCordnBusy(true)
+                        try {
+                          await requestJoinCordnRoom(WELCOME_FIREWISP_INVITE_CODE)
+                          setNewChatOpen(false)
+                          setInboxProtoFilter('cordn')
+                          useNostrStore
+                            .getState()
+                            .setToast(
+                              `Join request sent to "${WELCOME_FIREWISP_ROOM_NAME}" — awaiting admin approval`,
+                            )
+                        } catch (err) {
+                          useNostrStore
+                            .getState()
+                            .setToast(err instanceof Error ? err.message : 'Failed to request join')
+                        } finally {
+                          setCordnBusy(false)
+                        }
+                      }}
+                      className="px-2.5 py-1.5 bg-fw-surface-1 hover:bg-fw-surface-2 disabled:opacity-40 text-fw-text text-xs font-semibold cursor-pointer"
+                    >
+                      Join Welcome Room
+                    </button>
+                  )}
                 </div>
               </div>
             ) : (
@@ -3637,33 +3655,73 @@ export function MessagesPage() {
                   </form>
                 )}
 
-                {!cordnRooms.some((r) => r.name.toLowerCase() === 'welcome fire wisp') && (
-                  <button
-                    type="button"
-                    disabled={cordnBusy}
-                    onClick={async () => {
-                      setCordnBusy(true)
-                      try {
-                        const room = await createWelcomeFireWispRoom()
-                        setActiveGroupKey(null)
-                        setActiveMarmotGroupId(null)
-                        navigate('/chat')
-                        setActiveCordnGid(room.gid)
-                        useNostrStore
-                          .getState()
-                          .setToast('Created "Welcome Fire Wisp" — you are admin. Copy Invite to share!')
-                      } catch (err) {
-                        useNostrStore
-                          .getState()
-                          .setToast(err instanceof Error ? err.message : 'Failed creating starter room')
-                      } finally {
-                        setCordnBusy(false)
-                      }
-                    }}
-                    className="w-full py-1.5 bg-fw-surface-0 hover:bg-fw-surface-2 disabled:opacity-40 text-fw-text-secondary text-[11px] font-semibold cursor-pointer"
-                  >
-                    Create &ldquo;Welcome Fire Wisp&rdquo; Room (Admin)
-                  </button>
+                {!hasJoinedWelcomeCordn && (
+                  <div className="bg-fw-surface-0 p-2.5 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-fw-text">
+                        {WELCOME_FIREWISP_ROOM_NAME}
+                      </span>
+                      <span className="px-1.5 py-0.5 bg-violet-500/20 text-violet-300 text-[9px] font-bold uppercase tracking-wider">
+                        Official
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-fw-muted leading-snug">
+                      {WELCOME_FIREWISP_ROOM_DESC}
+                    </p>
+                    {hasPendingWelcomeCordn ? (
+                      <button
+                        type="button"
+                        disabled={cordnBusy}
+                        onClick={async () => {
+                          setCordnBusy(true)
+                          try {
+                            const joined = await pollCordnWelcomes()
+                            useNostrStore
+                              .getState()
+                              .setToast(
+                                joined.length > 0
+                                  ? `Welcome to ${WELCOME_FIREWISP_ROOM_NAME}!`
+                                  : 'Still awaiting admin approval — check back shortly',
+                              )
+                          } catch (err) {
+                            useNostrStore
+                              .getState()
+                              .setToast(err instanceof Error ? err.message : 'Failed checking welcomes')
+                          } finally {
+                            setCordnBusy(false)
+                          }
+                        }}
+                        className="w-full py-1.5 bg-amber-500/20 hover:bg-amber-500/30 disabled:opacity-40 text-amber-300 text-xs font-semibold cursor-pointer"
+                      >
+                        Request Sent · Check Approval
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={cordnBusy}
+                        onClick={async () => {
+                          setCordnBusy(true)
+                          try {
+                            await requestJoinCordnRoom(WELCOME_FIREWISP_INVITE_CODE)
+                            useNostrStore
+                              .getState()
+                              .setToast(
+                                `Join request sent to "${WELCOME_FIREWISP_ROOM_NAME}" — tap Check Approval once admitted`,
+                              )
+                          } catch (err) {
+                            useNostrStore
+                              .getState()
+                              .setToast(err instanceof Error ? err.message : 'Failed requesting join')
+                          } finally {
+                            setCordnBusy(false)
+                          }
+                        }}
+                        className="w-full py-1.5 bg-violet-500 hover:bg-violet-400 disabled:opacity-40 text-black text-xs font-semibold cursor-pointer"
+                      >
+                        {cordnBusy ? 'Sending request…' : `Join "${WELCOME_FIREWISP_ROOM_NAME}"`}
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
 
