@@ -1,8 +1,9 @@
 /**
  * Lazy-loaded Marmot MLS (RFC 9420) runtime backed by `@internet-privacy/marmot-ts`.
  *
- * Dynamically imported ONLY when the user selects Marmot in /chat so read-only
- * visitors and standard NIP-17 users pay zero bundle cost.
+ * Dynamically imported ONLY when the user activates Marmot in /chat (or already
+ * has a persisted Marmot identity on this browser) so read-only visitors and
+ * standard NIP-17 users pay zero bundle cost.
  */
 import {
   MarmotClient,
@@ -26,6 +27,7 @@ export const KIND_MARMOT_KEY_PACKAGE = 30443
 export const KIND_MARMOT_KEY_PACKAGE_LEGACY = 443
 export const KIND_MARMOT_WELCOME = 444
 export const KIND_MARMOT_GROUP_MSG = 445
+export const KIND_MARMOT_KEY_PACKAGE_RELAYS = 10051
 
 const FALLBACK_MARMOT_RELAYS = [
   FIREWISP_RELAY,
@@ -55,8 +57,12 @@ export interface MarmotGroupSummary {
   peerPubkey?: string
 }
 
+export function getMarmotClientIdStorageKey(pubkey: string): string {
+  return `fw_marmot_client_id_v1_${pubkey.toLowerCase()}`
+}
+
 function getOrCreateClientId(pubkey: string): string {
-  const key = `fw_marmot_client_id_v1_${pubkey.toLowerCase()}`
+  const key = getMarmotClientIdStorageKey(pubkey)
   if (typeof localStorage !== 'undefined') {
     const existing = localStorage.getItem(key)
     if (existing && isValidHex64(existing)) return existing
@@ -72,6 +78,73 @@ function getOrCreateClientId(pubkey: string): string {
     }
   }
   return hex
+}
+
+/**
+ * Isolated per-pubkey IndexedDB message cache so decrypted Marmot MLS messages
+ * survive browser reloads without ever mixing into the public relay cache.
+ */
+class MarmotMessageCache {
+  private readonly dbName: string
+  private dbPromise: Promise<IDBDatabase> | null = null
+
+  constructor(pubkey: string) {
+    this.dbName = `fw-marmot-msgs:${pubkey.toLowerCase()}`
+  }
+
+  private open(): Promise<IDBDatabase> {
+    if (this.dbPromise) return this.dbPromise
+    this.dbPromise = new Promise((resolve, reject) => {
+      if (typeof indexedDB === 'undefined') {
+        reject(new Error('IndexedDB unavailable'))
+        return
+      }
+      const req = indexedDB.open(this.dbName, 1)
+      req.onupgradeneeded = () => {
+        const db = req.result
+        if (!db.objectStoreNames.contains('messages')) {
+          db.createObjectStore('messages', { keyPath: 'id' })
+        }
+      }
+      req.onsuccess = () => resolve(req.result)
+      req.onerror = () => reject(req.error ?? new Error('Failed to open Marmot message cache'))
+    })
+    return this.dbPromise
+  }
+
+  async loadAll(): Promise<MarmotMessageRecord[]> {
+    try {
+      const db = await this.open()
+      return await new Promise<MarmotMessageRecord[]>((resolve, reject) => {
+        const tx = db.transaction('messages', 'readonly')
+        const req = tx.objectStore('messages').getAll()
+        req.onsuccess = () => resolve((req.result ?? []) as MarmotMessageRecord[])
+        req.onerror = () => reject(req.error)
+      })
+    } catch {
+      return []
+    }
+  }
+
+  async save(record: MarmotMessageRecord): Promise<void> {
+    try {
+      const db = await this.open()
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction('messages', 'readwrite')
+        tx.objectStore('messages').put(record)
+        tx.oncomplete = () => resolve()
+        tx.onerror = () => reject(tx.error)
+      })
+    } catch {
+      // ignore storage errors in private/restricted modes
+    }
+  }
+
+  close(): void {
+    if (!this.dbPromise) return
+    void this.dbPromise.then((db) => db.close()).catch(() => {})
+    this.dbPromise = null
+  }
 }
 
 function createEventSignerAdapter(signer: FireWispSigner): EventSigner {
@@ -105,6 +178,17 @@ function normalizeRelays(relays: readonly string[]): string[] {
     if (clean) out.add(clean)
   }
   if (out.size === 0) out.add(FIREWISP_RELAY)
+  return [...out]
+}
+
+function parseRelayTagUrls(event: Event): string[] {
+  const out = new Set<string>()
+  for (const tag of event.tags) {
+    if ((tag[0] === 'relay' || tag[0] === 'r') && typeof tag[1] === 'string') {
+      const clean = sanitizeRelayUrl(tag[1])
+      if (clean) out.add(clean)
+    }
+  }
   return [...out]
 }
 
@@ -158,10 +242,7 @@ function createPoolNetworkAdapter(
         )
         const latest = [...evs].sort((a, b) => b.created_at - a.created_at)[0]
         if (latest) {
-          const parsed = latest.tags
-            .filter((t) => t[0] === 'relay' && typeof t[1] === 'string')
-            .map((t) => sanitizeRelayUrl(t[1]))
-            .filter((u): u is string => Boolean(u))
+          const parsed = parseRelayTagUrls(latest as Event)
           if (parsed.length > 0) return parsed
         }
       } catch {
@@ -175,7 +256,9 @@ function createPoolNetworkAdapter(
 export class FireWispMarmotRuntime {
   readonly pubkey: string
   readonly client: MarmotClient
+  private readonly signer: FireWispSigner
   private readonly relays: string[]
+  private readonly msgCache: MarmotMessageCache
   private readonly onMessage: (msg: MarmotMessageRecord) => void
   private readonly onGroupsChanged: (groups: MarmotGroupSummary[]) => void
   private inviteSub: { unsubscribe: () => void } | null = null
@@ -188,8 +271,10 @@ export class FireWispMarmotRuntime {
     onMessage: (msg: MarmotMessageRecord) => void
     onGroupsChanged: (groups: MarmotGroupSummary[]) => void
   }) {
+    this.signer = params.signer
     this.pubkey = params.signer.pubkey.toLowerCase()
-    this.relays = normalizeRelays([FIREWISP_RELAY, ...params.relays])
+    this.relays = normalizeRelays([FIREWISP_RELAY, ...params.relays]).slice(0, 6)
+    this.msgCache = new MarmotMessageCache(this.pubkey)
     this.onMessage = params.onMessage
     this.onGroupsChanged = params.onGroupsChanged
 
@@ -228,6 +313,11 @@ export class FireWispMarmotRuntime {
     this.onGroupsChanged(summaries)
   }
 
+  private recordAndEmitMessage(record: MarmotMessageRecord): void {
+    void this.msgCache.save(record)
+    this.onMessage(record)
+  }
+
   private attachGroup(group: MarmotGroup): void {
     if (this.attachedGroups.has(group.idStr)) return
     this.attachedGroups.add(group.idStr)
@@ -236,7 +326,7 @@ export class FireWispMarmotRuntime {
       try {
         const rumor = deserializeApplicationData(data)
         const summary = this.summarizeGroup(group)
-        this.onMessage({
+        this.recordAndEmitMessage({
           id: rumor.id,
           groupId: group.idStr,
           ...(summary.peerPubkey ? { peerPubkey: summary.peerPubkey } : {}),
@@ -254,8 +344,51 @@ export class FireWispMarmotRuntime {
     })
   }
 
-  async start(dmInboxRelays: string[]): Promise<{ keyPackagePublished: boolean }> {
-    // 1. Load persisted groups and attach listeners
+  /**
+   * Ensure a NIP-Marmot kind:10051 KeyPackage Relay List is published so other
+   * Marmot clients know which relays hold this browser's kind:30443 KeyPackage.
+   */
+  async publishKeyPackageRelayList(): Promise<boolean> {
+    if (!this.signer.canSign) return false
+    const publishRelays = normalizeRelays([FIREWISP_RELAY, ...this.relays, ...FALLBACK_MARMOT_RELAYS])
+    try {
+      // Preserve any existing kind:10051 relays from other devices and merge our relays
+      const existing = await nostrPool.queryFast(
+        publishRelays,
+        [{ kinds: [KIND_MARMOT_KEY_PACKAGE_RELAYS], authors: [this.pubkey], limit: 2 }],
+        { maxWaitMs: 3000 },
+      )
+      const latest = [...existing].sort((a, b) => b.created_at - a.created_at)[0] as Event | undefined
+      const existingRelays = latest ? parseRelayTagUrls(latest) : []
+      const merged = normalizeRelays([FIREWISP_RELAY, ...existingRelays, ...this.relays]).slice(0, 8)
+
+      // Skip republish if existing kind:10051 already covers FIREWISP_RELAY + all current relays
+      if (latest && this.relays.every((r) => existingRelays.includes(r))) {
+        return true
+      }
+
+      const signed = await this.signer.signEvent({
+        kind: KIND_MARMOT_KEY_PACKAGE_RELAYS,
+        created_at: Math.floor(Date.now() / 1000),
+        tags: merged.map((r) => ['relay', r]),
+        content: '',
+      })
+      const results = await nostrPool.publish(publishRelays, signed as unknown as Event)
+      return results.some((r) => r.ok)
+    } catch {
+      return false
+    }
+  }
+
+  async start(dmInboxRelays: string[]): Promise<{
+    keyPackagePublished: boolean
+    keyPackageRelayListPublished: boolean
+    cachedMessages: MarmotMessageRecord[]
+  }> {
+    // 1. Hydrate persisted decrypted Marmot messages from isolated IndexedDB
+    const cachedMessages = await this.msgCache.loadAll()
+
+    // 2. Load persisted MLS groups and attach live listeners
     const loaded = await this.client.groups.loadAll()
     for (const g of loaded) {
       this.attachGroup(g)
@@ -274,21 +407,23 @@ export class FireWispMarmotRuntime {
     this.client.groups.connectAll({ fallbackRelays: this.relays })
     this.emitGroups()
 
-    // 2. Ensure at least one published kind:30443 KeyPackage so peers can reach us over Marmot
+    // 3. Ensure at least one published kind:30443 KeyPackage + kind:10051 relay list
     let keyPackagePublished = false
+    let keyPackageRelayListPublished = false
     try {
       const existing = await this.client.keyPackages.list()
       if (existing.length === 0) {
         await this.client.keyPackages.create({ relays: this.relays })
       }
       keyPackagePublished = true
+      keyPackageRelayListPublished = await this.publishKeyPackageRelayList()
     } catch {
       keyPackagePublished = false
     }
 
-    // 3. Listen for incoming kind:1059 Welcome invites and auto-join
+    // 4. Listen for incoming kind:1059 Welcome invites and auto-join
     try {
-      const inviteRelays = normalizeRelays([...dmInboxRelays, FIREWISP_RELAY])
+      const inviteRelays = normalizeRelays([...dmInboxRelays, FIREWISP_RELAY, ...this.relays])
       this.client.invites.on('decrypted', (rumor) => {
         void (async () => {
           try {
@@ -298,7 +433,7 @@ export class FireWispMarmotRuntime {
             void this.client.groups.connect(group.id, { fallbackRelays: this.relays })
             this.emitGroups()
           } catch {
-            // ignore non-joinable or stale welcomes
+            // ignore non-joinable or stale welcomes (e.g. welcomes for another device)
           }
         })()
       })
@@ -322,22 +457,46 @@ export class FireWispMarmotRuntime {
       // non-fatal if invite listener fails
     }
 
-    return { keyPackagePublished }
+    return { keyPackagePublished, keyPackageRelayListPublished, cachedMessages }
   }
 
-  async publishKeyPackage(): Promise<void> {
+  async publishKeyPackage(): Promise<{ relayListPublished: boolean }> {
     await this.client.keyPackages.create({ relays: this.relays })
+    const relayListPublished = await this.publishKeyPackageRelayList()
+    return { relayListPublished }
   }
 
   async findPeerKeyPackage(peerPubkey: string, peerRelays: readonly string[] = []): Promise<Event | null> {
     const cleanPeer = peerPubkey.trim().toLowerCase()
     if (!isValidHex64(cleanPeer)) return null
-    const searchRelays = normalizeRelays([...this.relays, ...peerRelays, ...FALLBACK_MARMOT_RELAYS])
+
+    // Query peer's kind:10051 KeyPackage Relay List first for cross-client discovery
+    let peerKpRelays: string[] = []
+    try {
+      const kpListEvs = await nostrPool.queryFast(
+        normalizeRelays([...this.relays, ...peerRelays, ...FALLBACK_MARMOT_RELAYS]),
+        [{ kinds: [KIND_MARMOT_KEY_PACKAGE_RELAYS], authors: [cleanPeer], limit: 2 }],
+        { maxWaitMs: 2500 },
+      )
+      const latest = [...kpListEvs].sort((a, b) => b.created_at - a.created_at)[0] as Event | undefined
+      if (latest) {
+        peerKpRelays = parseRelayTagUrls(latest)
+      }
+    } catch {
+      // fall through to default relays
+    }
+
+    const searchRelays = normalizeRelays([
+      ...peerKpRelays,
+      ...this.relays,
+      ...peerRelays,
+      ...FALLBACK_MARMOT_RELAYS,
+    ])
     const events = await nostrPool.queryFast(
       searchRelays,
       [
-        { kinds: [KIND_MARMOT_KEY_PACKAGE], authors: [cleanPeer], limit: 3 },
-        { kinds: [KIND_MARMOT_KEY_PACKAGE_LEGACY], authors: [cleanPeer], limit: 3 },
+        { kinds: [KIND_MARMOT_KEY_PACKAGE], authors: [cleanPeer], limit: 5 },
+        { kinds: [KIND_MARMOT_KEY_PACKAGE_LEGACY], authors: [cleanPeer], limit: 5 },
       ],
       { maxWaitMs: 4500 },
     )
@@ -376,13 +535,16 @@ export class FireWispMarmotRuntime {
         )
       }
       const groupRelays = normalizeRelays([FIREWISP_RELAY, ...this.relays, ...(params.peerRelays ?? [])]).slice(0, 4)
-      targetGroup = await this.client.groups.create(`DM`, {
+      targetGroup = await this.client.groups.create('DM', {
         description: 'Marmot MLS Direct Message',
         relays: groupRelays,
         adminPubkeys: [this.pubkey],
       })
       this.attachGroup(targetGroup)
-      await this.client.groups.invite(targetGroup.id, kpEvent as unknown as Parameters<typeof this.client.groups.invite>[1])
+      await this.client.groups.invite(
+        targetGroup.id,
+        kpEvent as unknown as Parameters<typeof this.client.groups.invite>[1],
+      )
       void this.client.groups.connect(targetGroup.id, { fallbackRelays: groupRelays })
     }
 
@@ -400,7 +562,35 @@ export class FireWispMarmotRuntime {
       content: rumor.content,
       createdAt: rumor.created_at,
     }
-    this.onMessage(record)
+    this.recordAndEmitMessage(record)
+    this.emitGroups()
+    return record
+  }
+
+  async sendGroupMessage(params: {
+    groupId: string
+    content: string
+  }): Promise<MarmotMessageRecord> {
+    const targetGroup = this.client.groups.loaded.find((g) => g.idStr === params.groupId)
+    if (!targetGroup) {
+      throw new Error('Marmot MLS group not found')
+    }
+    const summary = this.summarizeGroup(targetGroup)
+    const rumor = createChatRumor({
+      pubkey: this.pubkey,
+      content: params.content,
+    })
+    await this.client.groups.send(targetGroup.id, createApplicationMessageIntent(rumor))
+
+    const record: MarmotMessageRecord = {
+      id: rumor.id,
+      groupId: targetGroup.idStr,
+      ...(summary.peerPubkey ? { peerPubkey: summary.peerPubkey } : {}),
+      senderPubkey: this.pubkey,
+      content: rumor.content,
+      createdAt: rumor.created_at,
+    }
+    this.recordAndEmitMessage(record)
     this.emitGroups()
     return record
   }
@@ -414,6 +604,7 @@ export class FireWispMarmotRuntime {
     }
     this.inviteSub = null
     this.attachedGroups.clear()
+    this.msgCache.close()
     try {
       this.client.dispose()
     } catch {

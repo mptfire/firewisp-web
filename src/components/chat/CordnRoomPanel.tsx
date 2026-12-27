@@ -57,6 +57,7 @@ export function CordnRoomPanel({ room, onBack, onLeftRoom }: CordnRoomPanelProps
   const [rosterOpen, setRosterOpen] = useState(room.pendingRequests.length > 0)
   const [busyAction, setBusyAction] = useState<string | null>(null)
   const [copiedInvite, setCopiedInvite] = useState(false)
+  const [hideShareHint, setHideShareHint] = useState(false)
   const bottomRef = useRef<HTMLDivElement>(null)
 
   const isSyncing = syncingGid === room.gid
@@ -226,6 +227,40 @@ export function CordnRoomPanel({ room, onBack, onLeftRoom }: CordnRoomPanelProps
           </button>
         </div>
       </header>
+
+      {/* First-time room share guidance for admins when alone in the room */}
+      {room.isAdmin && room.members.length <= 1 && !hideShareHint && (
+        <div className="px-3.5 py-2.5 border-b border-fw-outline-variant bg-violet-500/10 text-xs space-y-2 shrink-0">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-semibold text-violet-300">
+              Room created — share this invite link to start chatting
+            </span>
+            <button
+              type="button"
+              onClick={() => setHideShareHint(true)}
+              className="text-[11px] text-fw-muted hover:text-fw-text cursor-pointer"
+            >
+              Hide
+            </button>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <code className="flex-1 min-w-0 px-2 py-1 bg-fw-surface-0 text-[11px] font-mono text-fw-text truncate">
+              {room.inviteCode}
+            </code>
+            <button
+              type="button"
+              onClick={() => void handleCopyInvite()}
+              className="px-2.5 py-1 bg-violet-500 hover:bg-violet-400 text-black text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
+            >
+              {copiedInvite ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+              <span>{copiedInvite ? 'Copied' : 'Copy Invite'}</span>
+            </button>
+          </div>
+          <p className="text-[11px] text-fw-muted leading-relaxed">
+            1. Send the <span className="font-mono text-fw-text">cordn1…</span> link to the other party (via DM, Nostr, or in person). 2. When they request to join, click <span className="text-fw-text font-medium">Approve</span> in Members above (or 1-tap <span className="text-fw-text font-medium">Kick</span> anytime).
+          </p>
+        </div>
+      )}
 
       {/* Collapsible Members & Admin Approval / Kick drawer */}
       {rosterOpen && (

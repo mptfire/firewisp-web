@@ -112,7 +112,7 @@ import { useAuthStore } from '../lib/store/useAuthStore'
 import { useCordnStore } from '../lib/store/useCordnStore'
 import { useGroupsStore } from '../lib/store/useGroupsStore'
 import { useListsStore } from '../lib/store/useListsStore'
-import { useMarmotStore } from '../lib/store/useMarmotStore'
+import { hasLocalMarmotProfile, useMarmotStore } from '../lib/store/useMarmotStore'
 import { useNostrStore, type NostrProfile } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { useStatusStore } from '../lib/store/useStatusStore'
@@ -133,6 +133,7 @@ import { MediaLightbox } from '../components/MediaLightbox'
 import { ChatContextMenu, type ContextMenuState } from '../components/chat/ChatContextMenu'
 import { ChatSettingsModal } from '../components/chat/ChatSettingsModal'
 import { CordnRoomPanel } from '../components/chat/CordnRoomPanel'
+import { MarmotGroupPanel } from '../components/chat/MarmotGroupPanel'
 import {
   FiremailComposeWindow,
   type FiremailComposeSeed,
@@ -1168,7 +1169,10 @@ export function MessagesPage() {
 
   const marmotStatus = useMarmotStore((s) => s.status)
   const marmotKeyPackagePublished = useMarmotStore((s) => s.keyPackagePublished)
+  const marmotRelayListPublished = useMarmotStore((s) => s.keyPackageRelayListPublished)
+  const marmotGroups = useMarmotStore((s) => s.groups)
   const marmotMessagesByPeer = useMarmotStore((s) => s.messagesByPeer)
+  const marmotMessagesByGroup = useMarmotStore((s) => s.messagesByGroup)
   const marmotPeerKpStatus = useMarmotStore((s) => s.peerKeyPackageStatus)
   const initMarmot = useMarmotStore((s) => s.initMarmot)
   const publishMarmotKeyPackage = useMarmotStore((s) => s.publishKeyPackage)
@@ -1249,6 +1253,7 @@ export function MessagesPage() {
   const [inboxProtoFilter, setInboxProtoFilter] = useState<'all' | TransportProtocol>('all')
   const [cordnInviteInput, setCordnInviteInput] = useState('')
   const [activeCordnGid, setActiveCordnGid] = useState<string | null>(null)
+  const [activeMarmotGroupId, setActiveMarmotGroupId] = useState<string | null>(null)
   const [cordnCreateOpen, setCordnCreateOpen] = useState(false)
   const [cordnNewName, setCordnNewName] = useState('')
   const [cordnNewDesc, setCordnNewDesc] = useState('')
@@ -1259,11 +1264,14 @@ export function MessagesPage() {
     void checkPeerMarmotKeyPackage(activePeer)
   }, [sendProtocol, activePeer, isActiveGroupDm, checkPeerMarmotKeyPackage])
 
+  // Auto-resume Marmot ONLY if this browser already has a persisted Marmot identity
+  // (zero bundle cost for read-only visitors or standard NIP-17 users).
   useEffect(() => {
-    if (inboxProtoFilter === 'marmot' && marmotStatus === 'idle' && pubkey) {
+    if (marmotStatus !== 'idle' || !pubkey || !signer?.canEncrypt) return
+    if (inboxProtoFilter === 'marmot' || hasLocalMarmotProfile(pubkey)) {
       void initMarmot()
     }
-  }, [inboxProtoFilter, marmotStatus, pubkey, initMarmot])
+  }, [inboxProtoFilter, marmotStatus, pubkey, signer, initMarmot])
 
   useEffect(() => {
     if ((inboxProtoFilter === 'cordn' || newProtocol === 'cordn') && cordnStatus === 'idle' && pubkey) {
@@ -1274,6 +1282,17 @@ export function MessagesPage() {
   const activeCordnRoom = useMemo(
     () => (activeCordnGid ? cordnRooms.find((r) => r.gid === activeCordnGid) ?? null : null),
     [activeCordnGid, cordnRooms],
+  )
+  const marmotMultiGroups = useMemo(
+    () => marmotGroups.filter((g) => !g.isDirect),
+    [marmotGroups],
+  )
+  const activeMarmotGroup = useMemo(
+    () =>
+      activeMarmotGroupId
+        ? marmotMultiGroups.find((g) => g.id === activeMarmotGroupId) ?? null
+        : null,
+    [activeMarmotGroupId, marmotMultiGroups],
   )
 
   useEffect(() => {
@@ -1438,6 +1457,7 @@ export function MessagesPage() {
     if (activePeer) {
       setActiveGroupKey(null)
       setActiveCordnGid(null)
+      setActiveMarmotGroupId(null)
       setDiscoverGroupsOpen(false)
     }
   }, [activePeer])
@@ -2035,7 +2055,7 @@ export function MessagesPage() {
       : formatPeerLabel(activePeer, activeProfile)
     : ''
   const isThreadSelected = Boolean(
-    activePeer || activeGroup || activeCordnRoom || discoverGroupsOpen || isSpecialRightSection,
+    activePeer || activeGroup || activeCordnRoom || activeMarmotGroup || discoverGroupsOpen || isSpecialRightSection,
   )
   const scopedReplyTarget =
     replyTarget && currentThreadKey && replyTarget.threadKey === currentThreadKey
@@ -3487,123 +3507,35 @@ export function MessagesPage() {
                   <span className="font-semibold text-violet-300">
                     {cordnStatus === 'loading' ? 'Loading Cordn MLS…' : 'Cordn MLS Rooms'}
                   </span>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      disabled={cordnBusy}
-                      onClick={async () => {
-                        setCordnBusy(true)
-                        try {
-                          const joined = await pollCordnWelcomes()
-                          useNostrStore
-                            .getState()
-                            .setToast(
-                              joined.length > 0
-                                ? `Joined ${joined.length} Cordn room${joined.length === 1 ? '' : 's'}!`
-                                : 'No pending Cordn welcomes yet',
-                            )
-                        } catch (err) {
-                          useNostrStore
-                            .getState()
-                            .setToast(err instanceof Error ? err.message : 'Failed checking welcomes')
-                        } finally {
-                          setCordnBusy(false)
-                        }
-                      }}
-                      className="px-2 py-1 bg-fw-surface-0 hover:bg-fw-surface-2 text-fw-text-secondary font-semibold cursor-pointer disabled:opacity-50"
-                    >
-                      Check Welcomes
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setCordnCreateOpen((o) => !o)}
-                      className="px-2 py-1 bg-violet-500/20 hover:bg-violet-500/30 text-violet-300 font-semibold cursor-pointer"
-                    >
-                      {cordnCreateOpen ? 'Close' : '+ Room'}
-                    </button>
-                  </div>
-                </div>
-
-                {cordnCreateOpen && (
-                  <form
-                    onSubmit={async (e) => {
-                      e.preventDefault()
-                      if (!cordnNewName.trim() || cordnBusy) return
-                      setCordnBusy(true)
-                      try {
-                        const room = await createCordnRoom({
-                          name: cordnNewName,
-                          description: cordnNewDesc,
-                        })
-                        setCordnNewName('')
-                        setCordnNewDesc('')
-                        setCordnCreateOpen(false)
-                        setActiveGroupKey(null)
-                        navigate('/chat')
-                        setActiveCordnGid(room.gid)
-                        useNostrStore.getState().setToast(`Created Cordn room "${room.name}"`)
-                      } catch (err) {
-                        useNostrStore
-                          .getState()
-                          .setToast(err instanceof Error ? err.message : 'Failed to create room')
-                      } finally {
-                        setCordnBusy(false)
-                      }
-                    }}
-                    className="space-y-1.5 pt-1"
-                  >
-                    <input
-                      type="text"
-                      value={cordnNewName}
-                      onChange={(e) => setCordnNewName(e.target.value)}
-                      placeholder="Room name…"
-                      className="w-full px-2.5 py-1.5 bg-fw-surface-0 text-xs text-fw-text placeholder:text-fw-muted focus:outline-none"
-                    />
-                    <input
-                      type="text"
-                      value={cordnNewDesc}
-                      onChange={(e) => setCordnNewDesc(e.target.value)}
-                      placeholder="Description (optional)…"
-                      className="w-full px-2.5 py-1.5 bg-fw-surface-0 text-xs text-fw-text placeholder:text-fw-muted focus:outline-none"
-                    />
-                    <button
-                      type="submit"
-                      disabled={!cordnNewName.trim() || cordnBusy}
-                      className="w-full py-1.5 bg-violet-500 hover:bg-violet-400 disabled:opacity-40 text-black text-xs font-semibold cursor-pointer"
-                    >
-                      {cordnBusy ? 'Creating…' : 'Create Encrypted Room'}
-                    </button>
-                  </form>
-                )}
-
-                {!cordnRooms.some((r) => r.name.toLowerCase() === 'welcome fire wisp') && (
                   <button
                     type="button"
                     disabled={cordnBusy}
                     onClick={async () => {
                       setCordnBusy(true)
                       try {
-                        const room = await createWelcomeFireWispRoom()
-                        setActiveGroupKey(null)
-                        navigate('/chat')
-                        setActiveCordnGid(room.gid)
+                        const joined = await pollCordnWelcomes()
                         useNostrStore
                           .getState()
-                          .setToast('Created "Welcome Fire Wisp" — you are admin. Copy Invite to share!')
+                          .setToast(
+                            joined.length > 0
+                              ? `Joined ${joined.length} Cordn room${joined.length === 1 ? '' : 's'}!`
+                              : 'No pending Cordn welcomes yet',
+                          )
                       } catch (err) {
                         useNostrStore
                           .getState()
-                          .setToast(err instanceof Error ? err.message : 'Failed creating starter room')
+                          .setToast(err instanceof Error ? err.message : 'Failed checking welcomes')
                       } finally {
                         setCordnBusy(false)
                       }
                     }}
-                    className="w-full py-1.5 bg-violet-500/20 hover:bg-violet-500/30 disabled:opacity-40 text-violet-300 text-[11px] font-semibold cursor-pointer"
+                    className="px-2 py-1 bg-fw-surface-0 hover:bg-fw-surface-2 text-fw-text-secondary font-semibold cursor-pointer disabled:opacity-50"
                   >
-                    Create &ldquo;Welcome Fire Wisp&rdquo; Room (Admin)
+                    Check Welcomes
                   </button>
-                )}
+                </div>
 
+                {/* 1. Join an existing room via cordn1… invite link */}
                 <div className="flex gap-1">
                   <input
                     type="text"
@@ -3636,6 +3568,103 @@ export function MessagesPage() {
                     Join
                   </button>
                 </div>
+
+                {/* 2. Start a new Cordn chat/room directly under Paste */}
+                <button
+                  type="button"
+                  onClick={() => setCordnCreateOpen((o) => !o)}
+                  className="w-full py-1.5 bg-violet-500/20 hover:bg-violet-500/30 text-violet-300 text-xs font-semibold cursor-pointer"
+                >
+                  {cordnCreateOpen ? 'Close New Room Form' : '+ Start New Cordn Chat / Room'}
+                </button>
+
+                {cordnCreateOpen && (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault()
+                      if (!cordnNewName.trim() || cordnBusy) return
+                      setCordnBusy(true)
+                      try {
+                        const room = await createCordnRoom({
+                          name: cordnNewName,
+                          description: cordnNewDesc,
+                        })
+                        setCordnNewName('')
+                        setCordnNewDesc('')
+                        setCordnCreateOpen(false)
+                        setActiveGroupKey(null)
+                        setActiveMarmotGroupId(null)
+                        navigate('/chat')
+                        setActiveCordnGid(room.gid)
+                        useNostrStore
+                          .getState()
+                          .setToast(`Created "${room.name}" — copy & share the cordn1… invite link`)
+                      } catch (err) {
+                        useNostrStore
+                          .getState()
+                          .setToast(err instanceof Error ? err.message : 'Failed to create room')
+                      } finally {
+                        setCordnBusy(false)
+                      }
+                    }}
+                    className="space-y-1.5 pt-1"
+                  >
+                    <input
+                      type="text"
+                      value={cordnNewName}
+                      onChange={(e) => setCordnNewName(e.target.value)}
+                      placeholder="Chat or room name…"
+                      className="w-full px-2.5 py-1.5 bg-fw-surface-0 text-xs text-fw-text placeholder:text-fw-muted focus:outline-none"
+                      autoFocus
+                    />
+                    <input
+                      type="text"
+                      value={cordnNewDesc}
+                      onChange={(e) => setCordnNewDesc(e.target.value)}
+                      placeholder="Description (optional)…"
+                      className="w-full px-2.5 py-1.5 bg-fw-surface-0 text-xs text-fw-text placeholder:text-fw-muted focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!cordnNewName.trim() || cordnBusy}
+                      className="w-full py-1.5 bg-violet-500 hover:bg-violet-400 disabled:opacity-40 text-black text-xs font-semibold cursor-pointer"
+                    >
+                      {cordnBusy ? 'Creating…' : 'Create Room & Get Invite Link'}
+                    </button>
+                    <p className="text-[10px] text-fw-muted leading-snug">
+                      After creating, share the <span className="font-mono">cordn1…</span> invite link with the other party and approve their join request.
+                    </p>
+                  </form>
+                )}
+
+                {!cordnRooms.some((r) => r.name.toLowerCase() === 'welcome fire wisp') && (
+                  <button
+                    type="button"
+                    disabled={cordnBusy}
+                    onClick={async () => {
+                      setCordnBusy(true)
+                      try {
+                        const room = await createWelcomeFireWispRoom()
+                        setActiveGroupKey(null)
+                        setActiveMarmotGroupId(null)
+                        navigate('/chat')
+                        setActiveCordnGid(room.gid)
+                        useNostrStore
+                          .getState()
+                          .setToast('Created "Welcome Fire Wisp" — you are admin. Copy Invite to share!')
+                      } catch (err) {
+                        useNostrStore
+                          .getState()
+                          .setToast(err instanceof Error ? err.message : 'Failed creating starter room')
+                      } finally {
+                        setCordnBusy(false)
+                      }
+                    }}
+                    className="w-full py-1.5 bg-fw-surface-0 hover:bg-fw-surface-2 disabled:opacity-40 text-fw-text-secondary text-[11px] font-semibold cursor-pointer"
+                  >
+                    Create &ldquo;Welcome Fire Wisp&rdquo; Room (Admin)
+                  </button>
+                )}
               </div>
 
               {cordnOutboundJoins.length > 0 && (
@@ -3699,71 +3728,123 @@ export function MessagesPage() {
           ) : inboxProtoFilter === 'marmot' ? (
             <div className="divide-y divide-fw-outline-variant">
               <div className="p-3 bg-fw-surface-1/60 flex items-center justify-between gap-2 text-[11px]">
-                <span className="text-emerald-300 font-semibold">
-                  {marmotStatus === 'loading'
-                    ? 'Starting Marmot MLS…'
-                    : marmotKeyPackagePublished
-                      ? 'Marmot KeyPackage active ✓'
-                      : 'Marmot MLS ready'}
-                </span>
+                <div className="min-w-0">
+                  <span className="text-emerald-300 font-semibold block truncate">
+                    {marmotStatus === 'loading'
+                      ? 'Starting Marmot MLS…'
+                      : marmotKeyPackagePublished
+                        ? marmotRelayListPublished
+                          ? 'KeyPackage + 10051 active ✓'
+                          : 'Marmot KeyPackage active ✓'
+                        : 'Marmot MLS ready'}
+                  </span>
+                </div>
                 <button
                   type="button"
                   disabled={marmotStatus === 'loading'}
                   onClick={async () => {
                     try {
                       await publishMarmotKeyPackage()
-                      useNostrStore.getState().setToast('Published Marmot KeyPackage (kind: 30443)')
+                      useNostrStore
+                        .getState()
+                        .setToast('Published Marmot KeyPackage (30443) + relay list (10051)')
                     } catch (err) {
                       useNostrStore
                         .getState()
                         .setToast(err instanceof Error ? err.message : 'Failed to publish KeyPackage')
                     }
                   }}
-                  className="px-2 py-1 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 font-semibold cursor-pointer disabled:opacity-50"
+                  className="px-2 py-1 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 font-semibold cursor-pointer disabled:opacity-50 shrink-0"
                 >
                   {marmotKeyPackagePublished ? 'Rotate Key' : 'Publish Key'}
                 </button>
               </div>
-              {Object.keys(marmotMessagesByPeer).length === 0 ? (
+              {Object.keys(marmotMessagesByPeer).length === 0 && marmotMultiGroups.length === 0 ? (
                 <div className="p-8 text-center space-y-2">
                   <MessageSquare className="w-7 h-7 mx-auto text-emerald-400/70" />
                   <p className="text-xs text-fw-muted">
-                    No Marmot MLS threads yet. Open any contact and flip the composer switch to Marmot.
+                    No Marmot MLS threads yet. Open any contact and flip the composer switch to Marmot, or accept an invite on this browser.
                   </p>
                 </div>
               ) : (
-                Object.entries(marmotMessagesByPeer).map(([peerPk, msgs]) => {
-                  const last = msgs[msgs.length - 1]
-                  if (!last) return null
-                  const peerProfile = profiles[peerPk]
-                  const peerName = formatPeerLabel(peerPk, peerProfile)
-                  return (
-                    <button
-                      key={`marmot:${peerPk}`}
-                      type="button"
-                      onClick={() => {
-                        setSendProtocol('marmot')
-                        setActiveGroupKey(null)
-                        navigate(`/chat/${encodeURIComponent(peerPk)}`)
-                      }}
-                      className="relative w-full px-3.5 pt-4 pb-3 flex items-center gap-2.5 text-left hover:bg-fw-surface-2/60 transition cursor-pointer"
-                    >
-                      <span className="absolute top-0 right-0 px-1.5 py-0.5 bg-emerald-500/20 text-emerald-300 text-[9px] font-bold uppercase tracking-wider leading-none pointer-events-none">
-                        Marmot
-                      </span>
-                      <Avatar src={peerProfile?.picture} pubkey={peerPk} name={peerName} size="md" disableHoverPreview />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-baseline justify-between gap-2">
-                          <span className="text-sm font-semibold text-fw-text truncate">{peerName}</span>
-                          <span className="text-[10px] text-fw-muted shrink-0">
-                            {formatRelativeTime(last.createdAt, { underMinuteLabel: 'now' })}
-                          </span>
+                <>
+                  {marmotMultiGroups.map((g) => {
+                    const gMsgs = marmotMessagesByGroup[g.id] ?? []
+                    const last = gMsgs[gMsgs.length - 1]
+                    const isSelected = activeMarmotGroupId === g.id
+                    return (
+                      <button
+                        key={`marmot-grp:${g.id}`}
+                        type="button"
+                        onClick={() => {
+                          setActiveGroupKey(null)
+                          setActiveCordnGid(null)
+                          navigate('/chat')
+                          setActiveMarmotGroupId(g.id)
+                        }}
+                        className={`relative w-full px-3.5 pt-4 pb-3 flex items-center gap-2.5 text-left transition cursor-pointer ${
+                          isSelected
+                            ? 'bg-emerald-500/15 border-l-2 border-l-emerald-400'
+                            : 'hover:bg-fw-surface-2/60'
+                        }`}
+                      >
+                        <span className="absolute top-0 right-0 px-1.5 py-0.5 bg-emerald-500/20 text-emerald-300 text-[9px] font-bold uppercase tracking-wider leading-none pointer-events-none">
+                          Marmot
+                        </span>
+                        <div className="w-10 h-10 bg-emerald-500/15 flex items-center justify-center shrink-0 text-emerald-300 font-bold text-xs">
+                          <Users className="w-4 h-4" />
                         </div>
-                        <p className="text-xs text-fw-muted truncate mt-0.5">{last.content}</p>
-                      </div>
-                    </button>
-                  )
-                })
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-baseline justify-between gap-2">
+                            <span className="text-sm font-semibold text-fw-text truncate">{g.name}</span>
+                            {last && (
+                              <span className="text-[10px] text-fw-muted shrink-0">
+                                {formatRelativeTime(last.createdAt, { underMinuteLabel: 'now' })}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-fw-muted truncate mt-0.5">
+                            {g.members.length} members{last ? ` · ${last.content}` : ''}
+                          </p>
+                        </div>
+                      </button>
+                    )
+                  })}
+                  {Object.entries(marmotMessagesByPeer).map(([peerPk, msgs]) => {
+                    const last = msgs[msgs.length - 1]
+                    if (!last) return null
+                    const peerProfile = profiles[peerPk]
+                    const peerName = formatPeerLabel(peerPk, peerProfile)
+                    return (
+                      <button
+                        key={`marmot:${peerPk}`}
+                        type="button"
+                        onClick={() => {
+                          setSendProtocol('marmot')
+                          setActiveGroupKey(null)
+                          setActiveCordnGid(null)
+                          setActiveMarmotGroupId(null)
+                          navigate(`/chat/${encodeURIComponent(peerPk)}`)
+                        }}
+                        className="relative w-full px-3.5 pt-4 pb-3 flex items-center gap-2.5 text-left hover:bg-fw-surface-2/60 transition cursor-pointer"
+                      >
+                        <span className="absolute top-0 right-0 px-1.5 py-0.5 bg-emerald-500/20 text-emerald-300 text-[9px] font-bold uppercase tracking-wider leading-none pointer-events-none">
+                          Marmot
+                        </span>
+                        <Avatar src={peerProfile?.picture} pubkey={peerPk} name={peerName} size="md" disableHoverPreview />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-baseline justify-between gap-2">
+                            <span className="text-sm font-semibold text-fw-text truncate">{peerName}</span>
+                            <span className="text-[10px] text-fw-muted shrink-0">
+                              {formatRelativeTime(last.createdAt, { underMinuteLabel: 'now' })}
+                            </span>
+                          </div>
+                          <p className="text-xs text-fw-muted truncate mt-0.5">{last.content}</p>
+                        </div>
+                      </button>
+                    )
+                  })}
+                </>
               )}
             </div>
           ) : inboxProtoFilter === 'firemail' ? (
@@ -3811,7 +3892,7 @@ export function MessagesPage() {
                 )
               })
             )
-          ) : filteredConvs.length === 0 && (inboxProtoFilter !== 'all' || (firemails.length === 0 && cordnRooms.length === 0)) ? (
+          ) : filteredConvs.length === 0 && (inboxProtoFilter !== 'all' || (firemails.length === 0 && cordnRooms.length === 0 && marmotMultiGroups.length === 0)) ? (
             <div className="p-8 text-center space-y-2">
               <MessageSquare className="w-7 h-7 mx-auto text-fw-muted" />
               <p className="text-xs text-fw-muted">
@@ -3833,6 +3914,54 @@ export function MessagesPage() {
             </div>
           ) : (
             <>
+              {inboxProtoFilter === 'all' &&
+                marmotMultiGroups
+                  .filter((g) => {
+                    const q = listFilterQuery.trim().toLowerCase()
+                    if (!q) return true
+                    return g.name.toLowerCase().includes(q) || g.description.toLowerCase().includes(q)
+                  })
+                  .map((g) => {
+                    const gMsgs = marmotMessagesByGroup[g.id] ?? []
+                    const last = gMsgs[gMsgs.length - 1]
+                    return (
+                      <button
+                        key={`all-marmot:${g.id}`}
+                        type="button"
+                        onClick={() => {
+                          setActiveGroupKey(null)
+                          setActiveCordnGid(null)
+                          navigate('/chat')
+                          setActiveMarmotGroupId(g.id)
+                        }}
+                        className={`relative w-full px-3.5 pt-4 pb-3 flex items-center gap-2.5 text-left transition cursor-pointer ${
+                          activeMarmotGroupId === g.id
+                            ? 'bg-emerald-500/15 border-l-2 border-l-emerald-400'
+                            : 'hover:bg-fw-surface-2/60'
+                        }`}
+                      >
+                        <span className="absolute top-0 right-0 px-1.5 py-0.5 bg-emerald-500/20 text-emerald-300 text-[9px] font-bold uppercase tracking-wider leading-none pointer-events-none">
+                          Marmot
+                        </span>
+                        <div className="w-10 h-10 bg-emerald-500/15 flex items-center justify-center shrink-0 text-emerald-300">
+                          <Users className="w-4 h-4" />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-baseline justify-between gap-2">
+                            <span className="text-sm font-semibold text-fw-text truncate">{g.name}</span>
+                            {last && (
+                              <span className="text-[10px] text-fw-muted shrink-0">
+                                {formatRelativeTime(last.createdAt, { underMinuteLabel: 'now' })}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-fw-muted truncate mt-0.5">
+                            {g.members.length} members{last ? ` · ${last.content}` : ''}
+                          </p>
+                        </div>
+                      </button>
+                    )
+                  })}
               {inboxProtoFilter === 'all' &&
                 cordnRooms
                   .filter((room) => {
@@ -4196,6 +4325,11 @@ export function MessagesPage() {
             room={activeCordnRoom}
             onBack={() => setActiveCordnGid(null)}
             onLeftRoom={() => setActiveCordnGid(null)}
+          />
+        ) : activeMarmotGroup ? (
+          <MarmotGroupPanel
+            group={activeMarmotGroup}
+            onBack={() => setActiveMarmotGroupId(null)}
           />
         ) : activeGroup ? (
           <>
@@ -5570,6 +5704,7 @@ export function MessagesPage() {
           useMarmotStore.getState().resetMarmot()
           useCordnStore.getState().resetCordn()
           setActiveCordnGid(null)
+          setActiveMarmotGroupId(null)
         }}
       />
       {firemailCompose.open && (

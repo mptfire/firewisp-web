@@ -1,7 +1,8 @@
 /**
  * Lazy Zustand store for Marmot MLS (`@internet-privacy/marmot-ts`).
  * Never statically imports `@internet-privacy/marmot-ts` — the MLS engine chunk
- * only loads when the user activates Marmot in /chat.
+ * only loads when the user activates Marmot in /chat (or already has a persisted
+ * Marmot client ID on this browser).
  */
 import { create } from 'zustand'
 import type {
@@ -12,19 +13,40 @@ import type {
 import { useAuthStore } from './useAuthStore'
 import { useNostrStore } from './useNostrStore'
 
+export function hasLocalMarmotProfile(pubkey: string | null | undefined): boolean {
+  if (!pubkey || typeof localStorage === 'undefined') return false
+  try {
+    return Boolean(localStorage.getItem(`fw_marmot_client_id_v1_${pubkey.toLowerCase()}`))
+  } catch {
+    return false
+  }
+}
+
+function appendUniqueMessage(
+  list: MarmotMessageRecord[] | undefined,
+  msg: MarmotMessageRecord,
+): MarmotMessageRecord[] {
+  const prev = list ?? []
+  if (prev.some((m) => m.id === msg.id)) return prev
+  return [...prev, msg].sort((a, b) => a.createdAt - b.createdAt)
+}
+
 interface MarmotState {
   status: 'idle' | 'loading' | 'ready' | 'error'
   error: string | null
   ownerPubkey: string | null
   keyPackagePublished: boolean
+  keyPackageRelayListPublished: boolean
   groups: MarmotGroupSummary[]
   messagesByPeer: Record<string, MarmotMessageRecord[]>
+  messagesByGroup: Record<string, MarmotMessageRecord[]>
   peerKeyPackageStatus: Record<string, 'checking' | 'ready' | 'missing'>
 
   initMarmot: () => Promise<boolean>
   publishKeyPackage: () => Promise<void>
   checkPeerKeyPackage: (peerPubkey: string) => Promise<boolean>
   sendDirectMessage: (peerPubkey: string, content: string) => Promise<MarmotMessageRecord>
+  sendGroupMessage: (groupId: string, content: string) => Promise<MarmotMessageRecord>
   resetMarmot: () => void
 }
 
@@ -36,8 +58,10 @@ export const useMarmotStore = create<MarmotState>((set, get) => ({
   error: null,
   ownerPubkey: null,
   keyPackagePublished: false,
+  keyPackageRelayListPublished: false,
   groups: [],
   messagesByPeer: {},
+  messagesByGroup: {},
   peerKeyPackageStatus: {},
 
   initMarmot: async () => {
@@ -72,16 +96,20 @@ export const useMarmotStore = create<MarmotState>((set, get) => ({
           signer,
           relays: [...nostr.userWriteRelays, ...nostr.userDmRelays],
           onMessage: (msg) => {
-            if (!msg.peerPubkey) return
-            const pk = msg.peerPubkey.toLowerCase()
             set((state) => {
-              const prev = state.messagesByPeer[pk] ?? []
-              if (prev.some((m) => m.id === msg.id)) return state
-              const next = [...prev, msg].sort((a, b) => a.createdAt - b.createdAt)
+              const nextByGroup = {
+                ...state.messagesByGroup,
+                [msg.groupId]: appendUniqueMessage(state.messagesByGroup[msg.groupId], msg),
+              }
+              if (!msg.peerPubkey) {
+                return { messagesByGroup: nextByGroup }
+              }
+              const pk = msg.peerPubkey.toLowerCase()
               return {
+                messagesByGroup: nextByGroup,
                 messagesByPeer: {
                   ...state.messagesByPeer,
-                  [pk]: next,
+                  [pk]: appendUniqueMessage(state.messagesByPeer[pk], msg),
                 },
               }
             })
@@ -91,11 +119,27 @@ export const useMarmotStore = create<MarmotState>((set, get) => ({
           },
         })
         runtimeInstance = rt
-        const { keyPackagePublished } = await rt.start(nostr.userDmRelays)
-        set({
-          status: 'ready',
-          error: null,
-          keyPackagePublished,
+        const { keyPackagePublished, keyPackageRelayListPublished, cachedMessages } =
+          await rt.start(nostr.userDmRelays)
+
+        set((state) => {
+          const nextByGroup = { ...state.messagesByGroup }
+          const nextByPeer = { ...state.messagesByPeer }
+          for (const msg of cachedMessages) {
+            nextByGroup[msg.groupId] = appendUniqueMessage(nextByGroup[msg.groupId], msg)
+            if (msg.peerPubkey) {
+              const pk = msg.peerPubkey.toLowerCase()
+              nextByPeer[pk] = appendUniqueMessage(nextByPeer[pk], msg)
+            }
+          }
+          return {
+            status: 'ready',
+            error: null,
+            keyPackagePublished,
+            keyPackageRelayListPublished,
+            messagesByGroup: nextByGroup,
+            messagesByPeer: nextByPeer,
+          }
         })
         return true
       } catch (err) {
@@ -115,8 +159,11 @@ export const useMarmotStore = create<MarmotState>((set, get) => ({
     if (!ok || !runtimeInstance) {
       throw new Error(get().error || 'Marmot MLS is not ready')
     }
-    await runtimeInstance.publishKeyPackage()
-    set({ keyPackagePublished: true })
+    const { relayListPublished } = await runtimeInstance.publishKeyPackage()
+    set({
+      keyPackagePublished: true,
+      keyPackageRelayListPublished: relayListPublished || get().keyPackageRelayListPublished,
+    })
   },
 
   checkPeerKeyPackage: async (peerPubkey) => {
@@ -159,6 +206,14 @@ export const useMarmotStore = create<MarmotState>((set, get) => ({
     })
   },
 
+  sendGroupMessage: async (groupId, content) => {
+    const ok = await get().initMarmot()
+    if (!ok || !runtimeInstance) {
+      throw new Error(get().error || 'Marmot MLS failed to initialize')
+    }
+    return runtimeInstance.sendGroupMessage({ groupId, content })
+  },
+
   resetMarmot: () => {
     if (runtimeInstance) {
       runtimeInstance.dispose()
@@ -170,8 +225,10 @@ export const useMarmotStore = create<MarmotState>((set, get) => ({
       error: null,
       ownerPubkey: null,
       keyPackagePublished: false,
+      keyPackageRelayListPublished: false,
       groups: [],
       messagesByPeer: {},
+      messagesByGroup: {},
       peerKeyPackageStatus: {},
     })
   },
