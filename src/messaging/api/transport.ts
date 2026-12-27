@@ -50,7 +50,7 @@ export const PROTOCOL_META: Record<TransportProtocol, ProtocolVisualMeta> = {
     id: 'firemail',
     shortLabel: 'Firemail',
     fullLabel: 'Firemail · Encrypted Nostr Email',
-    securitySummary: 'NIP-59 wrapped kind:1301 RFC 2822 email (Nmail-compatible, Blossom AES-GCM attachments)',
+    securitySummary: 'NIP-59 wrapped kind:1301 RFC 2822 email (Blossom AES-GCM attachments)',
     barClass: 'bg-sky-500/85',
     badgeClass: 'bg-sky-500/15 text-sky-400',
     dotClass: 'bg-sky-400',

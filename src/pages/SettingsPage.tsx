@@ -66,7 +66,12 @@ import { MAX_REPLY_BOT_SECONDS } from '../lib/nostr/spamFilter'
 import { nostrPool } from '../lib/nostr/pool'
 import { probeRelaysBatch } from '../lib/nostr/relayHealthProbe'
 import { Nip07Signer } from '../lib/nostr/signer'
-import { getWotAuthorsForThreshold } from '../lib/nostr/wot'
+import {
+  getWotAuthorsForThreshold,
+  KIND_NIP85_PROVIDER_LIST,
+  NIP85_BRAINSTORM_RELAY,
+  parseNip85ProviderListEvent,
+} from '../lib/nostr/wot'
 import { hasSavedVaultForPubkey, useAuthStore } from '../lib/store/useAuthStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
@@ -2094,6 +2099,60 @@ export function SettingsPage() {
 
           {settings.nip85Enabled && (
             <div className="p-3 rounded-xl bg-fw-surface-0 space-y-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNip85RelayInput(NIP85_BRAINSTORM_RELAY)
+                    setNip85Status({
+                      ok: true,
+                      text: `Filled Brainstorm relay (${NIP85_BRAINSTORM_RELAY}). Paste your provider pubkey or click Detect from kind:10040.`,
+                    })
+                  }}
+                  className="px-2.5 py-1 bg-fw-surface-2 hover:bg-fw-surface-3 text-[11px] font-medium text-fw-text cursor-pointer"
+                >
+                  Brainstorm Relay Preset
+                </button>
+                {pubkey && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setNip85Status({ ok: true, text: 'Checking relays for your kind:10040 provider list…' })
+                      try {
+                        const relays = [...new Set([...userReadRelays, 'wss://relay.firewisp.de', 'wss://relay.damus.io', 'wss://relay.primal.net'])]
+                        const evs = await nostrPool.queryFast(
+                          relays,
+                          [{ kinds: [KIND_NIP85_PROVIDER_LIST], authors: [pubkey], limit: 2 }],
+                          { maxWaitMs: 4000 },
+                        )
+                        const latest = [...evs].sort((a, b) => b.created_at - a.created_at)[0]
+                        const parsed = latest ? parseNip85ProviderListEvent(latest) : null
+                        if (!parsed) {
+                          setNip85Status({
+                            ok: false,
+                            text: 'No kind:10040 NIP-85 provider list found on your relays.',
+                          })
+                          return
+                        }
+                        setNip85ProviderInput(parsed.providerPubkey)
+                        setNip85RelayInput(parsed.relayUrl)
+                        settings.setNip85ProviderPubkey(parsed.providerPubkey)
+                        settings.setNip85RelayUrl(parsed.relayUrl)
+                        setNip85Status({
+                          ok: true,
+                          text: `Loaded NIP-85 provider from kind:10040 (${parsed.relayUrl}).`,
+                        })
+                      } catch {
+                        setNip85Status({ ok: false, text: 'Failed to fetch kind:10040 provider list.' })
+                      }
+                    }}
+                    className="px-2.5 py-1 bg-fw-primary/15 hover:bg-fw-primary/25 text-[11px] font-semibold text-fw-accent-text cursor-pointer"
+                  >
+                    Detect from kind:10040
+                  </button>
+                )}
+              </div>
+
               <div className="space-y-1">
                 <label className="block text-[11px] text-fw-muted">
                   Provider Pubkey (hex or npub1…)

@@ -169,15 +169,43 @@ export const WotBadge = memo(function WotBadge({
   }
 
   if (status.nip85Rank !== undefined && nip85Enabled) {
+    const score = nip85Scores[cleanPk]
+    const reporters = score?.reporters ?? 0
+    const muters = score?.muters ?? 0
+    const flagged = reporters >= 3 || muters >= 10
+    const warnTip = [
+      `NIP-85 WoT rank ${status.nip85Rank}`,
+      score?.followers !== undefined ? `${score.followers.toLocaleString()} followers` : null,
+      muters > 0 ? `${muters} muters` : null,
+      reporters > 0 ? `${reporters} reporters` : null,
+    ]
+      .filter(Boolean)
+      .join(' · ')
+
+    if (flagged) {
+      return (
+        <span
+          className={`inline-flex items-center gap-1 rounded-md shrink-0 bg-red-500/15 text-fw-error-text ${
+            compact ? 'text-[10px] px-1.5 py-0.5' : 'text-[11px] px-2 py-0.5'
+          }`}
+          title={warnTip}
+        >
+          <ShieldAlert className="w-2.5 h-2.5 shrink-0" />
+          <span>{reporters >= 3 ? `Reported (${reporters})` : `Muted (${muters})`}</span>
+        </span>
+      )
+    }
+
     return (
       <span
-        className={`inline-flex items-center gap-1 rounded-md border shrink-0 ${
+        className={`inline-flex items-center gap-1 rounded-md shrink-0 ${
           compact ? 'text-[10px] px-1.5 py-0.5' : 'text-[11px] px-2 py-0.5'
         } ${
           status.trusted
-            ? 'bg-emerald-500/10 border-emerald-500/25 text-fw-success-text'
-            : 'bg-fw-surface-2 border-fw-outline-variant text-fw-muted'
+            ? 'bg-emerald-500/10 text-fw-success-text'
+            : 'bg-fw-surface-2 text-fw-muted'
         }`}
+        title={warnTip}
       >
         <ShieldCheck className="w-2.5 h-2.5 shrink-0" />
         WoT {status.nip85Rank}

@@ -1,7 +1,9 @@
 import type { Event } from 'nostr-tools/pure'
-import { isValidHex64 } from '../sanitize'
+import { isValidHex64, sanitizeRelayUrl } from '../sanitize'
 
 export const KIND_NIP85_USER_ASSERTION = 30382
+export const KIND_NIP85_PROVIDER_LIST = 10040
+export const NIP85_BRAINSTORM_RELAY = 'wss://nip85.brainstorm.world'
 
 export interface WotEntry {
   vouches: number
@@ -64,6 +66,36 @@ export interface Nip85TrustScore {
   rank: number
   updatedAt: number
   providerPubkey: string
+  followers?: number
+  muters?: number
+  reporters?: number
+}
+
+export interface Nip85ProviderEntry {
+  providerPubkey: string
+  relayUrl: string
+}
+
+/**
+ * Parses a user's NIP-85 provider declaration event (`kind: 10040`).
+ * Extracts the first valid `["30382:rank", <providerHex>, <relayUrl>]` entry
+ * (falling back to any `["30382:*", ...]` entry if `30382:rank` is absent).
+ */
+export function parseNip85ProviderListEvent(
+  ev: Pick<Event, 'kind' | 'tags'>,
+): Nip85ProviderEntry | null {
+  if (!ev || ev.kind !== KIND_NIP85_PROVIDER_LIST || !Array.isArray(ev.tags)) return null
+  let fallback: Nip85ProviderEntry | null = null
+  for (const tag of ev.tags) {
+    if (!Array.isArray(tag) || typeof tag[0] !== 'string' || !tag[0].startsWith('30382:')) continue
+    const pk = typeof tag[1] === 'string' ? tag[1].trim().toLowerCase() : ''
+    const relay = typeof tag[2] === 'string' ? sanitizeRelayUrl(tag[2]) : null
+    if (!isValidHex64(pk) || !relay) continue
+    const entry: Nip85ProviderEntry = { providerPubkey: pk, relayUrl: relay }
+    if (tag[0] === '30382:rank') return entry
+    if (!fallback) fallback = entry
+  }
+  return fallback
 }
 
 const MAX_NIP85_CACHE_ENTRIES = 5000
@@ -756,12 +788,25 @@ export function parseNip85AssertionEvent(
   if (!Number.isFinite(numericRank)) return null
 
   const rank = Math.min(100, Math.max(0, Math.round(numericRank)))
+  const parseNonNegInt = (tagName: string): number | undefined => {
+    const raw = ev.tags.find((t) => t[0] === tagName && t[1])?.[1]
+    if (raw === undefined) return undefined
+    const n = Number(raw)
+    return Number.isFinite(n) && n >= 0 ? Math.round(n) : undefined
+  }
+  const followers = parseNonNegInt('followers')
+  const muters = parseNonNegInt('muters')
+  const reporters = parseNonNegInt('reporters')
+
   return {
     targetPubkey: dTag,
     score: {
       rank,
       updatedAt: ev.created_at,
       providerPubkey: expectedProvider,
+      ...(followers !== undefined ? { followers } : {}),
+      ...(muters !== undefined ? { muters } : {}),
+      ...(reporters !== undefined ? { reporters } : {}),
     },
   }
 }

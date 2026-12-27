@@ -3,6 +3,12 @@ import { generateSecretKey, getPublicKey } from 'nostr-tools/pure'
 import { LocalKeySigner } from '../nostr/signer'
 import { createScopedRelayAuthHandler, KIND_RELAY_AUTH } from '../nostr/nip42'
 import {
+  KIND_NIP85_PROVIDER_LIST,
+  KIND_NIP85_USER_ASSERTION,
+  parseNip85AssertionEvent,
+  parseNip85ProviderListEvent,
+} from '../nostr/wot'
+import {
   buildRfc2822Email,
   decryptFiremailMimeFromBlossom,
   encryptFiremailMimeForBlossom,
@@ -238,6 +244,62 @@ describe('Batch C.3 — Firemail (kind: 1301) & Replaceable List Change Alerts (
       const signed = await forumSign!(challengeEvt)
       expect(signed.kind).toBe(KIND_RELAY_AUTH)
       expect(signed.pubkey).toBe(signer.pubkey)
+    })
+  })
+
+  describe('NIP-85 kind:10040 provider discovery & kind:30382 followers/muters/reporters', () => {
+    const providerPk = 'b'.repeat(64)
+    const targetPk = 'c'.repeat(64)
+
+    it('parses kind:10040 30382:rank provider declaration and rejects invalid relays', () => {
+      const parsed = parseNip85ProviderListEvent({
+        kind: KIND_NIP85_PROVIDER_LIST,
+        tags: [
+          ['30382:followers', providerPk, 'wss://nip85.brainstorm.world'],
+          ['30382:rank', providerPk, 'wss://nip85.brainstorm.world'],
+        ],
+      })
+      expect(parsed).toEqual({
+        providerPubkey: providerPk,
+        relayUrl: 'wss://nip85.brainstorm.world',
+      })
+    })
+
+    it('extracts rank, followers, muters, and reporters from valid kind:30382 assertions and rejects spoofed provider', () => {
+      const valid = parseNip85AssertionEvent(
+        {
+          kind: KIND_NIP85_USER_ASSERTION,
+          pubkey: providerPk,
+          created_at: 1735300500,
+          tags: [
+            ['d', targetPk],
+            ['rank', '74'],
+            ['followers', '1280'],
+            ['muters', '14'],
+            ['reporters', '4'],
+          ],
+        },
+        providerPk,
+      )
+      expect(valid?.targetPubkey).toBe(targetPk)
+      expect(valid?.score.rank).toBe(74)
+      expect(valid?.score.followers).toBe(1280)
+      expect(valid?.score.muters).toBe(14)
+      expect(valid?.score.reporters).toBe(4)
+
+      const spoofed = parseNip85AssertionEvent(
+        {
+          kind: KIND_NIP85_USER_ASSERTION,
+          pubkey: 'd'.repeat(64),
+          created_at: 1735300500,
+          tags: [
+            ['d', targetPk],
+            ['rank', '99'],
+          ],
+        },
+        providerPk,
+      )
+      expect(spoofed).toBeNull()
     })
   })
 })

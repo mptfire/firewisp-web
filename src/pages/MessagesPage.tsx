@@ -111,6 +111,7 @@ import { useMentionInput } from '../hooks/useMentionInput'
 import { useAuthStore } from '../lib/store/useAuthStore'
 import { useGroupsStore } from '../lib/store/useGroupsStore'
 import { useListsStore } from '../lib/store/useListsStore'
+import { useMarmotStore } from '../lib/store/useMarmotStore'
 import { useNostrStore, type NostrProfile } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { useStatusStore } from '../lib/store/useStatusStore'
@@ -389,8 +390,8 @@ interface ChatComposerProps {
   isDm?: boolean
   e2eFilesEnabled?: boolean
   onToggleE2eFiles?: () => void
-  sendProtocol?: 'nip17' | 'marmot' | 'cordn'
-  onChangeSendProtocol?: (proto: 'nip17' | 'marmot' | 'cordn') => void
+  sendProtocol?: 'nip17' | 'marmot'
+  onChangeSendProtocol?: (proto: 'nip17' | 'marmot') => void
   showMlsProtocols?: boolean
   mentionChatterPubkeys?: readonly string[]
   followPubkeys?: readonly string[]
@@ -678,7 +679,6 @@ function ChatComposer({
                   [
                     { id: 'nip17', label: 'E2E', activeCls: 'bg-amber-500/20 text-amber-300' },
                     { id: 'marmot', label: 'Marmot', activeCls: 'bg-emerald-500/20 text-emerald-300' },
-                    { id: 'cordn', label: 'Cordn', activeCls: 'bg-violet-500/20 text-violet-300' },
                   ] as const
                 ).map((opt) => (
                   <button
@@ -1166,6 +1166,15 @@ export function MessagesPage() {
   const wotEntries = useWotStore((s) => s.entries)
   const wotMuteCounts = useWotStore((s) => s.muteCounts)
 
+  const marmotStatus = useMarmotStore((s) => s.status)
+  const marmotKeyPackagePublished = useMarmotStore((s) => s.keyPackagePublished)
+  const marmotMessagesByPeer = useMarmotStore((s) => s.messagesByPeer)
+  const marmotPeerKpStatus = useMarmotStore((s) => s.peerKeyPackageStatus)
+  const initMarmot = useMarmotStore((s) => s.initMarmot)
+  const publishMarmotKeyPackage = useMarmotStore((s) => s.publishKeyPackage)
+  const checkPeerMarmotKeyPackage = useMarmotStore((s) => s.checkPeerKeyPackage)
+  const sendMarmotDirect = useMarmotStore((s) => s.sendDirectMessage)
+
   const groups = useGroupsStore((s) => s.groups)
   const groupMetadataByKey = useGroupsStore((s) => s.metadataByKey)
   const groupRosterByKey = useGroupsStore((s) => s.rosterByKey)
@@ -1227,9 +1236,20 @@ export function MessagesPage() {
     seed?: FiremailComposeSeed | null
   }>({ open: false, seed: null })
   const [newProtocol, setNewProtocol] = useState<TransportProtocol>('nip17')
-  const [sendProtocol, setSendProtocol] = useState<'nip17' | 'marmot' | 'cordn'>('nip17')
+  const [sendProtocol, setSendProtocol] = useState<'nip17' | 'marmot'>('nip17')
   const [inboxProtoFilter, setInboxProtoFilter] = useState<'all' | TransportProtocol>('all')
   const [cordnInviteInput, setCordnInviteInput] = useState('')
+
+  useEffect(() => {
+    if (sendProtocol !== 'marmot' || !activePeer || isActiveGroupDm) return
+    void checkPeerMarmotKeyPackage(activePeer)
+  }, [sendProtocol, activePeer, isActiveGroupDm, checkPeerMarmotKeyPackage])
+
+  useEffect(() => {
+    if (inboxProtoFilter === 'marmot' && marmotStatus === 'idle' && pubkey) {
+      void initMarmot()
+    }
+  }, [inboxProtoFilter, marmotStatus, pubkey, initMarmot])
 
   useEffect(() => {
     if (searchParams.get('compose') !== 'firemail') return
@@ -1561,7 +1581,29 @@ export function MessagesPage() {
     [conversations, activePeer],
   )
 
-  const activeMessages = activeConversation?.messages ?? []
+  const activeMessages = useMemo(() => {
+    const base = activeConversation?.messages ?? []
+    if (!activePeer || isActiveGroupDm) return base
+    const marmotList = marmotMessagesByPeer[activePeer.toLowerCase()] ?? []
+    if (marmotList.length === 0) return base
+    const merged: DecryptedDm[] = [
+      ...base,
+      ...marmotList.map((m) => ({
+        id: m.id,
+        wrapId: `marmot:${m.groupId}:${m.id}`,
+        senderPubkey: m.senderPubkey,
+        recipientPubkey: m.senderPubkey === pubkey?.toLowerCase() ? activePeer : (pubkey?.toLowerCase() ?? ''),
+        peerPubkey: activePeer,
+        kind: 14 as const,
+        content: m.content,
+        createdAt: m.createdAt,
+        tags: [['marmot', '1']],
+        sealVerified: true as const,
+      })),
+    ]
+    merged.sort((a, b) => a.createdAt - b.createdAt)
+    return merged
+  }, [activeConversation?.messages, activePeer, isActiveGroupDm, marmotMessagesByPeer, pubkey])
   const activeGroupMessages = activeGroupKey ? groupMessagesByKey[activeGroupKey] ?? [] : []
 
   const activePeerBucket = useMemo<DmTrustBucket | null>(() => {
@@ -2127,11 +2169,28 @@ export function MessagesPage() {
   const handleSend = async () => {
     if (!activePeer || sending) return
     if (sendProtocol === 'marmot') {
-      setSendError('Marmot MLS transport is not connected yet — switch to E2E to send now, or install the Marmot MLS engine.')
-      return
-    }
-    if (sendProtocol === 'cordn') {
-      setSendError('Cordn MLS requires joining a Cordn coordinator room via invite link — switch to E2E to send a direct message.')
+      if (isActiveGroupDm) {
+        setSendError('Switch to E2E for NIP-17 multi-participant DMs, or start a 1:1 Marmot chat.')
+        return
+      }
+      const textPart = draft.trim()
+      if (!textPart) return
+      if (containsNsecSecret(textPart)) {
+        setSendError(NSEC_BLOCK_MESSAGE)
+        return
+      }
+      setSendError(null)
+      setSending(true)
+      try {
+        await sendMarmotDirect(activePeer, textPart)
+        setDraft('')
+        if (scopedReplyTarget) setReplyTarget(null)
+        requestAnimationFrame(() => inputRef.current?.focus())
+      } catch (err) {
+        setSendError(err instanceof Error ? err.message : 'Failed to send Marmot MLS message')
+      } finally {
+        setSending(false)
+      }
       return
     }
     const encryptedFiles = pendingAttachments.filter((a) => Boolean(a.encryptedFile))
@@ -3338,9 +3397,6 @@ export function MessagesPage() {
                       <div className="flex items-center justify-between gap-1.5">
                         <span className="text-sm font-semibold text-fw-text truncate">{title}</span>
                         <div className="flex items-center gap-1 shrink-0">
-                          <span className="px-1 py-0.5 bg-amber-500/15 text-amber-300 text-[9px] font-bold uppercase">
-                            E2E
-                          </span>
                           {isPinned && <Pin className="w-3 h-3 text-fw-accent-text" />}
                           {isMuted && <BellOff className="w-3 h-3 text-fw-muted" />}
                           {meta?.isPrivate && (
@@ -3383,9 +3439,76 @@ export function MessagesPage() {
               </button>
             </div>
           ) : inboxProtoFilter === 'marmot' ? (
-            <div className="p-8 text-center space-y-2">
-              <MessageSquare className="w-7 h-7 mx-auto text-emerald-400/70" />
-              <p className="text-xs text-fw-muted">No Marmot MLS threads yet.</p>
+            <div className="divide-y divide-fw-outline-variant">
+              <div className="p-3 bg-fw-surface-1/60 flex items-center justify-between gap-2 text-[11px]">
+                <span className="text-emerald-300 font-semibold">
+                  {marmotStatus === 'loading'
+                    ? 'Starting Marmot MLS…'
+                    : marmotKeyPackagePublished
+                      ? 'Marmot KeyPackage active ✓'
+                      : 'Marmot MLS ready'}
+                </span>
+                <button
+                  type="button"
+                  disabled={marmotStatus === 'loading'}
+                  onClick={async () => {
+                    try {
+                      await publishMarmotKeyPackage()
+                      useNostrStore.getState().setToast('Published Marmot KeyPackage (kind: 30443)')
+                    } catch (err) {
+                      useNostrStore
+                        .getState()
+                        .setToast(err instanceof Error ? err.message : 'Failed to publish KeyPackage')
+                    }
+                  }}
+                  className="px-2 py-1 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 font-semibold cursor-pointer disabled:opacity-50"
+                >
+                  {marmotKeyPackagePublished ? 'Rotate Key' : 'Publish Key'}
+                </button>
+              </div>
+              {Object.keys(marmotMessagesByPeer).length === 0 ? (
+                <div className="p-8 text-center space-y-2">
+                  <MessageSquare className="w-7 h-7 mx-auto text-emerald-400/70" />
+                  <p className="text-xs text-fw-muted">
+                    No Marmot MLS threads yet. Open any contact and flip the composer switch to Marmot.
+                  </p>
+                </div>
+              ) : (
+                Object.entries(marmotMessagesByPeer).map(([peerPk, msgs]) => {
+                  const last = msgs[msgs.length - 1]
+                  if (!last) return null
+                  const peerProfile = profiles[peerPk]
+                  const peerName = formatPeerLabel(peerPk, peerProfile)
+                  return (
+                    <button
+                      key={`marmot:${peerPk}`}
+                      type="button"
+                      onClick={() => {
+                        setSendProtocol('marmot')
+                        setActiveGroupKey(null)
+                        navigate(`/chat/${encodeURIComponent(peerPk)}`)
+                      }}
+                      className="w-full px-3.5 py-3 flex items-center gap-2.5 text-left hover:bg-fw-surface-2/60 transition cursor-pointer"
+                    >
+                      <Avatar src={peerProfile?.picture} pubkey={peerPk} name={peerName} size="md" disableHoverPreview />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="text-sm font-semibold text-fw-text truncate">{peerName}</span>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <span className="px-1 py-0.5 bg-emerald-500/15 text-emerald-300 text-[9px] font-bold uppercase">
+                              Marmot
+                            </span>
+                            <span className="text-[10px] text-fw-muted">
+                              {formatRelativeTime(last.createdAt, { underMinuteLabel: 'now' })}
+                            </span>
+                          </div>
+                        </div>
+                        <p className="text-xs text-fw-muted truncate mt-0.5">{last.content}</p>
+                      </div>
+                    </button>
+                  )
+                })
+              )}
             </div>
           ) : inboxProtoFilter === 'firemail' ? (
             firemails.length === 0 ? (
@@ -3650,9 +3773,20 @@ export function MessagesPage() {
                           </span>
                         </div>
                         <div className="flex items-center gap-1 shrink-0">
-                          <span className="px-1 py-0.5 bg-amber-500/15 text-amber-300 text-[9px] font-bold uppercase">
-                            E2E
-                          </span>
+                          {(() => {
+                            const mList = marmotMessagesByPeer[conv.peerPubkey.toLowerCase()]
+                            const lastMarmot = mList?.[mList.length - 1]
+                            const isMarmotLatest = Boolean(lastMarmot && lastMarmot.createdAt >= conv.latestAt)
+                            return isMarmotLatest ? (
+                              <span className="px-1 py-0.5 bg-emerald-500/15 text-emerald-300 text-[9px] font-bold uppercase">
+                                Marmot
+                              </span>
+                            ) : (
+                              <span className="px-1 py-0.5 bg-amber-500/15 text-amber-300 text-[9px] font-bold uppercase">
+                                E2E
+                              </span>
+                            )
+                          })()}
                           {isPinned && <Pin className="w-3 h-3 text-fw-accent-text" />}
                           {isMuted && <BellOff className="w-3 h-3 text-fw-muted" />}
                           {unread > 0 && (
@@ -4494,6 +4628,16 @@ export function MessagesPage() {
                 <span className={`inline-flex items-center gap-1.5 font-semibold px-1.5 py-0.5 ${PROTOCOL_META[sendProtocol].badgeClass}`}>
                   <span className={`w-1.5 h-1.5 rounded-full ${PROTOCOL_META[sendProtocol].dotClass}`} />
                   <span>{PROTOCOL_META[sendProtocol].fullLabel}</span>
+                  {sendProtocol === 'marmot' && !isActiveGroupDm && (
+                    <span className="opacity-80 font-normal">
+                      ·{' '}
+                      {marmotPeerKpStatus[activePeer.toLowerCase()] === 'ready'
+                        ? 'KeyPackage ready ✓'
+                        : marmotPeerKpStatus[activePeer.toLowerCase()] === 'checking'
+                          ? 'Checking KeyPackage…'
+                          : 'No KeyPackage found'}
+                    </span>
+                  )}
                 </span>
                 <div className="flex items-center gap-2 text-fw-muted">
                   <button
