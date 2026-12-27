@@ -485,7 +485,7 @@ function ChatComposer({
         }}
       />
       <div
-        className={`relative max-w-4xl mx-auto w-full rounded-2xl bg-fw-surface-1 border shadow-sm transition ${
+        className={`relative max-w-5xl mx-auto w-full rounded-xl bg-fw-surface-1 border shadow-sm transition ${
           dragOver
             ? 'border-fw-primary ring-2 ring-fw-primary/40'
             : 'border-fw-outline-variant focus-within:border-fw-primary focus-within:ring-1 focus-within:ring-fw-primary/30'
@@ -643,8 +643,8 @@ function ChatComposer({
             expanded ? 'min-h-[180px] max-h-[360px]' : 'min-h-[88px] max-h-[240px]'
           }`}
         />
-        <div className="px-2.5 pb-2 pt-1.5 flex items-center justify-between gap-2 border-t border-fw-outline-variant/60">
-          <div className="flex items-center gap-1">
+        <div className="px-2.5 pb-2 pt-1.5 flex flex-wrap items-center justify-between gap-2 border-t border-fw-outline-variant/60">
+          <div className="flex flex-wrap items-center gap-1 min-w-0">
             <button
               type="button"
               disabled={sending || uploading}
@@ -655,14 +655,14 @@ function ChatComposer({
                   : 'Upload image or video via Blossom (EXIF stripped)'
               }
               aria-label={allowAnyFiles ? 'Attach encrypted file' : 'Upload media'}
-              className="px-2 py-1.5 rounded-xl text-fw-muted hover:text-fw-accent-text hover:bg-fw-surface-3 disabled:opacity-40 inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer shrink-0 transition"
+              className="px-2 py-1 text-fw-muted hover:text-fw-accent-text hover:bg-fw-surface-3 disabled:opacity-40 inline-flex items-center gap-1 text-xs font-medium cursor-pointer shrink-0 transition"
             >
               {uploading ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
               ) : allowAnyFiles ? (
-                <Paperclip className="w-4 h-4" />
+                <Paperclip className="w-3.5 h-3.5" />
               ) : (
-                <ImagePlus className="w-4 h-4" />
+                <ImagePlus className="w-3.5 h-3.5" />
               )}
               <span className="hidden sm:inline">
                 {uploading ? 'Uploading…' : allowAnyFiles ? 'File' : 'Media'}
@@ -718,7 +718,7 @@ function ChatComposer({
                 ) : (
                   <Unlock className="w-3 h-3" />
                 )}
-                <span>{e2eFilesEnabled ? 'Enc File' : 'Plain'}</span>
+                <span>{e2eFilesEnabled ? 'Enc' : 'Plain'}</span>
               </button>
             )}
             <button
@@ -727,10 +727,10 @@ function ChatComposer({
               onClick={onOpenCloud}
               title="Browse Blossom Cloud uploads"
               aria-label="Browse Blossom Cloud"
-              className="px-2 py-1.5 rounded-xl text-fw-muted hover:text-fw-accent-text hover:bg-fw-surface-3 disabled:opacity-40 inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer shrink-0 transition"
+              className="px-2 py-1 text-fw-muted hover:text-fw-accent-text hover:bg-fw-surface-3 disabled:opacity-40 inline-flex items-center gap-1 text-xs font-medium cursor-pointer shrink-0 transition"
             >
-              <Cloud className="w-4 h-4" />
-              <span className="hidden sm:inline">Cloud</span>
+              <Cloud className="w-3.5 h-3.5" />
+              <span className="hidden xl:inline">Cloud</span>
             </button>
             <button
               ref={emoteBtnRef}
@@ -739,10 +739,10 @@ function ChatComposer({
               onClick={onToggleEmotes}
               title="Insert emote"
               aria-label="Insert emote"
-              className="px-2 py-1.5 rounded-xl text-fw-muted hover:text-fw-accent-text hover:bg-fw-surface-3 disabled:opacity-40 inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer shrink-0 transition"
+              className="px-2 py-1 text-fw-muted hover:text-fw-accent-text hover:bg-fw-surface-3 disabled:opacity-40 inline-flex items-center gap-1 text-xs font-medium cursor-pointer shrink-0 transition"
             >
-              <Smile className="w-4 h-4" />
-              <span className="hidden sm:inline">Emotes</span>
+              <Smile className="w-3.5 h-3.5" />
+              <span className="hidden xl:inline">Emotes</span>
             </button>
             <button
               type="button"
@@ -750,30 +750,28 @@ function ChatComposer({
               onClick={onToggleExpanded}
               title={expanded ? 'Compact composer' : 'Expand composer'}
               aria-label={expanded ? 'Compact composer' : 'Expand composer'}
-              className="p-1.5 rounded-xl text-fw-muted hover:text-fw-accent-text hover:bg-fw-surface-3 cursor-pointer shrink-0 transition"
+              className="p-1 text-fw-muted hover:text-fw-accent-text hover:bg-fw-surface-3 cursor-pointer shrink-0 transition"
             >
-              {expanded ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+              {expanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
             </button>
           </div>
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2 ml-auto shrink-0">
             {value.length > 200 && (
               <span className="text-[11px] text-fw-muted tabular-nums">
                 {value.length} chars
               </span>
             )}
-            <span className="hidden md:inline text-[11px] text-fw-muted">
-              Enter to send · Shift+Enter newline
-            </span>
             <button
               type="submit"
               disabled={!canSend}
+              title="Enter to send · Shift+Enter newline"
               aria-label={sendAriaLabel}
-              className="px-4 py-1.5 rounded-xl bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-45 text-fw-on-primary text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer shrink-0"
+              className="px-3.5 py-1.5 bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-45 text-fw-on-primary text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer shrink-0"
             >
               {sending ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
               ) : (
-                <Send className="w-4 h-4" />
+                <Send className="w-3.5 h-3.5" />
               )}
               <span>{sending ? 'Sending…' : 'Send'}</span>
             </button>
@@ -1279,8 +1277,8 @@ export function MessagesPage() {
   >(null)
   const [composerExpanded, setComposerExpanded] = useState(false)
   const [contactsRailOpen, setContactsRailOpen] = useState(() => {
-    if (typeof localStorage === 'undefined') return true
-    return localStorage.getItem('firewisp_chat_contacts_rail_v1') !== '0'
+    if (typeof localStorage === 'undefined') return false
+    return localStorage.getItem('firewisp_chat_contacts_rail_v2') === '1'
   })
   const [contactsDrawerOpen, setContactsDrawerOpen] = useState(false)
   const [groupMembersOpen, setGroupMembersOpen] = useState(false)
@@ -1979,7 +1977,7 @@ export function MessagesPage() {
       const next = !prev
       if (typeof localStorage !== 'undefined') {
         try {
-          localStorage.setItem('firewisp_chat_contacts_rail_v1', next ? '1' : '0')
+          localStorage.setItem('firewisp_chat_contacts_rail_v2', next ? '1' : '0')
         } catch {
           // ignore storage errors
         }
@@ -4777,7 +4775,7 @@ export function MessagesPage() {
                     and gift-wrapped per NIP-17.
                   </div>
                 ) : (
-                  <div className="max-w-4xl mx-auto w-full">
+                  <div className="max-w-5xl mx-auto w-full">
                     <div className="mb-3 flex justify-center">
                       <button
                         type="button"
