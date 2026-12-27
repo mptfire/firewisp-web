@@ -2198,7 +2198,7 @@ export const NoteCard = memo(function NoteCard({
                       </div>
                       <div
                         role="group"
-                        aria-label="Animated Pepe and Scroop emotes"
+                        aria-label="Animated Pepe and Scruple emotes"
                         data-testid="standard-pepe-row"
                         className="grid grid-cols-8 gap-1 border-t border-fw-outline-variant pt-1.5"
                       >

@@ -892,7 +892,7 @@ export async function createGiftWrappedDmFile(
 
 
 /**
- * Wraps a Firemail (Nmail-compatible `kind: 1301`) RFC 2822 email rumor into NIP-59 gift wraps
+ * Wraps a Firemail (`kind: 1301`) RFC 2822 email rumor into NIP-59 gift wraps
  * for the recipient and a self-copy. Automatically switches to AES-256-GCM Blossom MIME when
  * the payload exceeds 30 KB or carries file attachments and `uploadEncryptedBlob` is provided.
  */

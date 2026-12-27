@@ -109,6 +109,7 @@ import {
 import { sanitizePublicHttpsUrl } from '../lib/sanitize'
 import { useMentionInput } from '../hooks/useMentionInput'
 import { useAuthStore } from '../lib/store/useAuthStore'
+import { useCordnStore } from '../lib/store/useCordnStore'
 import { useGroupsStore } from '../lib/store/useGroupsStore'
 import { useListsStore } from '../lib/store/useListsStore'
 import { useMarmotStore } from '../lib/store/useMarmotStore'
@@ -131,6 +132,7 @@ import { EmoteText } from '../components/emotes/EmoteText'
 import { MediaLightbox } from '../components/MediaLightbox'
 import { ChatContextMenu, type ContextMenuState } from '../components/chat/ChatContextMenu'
 import { ChatSettingsModal } from '../components/chat/ChatSettingsModal'
+import { CordnRoomPanel } from '../components/chat/CordnRoomPanel'
 import {
   FiremailComposeWindow,
   type FiremailComposeSeed,
@@ -1175,6 +1177,15 @@ export function MessagesPage() {
   const checkPeerMarmotKeyPackage = useMarmotStore((s) => s.checkPeerKeyPackage)
   const sendMarmotDirect = useMarmotStore((s) => s.sendDirectMessage)
 
+  const cordnStatus = useCordnStore((s) => s.status)
+  const cordnRooms = useCordnStore((s) => s.rooms)
+  const cordnOutboundJoins = useCordnStore((s) => s.outboundJoins)
+  const initCordn = useCordnStore((s) => s.initCordn)
+  const createCordnRoom = useCordnStore((s) => s.createRoom)
+  const createWelcomeFireWispRoom = useCordnStore((s) => s.createWelcomeFireWispRoom)
+  const requestJoinCordnRoom = useCordnStore((s) => s.requestJoinRoom)
+  const pollCordnWelcomes = useCordnStore((s) => s.pollWelcomes)
+
   const groups = useGroupsStore((s) => s.groups)
   const groupMetadataByKey = useGroupsStore((s) => s.metadataByKey)
   const groupRosterByKey = useGroupsStore((s) => s.rosterByKey)
@@ -1239,6 +1250,11 @@ export function MessagesPage() {
   const [sendProtocol, setSendProtocol] = useState<'nip17' | 'marmot'>('nip17')
   const [inboxProtoFilter, setInboxProtoFilter] = useState<'all' | TransportProtocol>('all')
   const [cordnInviteInput, setCordnInviteInput] = useState('')
+  const [activeCordnGid, setActiveCordnGid] = useState<string | null>(null)
+  const [cordnCreateOpen, setCordnCreateOpen] = useState(false)
+  const [cordnNewName, setCordnNewName] = useState('')
+  const [cordnNewDesc, setCordnNewDesc] = useState('')
+  const [cordnBusy, setCordnBusy] = useState(false)
 
   useEffect(() => {
     if (sendProtocol !== 'marmot' || !activePeer || isActiveGroupDm) return
@@ -1250,6 +1266,17 @@ export function MessagesPage() {
       void initMarmot()
     }
   }, [inboxProtoFilter, marmotStatus, pubkey, initMarmot])
+
+  useEffect(() => {
+    if ((inboxProtoFilter === 'cordn' || newProtocol === 'cordn') && cordnStatus === 'idle' && pubkey) {
+      void initCordn()
+    }
+  }, [inboxProtoFilter, newProtocol, cordnStatus, pubkey, initCordn])
+
+  const activeCordnRoom = useMemo(
+    () => (activeCordnGid ? cordnRooms.find((r) => r.gid === activeCordnGid) ?? null : null),
+    [activeCordnGid, cordnRooms],
+  )
 
   useEffect(() => {
     if (searchParams.get('compose') !== 'firemail') return
@@ -1412,6 +1439,7 @@ export function MessagesPage() {
   useEffect(() => {
     if (activePeer) {
       setActiveGroupKey(null)
+      setActiveCordnGid(null)
       setDiscoverGroupsOpen(false)
     }
   }, [activePeer])
@@ -2008,7 +2036,9 @@ export function MessagesPage() {
       ? formatGroupDmTitle(activeRoomParticipants, profiles, activeGroupDmSubject)
       : formatPeerLabel(activePeer, activeProfile)
     : ''
-  const isThreadSelected = Boolean(activePeer || activeGroup || discoverGroupsOpen || isSpecialRightSection)
+  const isThreadSelected = Boolean(
+    activePeer || activeGroup || activeCordnRoom || discoverGroupsOpen || isSpecialRightSection,
+  )
   const scopedReplyTarget =
     replyTarget && currentThreadKey && replyTarget.threadKey === currentThreadKey
       ? replyTarget
@@ -3097,18 +3127,58 @@ export function MessagesPage() {
                   placeholder="Paste cordn1… invite link or room ID"
                   className="w-full px-2.5 py-1.5 bg-fw-surface-1 text-xs font-mono text-fw-text placeholder:text-fw-muted focus:outline-none"
                 />
-                <button
-                  type="button"
-                  disabled={!cordnInviteInput.trim()}
-                  onClick={() => {
-                    useNostrStore
-                      .getState()
-                      .setToast('Cordn MLS coordinator client not yet connected — invite saved in field.')
-                  }}
-                  className="w-full py-1.5 bg-violet-500/20 hover:bg-violet-500/30 disabled:opacity-40 text-violet-300 text-xs font-semibold cursor-pointer"
-                >
-                  Join Cordn Room
-                </button>
+                <div className="flex gap-1.5">
+                  <button
+                    type="button"
+                    disabled={!cordnInviteInput.trim() || cordnBusy}
+                    onClick={async () => {
+                      setCordnBusy(true)
+                      try {
+                        await requestJoinCordnRoom(cordnInviteInput)
+                        setCordnInviteInput('')
+                        setNewChatOpen(false)
+                        setInboxProtoFilter('cordn')
+                        useNostrStore
+                          .getState()
+                          .setToast('Join request sent to Cordn room — waiting for admin approval')
+                      } catch (err) {
+                        useNostrStore
+                          .getState()
+                          .setToast(err instanceof Error ? err.message : 'Failed to request Cordn join')
+                      } finally {
+                        setCordnBusy(false)
+                      }
+                    }}
+                    className="flex-1 py-1.5 bg-violet-500/20 hover:bg-violet-500/30 disabled:opacity-40 text-violet-300 text-xs font-semibold cursor-pointer"
+                  >
+                    {cordnBusy ? 'Sending…' : 'Request Join'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={cordnBusy}
+                    onClick={async () => {
+                      setCordnBusy(true)
+                      try {
+                        const room = await createWelcomeFireWispRoom()
+                        setNewChatOpen(false)
+                        setInboxProtoFilter('cordn')
+                        setActiveGroupKey(null)
+                        navigate('/chat')
+                        setActiveCordnGid(room.gid)
+                        useNostrStore.getState().setToast(`Created "${room.name}" — copy Invite to share`)
+                      } catch (err) {
+                        useNostrStore
+                          .getState()
+                          .setToast(err instanceof Error ? err.message : 'Failed to create room')
+                      } finally {
+                        setCordnBusy(false)
+                      }
+                    }}
+                    className="px-2.5 py-1.5 bg-fw-surface-1 hover:bg-fw-surface-2 disabled:opacity-40 text-fw-text text-xs font-semibold cursor-pointer"
+                  >
+                    + Welcome Room
+                  </button>
+                </div>
               </div>
             ) : (
             <>
@@ -3413,30 +3483,222 @@ export function MessagesPage() {
               })
             )
           ) : inboxProtoFilter === 'cordn' ? (
-            <div className="p-3.5 space-y-2.5">
-              <div className="text-xs font-semibold text-violet-300">Join a Cordn Room</div>
-              <p className="text-[11px] text-fw-muted leading-relaxed">
-                Cordn rooms are coordinator-based and do not broadcast to your npub. Paste an invite link or room ID to join.
-              </p>
-              <input
-                type="text"
-                value={cordnInviteInput}
-                onChange={(e) => setCordnInviteInput(e.target.value)}
-                placeholder="Paste cordn1… invite link or room ID"
-                className="w-full px-2.5 py-1.5 bg-fw-surface-1 text-xs font-mono text-fw-text placeholder:text-fw-muted focus:outline-none"
-              />
-              <button
-                type="button"
-                disabled={!cordnInviteInput.trim()}
-                onClick={() => {
-                  useNostrStore
-                    .getState()
-                    .setToast('Cordn MLS coordinator client is not connected yet.')
-                }}
-                className="w-full py-1.5 bg-violet-500/20 hover:bg-violet-500/30 disabled:opacity-40 text-violet-300 text-xs font-semibold cursor-pointer"
-              >
-                Join Cordn Room
-              </button>
+            <div className="divide-y divide-fw-outline-variant">
+              <div className="p-3 bg-fw-surface-1/60 space-y-2">
+                <div className="flex items-center justify-between gap-1.5 text-[11px]">
+                  <span className="font-semibold text-violet-300">
+                    {cordnStatus === 'loading' ? 'Loading Cordn MLS…' : 'Cordn MLS Rooms'}
+                  </span>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={cordnBusy}
+                      onClick={async () => {
+                        setCordnBusy(true)
+                        try {
+                          const joined = await pollCordnWelcomes()
+                          useNostrStore
+                            .getState()
+                            .setToast(
+                              joined.length > 0
+                                ? `Joined ${joined.length} Cordn room${joined.length === 1 ? '' : 's'}!`
+                                : 'No pending Cordn welcomes yet',
+                            )
+                        } catch (err) {
+                          useNostrStore
+                            .getState()
+                            .setToast(err instanceof Error ? err.message : 'Failed checking welcomes')
+                        } finally {
+                          setCordnBusy(false)
+                        }
+                      }}
+                      className="px-2 py-1 bg-fw-surface-0 hover:bg-fw-surface-2 text-fw-text-secondary font-semibold cursor-pointer disabled:opacity-50"
+                    >
+                      Check Welcomes
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCordnCreateOpen((o) => !o)}
+                      className="px-2 py-1 bg-violet-500/20 hover:bg-violet-500/30 text-violet-300 font-semibold cursor-pointer"
+                    >
+                      {cordnCreateOpen ? 'Close' : '+ Room'}
+                    </button>
+                  </div>
+                </div>
+
+                {cordnCreateOpen && (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault()
+                      if (!cordnNewName.trim() || cordnBusy) return
+                      setCordnBusy(true)
+                      try {
+                        const room = await createCordnRoom({
+                          name: cordnNewName,
+                          description: cordnNewDesc,
+                        })
+                        setCordnNewName('')
+                        setCordnNewDesc('')
+                        setCordnCreateOpen(false)
+                        setActiveGroupKey(null)
+                        navigate('/chat')
+                        setActiveCordnGid(room.gid)
+                        useNostrStore.getState().setToast(`Created Cordn room "${room.name}"`)
+                      } catch (err) {
+                        useNostrStore
+                          .getState()
+                          .setToast(err instanceof Error ? err.message : 'Failed to create room')
+                      } finally {
+                        setCordnBusy(false)
+                      }
+                    }}
+                    className="space-y-1.5 pt-1"
+                  >
+                    <input
+                      type="text"
+                      value={cordnNewName}
+                      onChange={(e) => setCordnNewName(e.target.value)}
+                      placeholder="Room name…"
+                      className="w-full px-2.5 py-1.5 bg-fw-surface-0 text-xs text-fw-text placeholder:text-fw-muted focus:outline-none"
+                    />
+                    <input
+                      type="text"
+                      value={cordnNewDesc}
+                      onChange={(e) => setCordnNewDesc(e.target.value)}
+                      placeholder="Description (optional)…"
+                      className="w-full px-2.5 py-1.5 bg-fw-surface-0 text-xs text-fw-text placeholder:text-fw-muted focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!cordnNewName.trim() || cordnBusy}
+                      className="w-full py-1.5 bg-violet-500 hover:bg-violet-400 disabled:opacity-40 text-black text-xs font-semibold cursor-pointer"
+                    >
+                      {cordnBusy ? 'Creating…' : 'Create Encrypted Room'}
+                    </button>
+                  </form>
+                )}
+
+                {!cordnRooms.some((r) => r.name.toLowerCase() === 'welcome fire wisp') && (
+                  <button
+                    type="button"
+                    disabled={cordnBusy}
+                    onClick={async () => {
+                      setCordnBusy(true)
+                      try {
+                        const room = await createWelcomeFireWispRoom()
+                        setActiveGroupKey(null)
+                        navigate('/chat')
+                        setActiveCordnGid(room.gid)
+                        useNostrStore
+                          .getState()
+                          .setToast('Created "Welcome Fire Wisp" — you are admin. Copy Invite to share!')
+                      } catch (err) {
+                        useNostrStore
+                          .getState()
+                          .setToast(err instanceof Error ? err.message : 'Failed creating starter room')
+                      } finally {
+                        setCordnBusy(false)
+                      }
+                    }}
+                    className="w-full py-1.5 bg-violet-500/20 hover:bg-violet-500/30 disabled:opacity-40 text-violet-300 text-[11px] font-semibold cursor-pointer"
+                  >
+                    Create &ldquo;Welcome Fire Wisp&rdquo; Room (Admin)
+                  </button>
+                )}
+
+                <div className="flex gap-1">
+                  <input
+                    type="text"
+                    value={cordnInviteInput}
+                    onChange={(e) => setCordnInviteInput(e.target.value)}
+                    placeholder="Paste cordn1… invite link or room ID"
+                    className="flex-1 min-w-0 px-2 py-1.5 bg-fw-surface-0 text-xs font-mono text-fw-text placeholder:text-fw-muted focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    disabled={!cordnInviteInput.trim() || cordnBusy}
+                    onClick={async () => {
+                      setCordnBusy(true)
+                      try {
+                        await requestJoinCordnRoom(cordnInviteInput)
+                        setCordnInviteInput('')
+                        useNostrStore
+                          .getState()
+                          .setToast('Join request sent — tap Check Welcomes once approved')
+                      } catch (err) {
+                        useNostrStore
+                          .getState()
+                          .setToast(err instanceof Error ? err.message : 'Failed to request join')
+                      } finally {
+                        setCordnBusy(false)
+                      }
+                    }}
+                    className="px-2.5 py-1.5 bg-violet-500/20 hover:bg-violet-500/30 disabled:opacity-40 text-violet-300 text-xs font-semibold cursor-pointer shrink-0"
+                  >
+                    Join
+                  </button>
+                </div>
+              </div>
+
+              {cordnOutboundJoins.length > 0 && (
+                <div className="p-2.5 bg-amber-500/10 text-[11px] text-amber-300 space-y-1">
+                  <div className="font-semibold">Awaiting admin approval ({cordnOutboundJoins.length})</div>
+                  {cordnOutboundJoins.map((pj) => (
+                    <div key={pj.gid} className="font-mono text-[10px] truncate text-fw-muted">
+                      Room {pj.gid.slice(0, 12)}…
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {cordnRooms.length === 0 ? (
+                <div className="p-6 text-center text-xs text-fw-muted">
+                  No Cordn rooms on this browser yet. Create a room or paste a{' '}
+                  <span className="font-mono">cordn1…</span> invite link above.
+                </div>
+              ) : (
+                cordnRooms.map((room) => {
+                  const isSelected = activeCordnGid === room.gid
+                  return (
+                    <button
+                      key={`cordn:${room.gid}`}
+                      type="button"
+                      onClick={() => {
+                        setActiveGroupKey(null)
+                        navigate('/chat')
+                        setActiveCordnGid(room.gid)
+                      }}
+                      className={`w-full px-3.5 py-3 flex items-center gap-2.5 text-left transition cursor-pointer ${
+                        isSelected
+                          ? 'bg-violet-500/15 border-l-2 border-l-violet-400'
+                          : 'hover:bg-fw-surface-2/60'
+                      }`}
+                    >
+                      <div className="w-10 h-10 bg-violet-500/15 flex items-center justify-center shrink-0 text-violet-300 font-bold text-xs">
+                        MLS
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="text-sm font-semibold text-fw-text truncate">{room.name}</span>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <span className="px-1 py-0.5 bg-violet-500/20 text-violet-300 text-[9px] font-bold uppercase">
+                              Cordn
+                            </span>
+                            {room.pendingRequests.length > 0 && (
+                              <span className="px-1 py-0.5 bg-amber-500/25 text-amber-300 text-[9px] font-bold tabular-nums">
+                                +{room.pendingRequests.length}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <p className="text-xs text-fw-muted truncate mt-0.5">
+                          {room.members.length} {room.members.length === 1 ? 'member' : 'members'} · {room.lastMessagePreview}
+                        </p>
+                      </div>
+                    </button>
+                  )
+                })
+              )}
             </div>
           ) : inboxProtoFilter === 'marmot' ? (
             <div className="divide-y divide-fw-outline-variant">
@@ -3557,7 +3819,7 @@ export function MessagesPage() {
                 )
               })
             )
-          ) : filteredConvs.length === 0 && (inboxProtoFilter !== 'all' || firemails.length === 0) ? (
+          ) : filteredConvs.length === 0 && (inboxProtoFilter !== 'all' || (firemails.length === 0 && cordnRooms.length === 0)) ? (
             <div className="p-8 text-center space-y-2">
               <MessageSquare className="w-7 h-7 mx-auto text-fw-muted" />
               <p className="text-xs text-fw-muted">
@@ -3579,6 +3841,54 @@ export function MessagesPage() {
             </div>
           ) : (
             <>
+              {inboxProtoFilter === 'all' &&
+                cordnRooms
+                  .filter((room) => {
+                    const q = listFilterQuery.trim().toLowerCase()
+                    if (!q) return true
+                    return (
+                      room.name.toLowerCase().includes(q) ||
+                      room.description.toLowerCase().includes(q)
+                    )
+                  })
+                  .map((room) => (
+                    <button
+                      key={`all-cordn:${room.gid}`}
+                      type="button"
+                      onClick={() => {
+                        setActiveGroupKey(null)
+                        navigate('/chat')
+                        setActiveCordnGid(room.gid)
+                      }}
+                      className={`w-full px-3.5 py-3 flex items-center gap-2.5 text-left transition cursor-pointer ${
+                        activeCordnGid === room.gid
+                          ? 'bg-violet-500/15 border-l-2 border-l-violet-400'
+                          : 'hover:bg-fw-surface-2/60'
+                      }`}
+                    >
+                      <div className="w-10 h-10 bg-violet-500/15 flex items-center justify-center shrink-0 text-violet-300 font-bold text-xs">
+                        MLS
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="text-sm font-semibold text-fw-text truncate">
+                            {room.name}
+                          </span>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <span className="px-1 py-0.5 bg-violet-500/20 text-violet-300 text-[9px] font-bold uppercase">
+                              Cordn
+                            </span>
+                            <span className="text-[10px] text-fw-muted">
+                              {formatRelativeTime(room.lastMessageAt, { underMinuteLabel: 'now' })}
+                            </span>
+                          </div>
+                        </div>
+                        <p className="text-xs text-fw-muted truncate mt-0.5">
+                          {room.lastMessagePreview}
+                        </p>
+                      </div>
+                    </button>
+                  ))}
               {inboxProtoFilter === 'all' &&
                 firemails
                   .filter((mail) => {
@@ -3893,6 +4203,12 @@ export function MessagesPage() {
             </div>
             <ForumsPanel />
           </div>
+        ) : activeCordnRoom ? (
+          <CordnRoomPanel
+            room={activeCordnRoom}
+            onBack={() => setActiveCordnGid(null)}
+            onLeftRoom={() => setActiveCordnGid(null)}
+          />
         ) : activeGroup ? (
           <>
             {(() => {
@@ -5263,6 +5579,9 @@ export function MessagesPage() {
         }}
         onWipedLocalCache={() => {
           clearLocalMessagingState()
+          useMarmotStore.getState().resetMarmot()
+          useCordnStore.getState().resetCordn()
+          setActiveCordnGid(null)
         }}
       />
       {firemailCompose.open && (

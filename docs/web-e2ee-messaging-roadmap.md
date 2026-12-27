@@ -23,10 +23,10 @@ For **`firewisp.de`**, the web roadmap mirrors the Android architecture—same a
   Wire **`@internet-privacy/marmot-ts`** behind an **explicit opt-in experimental flag** in a separate dynamically imported chunk. Track two exit criteria before moving it from experimental to beta: `marmot-ts` dropping its Alpha warning (with stable `v0.10+` IndexedDB migrations) and evaluating **`marmot-kmp` `3.5.0` JS/`wasmJs`** as an alternate single-engine path shared with Android. Keep **MIP-04** encrypted media off by default until draft stability settles, and explicitly reject `mip04-v1`.
 
 - **Q3 2027 — Gate 3: Cordn Adapter (Opt-In Browser Beta)**
-  Integrate Cordn as a **separate** inbox bucket behind `MessageTransport` once an independent cryptographic audit is published and browser client packaging settles (following patterns used by `cordn-web` and `earthly`'s `ts-mls` + ContextVM coordinator setup). Require the coordinator `MetadataDisclosure` prompt before group creation and expose `cordn1…` invite/QR handoffs for pairing with Android or Staircase.
+  Integrate Cordn as a **separate** inbox bucket behind `MessageTransport` once an independent cryptographic audit is published and browser client packaging settles (following standard `ts-mls` + ContextVM coordinator patterns). Expose `cordn1…` invite/QR handoffs for pairing with Android or other Cordn clients.
 
 - **Ongoing / Late 2027 Review — Gate 4: Concord Out-of-Scope (External Handoff)**
-  Keep **Concord** out of `firewisp.de`. Render a static handoff card pointing users to **Armada** or **Vector**; revisit only once Concord ships forward secrecy, completes an independent audit, and offers a lean web SDK without expanding Fire Wisp's privacy footprint.
+  Keep **Concord** out of `firewisp.de`. Revisit only once Concord ships forward secrecy, completes an independent audit, and offers a lean web SDK without expanding Fire Wisp's privacy footprint.
 
 ---
 
@@ -42,7 +42,7 @@ Wait to lock the production web MLS dependency until Q2 2027, comparing these tw
 | **Browser persistence** | Built-in `@internet-privacy/marmot-ts/databases/indexeddb` (one typed DB per group + account DB) | Requires writing or wrapping a browser storage adapter |
 | **Bundle & fit** | Natural fit for Fire Wisp's TS/React 19 web bundle and strict CSP | Worth revisiting for byte-for-byte state/policy parity with Android |
 
-**Default choice for `firewisp.de`:** Start Gate 2 prototyping with **`@internet-privacy/marmot-ts`** behind a feature flag and dynamic `import()`, keeping messaging itself free of any `'wasm-unsafe-eval'` requirement and aligned with existing web builds like Marmota. Keep `marmot-kmp` JS/`wasmJs` as the fallback benchmark if `marmot-ts` stalls in Alpha.
+**Default choice for `firewisp.de`:** Start Gate 2 prototyping with **`@internet-privacy/marmot-ts`** behind a feature flag and dynamic `import()`, keeping messaging itself free of any `'wasm-unsafe-eval'` requirement. Keep `marmot-kmp` JS/`wasmJs` as the fallback benchmark if `marmot-ts` stalls in Alpha.
 
 ---
 

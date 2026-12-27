@@ -49,7 +49,7 @@ describe('Batch A — Conversations feed & ETH-drop spam hardening', () => {
       pubkey: FRIEND,
       created_at: 200,
       tags: [['p', ME], ['e', own.id]],
-      content: 'Staircase looks very nice',
+      content: 'That client looks very nice',
     })
     const ethSpam = makeNote({
       id: 'c'.repeat(64),

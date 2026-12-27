@@ -1,5 +1,5 @@
 /**
- * Firemail — Encrypted Nostr-to-Nostr Email compatible with Nmail (`nogringo/protocols/nostr-mail-core.md`
+ * Firemail — Encrypted Nostr-to-Nostr Email (`nogringo/protocols/nostr-mail-core.md`
  * & `nostr-mail-large-mime-support.md`).
  *
  * Wire format:
