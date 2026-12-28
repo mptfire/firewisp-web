@@ -9,6 +9,7 @@ import {
   formatScore,
   clamp,
 } from './core.js';
+import { publishNip762Score } from '../nip762.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -23,6 +24,7 @@ const els = {
   overlayTitle: $('overlayTitle'),
   overlayText: $('overlayText'),
   start: $('start'),
+  publishScore: $('publishScore'),
   share: $('share'),
   status: $('status'),
   shareText: $('shareText'),
@@ -205,6 +207,7 @@ function startGame() {
   clearInput();
   startRound(state);
   els.overlay.classList.add('hidden');
+  els.publishScore?.classList.add('hidden');
   els.share.classList.add('hidden');
   els.shareText.classList.add('hidden');
   els.overlayTitle.innerHTML = DEFAULT_TITLE;
@@ -228,6 +231,11 @@ function finishGame() {
     `Survived ${Math.floor(state.elapsed)} seconds<br>` +
     `Personal best: ${formatScore(best)}`;
   els.start.textContent = '↻ Reconnect';
+  if (els.publishScore) {
+    els.publishScore.disabled = false;
+    els.publishScore.textContent = 'Publish Score (NIP-762)';
+    els.publishScore.classList.remove('hidden');
+  }
   els.share.classList.remove('hidden');
   els.overlay.classList.remove('hidden');
   els.status.textContent = isRecord
@@ -268,6 +276,27 @@ async function shareScore() {
 }
 
 els.start.addEventListener('click', startGame);
+els.publishScore?.addEventListener('click', async () => {
+  els.publishScore.disabled = true;
+  els.publishScore.textContent = 'Signing…';
+  const res = await publishNip762Score({
+    gameId: 'firewisp-relay-rush',
+    gameUrl: 'https://arcade.firewisp.de/relay-rush/',
+    score: state.score,
+    summary: `${formatScore(state.score)} virtual sats (${Math.floor(state.elapsed)}s)`,
+    mode: 'standard',
+    genre: 'arcade',
+    unit: 'sats',
+  });
+  if (res.ok) {
+    els.publishScore.textContent = '✓ Published';
+    els.status.textContent = `Score published to ${res.relaysOk.length} Nostr relay${res.relaysOk.length === 1 ? '' : 's'} (NIP-762).`;
+  } else {
+    els.publishScore.disabled = false;
+    els.publishScore.textContent = 'Publish Score (NIP-762)';
+    els.status.textContent = res.error || 'Could not publish NIP-762 score.';
+  }
+});
 els.share.addEventListener('click', () => {
   shareScore().catch(() => {
     els.status.textContent = 'Could not open the share text.';

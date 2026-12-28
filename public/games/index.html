@@ -25,6 +25,7 @@
   <meta name="twitter:image" content="https://arcade.firewisp.de/v2/arcade-og.jpg">
   <link rel="stylesheet" href="styles.css">
   <script src="app.js" defer></script>
+  <script src="nip762-board.js" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -44,6 +45,7 @@
     </a>
     <nav class="site-nav" aria-label="Site">
       <a href="/" aria-current="page">Arcade <span class="beta-badge">Beta</span></a>
+      <a href="#leaderboards">Leaderboards</a>
       <a href="https://napplets.firewisp.de/">Napplets</a>
       <a href="https://napp.firewisp.de/">NAPP</a>
       <a href="https://firewisp.de/">Fire Wisp</a>
@@ -493,6 +495,13 @@
       </div>
 
       <p class="empty-state" id="empty-state" hidden>No games in this category yet.</p>
+    </section>
+
+    <section class="leaderboards" id="leaderboards" aria-labelledby="leaderboards-title">
+      <div class="section-head">
+        <h2 id="leaderboards-title">Live Nostr Leaderboards · NIP-762</h2>
+      </div>
+      <div id="nip762-root" data-theme="dark"></div>
     </section>
 
     <section class="about" aria-labelledby="about-title">

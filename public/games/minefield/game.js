@@ -21,6 +21,7 @@
   const progressTrack = document.getElementById("progressTrack");
   const status = document.getElementById("status");
   const bestTime = document.getElementById("bestTime");
+  const publishScoreBtn = document.getElementById("publishScore");
   const modes = document.querySelectorAll(".mode");
 
   let cells = [];
@@ -280,6 +281,11 @@
       "won",
       "trophy"
     );
+    if (publishScoreBtn) {
+      publishScoreBtn.disabled = false;
+      publishScoreBtn.textContent = "⚡ Publish Score (NIP-762)";
+      publishScoreBtn.hidden = false;
+    }
   }
 
   function lose(index) {
@@ -483,6 +489,37 @@
     updateStats();
     setStatus("Reveal a tile to ignite the game.", "", "reveal");
     bestTime.textContent = best === null ? "--:--" : formatTime(best);
+    if (publishScoreBtn) publishScoreBtn.hidden = true;
+  }
+
+  if (publishScoreBtn) {
+    publishScoreBtn.addEventListener("click", async () => {
+      const api = window.FireWispNip762;
+      if (!api?.publishNip762Score) {
+        setStatus("NIP-762 publisher unavailable.", "won", "trophy");
+        return;
+      }
+      publishScoreBtn.disabled = true;
+      publishScoreBtn.textContent = "Signing…";
+      const res = await api.publishNip762Score({
+        gameId: "firewisp-minefield",
+        gameUrl: "https://arcade.firewisp.de/minefield/",
+        score: elapsed,
+        summary: `Cleared 9x9 Minefield in ${formatTime(elapsed)} (${elapsed}s)`,
+        mode: "9x9",
+        genre: "puzzle",
+        sort: "asc",
+        unit: "s",
+      });
+      if (res.ok) {
+        publishScoreBtn.textContent = "✓ Published";
+        setStatus(`Score published to ${res.relaysOk.length} Nostr relay(s) (NIP-762).`, "won", "trophy");
+      } else {
+        publishScoreBtn.disabled = false;
+        publishScoreBtn.textContent = "⚡ Publish Score (NIP-762)";
+        setStatus(res.error || "Could not publish NIP-762 score.", "won", "trophy");
+      }
+    });
   }
 
   restartButton.addEventListener("click", newGame);

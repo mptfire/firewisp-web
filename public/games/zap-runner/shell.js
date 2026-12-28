@@ -1,4 +1,5 @@
 import { state, input, advance, render, clear } from "./core.js";
+import { publishNip762Score } from "../nip762.js";
 const paths = {
   sound: "M11 4 5 9H2v6h3l6 5z M15 8q4 4 0 8 M18 5q7 7 0 14",
   mute: "M11 4 5 9H2v6h3l6 5z M16 9l6 6m0-6-6 6",
@@ -150,7 +151,7 @@ export function mount(root, host = {}) {
     }
     const over = g.mode === "over",
       note = `I ran ${Math.floor(g.distance)} m and scored ${g.score} virtual sats in Firewisp — Zap Runner! #Firewisp #ZapRunner`;
-    panel.innerHTML = `<h2>${over ? "Run over" : "Paused"}</h2><p>${Math.floor(g.distance)} m · ${g.score} virtual sats</p><p>Best: ${g.best.distance} m · ${g.best.score} sats</p><button class="start">${icon("play")} ${over ? "RUN AGAIN" : "RESUME"}</button><div class="actions">${over ? `<button class="copy">Copy Nostr note</button>${host.share ? '<button class="share">Share</button>' : ""}` : '<button class="restart">Restart</button>'}${host.identity ? '<button class="identity">Public key</button>' : ""}<button class="home">Home</button></div><output></output>`;
+    panel.innerHTML = `<h2>${over ? "Run over" : "Paused"}</h2><p>${Math.floor(g.distance)} m · ${g.score} virtual sats</p><p>Best: ${g.best.distance} m · ${g.best.score} sats</p><button class="start">${icon("play")} ${over ? "RUN AGAIN" : "RESUME"}</button><div class="actions">${over ? `<button class="publish762">Publish Score (NIP-762)</button><button class="copy">Copy Nostr note</button>${host.share ? '<button class="share">Share</button>' : ""}` : '<button class="restart">Restart</button>'}${host.identity ? '<button class="identity">Public key</button>' : ""}<button class="home">Home</button></div><output></output>`;
     panel.querySelector(".start").onclick = () =>
       act(over ? "restart" : "pause");
     $(".home").onclick = () => {
@@ -167,6 +168,29 @@ export function mount(root, host = {}) {
           out.textContent = /^[a-f0-9]{64}$/i.test(p) ? p : "Guest";
         } catch {
           out.textContent = "Guest";
+        }
+      };
+    if ($(".publish762"))
+      $(".publish762").onclick = async () => {
+        const btn = $(".publish762");
+        btn.disabled = true;
+        btn.textContent = "Signing…";
+        const res = await publishNip762Score({
+          gameId: "firewisp-zap-runner",
+          gameUrl: "https://arcade.firewisp.de/zap-runner/",
+          score: g.score,
+          summary: `${g.score} virtual sats (${Math.floor(g.distance)} m)`,
+          mode: "standard",
+          genre: "runner",
+          unit: "sats",
+        });
+        if (res.ok) {
+          btn.textContent = "✓ Published";
+          out.textContent = `Published to ${res.relaysOk.length} relay(s) (NIP-762)`;
+        } else {
+          btn.disabled = false;
+          btn.textContent = "Publish Score (NIP-762)";
+          out.textContent = res.error || "Publish failed";
         }
       };
     if ($(".copy"))
