@@ -609,9 +609,10 @@ export function evaluateWotStatus(params: {
 
   const entry = params.entries[cleanTarget]
   if (entry) {
+    // Local 2-hop vouches from your own follows are never revoked by third-party NIP-85 flags
+    // (real humans can be muted by global strangers). nip85Flagged only blocks NIP-85 from granting trust.
     const trusted =
       !downrankedByMutes &&
-      !nip85Flagged &&
       (entry.vouches >= Math.max(1, Math.floor(params.minVouches)) || nip85Trusted)
     return {
       trusted,

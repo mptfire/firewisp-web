@@ -124,6 +124,7 @@ export function normalizeForDuplicateCheck(content: string): string {
   return content
     .replace(INVISIBLE_CHAR_RE, '')
     .replace(/https?:\/\/[^\s]+/gi, ' ')
+    .replace(/[\p{Extended_Pictographic}\uFE0F\u200D]+/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim()
     .toLowerCase()

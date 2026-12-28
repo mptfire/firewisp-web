@@ -42,6 +42,25 @@ describe('Batch A — Conversations feed & ETH-drop spam hardening', () => {
     expect(evaluateNoteSpam(legit, { myPubkey: ME, follows: new Set([FRIEND]) }).isSpam).toBe(false)
   })
 
+  it('catches emoji-rotated and domain-rotated cross-account duplicate bot waves', () => {
+    const seen = new Map<string, Set<string>>()
+    const botA = 'a'.repeat(64)
+    const botB = 'b'.repeat(64)
+    const wave1 = makeNote({
+      pubkey: botA,
+      content: '🎄✨ Check your eligibility for the seasonal bonus right now! https://rotated-one.cc/?ref=aaa111 💰',
+    })
+    const wave2 = makeNote({
+      pubkey: botB,
+      content: '🎁❄️ Check your eligibility for the seasonal bonus right now! https://rotated-two.cc/?ref=bbb222 🚀',
+    })
+    // First unfollowed post primes the tracker; second distinct bot with rotated emojis + domain gets caught
+    evaluateNoteSpam(wave1, { myPubkey: ME, follows: new Set([FRIEND]), seenContentAuthors: seen })
+    const res2 = evaluateNoteSpam(wave2, { myPubkey: ME, follows: new Set([FRIEND]), seenContentAuthors: seen })
+    expect(res2.isSpam).toBe(true)
+    expect(res2.reasons).toContain('duplicate copy-paste flood')
+  })
+
   it('filters spam out of Conversations and supports author/content search', () => {
     const own = makeNote({ id: 'a'.repeat(64), pubkey: ME, created_at: 100, tags: [], content: 'Working on Fire Wisp' })
     const reply = makeNote({

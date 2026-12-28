@@ -3111,6 +3111,23 @@ describe('Full code-audit regression & security hardening', () => {
     expect(evalFlagged.trusted).toBe(false)
     expect(evalFlagged.nip85Flagged).toBe(true)
 
+    // Real humans vouched by your local 2-hop follows stay trusted even if global strangers muted them on NIP-85
+    const localVouchedPk = Object.keys(snap.entries).find((pk) => snap.entries[pk]!.vouches >= 2)
+    expect(localVouchedPk).toBeTruthy()
+    const evalHumanWithGlobalMutes = evaluateWotStatus({
+      targetPubkey: localVouchedPk!,
+      myPubkey: owner,
+      followsSet: new Set([f1, f2, f3]),
+      entries: snap.entries,
+      minVouches: 2,
+      nip85Scores: {
+        [localVouchedPk!]: { rank: 40, updatedAt: 502, providerPubkey: provider, muters: 25 },
+      },
+      nip85MinRank: 20,
+    })
+    expect(evalHumanWithGlobalMutes.trusted).toBe(true)
+    expect(evalHumanWithGlobalMutes.nip85Flagged).toBe(true)
+
     // Citrine localhost ws:// and NIP-85 provider pubkey validation in settings store
     expect(useSettingsStore.getState().setNip85RelayUrl('ws://127.0.0.1:4869')).toBe(true)
     expect(useSettingsStore.getState().setNip85RelayUrl('ws://192.168.1.50:4869')).toBe(false)
