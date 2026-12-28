@@ -507,7 +507,6 @@ export interface SettingsState {
   spamFilterEnabled: boolean
   replyBotFilterEnabled: boolean
   replyBotMaxSeconds: number
-  showAiLikelihoodBadge: boolean
   subscribedWordLists: SubscribedWordList[]
   hideRepliesInExplore: boolean
   requirePowInExplore: boolean
@@ -635,7 +634,6 @@ export interface SettingsState {
   setSpamFilterEnabled: (enabled: boolean) => void
   setReplyBotFilterEnabled: (enabled: boolean) => void
   setReplyBotMaxSeconds: (seconds: number) => void
-  setShowAiLikelihoodBadge: (enabled: boolean) => void
   upsertSubscribedWordList: (list: SubscribedWordList) => void
   removeSubscribedWordList: (coordinate: string) => void
   setHideRepliesInExplore: (enabled: boolean) => void
@@ -732,7 +730,6 @@ interface PersistedSettings {
   spamFilterEnabled: boolean
   replyBotFilterEnabled: boolean
   replyBotMaxSeconds: number
-  showAiLikelihoodBadge: boolean
   subscribedWordLists: SubscribedWordList[]
   hideRepliesInExplore: boolean
   requirePowInExplore: boolean
@@ -857,7 +854,6 @@ function loadInitial(): PersistedSettings & {
     spamFilterEnabled: true,
     replyBotFilterEnabled: true,
     replyBotMaxSeconds: DEFAULT_REPLY_BOT_MAX_SECONDS,
-    showAiLikelihoodBadge: true,
     subscribedWordLists: [],
     hideRepliesInExplore: true,
     requirePowInExplore: false,
@@ -1116,10 +1112,6 @@ function loadInitial(): PersistedSettings & {
       typeof parsed.replyBotFilterEnabled === 'boolean'
         ? parsed.replyBotFilterEnabled
         : defaults.replyBotFilterEnabled
-    const showAiLikelihoodBadge =
-      typeof (parsed as { showAiLikelihoodBadge?: unknown }).showAiLikelihoodBadge === 'boolean'
-        ? (parsed as { showAiLikelihoodBadge: boolean }).showAiLikelihoodBadge
-        : defaults.showAiLikelihoodBadge
     const replyBotMaxSeconds =
       typeof parsed.replyBotMaxSeconds === 'number' && Number.isFinite(parsed.replyBotMaxSeconds)
         ? Math.min(MAX_REPLY_BOT_SECONDS, Math.max(0, Math.round(parsed.replyBotMaxSeconds)))
@@ -1207,7 +1199,6 @@ function loadInitial(): PersistedSettings & {
       forYouIncludeFavorites,
       replyBotFilterEnabled,
       replyBotMaxSeconds,
-      showAiLikelihoodBadge,
       subscribedWordLists,
       mediaVolume,
       mediaMuted,
@@ -1298,7 +1289,6 @@ function persist(state: SettingsState) {
     spamFilterEnabled: state.spamFilterEnabled,
     replyBotFilterEnabled: state.replyBotFilterEnabled,
     replyBotMaxSeconds: state.replyBotMaxSeconds,
-    showAiLikelihoodBadge: state.showAiLikelihoodBadge,
     subscribedWordLists: state.subscribedWordLists,
     hideRepliesInExplore: state.hideRepliesInExplore,
     requirePowInExplore: state.requirePowInExplore,
@@ -1991,10 +1981,6 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       ? Math.min(MAX_REPLY_BOT_SECONDS, Math.max(0, Math.round(seconds)))
       : DEFAULT_REPLY_BOT_MAX_SECONDS
     set({ replyBotMaxSeconds: clean })
-    persist(get())
-  },
-  setShowAiLikelihoodBadge: (showAiLikelihoodBadge) => {
-    set({ showAiLikelihoodBadge })
     persist(get())
   },
   upsertSubscribedWordList: (list) => {
