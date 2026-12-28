@@ -8,9 +8,11 @@ import {
   ArrowUpRight,
   Ban,
   Bookmark,
+  Calendar,
   Check,
   Copy,
   ExternalLink,
+  Film,
   Heart,
   ImageOff,
   Layers,
@@ -37,7 +39,7 @@ import { extractEventBlockHeight } from '../lib/blockClock'
 import { nostrPool } from '../lib/nostr/pool'
 import { type MediaAttachment } from '../lib/nostr/content'
 import { isUserStatusActive } from '../lib/nostr/nip38'
-import { encodeLiveNaddr } from '../lib/nostr/nip53'
+import { encodeLiveNaddr, KIND_LIVE_CLIP, parseLiveClip, type LiveClipItem } from '../lib/nostr/nip53'
 import { isRelayListFresh } from '../lib/nostr/outboxFetcher'
 import { parseNip65RelayListEvent, type CachedRelayList } from '../lib/nostr/relayHealth'
 import {
@@ -85,6 +87,7 @@ import { MediaLightbox } from '../components/MediaLightbox'
 import { Nip05Badge } from '../components/Nip05Badge'
 import { WotBadge } from '../components/WotBadge'
 import { NoteCard } from '../components/NoteCard'
+import { ZapGoalCard } from '../components/ZapGoalCard'
 
 const ZapModal = lazy(() =>
   import('../components/ZapModal').then((m) => ({ default: m.ZapModal })),
@@ -459,6 +462,8 @@ export function ProfilePage() {
   const [followersLoading, setFollowersLoading] = useState(false)
   const [noMoreOlderFollowers, setNoMoreOlderFollowers] = useState(false)
   const [profileStreamEvents, setProfileStreamEvents] = useState<Event[]>([])
+  const [profileClipEvents, setProfileClipEvents] = useState<Event[]>([])
+  const [streamSubTab, setStreamSubTab] = useState<'all' | 'live' | 'upcoming' | 'vods' | 'clips'>('all')
   const [streamsLoaded, setStreamsLoaded] = useState(false)
   const [streamsLoading, setStreamsLoading] = useState(false)
   const [likesLoadingMore, setLikesLoadingMore] = useState(false)
@@ -655,6 +660,8 @@ export function ProfilePage() {
         setFollowersLoading(false)
         setNoMoreOlderFollowers(false)
         setProfileStreamEvents([])
+        setProfileClipEvents([])
+        setStreamSubTab('all')
         setStreamsLoaded(false)
         setStreamsLoading(false)
         setLikesLoadingMore(false)
@@ -883,7 +890,7 @@ export function ProfilePage() {
         )
         void fetchNoteMetadataInChunks(metadataTargetIds, metaRelays, gen, signal)
 
-        // Background fetch NIP-53 kind-30311 streams (hosted or co-streamed)
+        // Background fetch NIP-53 kind-30311 streams & kind-1313 clips (hosted or co-streamed)
         setStreamsLoading(true)
         void Promise.all([
           nostrPool.queryFast(
@@ -896,8 +903,18 @@ export function ProfilePage() {
             { kinds: [30311], '#p': [hexPubkey], limit: 15 },
             { maxWaitMs: 2800, eoseGraceMs: 250, signal },
           ),
+          nostrPool.queryFast(
+            metaRelays,
+            { kinds: [KIND_LIVE_CLIP], authors: [hexPubkey], limit: 25 },
+            { maxWaitMs: 2800, eoseGraceMs: 250, signal },
+          ),
+          nostrPool.queryFast(
+            metaRelays,
+            { kinds: [KIND_LIVE_CLIP], '#p': [hexPubkey], limit: 20 },
+            { maxWaitMs: 2800, eoseGraceMs: 250, signal },
+          ),
         ])
-          .then(([byHost, byMention]) => {
+          .then(([byHost, byMention, clipsByAuthor, clipsByMention]) => {
             if (signal.aborted || loadGenRef.current !== gen) return
             const seen = new Set<string>()
             const combined: Event[] = []
@@ -906,7 +923,15 @@ export function ProfilePage() {
               seen.add(ev.id)
               combined.push(ev as Event)
             }
+            const seenClips = new Set<string>()
+            const combinedClips: Event[] = []
+            for (const ev of [...clipsByAuthor, ...clipsByMention]) {
+              if (!ev || seenClips.has(ev.id)) continue
+              seenClips.add(ev.id)
+              combinedClips.push(ev as Event)
+            }
             setProfileStreamEvents(combined)
+            setProfileClipEvents(combinedClips)
             setStreamsLoaded(true)
           })
           .finally(() => {
@@ -1233,6 +1258,40 @@ export function ProfilePage() {
         : { activeLive: null, streams: [] },
     [liveStreams, profileStreamEvents, hexPubkey],
   )
+
+  const profileClips = useMemo(() => {
+    const out: LiveClipItem[] = []
+    const seen = new Set<string>()
+    for (const ev of profileClipEvents) {
+      if (seen.has(ev.id)) continue
+      const parsed = parseLiveClip(ev)
+      if (!parsed) continue
+      seen.add(ev.id)
+      out.push(parsed)
+    }
+    return out.sort((a, b) => b.createdAt - a.createdAt)
+  }, [profileClipEvents])
+
+  const streamBuckets = useMemo(() => {
+    const nowSec = Math.floor(Date.now() / 1000)
+    const live: typeof profileStreams = []
+    const upcoming: typeof profileStreams = []
+    const vods: typeof profileStreams = []
+    for (const act of profileStreams) {
+      const expired = Boolean(act.ends && act.ends > 0 && act.ends <= nowSec)
+      const isLiveNow = act.status === 'live' && !expired
+      if (isLiveNow) {
+        live.push(act)
+      } else if (act.status === 'planned') {
+        upcoming.push(act)
+      }
+      if (!isLiveNow && act.recordingUrl) {
+        vods.push(act)
+      }
+    }
+    upcoming.sort((a, b) => (a.starts ?? a.createdAt) - (b.starts ?? b.createdAt))
+    return { live, upcoming, vods }
+  }, [profileStreams])
 
   const likedEntries = useMemo(
     () => (hexPubkey ? extractProfileLikedEntries(reactionEvents, hexPubkey, 120) : []),
@@ -2109,6 +2168,15 @@ export function ProfilePage() {
           )
         })()}
 
+        {/* NIP-75 Zap Goal (renders nothing when user has no active goal) */}
+        <ZapGoalCard
+          authorPubkey={hexPubkey}
+          authorName={displayName}
+          lud16={profile?.lud16}
+          relayHints={profileRelays}
+          className="mt-3"
+        />
+
         {/* Live Now Banner when host or co-streamer has an active NIP-53 stream */}
         {activeLive && (
           <Link
@@ -2233,9 +2301,9 @@ export function ProfilePage() {
             <span>{label}</span>
             {id === 'streams' && activeLive ? (
               <span className="w-1.5 h-1.5 rounded-full bg-red-400 animate-pulse" />
-            ) : id === 'streams' && profileStreams.length > 0 ? (
+            ) : id === 'streams' && profileStreams.length + profileClips.length > 0 ? (
               <span className="text-[10px] text-fw-muted tabular-nums">
-                ({profileStreams.length})
+                ({profileStreams.length + profileClips.length})
               </span>
             ) : null}
           </button>
@@ -2332,79 +2400,215 @@ export function ProfilePage() {
           </div>
         )
       ) : tab === 'streams' ? (
-        streamsLoading && !streamsLoaded && profileStreams.length === 0 ? (
+        streamsLoading && !streamsLoaded && profileStreams.length === 0 && profileClips.length === 0 ? (
           <div className="py-16 flex justify-center">
             <Loader2 className="w-6 h-6 animate-spin text-fw-accent-text" />
           </div>
-        ) : profileStreams.length === 0 ? (
+        ) : profileStreams.length === 0 && profileClips.length === 0 ? (
           <div className="py-12 px-4 text-center space-y-2 text-sm text-fw-muted">
             <Radio className="w-6 h-6 mx-auto text-fw-muted" />
-            <p>No NIP-53 live streams or recordings found for this profile.</p>
+            <p>No NIP-53 live streams, scheduled broadcasts, VODs, or clips found for this profile.</p>
           </div>
         ) : (
-          <div className="divide-y divide-fw-outline-variant">
-            {profileStreams.map((act) => {
-              const naddr = encodeLiveNaddr(act.hostPubkey, act.dTag, act.relayHints)
-              const isLiveNow = act.status === 'live' && activeLive?.dTag === act.dTag
-              const statusLabel = isLiveNow
-                ? 'LIVE'
-                : (act.status || 'STREAM').toUpperCase()
-              const ts = act.starts ?? act.createdAt
-              return (
-                <Link
-                  key={`${act.hostPubkey}:${act.dTag}`}
-                  to={`/live/${naddr}`}
-                  className="px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-fw-surface-2/60 transition"
+          <div>
+            {/* Square borderless filter sub-tabs: All | Live | Upcoming | VODs | Clips */}
+            <div className="px-4 py-2.5 border-b border-fw-outline-variant flex items-center gap-1.5 flex-wrap">
+              {(
+                [
+                  ['all', 'All', profileStreams.length + profileClips.length],
+                  ['live', 'Live', streamBuckets.live.length],
+                  ['upcoming', 'Upcoming', streamBuckets.upcoming.length],
+                  ['vods', 'VODs', streamBuckets.vods.length],
+                  ['clips', 'Clips', profileClips.length],
+                ] as const
+              ).map(([key, label, count]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setStreamSubTab(key)}
+                  className={`px-2.5 py-1 text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1.5 ${
+                    streamSubTab === key
+                      ? 'bg-fw-primary text-fw-on-primary'
+                      : 'bg-fw-surface-2/70 hover:bg-fw-surface-2 text-fw-text-secondary hover:text-fw-text'
+                  }`}
                 >
-                  <div className="flex items-center gap-3 min-w-0">
-                    {act.image ? (
-                      <img
-                        src={act.image}
-                        alt={act.title || act.dTag}
-                        className="w-24 h-14 rounded-lg object-cover bg-fw-surface-0 border border-fw-outline-variant shrink-0"
-                        loading="lazy"
-                        referrerPolicy="no-referrer"
-                      />
-                    ) : (
-                      <div className="w-24 h-14 rounded-lg bg-fw-surface-1 border border-fw-outline-variant flex items-center justify-center shrink-0">
-                        <Radio className="w-5 h-5 text-fw-accent-text" />
-                      </div>
-                    )}
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span
-                          className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase ${
-                            isLiveNow
-                              ? 'bg-red-500/20 text-fw-error-text border border-red-500/40'
-                              : 'bg-fw-surface-2 text-fw-muted border border-fw-outline-variant'
-                          }`}
-                        >
-                          {statusLabel}
-                        </span>
-                        {act.recordingUrl && (
-                          <span className="px-1.5 py-0.5 rounded bg-fw-primary/15 border border-fw-primary/35 text-[10px] font-medium text-fw-accent-text">
-                            Recording
-                          </span>
-                        )}
-                        {typeof act.currentParticipants === 'number' &&
-                          act.currentParticipants > 0 && (
-                            <span className="text-[11px] text-fw-muted tabular-nums">
-                              {act.currentParticipants.toLocaleString()} watching
-                            </span>
+                  <span>{label}</span>
+                  <span className="text-[10px] opacity-80 tabular-nums">{count}</span>
+                </button>
+              ))}
+            </div>
+
+            {(() => {
+              const visibleStreams =
+                streamSubTab === 'all'
+                  ? profileStreams
+                  : streamSubTab === 'live'
+                    ? streamBuckets.live
+                    : streamSubTab === 'upcoming'
+                      ? streamBuckets.upcoming
+                      : streamSubTab === 'vods'
+                        ? streamBuckets.vods
+                        : []
+              const visibleClips =
+                streamSubTab === 'all' || streamSubTab === 'clips' ? profileClips : []
+
+              if (visibleStreams.length === 0 && visibleClips.length === 0) {
+                return (
+                  <div className="py-10 px-4 text-center text-xs text-fw-muted">
+                    No {streamSubTab} items found for this profile.
+                  </div>
+                )
+              }
+
+              return (
+                <div className="divide-y divide-fw-outline-variant">
+                  {visibleStreams.map((act) => {
+                    const naddr = encodeLiveNaddr(act.hostPubkey, act.dTag, act.relayHints)
+                    const nowSec = Math.floor(Date.now() / 1000)
+                    const expired = Boolean(act.ends && act.ends > 0 && act.ends <= nowSec)
+                    const isLiveNow = act.status === 'live' && !expired
+                    const isPlanned = act.status === 'planned'
+                    const isVod = !isLiveNow && Boolean(act.recordingUrl)
+                    const statusLabel = isLiveNow
+                      ? 'LIVE'
+                      : isPlanned
+                        ? 'UPCOMING'
+                        : isVod
+                          ? 'VOD'
+                          : (act.status || 'STREAM').toUpperCase()
+                    const ts = act.starts ?? act.createdAt
+                    const scheduledDate =
+                      isPlanned && act.starts
+                        ? new Date(act.starts * 1000).toLocaleString(undefined, {
+                            month: 'short',
+                            day: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })
+                        : null
+
+                    return (
+                      <Link
+                        key={`${act.hostPubkey}:${act.dTag}`}
+                        to={`/live/${naddr}`}
+                        className="px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-fw-surface-2/60 transition"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          {act.image ? (
+                            <img
+                              src={act.image}
+                              alt={act.title || act.dTag}
+                              className="w-24 h-14 object-cover bg-fw-surface-0 shrink-0"
+                              loading="lazy"
+                              referrerPolicy="no-referrer"
+                            />
+                          ) : (
+                            <div className="w-24 h-14 bg-fw-surface-1 flex items-center justify-center shrink-0">
+                              {isPlanned ? (
+                                <Calendar className="w-5 h-5 text-amber-300" />
+                              ) : isVod ? (
+                                <Play className="w-5 h-5 text-purple-300" />
+                              ) : (
+                                <Radio className="w-5 h-5 text-fw-accent-text" />
+                              )}
+                            </div>
                           )}
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span
+                                className={`px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                                  isLiveNow
+                                    ? 'bg-red-500/20 text-fw-error-text'
+                                    : isPlanned
+                                      ? 'bg-amber-500/20 text-amber-300'
+                                      : isVod
+                                        ? 'bg-purple-500/20 text-purple-300'
+                                        : 'bg-fw-surface-2 text-fw-muted'
+                                }`}
+                              >
+                                {statusLabel}
+                              </span>
+                              {isLiveNow && act.recordingUrl && (
+                                <span className="px-1.5 py-0.5 bg-purple-500/20 text-purple-300 text-[10px] font-semibold uppercase">
+                                  VOD
+                                </span>
+                              )}
+                              {typeof act.currentParticipants === 'number' &&
+                                act.currentParticipants > 0 && (
+                                  <span className="text-[11px] text-fw-muted tabular-nums">
+                                    {act.currentParticipants.toLocaleString()} watching
+                                  </span>
+                                )}
+                            </div>
+                            <div className="text-sm font-semibold text-fw-text truncate mt-1">
+                              {act.title || act.dTag}
+                            </div>
+                            <div className="text-[11px] text-fw-muted mt-0.5 flex items-center gap-1.5">
+                              {scheduledDate ? (
+                                <span className="inline-flex items-center gap-1 text-amber-300">
+                                  <Calendar className="w-3 h-3" />
+                                  {scheduledDate}
+                                </span>
+                              ) : (
+                                <span>{formatRelativeTime(ts)}</span>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                        <ArrowUpRight className="w-4 h-4 text-fw-muted shrink-0" />
+                      </Link>
+                    )
+                  })}
+
+                  {visibleClips.map((clipItem) => (
+                    <div key={`clip-${clipItem.id}`} className="px-4 py-3.5 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="px-1.5 py-0.5 bg-fw-primary/20 text-fw-accent-text text-[10px] font-bold uppercase inline-flex items-center gap-1 shrink-0">
+                            <Film className="w-3 h-3" />
+                            CLIP
+                          </span>
+                          <span className="text-sm font-semibold text-fw-text truncate">
+                            {clipItem.title}
+                          </span>
+                        </div>
+                        <span className="text-[11px] text-fw-muted shrink-0 tabular-nums">
+                          {formatRelativeTime(clipItem.createdAt)}
+                        </span>
                       </div>
-                      <div className="text-sm font-semibold text-fw-text truncate mt-1">
-                        {act.title || act.dTag}
-                      </div>
-                      <div className="text-[11px] text-fw-muted mt-0.5">
-                        {formatRelativeTime(ts)}
+
+                      <GatedMedia url={clipItem.mediaUrl} kind="video">
+                        <video
+                          src={clipItem.mediaUrl}
+                          poster={clipItem.thumbUrl}
+                          controls
+                          preload="metadata"
+                          playsInline
+                          className="w-full max-h-72 bg-black"
+                        />
+                      </GatedMedia>
+
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        {clipItem.content && clipItem.content !== clipItem.title ? (
+                          <p className="text-fw-text-secondary truncate">{clipItem.content}</p>
+                        ) : (
+                          <span />
+                        )}
+                        {clipItem.streamNaddr && (
+                          <Link
+                            to={`/live/${clipItem.streamNaddr}`}
+                            className="text-fw-accent-text hover:underline inline-flex items-center gap-1 shrink-0 font-medium"
+                          >
+                            <span>Source stream</span>
+                            <ArrowUpRight className="w-3.5 h-3.5" />
+                          </Link>
+                        )}
                       </div>
                     </div>
-                  </div>
-                  <ArrowUpRight className="w-4 h-4 text-fw-muted shrink-0" />
-                </Link>
+                  ))}
+                </div>
               )
-            })}
+            })()}
           </div>
         )
       ) : tab === 'likes' ? (

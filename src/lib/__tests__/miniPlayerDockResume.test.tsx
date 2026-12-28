@@ -21,6 +21,14 @@ vi.mock('../nostr/scruple', async (importOriginal) => {
   }
 })
 
+vi.mock('../nostr/pool', () => ({
+  nostrPool: {
+    queryFast: vi.fn(async () => []),
+    subscribeVerified: vi.fn(() => ({ close: vi.fn() })),
+    publish: vi.fn(async () => []),
+  },
+}))
+
 vi.mock('../../components/HlsVideoPlayer', () => ({
   HlsVideoPlayer: ({
     autoStart,

@@ -2,6 +2,7 @@ import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   ArrowLeftRight,
+  ArrowRight,
   Ban,
   ChevronDown,
   ChevronUp,
@@ -51,7 +52,17 @@ import {
 import { formatChatTime } from '../lib/format'
 import { formatAudioSourceLabel } from '../lib/mediaAudio'
 import { FIREWISP_RELAY } from '../lib/constants'
-import { buildLiveATag, decodeLiveNaddr, encodeLiveNaddr, isPlayableStreamUrl, isWhepStreamUrl, LIVE_DISCOVERY_RELAYS } from '../lib/nostr/nip53'
+import {
+  buildLiveATag,
+  decodeLiveNaddr,
+  encodeLiveNaddr,
+  isPlayableStreamUrl,
+  isWhepStreamUrl,
+  KIND_LIVE_RAID,
+  LIVE_DISCOVERY_RELAYS,
+  parseLiveRaid,
+  type LiveRaidEvent,
+} from '../lib/nostr/nip53'
 import { containsNsecSecret, NSEC_BLOCK_MESSAGE } from '../lib/nostr/nsecGuard'
 import {
   extractScrupleAddressFromText,
@@ -79,7 +90,11 @@ import { StreamTopZappersCard } from '../components/StreamTopZappersCard'
 import { StreamZapBar } from '../components/StreamZapBar'
 import type { WatchWithSelection } from '../components/WatchWithModal'
 import { YouTubeCard } from '../components/YouTubeCard'
+import { ZapGoalCard } from '../components/ZapGoalCard'
 
+const RaidStreamModal = lazy(() =>
+  import('../components/RaidStreamModal').then((m) => ({ default: m.RaidStreamModal })),
+)
 const ShareStreamModal = lazy(() =>
   import('../components/ShareStreamModal').then((m) => ({ default: m.ShareStreamModal })),
 )
@@ -693,6 +708,11 @@ export function LiveStreamPage() {
   const [sending, setSending] = useState(false)
   const [replyTarget, setReplyTarget] = useState<LiveChatMessage | null>(null)
   const [shareOpen, setShareOpen] = useState(false)
+  const [raidModalOpen, setRaidModalOpen] = useState(false)
+  const [raidCountdown, setRaidCountdown] = useState<{ raid: LiveRaidEvent; secondsLeft: number } | null>(null)
+  const [incomingRaid, setIncomingRaid] = useState<LiveRaidEvent | null>(null)
+  const handledRaidIdsRef = useRef<Set<string>>(new Set())
+  const streamMountedAtSecRef = useRef<number>(Math.floor(Date.now() / 1000))
   const [scrupleScrapOpen, setScrupleScrapOpen] = useState(false)
   const [showMutedChat, setShowMutedChat] = useState(false)
   const [showOtherStreams, setShowOtherStreams] = useState(false)
@@ -817,6 +837,10 @@ export function LiveStreamPage() {
       setAttachments([])
       setReplyTarget(null)
       setShareOpen(false)
+      setRaidModalOpen(false)
+      setRaidCountdown(null)
+      setIncomingRaid(null)
+      streamMountedAtSecRef.current = Math.floor(Date.now() / 1000)
       setWatchWithOpen(false)
       setLightboxMedia(null)
       stickToBottomRef.current = true
@@ -875,6 +899,98 @@ export function LiveStreamPage() {
       useLiveStore.getState().setMainPlayerActive(false)
     }
   }, [])
+
+  // Subscribe to NIP-53 Raids (kind:1312) for the primary stream with mandatory host/streamer verification
+  const primaryStreamAuthRef = useRef<{
+    aTag: string
+    hostPubkey: string
+    streamerPubkey?: string
+  } | null>(null)
+  primaryStreamAuthRef.current = decoded
+    ? {
+        aTag: currentATagStr,
+        hostPubkey: decoded.hostPubkey,
+        streamerPubkey:
+          activeActivity?.streamerPubkey ||
+          useLiveStore.getState().liveStreams[currentATagStr]?.activity?.streamerPubkey,
+      }
+    : null
+
+  useEffect(() => {
+    if (!decoded || !currentATagStr) return
+    let active = true
+    const settings = useSettingsStore.getState()
+    const raidRelays = [
+      ...new Set(
+        [
+          ...(settings.strictRelayOnly ? [] : [FIREWISP_RELAY, ...LIVE_DISCOVERY_RELAYS]),
+          ...decoded.relays,
+          ...settings.getReadRelays(),
+          ...useNostrStore.getState().userReadRelays,
+        ].filter((r) => r.startsWith('wss://')),
+      ),
+    ].slice(0, 10)
+
+    const sub = nostrPool.subscribeVerified(
+      raidRelays,
+      [{ kinds: [KIND_LIVE_RAID], '#a': [currentATagStr], limit: 10 }],
+      {
+        onevent: (ev) => {
+          if (!active || handledRaidIdsRef.current.has(ev.id)) return
+          const streamRef = primaryStreamAuthRef.current
+          if (!streamRef || streamRef.aTag !== currentATagStr) return
+          const raid = parseLiveRaid(ev, streamRef)
+          if (!raid) return
+
+          const profileToFetch =
+            raid.direction === 'outgoing' ? raid.targetHostPubkey : raid.pubkey
+          void useNostrStore.getState().fetchProfiles([profileToFetch])
+
+          if (raid.canAutoRaid && raid.createdAt >= streamMountedAtSecRef.current - 30) {
+            handledRaidIdsRef.current.add(raid.id)
+            setRaidCountdown({ raid, secondsLeft: 5 })
+          } else if (
+            raid.direction === 'incoming' &&
+            Math.abs(Math.floor(Date.now() / 1000) - raid.createdAt) <= 300
+          ) {
+            handledRaidIdsRef.current.add(raid.id)
+            setIncomingRaid(raid)
+          }
+        },
+      },
+    )
+
+    return () => {
+      active = false
+      sub.close()
+    }
+  }, [decoded, currentATagStr])
+
+  useEffect(() => {
+    if (!raidCountdown) return
+    if (raidCountdown.secondsLeft <= 0) {
+      const targetNaddr = raidCountdown.raid.targetNaddr
+      setRaidCountdown(null)
+      navigate(`/live/${targetNaddr}`)
+      return
+    }
+    const raidId = raidCountdown.raid.id
+    const timer = setTimeout(() => {
+      setRaidCountdown((prev) =>
+        prev && prev.raid.id === raidId
+          ? { ...prev, secondsLeft: prev.secondsLeft - 1 }
+          : prev,
+      )
+    }, 1000)
+    return () => clearTimeout(timer)
+  }, [raidCountdown, navigate])
+
+  const raidTargetProfile = useNostrStore((s) =>
+    raidCountdown ? s.profiles[raidCountdown.raid.targetHostPubkey] : undefined,
+  )
+  const incomingRaidProfile = useNostrStore((s) =>
+    incomingRaid ? s.profiles[incomingRaid.pubkey] : undefined,
+  )
 
   const mutedPkSet = useMemo(
     () =>
@@ -1029,6 +1145,19 @@ export function LiveStreamPage() {
         ? activeActivity.relayHints
         : decoded.relays
   const isMe = Boolean(myPubkey && hostPubkey && myPubkey.toLowerCase() === hostPubkey.toLowerCase())
+  const canRaidFocusedStream = Boolean(
+    signer?.canSign &&
+      myPubkey &&
+      (isMe || myPubkey.toLowerCase() === focusedPublisherPubkey.toLowerCase()),
+  )
+  const raidTargetName =
+    raidTargetProfile?.display_name ||
+    raidTargetProfile?.name ||
+    (raidCountdown ? `${raidCountdown.raid.targetHostPubkey.slice(0, 10)}…` : '')
+  const incomingRaidName =
+    incomingRaidProfile?.display_name ||
+    incomingRaidProfile?.name ||
+    (incomingRaid ? `${incomingRaid.pubkey.slice(0, 10)}…` : '')
   const isFollowing = Boolean(hostPubkey && follows.includes(hostPubkey.toLowerCase()))
   const isHostMuted = Boolean(
     hostPubkey &&
@@ -1253,6 +1382,17 @@ export function LiveStreamPage() {
               <span className="hidden md:inline">Mini-player</span>
             </button>
           )}
+          {canRaidFocusedStream && (
+            <button
+              type="button"
+              onClick={() => setRaidModalOpen(true)}
+              title="Send your viewers to another live stream (NIP-53 Raid)"
+              className="px-2.5 py-1.5 bg-fw-primary/20 hover:bg-fw-primary text-xs font-semibold text-fw-accent-text hover:text-fw-on-primary flex items-center gap-1.5 shrink-0 transition cursor-pointer"
+            >
+              <ArrowRight className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Raid</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setShareOpen(true)}
@@ -1267,6 +1407,71 @@ export function LiveStreamPage() {
 
       {/* Main Stage: Single or Dual Watch With Video(s) + 1 Active Live Chat */}
       <div className="p-3 sm:p-4 space-y-3">
+        {raidCountdown && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="px-3.5 py-2.5 bg-fw-primary/20 text-fw-text flex flex-wrap items-center justify-between gap-2.5"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <Radio className="w-4 h-4 text-fw-accent-text shrink-0 animate-pulse" />
+              <div className="min-w-0 text-xs">
+                <span className="font-bold">
+                  Raiding {raidTargetName} in {raidCountdown.secondsLeft}s…
+                </span>
+                {raidCountdown.raid.message && (
+                  <span className="text-fw-text-secondary ml-2">{raidCountdown.raid.message}</span>
+                )}
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  const targetNaddr = raidCountdown.raid.targetNaddr
+                  setRaidCountdown(null)
+                  navigate(`/live/${targetNaddr}`)
+                }}
+                className="px-3 py-1 bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-xs font-semibold cursor-pointer"
+              >
+                Go now
+              </button>
+              <button
+                type="button"
+                onClick={() => setRaidCountdown(null)}
+                className="px-2.5 py-1 bg-fw-surface-2 hover:bg-fw-surface-3 text-fw-text-secondary hover:text-fw-text text-xs font-medium cursor-pointer"
+              >
+                Stay
+              </button>
+            </div>
+          </div>
+        )}
+
+        {incomingRaid && !raidCountdown && (
+          <div
+            role="status"
+            className="px-3.5 py-2 bg-emerald-500/15 text-fw-text flex items-center justify-between gap-2.5"
+          >
+            <div className="flex items-center gap-2 min-w-0 text-xs">
+              <Radio className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <span className="font-semibold truncate">
+                Incoming raid from {incomingRaidName}
+              </span>
+              {incomingRaid.message && (
+                <span className="text-fw-text-secondary truncate">— {incomingRaid.message}</span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setIncomingRaid(null)}
+              aria-label="Dismiss incoming raid notice"
+              className="p-1 text-fw-muted hover:text-fw-text cursor-pointer shrink-0"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
         <div className="flex flex-col lg:flex-row lg:items-stretch gap-3">
           {/* Video Stage (1 stream normally, 2 streams side-by-side in Watch With mode) */}
           <div
@@ -2062,6 +2267,18 @@ export function LiveStreamPage() {
             </div>
           </div>
 
+          {hostPubkey && (
+            <ZapGoalCard
+              authorPubkey={hostPubkey}
+              authorName={hostName}
+              lud16={hostProfile?.lud16}
+              goalEventId={focusedActivity?.goalEventId}
+              streamATag={focusedATag}
+              relayHints={focusedRelays}
+              compact
+            />
+          )}
+
           {focusedActivity?.summary && (
             <p className="text-xs text-fw-text-secondary leading-relaxed whitespace-pre-wrap">
               {focusedActivity.summary}
@@ -2134,6 +2351,17 @@ export function LiveStreamPage() {
               setChatSlot('primary')
             }}
             onClose={() => setWatchWithOpen(false)}
+          />
+        </Suspense>
+      )}
+
+      {raidModalOpen && (
+        <Suspense fallback={null}>
+          <RaidStreamModal
+            sourceATag={focusedATag}
+            sourceRelay={focusedRelays[0]}
+            sourceTitle={focusedTitle}
+            onClose={() => setRaidModalOpen(false)}
           />
         </Suspense>
       )}

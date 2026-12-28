@@ -5,6 +5,9 @@ import { isPublicHostname, isValidHex64, sanitizePublicHttpsUrl, sanitizePublicR
 export const KIND_LIVE_ACTIVITY = 30311
 export const KIND_AUDIO_SPACE = 30312
 export const KIND_LIVE_CHAT_MESSAGE = 1311
+export const KIND_LIVE_RAID = 1312
+export const KIND_LIVE_CLIP = 1313
+export const KIND_ZAP_GOAL = 9041
 
 export const LIVELIER_DISCOVERY_RELAY = 'wss://livestream.livelier.live'
 export const LIVELIER_CHAT_RELAY = 'wss://livechat.livelier.live'
@@ -34,6 +37,7 @@ export interface LiveActivity {
   currentParticipants?: number
   participants: Array<{ pubkey: string; role?: string }>
   hashtags?: string[]
+  goalEventId?: string
   contentWarning?: string
   isNsfw?: boolean
   relayHints: string[]
@@ -148,6 +152,8 @@ export function parseLiveActivity(event: Pick<Event, 'id' | 'kind' | 'pubkey' | 
     }
   }
   const serviceUrl = deriveListeningPartyServiceUrl(event, dTag, hashtags)
+  const rawGoal = getTag('goal')?.trim().toLowerCase()
+  const goalEventId = rawGoal && isValidHex64(rawGoal) ? rawGoal : undefined
   const cwTag = event.tags.find((t) => t[0] === 'content-warning')
   const contentWarning = cwTag ? (cwTag[1]?.trim() || 'NSFW') : undefined
   const isNsfw = detectNsfwLiveActivity({ title, summary, hashtags, contentWarning })
@@ -170,6 +176,7 @@ export function parseLiveActivity(event: Pick<Event, 'id' | 'kind' | 'pubkey' | 
     currentParticipants,
     participants,
     hashtags,
+    ...(goalEventId ? { goalEventId } : {}),
     ...(contentWarning ? { contentWarning } : {}),
     isNsfw,
     relayHints: relayHints.slice(0, 8),
@@ -257,6 +264,214 @@ export function decodeLiveNaddr(raw: string): {
     // not naddr
   }
   return null
+}
+
+function parseLiveATagValue(raw?: string | null): { hostPubkey: string; dTag: string; aTag: string } | null {
+  const clean = (raw || '').trim()
+  if (!clean.startsWith(`${KIND_LIVE_ACTIVITY}:`)) return null
+  const firstSep = clean.indexOf(':')
+  const secondSep = clean.indexOf(':', firstSep + 1)
+  if (secondSep <= firstSep + 1) return null
+  const hostPubkey = clean.slice(firstSep + 1, secondSep).toLowerCase()
+  const dTag = clean.slice(secondSep + 1).trim()
+  if (!isValidHex64(hostPubkey) || !dTag) return null
+  return { hostPubkey, dTag, aTag: buildLiveATag(hostPubkey, dTag) }
+}
+
+export interface LiveRaidEvent {
+  id: string
+  pubkey: string
+  direction: 'outgoing' | 'incoming'
+  sourceATag: string
+  targetATag: string
+  targetHostPubkey: string
+  targetDTag: string
+  targetRelayHint?: string
+  targetNaddr: string
+  sourceNaddr: string
+  message: string
+  createdAt: number
+  /**
+   * True ONLY when direction === 'outgoing', the raid signer matches the source stream's
+   * hostPubkey or streamerPubkey (anti-hijack invariant), target != source, and the event
+   * is fresh enough to trigger a viewer countdown redirect.
+   */
+  canAutoRaid: boolean
+}
+
+/**
+ * Parses a NIP-53 Raid event (`kind: 1312`) relative to the currently viewed stream.
+ * Enforces mandatory `ev.pubkey == sourceHost || sourceStreamer` anti-hijack verification
+ * before allowing `canAutoRaid`.
+ */
+export function parseLiveRaid(
+  ev: Pick<Event, 'id' | 'kind' | 'pubkey' | 'tags' | 'content' | 'created_at'>,
+  currentStream: {
+    aTag: string
+    hostPubkey: string
+    streamerPubkey?: string
+  },
+  opts?: {
+    nowSec?: number
+    maxAgeSec?: number
+  },
+): LiveRaidEvent | null {
+  if (ev.kind !== KIND_LIVE_RAID) return null
+  const signerPk = ev.pubkey.trim().toLowerCase()
+  if (!isValidHex64(signerPk)) return null
+
+  const aTags = ev.tags.filter((t) => t[0] === 'a' && typeof t[1] === 'string')
+  const rootTag = aTags.find((t) => t[3]?.trim().toLowerCase() === 'root')
+  const mentionTag = aTags.find((t) => t[3]?.trim().toLowerCase() === 'mention')
+  if (!rootTag || !mentionTag) return null
+
+  const sourceRef = parseLiveATagValue(rootTag[1])
+  const targetRef = parseLiveATagValue(mentionTag[1])
+  if (!sourceRef || !targetRef) return null
+  if (sourceRef.aTag === targetRef.aTag) return null
+
+  const currentRef = parseLiveATagValue(currentStream.aTag)
+  if (!currentRef) return null
+
+  let direction: 'outgoing' | 'incoming'
+  if (sourceRef.aTag === currentRef.aTag) {
+    direction = 'outgoing'
+  } else if (targetRef.aTag === currentRef.aTag) {
+    direction = 'incoming'
+  } else {
+    return null
+  }
+
+  const targetRelayHint = sanitizePublicRelayUrl(mentionTag[2]) || undefined
+  const sourceRelayHint = sanitizePublicRelayUrl(rootTag[2]) || undefined
+  const targetNaddr = encodeLiveNaddr(
+    targetRef.hostPubkey,
+    targetRef.dTag,
+    targetRelayHint ? [targetRelayHint] : [],
+  )
+  const sourceNaddr = encodeLiveNaddr(
+    sourceRef.hostPubkey,
+    sourceRef.dTag,
+    sourceRelayHint ? [sourceRelayHint] : [],
+  )
+
+  const allowedSigners = new Set<string>([currentStream.hostPubkey.toLowerCase()])
+  if (currentStream.streamerPubkey && isValidHex64(currentStream.streamerPubkey)) {
+    allowedSigners.add(currentStream.streamerPubkey.toLowerCase())
+  }
+  const isAuthorizedSourceHost = allowedSigners.has(signerPk)
+
+  const nowSec = opts?.nowSec ?? Math.floor(Date.now() / 1000)
+  const maxAgeSec = opts?.maxAgeSec ?? 120
+  const isRecent = Math.abs(nowSec - ev.created_at) <= maxAgeSec
+
+  return {
+    id: ev.id,
+    pubkey: signerPk,
+    direction,
+    sourceATag: sourceRef.aTag,
+    targetATag: targetRef.aTag,
+    targetHostPubkey: targetRef.hostPubkey,
+    targetDTag: targetRef.dTag,
+    targetRelayHint,
+    targetNaddr,
+    sourceNaddr,
+    message: (ev.content || '').trim().slice(0, 200),
+    createdAt: ev.created_at,
+    canAutoRaid: direction === 'outgoing' && isAuthorizedSourceHost && isRecent,
+  }
+}
+
+export function buildLiveRaidEventTemplate(params: {
+  sourceATag: string
+  sourceRelay?: string
+  targetATag: string
+  targetRelay?: string
+  targetHostPubkey: string
+  message?: string
+  createdAt?: number
+}): { kind: number; created_at: number; tags: string[][]; content: string } {
+  const src = parseLiveATagValue(params.sourceATag)
+  const tgt = parseLiveATagValue(params.targetATag)
+  if (!src || !tgt) {
+    throw new Error('Invalid source or target live stream coordinate')
+  }
+  if (src.aTag === tgt.aTag) {
+    throw new Error('Cannot raid the same stream')
+  }
+  const cleanTargetHost = params.targetHostPubkey.trim().toLowerCase()
+  if (!isValidHex64(cleanTargetHost)) {
+    throw new Error('Invalid target host pubkey')
+  }
+  const srcRelay = sanitizePublicRelayUrl(params.sourceRelay) || ''
+  const tgtRelay = sanitizePublicRelayUrl(params.targetRelay) || ''
+
+  return {
+    kind: KIND_LIVE_RAID,
+    created_at: params.createdAt ?? Math.floor(Date.now() / 1000),
+    tags: [
+      ['a', src.aTag, srcRelay, 'root'],
+      ['a', tgt.aTag, tgtRelay, 'mention'],
+      ['p', cleanTargetHost],
+    ],
+    content: (params.message || '').trim().slice(0, 140),
+  }
+}
+
+export interface LiveClipItem {
+  id: string
+  pubkey: string
+  title: string
+  content: string
+  mediaUrl: string
+  thumbUrl?: string
+  streamATag?: string
+  streamNaddr?: string
+  createdAt: number
+}
+
+/**
+ * Parses a NIP-53 Stream Clip (`kind: 1313`) with strict HTTPS media URL validation.
+ */
+export function parseLiveClip(
+  ev: Pick<Event, 'id' | 'kind' | 'pubkey' | 'tags' | 'content' | 'created_at'>,
+): LiveClipItem | null {
+  if (ev.kind !== KIND_LIVE_CLIP) return null
+  const rRaw = ev.tags.find((t) => t[0] === 'r' && t[1])?.[1]
+  const mediaUrl = sanitizePublicHttpsUrl(rRaw)
+  if (!mediaUrl) return null
+
+  const title =
+    clip(ev.tags.find((t) => t[0] === 'title' && t[1])?.[1], 140) ||
+    clip(ev.content, 80) ||
+    'Stream Clip'
+  const thumbUrl =
+    sanitizePublicHttpsUrl(ev.tags.find((t) => t[0] === 'thumb' && t[1])?.[1]) ||
+    sanitizePublicHttpsUrl(ev.tags.find((t) => t[0] === 'image' && t[1])?.[1]) ||
+    undefined
+  const aTagRaw = ev.tags.find((t) => t[0] === 'a' && t[1])?.[1]
+  const aRef = parseLiveATagValue(aTagRaw)
+  const relayHint = sanitizePublicRelayUrl(ev.tags.find((t) => t[0] === 'a' && t[1])?.[2])
+
+  return {
+    id: ev.id,
+    pubkey: ev.pubkey.toLowerCase(),
+    title,
+    content: (ev.content || '').trim().slice(0, 400),
+    mediaUrl,
+    thumbUrl,
+    ...(aRef
+      ? {
+          streamATag: aRef.aTag,
+          streamNaddr: encodeLiveNaddr(
+            aRef.hostPubkey,
+            aRef.dTag,
+            relayHint ? [relayHint] : [],
+          ),
+        }
+      : {}),
+    createdAt: ev.created_at,
+  }
 }
 
 export interface RankableLiveStream {

@@ -29,6 +29,8 @@ interface ZapModalProps {
   lud16: string
   eventId?: string
   eventATag?: string
+  /** Additional relays required by NIP-75 Zap Goals (included in outgoing kind:9734 relays tag). */
+  extraRelays?: string[]
   pollOption?: { id: string; label: string }
   minSats?: number | null
   maxSats?: number | null
@@ -78,6 +80,7 @@ export function ZapModal({
   lud16,
   eventId,
   eventATag,
+  extraRelays,
   pollOption,
   minSats,
   maxSats,
@@ -94,10 +97,18 @@ export function ZapModal({
   const setExternalZapWallet = useSettingsStore((s) => s.setExternalZapWallet)
   const preferredZapMethod = useSettingsStore((s) => s.preferredZapMethod)
   const relays = useSettingsStore((s) => s.relays)
-  const readRelays = useMemo(
-    () => relays.filter((r) => r.read).map((r) => r.url),
-    [relays],
-  )
+  const readRelays = useMemo(() => {
+    const out: string[] = []
+    const seen = new Set<string>()
+    for (const r of [...(extraRelays ?? []), ...relays.filter((x) => x.read).map((x) => x.url)]) {
+      const clean = r.trim()
+      if (clean && !seen.has(clean)) {
+        seen.add(clean)
+        out.push(clean)
+      }
+    }
+    return out
+  }, [extraRelays, relays])
 
   const [lnurlMeta, setLnurlMeta] = useState<LnurlPayMetadata | null>(null)
   const lnurlMinSats = lnurlMeta ? Math.max(1, Math.ceil(lnurlMeta.minSendable / 1000)) : 1
