@@ -235,6 +235,54 @@ export function acceptListChangeAlert(pubkey: string, alertId: string): void {
   writePendingAlerts(pubkey, next)
 }
 
+export type ParsedListAlertItem =
+  | { type: 'pubkey'; pubkey: string }
+  | { type: 'event'; eventId: string; label: string }
+  | { type: 'hashtag'; label: string }
+  | { type: 'word'; label: string }
+  | { type: 'relay'; label: string }
+  | { type: 'text'; label: string }
+
+const HEX64_RE = /^[0-9a-f]{64}$/i
+
+/**
+ * Decode a stored diff item from `ReplaceableListChangeAlert.added`/`removed`
+ * into a structured descriptor for display (account link, hashtag, muted word,
+ * muted note, or relay URL).
+ */
+export function parseListAlertItem(kind: MonitoredListKind, raw: string): ParsedListAlertItem {
+  const value = raw.trim()
+  if (kind === 3 && HEX64_RE.test(value)) {
+    return { type: 'pubkey', pubkey: value.toLowerCase() }
+  }
+  if (kind === 10000) {
+    if (value.startsWith('p:')) {
+      const pk = value.slice(2).trim()
+      if (HEX64_RE.test(pk)) return { type: 'pubkey', pubkey: pk.toLowerCase() }
+      return { type: 'text', label: pk }
+    }
+    if (value.startsWith('t:')) {
+      const tag = value.slice(2).trim().replace(/^#+/, '')
+      return { type: 'hashtag', label: `#${tag}` }
+    }
+    if (value.startsWith('word:')) {
+      const word = value.slice(5).trim()
+      return { type: 'word', label: `"${word}"` }
+    }
+    if (value.startsWith('e:')) {
+      const eid = value.slice(2).trim().toLowerCase()
+      if (HEX64_RE.test(eid)) {
+        return { type: 'event', eventId: eid, label: `note ${eid.slice(0, 8)}…` }
+      }
+      return { type: 'text', label: eid }
+    }
+  }
+  if (kind === 10002 || kind === 10050) {
+    return { type: 'relay', label: value.replace(/^wss:\/\//i, '') }
+  }
+  return { type: 'text', label: value }
+}
+
 export function clearListChangeAlertsForAccount(pubkey: string): void {
   if (!pubkey) return
   storageRemove(alertsKey(pubkey))

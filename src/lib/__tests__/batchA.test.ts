@@ -116,3 +116,56 @@ describe('Batch A — LB-2 LNURL pubkey cache: failure vs authoritative negative
     expect(getLnurlPubkeyResolution(LUD16)).toEqual({ status: 'unknown' })
   })
 })
+
+describe('LNURL redirect scoping (302 forwarders on explicit zaps only)', () => {
+  it('keeps redirect: error for default / background metadata lookups', async () => {
+    const seenRedirects: Array<RequestRedirect | undefined> = []
+    const fetchImpl: typeof fetch = async (_input, init) => {
+      seenRedirects.push(init?.redirect)
+      return okMeta()
+    }
+    await resolveLnurlNostrPubkey('bros@nostrplebs.com', fetchImpl)
+    expect(seenRedirects).toEqual(['error'])
+  })
+
+  it('allows public HTTPS redirects on explicit zap lookups and rejects private/HTTP redirect targets', async () => {
+    const seenRedirects: Array<RequestRedirect | undefined> = []
+    const safeRedirectFetch: typeof fetch = async (_input, init) => {
+      seenRedirects.push(init?.redirect)
+      const resp = okMeta({ callback: 'https://cake.cash/lnurlp/tallmagic976/invoice' })
+      Object.defineProperty(resp, 'url', {
+        value: 'https://cake.cash/.well-known/lnurlp/tallmagic976',
+      })
+      return resp
+    }
+    const meta = await fetchLnurlPayMetadata('bros@nostrplebs.com', safeRedirectFetch, {
+      allowRedirects: true,
+    })
+    expect(seenRedirects).toEqual(['follow'])
+    expect(meta.callback).toBe('https://cake.cash/lnurlp/tallmagic976/invoice')
+
+    for (const unsafeUrl of [
+      'https://127.0.0.1/.well-known/lnurlp/bros',
+      'https://192.168.1.50/.well-known/lnurlp/bros',
+      'http://cake.cash/.well-known/lnurlp/tallmagic976',
+    ]) {
+      const badRedirectFetch: typeof fetch = async () => {
+        const resp = okMeta()
+        Object.defineProperty(resp, 'url', { value: unsafeUrl })
+        return resp
+      }
+      await expect(
+        fetchLnurlPayMetadata('bros@nostrplebs.com', badRedirectFetch, { allowRedirects: true }),
+      ).rejects.toThrow(/unsafe URL/i)
+    }
+  })
+
+  it('maps browser TypeError(Failed to fetch) to a clearer network/CORS error', async () => {
+    const netFailFetch: typeof fetch = async () => {
+      throw new TypeError('Failed to fetch')
+    }
+    await expect(
+      fetchLnurlPayMetadata('bros@nostrplebs.com', netFailFetch, { allowRedirects: true }),
+    ).rejects.toThrow(/network or CORS blocked/i)
+  })
+})

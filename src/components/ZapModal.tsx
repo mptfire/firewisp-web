@@ -154,7 +154,7 @@ export function ZapModal({
   useEffect(() => {
     let active = true
     setLnurlMeta(null)
-    void fetchLnurlPayMetadata(lud16)
+    void fetchLnurlPayMetadata(lud16, fetch, { allowRedirects: true })
       .then((meta) => {
         if (active) setLnurlMeta(meta)
       })

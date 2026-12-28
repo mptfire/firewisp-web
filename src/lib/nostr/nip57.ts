@@ -151,7 +151,11 @@ async function readResponseTextWithCap(resp: Response, maxBytes: number): Promis
   return JSON.stringify(await resp.json())
 }
 
-async function fetchLnurlJson(url: string, fetchImpl: typeof fetch): Promise<unknown> {
+async function fetchLnurlJson(
+  url: string,
+  fetchImpl: typeof fetch,
+  allowRedirects = false,
+): Promise<unknown> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), LNURL_FETCH_TIMEOUT_MS)
   try {
@@ -159,9 +163,12 @@ async function fetchLnurlJson(url: string, fetchImpl: typeof fetch): Promise<unk
       headers: { Accept: 'application/json' },
       credentials: 'omit',
       referrerPolicy: 'no-referrer',
-      redirect: 'error',
+      redirect: allowRedirects ? 'follow' : 'error',
       signal: controller.signal,
     })
+    if (allowRedirects && resp.url && !sanitizePublicHttpsUrl(resp.url)) {
+      throw new Error('Lightning provider redirected to an unsafe URL')
+    }
     if (!resp.ok) throw new Error(`Lightning provider returned HTTP ${resp.status}`)
     const text = await readResponseTextWithCap(resp, LNURL_MAX_RESPONSE_BYTES)
     try {
@@ -172,6 +179,9 @@ async function fetchLnurlJson(url: string, fetchImpl: typeof fetch): Promise<unk
   } catch (err) {
     if (err instanceof Error && (err.name === 'AbortError' || err.name === 'TimeoutError')) {
       throw new Error('Lightning provider request timed out')
+    }
+    if (err instanceof TypeError) {
+      throw new Error('Could not reach Lightning provider (network or CORS blocked)')
     }
     throw err
   } finally {
@@ -194,11 +204,12 @@ function parseLnurlMillisatBound(raw: unknown, fallback: number): number {
 export async function fetchLnurlPayMetadata(
   lud16: string,
   fetchImpl: typeof fetch = fetch,
+  options?: { allowRedirects?: boolean },
 ): Promise<LnurlPayMetadata> {
   const url = resolveLud16ToUrl(lud16)
   if (!url) throw new Error('Invalid or unsafe Lightning Address')
 
-  const raw = await fetchLnurlJson(url, fetchImpl)
+  const raw = await fetchLnurlJson(url, fetchImpl, options?.allowRedirects === true)
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     throw new Error('Lightning provider returned invalid metadata')
   }
@@ -367,7 +378,7 @@ export async function requestZapInvoice(params: {
     throw new Error('Sign in with a signing method to cast a verifiable Zap Poll vote')
   }
   const fetchFn = params.fetchImpl || fetch
-  const meta = await fetchLnurlPayMetadata(params.lud16, fetchFn)
+  const meta = await fetchLnurlPayMetadata(params.lud16, fetchFn, { allowRedirects: true })
   if (params.requireNostrZap && !meta.allowsNostr) {
     throw new Error('Author Lightning Address does not support Nostr Zaps (NIP-57)')
   }
@@ -449,7 +460,7 @@ export async function requestZapInvoice(params: {
     cbUrl.searchParams.set('comment', params.comment.trim().slice(0, 200))
   }
 
-  const rawInvoice = await fetchLnurlJson(cbUrl.toString(), fetchFn)
+  const rawInvoice = await fetchLnurlJson(cbUrl.toString(), fetchFn, true)
   if (!rawInvoice || typeof rawInvoice !== 'object' || Array.isArray(rawInvoice)) {
     throw new Error('Lightning provider returned invalid invoice response')
   }

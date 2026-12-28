@@ -20,6 +20,7 @@ import {
   clearListChangeAlertsForAccount,
   getPendingListChangeAlerts,
   observeRemoteListEvent,
+  parseListAlertItem,
   recordLocalListPublish,
 } from '../nostr/replaceableListAlert'
 
@@ -204,6 +205,27 @@ describe('Batch C.3 — Firemail (kind: 1301) & Replaceable List Change Alerts (
       })
       expect(echo).toBeNull()
       expect(getPendingListChangeAlerts(pk)).toHaveLength(0)
+    })
+
+    it('parses follow, mute, and relay diff items into displayable descriptors', () => {
+      const hex = 'a'.repeat(64)
+      expect(parseListAlertItem(3, hex)).toEqual({ type: 'pubkey', pubkey: hex })
+      expect(parseListAlertItem(10000, `p:${hex}`)).toEqual({ type: 'pubkey', pubkey: hex })
+      expect(parseListAlertItem(10000, 't:bitcoin')).toEqual({ type: 'hashtag', label: '#bitcoin' })
+      expect(parseListAlertItem(10000, 'word:airdrop')).toEqual({ type: 'word', label: '"airdrop"' })
+      expect(parseListAlertItem(10000, `e:${hex}`)).toEqual({
+        type: 'event',
+        eventId: hex,
+        label: `note ${hex.slice(0, 8)}…`,
+      })
+      expect(parseListAlertItem(10002, 'wss://relay.firewisp.de')).toEqual({
+        type: 'relay',
+        label: 'relay.firewisp.de',
+      })
+      expect(parseListAlertItem(10050, 'wss://auth.nostr1.com')).toEqual({
+        type: 'relay',
+        label: 'auth.nostr1.com',
+      })
     })
   })
 
