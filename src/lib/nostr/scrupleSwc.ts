@@ -131,8 +131,8 @@ export async function inspectNwcConnection(
 // Shared inspection cache (rail-cross-firing fix)
 //
 // WalletSection (settings) and ScrupleQrModal (Scrap button) must agree on what
-// the saved NWC URI supports. A Lightning-only NWC wallet (Alby/Primal/CoinOS/
-// Zeus) MUST never receive `pay_scruple` RPCs and MUST NOT shadow an installed
+// the saved NWC URI supports. A Lightning-only NIP-47 wallet MUST never
+// receive `pay_scruple` RPCs and MUST NOT shadow an installed
 // `window.scruple` extension: callers gate SWC routing on
 // `supportsScrupleL1 === true` from this cache, and fall back otherwise.
 // Inspection results (including failures) are cached per URI with a short TTL;

@@ -93,6 +93,7 @@ import { WotBadge } from './WotBadge'
 import { YouTubeCard } from './YouTubeCard'
 import { Nip88PollCard } from './Nip88PollCard'
 import { ZapPollCard } from './ZapPollCard'
+import { ZapScrapHoverCard } from './ZapScrapHoverCard'
 import { KIND_POLL } from '../lib/nostr/nip88Polls'
 import { KIND_ZAP_POLL } from '../lib/nostr/zapPolls'
 
@@ -903,6 +904,7 @@ export const NoteCard = memo(function NoteCard({
   const quoteCount = useNostrStore((s) => s.quoteCounts[event.id] || 0)
   const userReposted = useNostrStore((s) => (s.userRepostIds[event.id]?.length || 0) > 0)
   const zapSats = useNostrStore((s) => s.zapTotalsSats[event.id] || 0)
+  const zapReceipts = useNostrStore((s) => s.zapReceiptsByNote[event.id])
   const bookmarked = useNostrStore((s) => s.bookmarks.includes(event.id))
   const toggleLike = useNostrStore((s) => s.toggleLike)
   const toggleRepost = useNostrStore((s) => s.toggleRepost)
@@ -961,6 +963,8 @@ export const NoteCard = memo(function NoteCard({
   const [menuOpen, setMenuOpen] = useState(false)
   const [repostMenuOpen, setRepostMenuOpen] = useState(false)
   const [reactPickerOpen, setReactPickerOpen] = useState(false)
+  const [zapHoverOpen, setZapHoverOpen] = useState(false)
+  const [scrapHoverOpen, setScrapHoverOpen] = useState(false)
   const [reactSearchQuery, setReactSearchQuery] = useState('')
   const [reactPackTab, setReactPackTab] = useState<'standard' | 'firewisp' | 'custom'>(
     defaultReactTab,
@@ -970,7 +974,44 @@ export const NoteCard = memo(function NoteCard({
   const menuTriggerRef = useRef<HTMLButtonElement>(null)
   const repostTriggerRef = useRef<HTMLButtonElement>(null)
   const reactTriggerRef = useRef<HTMLButtonElement>(null)
+  const zapTriggerRef = useRef<HTMLButtonElement>(null)
+  const scrapTriggerRef = useRef<HTMLButtonElement>(null)
+  const zapHoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const scrapHoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const reactSearchInputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    return () => {
+      if (zapHoverTimerRef.current) clearTimeout(zapHoverTimerRef.current)
+      if (scrapHoverTimerRef.current) clearTimeout(scrapHoverTimerRef.current)
+    }
+  }, [])
+
+  const openZapHoverSoon = () => {
+    if (!zapReceipts || zapReceipts.length === 0) return
+    if (zapHoverTimerRef.current) clearTimeout(zapHoverTimerRef.current)
+    zapHoverTimerRef.current = setTimeout(() => setZapHoverOpen(true), 180)
+  }
+  const keepZapHoverOpen = () => {
+    if (zapHoverTimerRef.current) clearTimeout(zapHoverTimerRef.current)
+  }
+  const closeZapHoverSoon = () => {
+    if (zapHoverTimerRef.current) clearTimeout(zapHoverTimerRef.current)
+    zapHoverTimerRef.current = setTimeout(() => setZapHoverOpen(false), 220)
+  }
+
+  const openScrapHoverSoon = () => {
+    if (!scrapSummary?.receipts || scrapSummary.receipts.length === 0) return
+    if (scrapHoverTimerRef.current) clearTimeout(scrapHoverTimerRef.current)
+    scrapHoverTimerRef.current = setTimeout(() => setScrapHoverOpen(true), 180)
+  }
+  const keepScrapHoverOpen = () => {
+    if (scrapHoverTimerRef.current) clearTimeout(scrapHoverTimerRef.current)
+  }
+  const closeScrapHoverSoon = () => {
+    if (scrapHoverTimerRef.current) clearTimeout(scrapHoverTimerRef.current)
+    scrapHoverTimerRef.current = setTimeout(() => setScrapHoverOpen(false), 220)
+  }
 
   const matchingCustomReactions = useMemo(() => {
     const q = reactSearchQuery.trim()
@@ -2276,15 +2317,28 @@ export const NoteCard = memo(function NoteCard({
             </div>
 
             <button
+              ref={zapTriggerRef}
               type="button"
               disabled={!profile?.lud16}
-              onClick={() => setZapOpen(true)}
+              onMouseEnter={openZapHoverSoon}
+              onMouseLeave={closeZapHoverSoon}
+              onClick={() => {
+                if (zapHoverTimerRef.current) clearTimeout(zapHoverTimerRef.current)
+                setZapHoverOpen(false)
+                setZapOpen(true)
+              }}
               className={`flex items-center gap-1.5 text-xs transition p-1.5 rounded-lg ${
                 profile?.lud16
                   ? 'hover:text-fw-zap-text cursor-pointer'
                   : 'opacity-30 cursor-not-allowed'
               }`}
-              title={profile?.lud16 ? `Zap ${profile.lud16}` : 'Author has no Lightning Address'}
+              title={
+                zapReceipts && zapReceipts.length > 0
+                  ? undefined
+                  : profile?.lud16
+                    ? `Zap ${profile.lud16}`
+                    : 'Author has no Lightning Address'
+              }
               aria-label={profile?.lud16 ? `Zap ${displayName}` : 'Zap unavailable'}
             >
               <Zap className={`w-4 h-4 ${zapSats > 0 ? 'text-fw-zap-text' : ''}`} />
@@ -2292,12 +2346,27 @@ export const NoteCard = memo(function NoteCard({
                 <span className="text-fw-zap-text tabular-nums">{zapSats.toLocaleString()}</span>
               )}
             </button>
+            <ZapScrapHoverCard
+              mode="zap"
+              isOpen={zapHoverOpen}
+              anchorRef={zapTriggerRef}
+              onClose={() => setZapHoverOpen(false)}
+              onMouseEnter={keepZapHoverOpen}
+              onMouseLeave={closeZapHoverSoon}
+              zapReceipts={zapReceipts}
+              zapTotalSats={zapSats}
+            />
 
             {noteScrupleAddress && (
               <>
                 <button
+                  ref={scrapTriggerRef}
                   type="button"
+                  onMouseEnter={openScrapHoverSoon}
+                  onMouseLeave={closeScrapHoverSoon}
                   onClick={() => {
+                    if (scrapHoverTimerRef.current) clearTimeout(scrapHoverTimerRef.current)
+                    setScrapHoverOpen(false)
                     setScrupleModalMode('both')
                     setScrupleQrOpen(true)
                   }}
@@ -2307,17 +2376,19 @@ export const NoteCard = memo(function NoteCard({
                       : 'hover:text-fw-accent-text'
                   }`}
                   title={
-                    scrapSummary && scrapSummary.count > 0
-                      ? `Scrap ${displayName} with Scruple (XSL) · ${scrapSummary.count} receipt${
-                          scrapSummary.count === 1 ? '' : 's'
-                        } · ${(() => {
-                          try {
-                            return `${formatXsl(BigInt(scrapSummary.totalGrains))} XSL (${scrapSummary.totalGrains} grains)`
-                          } catch {
-                            return `${scrapSummary.totalGrains} grains`
-                          }
-                        })()} — unverified relay receipt${scrapSummary.count === 1 ? '' : 's'} until chain-checked`
-                      : `Scrap ${displayName} with Scruple (XSL)`
+                    scrapSummary?.receipts && scrapSummary.receipts.length > 0
+                      ? undefined
+                      : scrapSummary && scrapSummary.count > 0
+                        ? `Scrap ${displayName} with Scruple (XSL) · ${scrapSummary.count} receipt${
+                            scrapSummary.count === 1 ? '' : 's'
+                          } · ${(() => {
+                            try {
+                              return `${formatXsl(BigInt(scrapSummary.totalGrains))} XSL (${scrapSummary.totalGrains} grains)`
+                            } catch {
+                              return `${scrapSummary.totalGrains} grains`
+                            }
+                          })()} — unverified relay receipt${scrapSummary.count === 1 ? '' : 's'} until chain-checked`
+                        : `Scrap ${displayName} with Scruple (XSL)`
                   }
                   aria-label={`Scrap ${displayName} with Scruple`}
                   data-testid={`scrap-button-${event.id.slice(0, 8)}`}
@@ -2337,6 +2408,17 @@ export const NoteCard = memo(function NoteCard({
                     </span>
                   )}
                 </button>
+                <ZapScrapHoverCard
+                  mode="scrap"
+                  isOpen={scrapHoverOpen}
+                  anchorRef={scrapTriggerRef}
+                  onClose={() => setScrapHoverOpen(false)}
+                  onMouseEnter={keepScrapHoverOpen}
+                  onMouseLeave={closeScrapHoverSoon}
+                  scrapReceipts={scrapSummary?.receipts}
+                  scrapTotalGrains={scrapSummary?.totalGrains}
+                  scrapCount={scrapSummary?.count}
+                />
               </>
             )}
 

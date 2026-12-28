@@ -63,6 +63,8 @@ export interface ScrapNoteSummary {
   mine: boolean
   /** Dedupe keys `${txid}:${vout}` already counted. */
   keys: string[]
+  /** Deduplicated receipts sorted by highest amount then newest first (for hover/detail lists). */
+  receipts?: ScrapReceipt[]
 }
 
 interface ScrapStoreState {
@@ -81,7 +83,7 @@ interface ScrapStoreState {
 }
 
 function emptySummary(): ScrapNoteSummary {
-  return { count: 0, totalGrains: '0', mine: false, keys: [] }
+  return { count: 0, totalGrains: '0', mine: false, keys: [], receipts: [] }
 }
 
 function myPubkey(fallback?: string | null): string | null {
@@ -172,19 +174,43 @@ function optimisticReceipt(r: { txid: string; vout: number; amountGrains: string
   }
 }
 
+const MAX_RECEIPTS_PER_SUMMARY = 50
+
+function sortScrapReceipts(list: ScrapReceipt[]): ScrapReceipt[] {
+  return [...list]
+    .sort((a, b) => {
+      try {
+        const diff = BigInt(b.amountGrains || '0') - BigInt(a.amountGrains || '0')
+        if (diff !== 0n) return diff > 0n ? 1 : -1
+      } catch {
+        // fall through to timestamp sort
+      }
+      return b.createdAt - a.createdAt
+    })
+    .slice(0, MAX_RECEIPTS_PER_SUMMARY)
+}
+
 function summarise(receipts: ScrapReceipt[]): ScrapNoteSummary {
   const mine = myPubkey()
   const keys: string[] = []
+  const unique: ScrapReceipt[] = []
   let total = 0n
   let mineFlag = false
   for (const r of receipts) {
     const key = `${r.txid}:${r.vout}`
     if (keys.includes(key)) continue
     keys.push(key)
+    unique.push(r)
     total += BigInt(r.amountGrains)
     if (mine && r.pubkey === mine) mineFlag = true
   }
-  return { count: keys.length, totalGrains: total.toString(10), mine: mineFlag, keys }
+  return {
+    count: keys.length,
+    totalGrains: total.toString(10),
+    mine: mineFlag,
+    keys,
+    receipts: sortScrapReceipts(unique),
+  }
 }
 
 // Last fetched relay receipts per target (needed to rebuild merged views after optimistic adds).
@@ -288,7 +314,13 @@ async function flushBatch(): Promise<void> {
         relayNoteReceipts.set(id, relay)
         const summary = mergedNoteSummary(id)
         const prev = next[id]
-        if (!prev || prev.count !== summary.count || prev.totalGrains !== summary.totalGrains || prev.mine !== summary.mine) {
+        if (
+          !prev ||
+          prev.count !== summary.count ||
+          prev.totalGrains !== summary.totalGrains ||
+          prev.mine !== summary.mine ||
+          (prev.receipts?.length ?? 0) !== (summary.receipts?.length ?? 0)
+        ) {
           next[id] = summary
           changed = true
         }
@@ -374,6 +406,7 @@ function optimisticInto(
     totalGrains: (BigInt(prev.totalGrains || '0') + BigInt(receipt.amountGrains || '0')).toString(10),
     mine: prev.mine || selfAuthored,
     keys: [...prev.keys, key0],
+    receipts: sortScrapReceipts([...(prev.receipts ?? []), receipt]),
   })
 }
 
@@ -410,16 +443,29 @@ export const useScrapStore = create<ScrapStoreState>(() => ({
     useScrapStore.setState((state) => {
       const prev = state.byNote[id] ?? emptySummary()
       const keys = [...prev.keys]
+      const unique = [...(prev.receipts ?? [])]
       let total = BigInt(prev.totalGrains || '0')
       let mineFlag = prev.mine
       for (const r of receipts) {
         const key = `${r.txid}:${r.vout}`
         if (keys.includes(key)) continue
         keys.push(key)
+        unique.push(r)
         total += BigInt(r.amountGrains)
         if (mine && r.pubkey.toLowerCase() === mine) mineFlag = true
       }
-      return { byNote: { ...state.byNote, [id]: { count: keys.length, totalGrains: total.toString(10), mine: mineFlag, keys } } }
+      return {
+        byNote: {
+          ...state.byNote,
+          [id]: {
+            count: keys.length,
+            totalGrains: total.toString(10),
+            mine: mineFlag,
+            keys,
+            receipts: sortScrapReceipts(unique),
+          },
+        },
+      }
     })
   },
 

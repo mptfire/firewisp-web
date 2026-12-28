@@ -306,6 +306,7 @@ export interface NostrState {
   // NIP-09 author-verified deletions: reactive change signal for UI consumers
   deletedByAuthor: Record<string, string[]>
   zapTotalsSats: Record<string, number>
+  zapReceiptsByNote: Record<string, NoteZapReceiptEntry[]>
   followsLoaded: boolean
   rawFollowsEvent: Event | null
   rawBookmarksEvent: Event | null
@@ -1321,6 +1322,28 @@ async function publishWrappedDmEvents(params: {
   }
 }
 
+export interface NoteZapReceiptEntry {
+  id: string
+  senderPubkey: string
+  sats: number
+  comment?: string
+  createdAt: number
+}
+
+const MAX_ZAP_RECEIPTS_PER_NOTE = 50
+
+function insertZapReceiptSorted(
+  list: NoteZapReceiptEntry[] | undefined,
+  entry: NoteZapReceiptEntry,
+): NoteZapReceiptEntry[] {
+  const base = list ? list.filter((r) => r.id !== entry.id) : []
+  base.push(entry)
+  base.sort((a, b) => b.sats - a.sats || b.createdAt - a.createdAt)
+  return base.length > MAX_ZAP_RECEIPTS_PER_NOTE
+    ? base.slice(0, MAX_ZAP_RECEIPTS_PER_NOTE)
+    : base
+}
+
 export const useNostrStore = create<NostrState>((set, get) => ({
   relayStatuses: {},
   events: {},
@@ -1346,6 +1369,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
   ...createEmptyDeletionState(),
   deletedByAuthor: {},
   zapTotalsSats: {},
+  zapReceiptsByNote: {},
   followsLoaded: false,
   rawFollowsEvent: null,
   rawBookmarksEvent: null,
@@ -1909,6 +1933,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
     let nextUserLiked: Record<string, boolean> | null = null
     let nextUserReactions: Record<string, Record<string, true>> | null = null
     let nextZapTotalsSats: Record<string, number> | null = null
+    let nextZapReceiptsByNote: Record<string, NoteZapReceiptEntry[]> | null = null
     let nextReplyCounts: Record<string, number> | null = null
     let nextQuoteCounts: Record<string, number> | null = null
 
@@ -1990,6 +2015,13 @@ export const useNostrStore = create<NostrState>((set, get) => ({
             nextZapTotalsSats ??= { ...state.zapTotalsSats }
             nextZapTotalsSats[targetId] = Math.max(0, prevSats - sats)
           }
+        }
+        const curZapList = (nextZapReceiptsByNote ?? state.zapReceiptsByNote)[targetId]
+        if (curZapList?.some((r) => r.id === purged.id)) {
+          nextZapReceiptsByNote ??= { ...state.zapReceiptsByNote }
+          const filtered = curZapList.filter((r) => r.id !== purged.id)
+          if (filtered.length === 0) delete nextZapReceiptsByNote[targetId]
+          else nextZapReceiptsByNote[targetId] = filtered
         }
         return
       }
@@ -2199,6 +2231,14 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         ensureEvents()[event.id] = event
         nextZapTotalsSats ??= { ...state.zapTotalsSats }
         nextZapTotalsSats[targetId] = (nextZapTotalsSats[targetId] || 0) + verified.sats
+        nextZapReceiptsByNote ??= { ...state.zapReceiptsByNote }
+        nextZapReceiptsByNote[targetId] = insertZapReceiptSorted(nextZapReceiptsByNote[targetId], {
+          id: event.id,
+          senderPubkey: verified.senderPubkey,
+          sats: verified.sats,
+          ...(verified.comment ? { comment: verified.comment } : {}),
+          createdAt: event.created_at,
+        })
         continue
       }
 
@@ -2284,6 +2324,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       !nextUserLiked &&
       !nextUserReactions &&
       !nextZapTotalsSats &&
+      !nextZapReceiptsByNote &&
       !nextReplyCounts &&
       !nextQuoteCounts
     ) {
@@ -2315,6 +2356,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         ...(nextUserLiked ? { userLiked: nextUserLiked } : {}),
         ...(nextUserReactions ? { userReactions: nextUserReactions } : {}),
         ...(nextZapTotalsSats ? { zapTotalsSats: nextZapTotalsSats } : {}),
+        ...(nextZapReceiptsByNote ? { zapReceiptsByNote: nextZapReceiptsByNote } : {}),
         ...(nextReplyCounts ? { replyCounts: nextReplyCounts } : {}),
         ...(nextQuoteCounts ? { quoteCounts: nextQuoteCounts } : {}),
         ...feedPurgePatch,

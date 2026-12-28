@@ -304,7 +304,7 @@ export function WalletSection({ isOpen, onToggle }: WalletSectionProps) {
     >
       <h3 className="text-xs font-semibold text-fw-text">Lightning / Scruple Wallet (NWC / SWC — NIP-47)</h3>
       <p className="text-xs text-fw-muted">
-        Use both fields together: connect Alby, Primal, CoinOS, or Zeus in the&nbsp;Lightning NWC
+        Use both fields together: connect any NIP-47 wallet in the&nbsp;Lightning NWC
         field for one-click zaps, and a Scruple Wallet Connect (SWC) wallet (e.g. Scrapper Wallet)
         in the&nbsp;SWC field for one-click L1 Scraps. Each URI is routed by its advertised
         capabilities, so the two rails never cross-fire. Best practice: use spending-capped budget

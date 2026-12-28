@@ -14,8 +14,8 @@ import { LocalKeySigner } from '../nostr/signer'
 
 /**
  * 2026-12-19 fix: E2E-encrypted DM attachments (AES-GCM ciphertext, application/octet-stream) were
- * rejected 415 by both default Blossom servers (nostr.build + primal), so pasting an image in a
- * 1:1 DM failed (and primal's 415 lacks CORS so the toast only showed "Failed to fetch").
+ * rejected 415 by default Blossom servers, so pasting an image in a 1:1 DM failed (and an upstream
+ * 415 without CORS caused the toast to show only "Failed to fetch").
  * - default (uncustomised) server list + octet-stream => append the octet-stream-capable fallback
  * - custom user server list is NEVER extended
  * - all-fail octet-stream throws a specific error the UI uses for a "Retry as Plain" consent action

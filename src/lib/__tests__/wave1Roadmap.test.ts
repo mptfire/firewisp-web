@@ -226,7 +226,7 @@ describe('Wave 1 roadmap features', () => {
     expect(profileZaps.received[0]?.blockHeight).toBe(978241)
   })
 
-  it('skips Primal trending and NIP-45 relays when strictRelayOnly is enabled', async () => {
+  it('skips external trending cache and NIP-45 relays when strictRelayOnly is enabled', async () => {
     const bundle = await fetchGlobalTrendingEvents(500, { strictRelayOnly: true })
     expect(bundle).toEqual({
       hotNotes: [],

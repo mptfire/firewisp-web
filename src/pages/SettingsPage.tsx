@@ -1119,7 +1119,7 @@ export function SettingsPage() {
         <label className="flex items-center justify-between gap-3 text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
           <div className="space-y-0.5">
             <div className="font-medium text-fw-text flex items-center gap-2 flex-wrap">
-              <span>Strict relay-only mode (disable Primal cache)</span>
+              <span>Strict relay-only mode (disable external cache relays)</span>
               {settings.strictRelayOnly && (
                 <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-[10px] font-semibold text-fw-success-text">
                   <ShieldCheck className="w-3 h-3" />

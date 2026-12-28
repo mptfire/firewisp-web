@@ -204,7 +204,7 @@ describe('Notifications p-tag guard & mobile-parity grouping', () => {
   })
 })
 
-describe('Scruple & Scroop emotes', () => {
+describe('Scruple built-in emotes', () => {
   it('places Scruple ℈ at row 3 place 6 and bundles local lol_scroop webp', () => {
     expect(NOTE_REACTION_QUICK_EMOJIS).toHaveLength(18)
     expect(NOTE_REACTION_QUICK_EMOJIS[17]).toEqual({ emoji: '℈', label: 'Scruple' })
@@ -214,7 +214,7 @@ describe('Scruple & Scroop emotes', () => {
   })
 })
 
-describe('StreamZapBar Sidecar NIP-07 signer fallback', () => {
+describe('StreamZapBar NIP-07 signer fallback', () => {
   let container: HTMLDivElement
   let root: Root
 
@@ -250,7 +250,7 @@ describe('StreamZapBar Sidecar NIP-07 signer fallback', () => {
 
   it('offers one-click anonymous NWC fallback when NIP-07 signer throws ZapSignerError', async () => {
     zapMocks.requestZapInvoice
-      .mockRejectedValueOnce(new ZapSignerError('NIP-07 extension signer failed: No active Sidecar account'))
+      .mockRejectedValueOnce(new ZapSignerError('NIP-07 extension signer failed: No active NIP-07 account'))
       .mockResolvedValueOnce('lnbc210n1mock')
     zapMocks.payInvoiceWithNwc.mockResolvedValueOnce('preimage')
 
@@ -273,7 +273,7 @@ describe('StreamZapBar Sidecar NIP-07 signer fallback', () => {
       nwcBtn!.click()
     })
 
-    expect(container.textContent).toContain('NIP-07 extension signer failed: No active Sidecar account')
+    expect(container.textContent).toContain('NIP-07 extension signer failed: No active NIP-07 account')
     const anonBtn = container.querySelector('[data-testid="stream-zap-anon-nwc-fallback"]') as HTMLButtonElement | null
     expect(anonBtn).not.toBeNull()
 

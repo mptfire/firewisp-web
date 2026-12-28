@@ -412,8 +412,8 @@ describe('GrinderZap — StreamZapBar button + confirm flow', () => {
     expect(mocks.payInvoiceWithWebln).toHaveBeenCalledTimes(0)
   })
 
-  it('WebLN throws "no active sidecar account": error shows, modal stays open, NWC setup link + QR stay enabled', async () => {
-    mocks.payInvoiceWithWebln.mockRejectedValueOnce(new Error('no active sidecar account'))
+  it('WebLN throws "no active wallet account": error shows, modal stays open, NWC setup link + QR stay enabled', async () => {
+    mocks.payInvoiceWithWebln.mockRejectedValueOnce(new Error('no active wallet account'))
     container = document.createElement('div')
     document.body.appendChild(container)
     root = createRoot(container)
@@ -441,7 +441,7 @@ describe('GrinderZap — StreamZapBar button + confirm flow', () => {
     })
 
     const errBox = document.body.querySelector('[data-testid="zap-error"]')
-    expect(errBox?.textContent).toContain('no active sidecar account')
+    expect(errBox?.textContent).toContain('no active wallet account')
     // Modal stays open with its prefilled note.
     expect(document.body.querySelector('[data-testid="zap-amount-note"]')?.textContent).toContain('45 sats')
     // NWC setup hint + error-banner link remain available (nwcUri is not configured).

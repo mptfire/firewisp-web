@@ -63,7 +63,7 @@ export function ScrupleQrModal({
   const candidateUri = swcUriSetting || nwcUri
   // Rail-cross-firing fix: the saved URI is routed to the SWC provider ONLY when a cached
   // kind:13194 inspection confirms it speaks `scruple_l1`. A Lightning-only NWC wallet
-  // (Alby/Primal/CoinOS/Zeus) never receives `pay_scruple` and never shadows `window.scruple`:
+  // (Lightning-only NIP-47 wallets) never receives `pay_scruple` and never shadows `window.scruple`:
   // getSwcUri returns null so the provider falls back to `window.scruple` or the static QR.
   const swcAllowedRef = useRef(false)
   const [swcAllowed, setSwcAllowed] = useState(false)
