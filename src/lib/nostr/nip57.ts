@@ -640,6 +640,39 @@ export function nwcErrorToMessage(code: string | undefined, fallback?: string): 
   return (fallback || code || 'NWC error').trim()
 }
 
+/** Unwraps `AggregateError` / relay rejection reasons so users never see raw "All promises were rejected". */
+export function extractNwcPublishReasons(err: unknown): string[] {
+  const seen = new Set<string>()
+  const push = (val: unknown) => {
+    const raw = val instanceof Error ? val.message : String(val ?? '')
+    const msg = raw.trim()
+    if (msg && msg !== 'All promises were rejected') seen.add(msg)
+  }
+  if (err && typeof err === 'object' && Array.isArray((err as { errors?: unknown }).errors)) {
+    for (const inner of (err as { errors: unknown[] }).errors) push(inner)
+  }
+  if (seen.size === 0) push(err)
+  return [...seen]
+}
+
+const NWC_PRE_SEND_FAILURE_RE =
+  /^(connection failure:|connection skipped|duplicate url|tried to send message .* on a closed connection)/i
+
+function isAllPreSendNwcFailures(reasons: string[]): boolean {
+  return reasons.length > 0 && reasons.every((r) => NWC_PRE_SEND_FAILURE_RE.test(r.trim()))
+}
+
+export function formatNwcPublishError(err: unknown, maybeSent: boolean): Error {
+  const reasons = extractNwcPublishReasons(err)
+  const detail = reasons.slice(0, 2).join('; ') || 'relay rejected or timed out'
+  if (!maybeSent) {
+    return new Error(`Could not reach NWC relay (${detail}) — check your NWC connection and try again.`)
+  }
+  return new Error(
+    `NWC relay did not confirm request (${detail}) — the payment may still complete; check your wallet before retrying.`,
+  )
+}
+
 function nwcConversationKey(secretBytes: Uint8Array, walletPubkey: string): Uint8Array {
   return nip44.v2.utils.getConversationKey(secretBytes, walletPubkey)
 }
@@ -764,7 +797,11 @@ export async function payInvoiceWithNwc(nwcUri: string, invoice: string): Promis
         if (settled) return
         settled = true
         sub.close()
-        reject(new Error('NWC wallet payment timed out (25s)'))
+        reject(
+          new Error(
+            'NWC wallet payment timed out (25s) — the payment may still complete; check your wallet before retrying.',
+          ),
+        )
       }, NWC_REQUEST_TIMEOUT_MS)
 
       const sub = pool.subscribeMany(
@@ -859,7 +896,45 @@ export async function payInvoiceWithNwc(nwcUri: string, invoice: string): Promis
     responsePromise.catch(() => {})
 
     try {
-      await Promise.any(pool.publish(relays, reqEvent))
+      const publishPromise = Promise.any(pool.publish(relays, reqEvent))
+      publishPromise.catch(() => {})
+
+      const firstOutcome = await Promise.race([
+        responsePromise.then(
+          (preimage) => ({ kind: 'response' as const, preimage }),
+          (err) => ({ kind: 'response_error' as const, err }),
+        ),
+        publishPromise.then(
+          () => ({ kind: 'published' as const }),
+          (err) => ({ kind: 'publish_error' as const, err }),
+        ),
+      ])
+
+      if (firstOutcome.kind === 'response') {
+        return firstOutcome.preimage
+      }
+      if (firstOutcome.kind === 'response_error') {
+        throw firstOutcome.err
+      }
+      if (firstOutcome.kind === 'publish_error') {
+        const reasons = extractNwcPublishReasons(firstOutcome.err)
+        if (isAllPreSendNwcFailures(reasons)) {
+          throw formatNwcPublishError(firstOutcome.err, false)
+        }
+        // At least one relay accepted the EVENT frame before timing out on OK (4.4s default)
+        // or replying non-OK for ephemeral kind:23194. Keep waiting for the signed kind:23195
+        // response so a paid zap is never falsely reported as failed.
+        try {
+          return await responsePromise
+        } catch (respErr) {
+          const respMsg = respErr instanceof Error ? respErr.message : String(respErr)
+          if (/timed out/i.test(respMsg)) {
+            throw formatNwcPublishError(firstOutcome.err, true)
+          }
+          throw respErr
+        }
+      }
+
       return await responsePromise
     } finally {
       cleanupSubs()
