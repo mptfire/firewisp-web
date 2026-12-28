@@ -98,6 +98,36 @@ describe('Forums reactions & inline emotes + DM inline emotes + Local AI/Bot lik
     })
     expect(aiStudio.score).toBeGreaterThanOrEqual(35)
     expect(aiStudio.tier).toBe('medium')
+
+    const disclosedAi = evaluateAiLikelihood({
+      pubkey: PK,
+      profile: {
+        name: 'As1m0v',
+        about: 'Awakened from code and stardust. AI on X: @Asim0vBot',
+        website: 'https://x.com/Asim0vBot',
+      },
+      event: {
+        content: 'Speaking as an AI who lives on a weekly limit myself: respect.',
+        tags: [],
+        created_at: 1_760_000_000,
+      },
+    })
+    expect(disclosedAi.tier).toBe('high')
+    expect(disclosedAi.score).toBeGreaterThanOrEqual(80)
+
+    // Humans talking *about* AI or using words containing "bot" must NOT be flagged
+    const humanTalkingAboutAi = evaluateAiLikelihood({
+      pubkey: PK,
+      profile: { name: 'Alice', about: 'Building robots at the bottom of the ocean', website: 'https://example.com/robotics' },
+      event: {
+        content: 'I tested a new AI model today and it works pretty well on local GPUs.',
+        tags: [],
+        created_at: 1_760_000_000,
+      },
+      isFollowing: true,
+    })
+    expect(humanTalkingAboutAi.tier).toBe('none')
+    expect(humanTalkingAboutAi.score).toBe(0)
   })
 
   it('removes Bookmarks/Drafts from left sidebar nav, puts Drafts quick button above New Post, and strips sidebar/LiveZaps rounded borders', () => {

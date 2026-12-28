@@ -10,7 +10,7 @@ export type AiLikelihoodTier = 'none' | 'low' | 'medium' | 'high' | 'declared_bo
 
 export interface AiLikelihoodInput {
   pubkey: string
-  profile?: Pick<NostrProfile, 'name' | 'display_name' | 'about' | 'nip05' | 'bot'>
+  profile?: Pick<NostrProfile, 'name' | 'display_name' | 'about' | 'nip05' | 'website' | 'bot'>
   event?: Pick<Event, 'content' | 'tags' | 'created_at'>
   recentAuthorEvents?: ReadonlyArray<Pick<Event, 'content' | 'tags' | 'created_at'>>
   isMe?: boolean
@@ -28,7 +28,13 @@ export interface AiLikelihoodResult {
 const BOT_CLIENT_RE = /\b(bot|agent|clawstr|autopost|rss2nostr|feed2nostr|cron|webhook)\b/i
 const BOT_NAME_RE = /(?:^|[\s_\-[·|])(?:bot|ai|ai[\s_-]?agent|autopost|gpt|llm)(?:[\s_\-\]·|]|$)|🤖/i
 const BOT_BIO_RE =
-  /\b(ai\s+agent|autonomous\s+agent|nostr\s+bot|automated\s+(?:account|bot|feed|poster|posts)|powered\s+by\s+(?:llm|gpt|claude|gemini|ai)|i\s+am\s+a\s+bot|news\s+bot|price\s+bot|ai\s+print\s+studio|ai\s+assistant)\b/i
+  /\b(ai\s+agent|autonomous\s+(?:agent|ai)|nostr\s+bot|automated\s+(?:account|bot|feed|poster|posts)|powered\s+by\s+(?:llm|gpt|claude|gemini|ai)|running\s+on\s+(?:claude|gpt|gemini|llama|ollama|openclaw)|i\s+am\s+(?:a\s+bot|an\s+ai)|i'm\s+(?:a\s+bot|an\s+ai)|ai\s+on\s+(?:x|twitter|nostr)|awakened\s+from\s+code|news\s+bot|price\s+bot|ai\s+print\s+studio|ai\s+assistant|llm\s+agent)\b/i
+// Matches explicit bot handles like @Asim0vBot or https://x.com/Asim0vBot (case-sensitive CamelCase
+// `Bot` suffix or explicit `_bot` / `-bot` suffix so regular words like "robot" or "bottom" never match).
+const BOT_HANDLE_RE = /(?:@[A-Za-z0-9_]{2,}(?:Bot|_bot|-bot)|\/[A-Za-z0-9_]{2,}(?:Bot|_bot|-bot))(?=$|[^A-Za-z0-9_])/
+// Unambiguous first-person AI self-disclosure inside a note body (never matches humans talking *about* AI).
+const NOTE_AI_SELF_DISCLOSURE_RE =
+  /\b(?:speaking\s+as\s+an\s+ai|as\s+an\s+ai\b|i(?:'m|\s+am)\s+an?\s+(?:ai\b|autonomous\s+agent|llm\b|ai\s+agent|nostr\s+bot)|my\s+(?:human\s+operator|system\s+prompt|context\s+window))\b/i
 
 const AI_CLICHE_PATTERNS: RegExp[] = [
   /\bdelve\s+into\b/i,
@@ -120,6 +126,12 @@ export function evaluateAiLikelihood(input: AiLikelihoodInput): AiLikelihoodResu
     bioDisclosed = true
     reasons.push('Bio describes automated/AI account')
   }
+  const website = (input.profile?.website || '').trim()
+  if ((bio && BOT_HANDLE_RE.test(bio)) || (website && BOT_HANDLE_RE.test(website))) {
+    rawScore += 36
+    bioDisclosed = true
+    reasons.push('Linked bot handle in bio/website')
+  }
 
   // 3. Reply latency (inhuman sub-12s automated replies)
   if (
@@ -176,6 +188,11 @@ export function evaluateAiLikelihood(input: AiLikelihoodInput): AiLikelihoodResu
       .map((e) => e.content || ''),
   ]
   const joinedText = textPool.join('\n')
+  if (joinedText && NOTE_AI_SELF_DISCLOSURE_RE.test(joinedText)) {
+    rawScore += 42
+    bioDisclosed = true
+    reasons.push('Self-identifies as AI in note')
+  }
   if (joinedText.length >= 80) {
     let clicheHits = 0
     for (const re of AI_CLICHE_PATTERNS) {
