@@ -9,6 +9,7 @@
       "featured": true,
       "community": true,
       "url": "https://wormstr.vercel.app/",
+      "nappAddress": "nostr:naddr1qvzqqqyf8gpzp3yjmr32ulvlulrhw20dv2hhur79mh36ap7w3fx9c2g3ltzlzm39qythwumn8ghj7un9d3shjtnxd9ex2amfwdczuer9qy28wumn8ghj7un9d3shjtnyv9kh2uewd9hsz9nhwden5te0wfjkccte9ec8y6tdv9kzumn9wsqp2enfwfjhw6tnwqkhwmmjd4ehgu3ddeshquq6urq38",
       "zapstoreUrl": "https://zapstore.dev/apps/app.wormstr",
       "repoUrl": "https://github.com/negr087/worms",
       "license": "MIT",
