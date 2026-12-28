@@ -78,9 +78,11 @@ rsync -a --delay-updates -e "$RSYNC_SSH" \
   "$REPO_ROOT/dist/assets/" "$REMOTE_HOST:$REMOTE_PATH/assets/"
 
 # 2) Swap index.html + top-level static files atomically, preserving sibling
-#    apps (advent/, sites/, games-test/), .well-known/ and the assets/ tree handled above.
+#    apps (advent/, sites/, games-test/, napplets/super-dogtoshi-kart/, napplets/play/publish/),
+#    .well-known/ and the assets/ tree handled above.
 rsync -av --delete-delay --delay-updates \
   --exclude='assets/' --exclude='.well-known/' --exclude='advent/' --exclude='sites/' --exclude='games-test/' --exclude='models/' \
+  --exclude='napplets/super-dogtoshi-kart/' --exclude='napplets/media/super-dogtoshi-kart.png' --exclude='napplets/play/publish/' \
   -e "$RSYNC_SSH" \
   "$REPO_ROOT/dist/" "$REMOTE_HOST:$REMOTE_PATH/"
 
