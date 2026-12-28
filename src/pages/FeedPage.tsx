@@ -56,7 +56,15 @@ import { LiveZapsCard } from '../components/LiveZapsCard'
 import { NoteCard } from '../components/NoteCard'
 import { Composer } from '../components/Composer'
 import { useComposerUiStore } from '../lib/store/useComposerUiStore'
-import { listScheduledPosts, removeScheduledPost, type ScheduledPost } from '../lib/scheduledPosts'
+import {
+  listSavedDrafts,
+  listScheduledPosts,
+  removeSavedDraft,
+  removeScheduledPost,
+  type SavedDraft,
+  type ScheduledPost,
+} from '../lib/scheduledPosts'
+import { useT } from '../lib/i18n'
 
 const EMPTY_IDS: string[] = []
 
@@ -81,6 +89,7 @@ function FeedSkeleton() {
 }
 
 export function FeedPage() {
+  const t = useT()
   const pubkey = useAuthStore((s) => s.pubkey)
   const tab = useNostrStore((s) => s.activeFeedTab)
   const setTab = useNostrStore((s) => s.setActiveFeedTab)
@@ -92,8 +101,12 @@ export function FeedPage() {
   const newPostOpen = useComposerUiStore((s) => s.newPostOpen)
   const closeNewPost = useComposerUiStore((s) => s.closeNewPost)
   const [scheduledPosts, setScheduledPosts] = useState<ScheduledPost[]>([])
+  const [savedDrafts, setSavedDrafts] = useState<SavedDraft[]>([])
   useEffect(() => {
-    if (newPostOpen) setScheduledPosts(listScheduledPosts(pubkey))
+    if (newPostOpen) {
+      setScheduledPosts(listScheduledPosts(pubkey))
+      setSavedDrafts(listSavedDrafts(pubkey))
+    }
   }, [newPostOpen, pubkey])
   const interestSets = useListsStore((s) => s.interestSets)
   const relaySets = useListsStore((s) => s.relaySets)
@@ -208,25 +221,25 @@ export function FeedPage() {
       sidebarFeedMode === 'zapped'
         ? ['zapped', 'Zapped', Zap]
         : sidebarFeedMode === 'extended'
-          ? ['extended', 'Extended', Network]
+          ? ['extended', t('tab.extended'), Network]
           : sidebarFeedMode === 'global'
             ? ['global', 'Explore', Globe]
             : sidebarFeedMode === 'firewisp'
               ? ['firewisp', 'Wisp Relay', Flame]
               : sbDTag && (sbList || listsLoading)
-                ? [sidebarFeedMode, sbList?.name || 'List', List]
+                ? [sidebarFeedMode, sbList?.name || t('tab.list'), List]
                 : sbIntDTag && (sbInt || listsLoading)
                   ? [sidebarFeedMode, sbInt?.name || 'Interests', Hash]
                   : sbRelayDTag && (sbRelay || listsLoading)
-                    ? [sidebarFeedMode, sbRelay?.name || 'Relays', Server]
-                    : ['trending', 'Trending', TrendingUp]
+                    ? [sidebarFeedMode, sbRelay?.name || t('tab.relays'), Server]
+                    : ['trending', t('tab.trending'), TrendingUp]
 
     const hasFavorites = (listsMap[FAVORITES_LIST_DTAG]?.members.length ?? 0) > 0
     const list: [FeedTab, string, typeof Flame][] = [
       ['foryou', 'For You', Sparkles],
-      ['following', 'Follows', Users],
+      ['following', t('tab.follows'), Users],
       ...(hasFavorites
-        ? ([[makeListFeedKey(FAVORITES_LIST_DTAG), 'Favorites', Heart]] as [
+        ? ([[makeListFeedKey(FAVORITES_LIST_DTAG), t('tab.favorites'), Heart]] as [
             FeedTab,
             string,
             typeof Flame,
@@ -1124,6 +1137,7 @@ export function FeedPage() {
             onCancel={closeNewPost}
             onScheduled={() => {
               setScheduledPosts(listScheduledPosts(pubkey))
+              setSavedDrafts(listSavedDrafts(pubkey))
               closeNewPost()
             }}
             onPublished={() => {
@@ -1131,6 +1145,44 @@ export function FeedPage() {
               window.scrollTo({ top: 0, behavior: 'smooth' })
             }}
           />
+          {savedDrafts.length > 0 && (
+            <div data-testid="saved-drafts-list" className="mt-2 space-y-1.5">
+              <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-fw-muted">
+                <span>
+                  {t('nav.drafts')} ({savedDrafts.length})
+                </span>
+                <Link to="/drafts" className="text-fw-accent-text hover:underline shrink-0">
+                  Manage all →
+                </Link>
+              </div>
+              {savedDrafts.map((d) => (
+                <div
+                  key={d.id}
+                  className="flex items-center justify-between gap-2 bg-fw-surface-1 px-2.5 py-1.5"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      useComposerUiStore.getState().setDraftText(d.text, pubkey)
+                    }}
+                    className="min-w-0 flex-1 text-left cursor-pointer"
+                    title="Load draft into composer"
+                  >
+                    <div className="text-xs text-fw-text truncate">{d.text}</div>
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Delete draft"
+                    title="Delete draft"
+                    onClick={() => setSavedDrafts(removeSavedDraft(d.id, pubkey))}
+                    className="p-1 text-fw-muted hover:text-fw-error-text hover:bg-fw-surface-3 cursor-pointer shrink-0"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
           {scheduledPosts.length > 0 && (
             <div data-testid="scheduled-posts-list" className="mt-2 space-y-1.5">
               <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-fw-muted">

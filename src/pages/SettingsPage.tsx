@@ -32,6 +32,7 @@ import { TranslationSection } from '../components/settings/TranslationSection'
 import { BlossomSection } from '../components/settings/BlossomSection'
 import { DmRelaysCard } from '../components/settings/DmRelaysCard'
 import { PowSection } from '../components/settings/PowSection'
+import { useT } from '../lib/i18n'
 import {
   getRelayHealthRating,
   getUnhealthyRelays,
@@ -151,6 +152,7 @@ function SettingsGroupBanner({
 }
 
 export function SettingsPage() {
+  const t = useT()
   const settings = useSettingsStore()
   const relayStatuses = useNostrStore((s) => s.relayStatuses)
   const userDmRelays = useNostrStore((s) => s.userDmRelays)
@@ -719,7 +721,7 @@ export function SettingsPage() {
     <div className="divide-y divide-fw-outline-variant">
       <div className="px-4 py-3.5 flex items-center justify-between gap-2">
         <div>
-          <h1 className="font-bold text-lg">Settings</h1>
+          <h1 className="font-bold text-lg">{t('settings.title')}</h1>
           <p className="text-xs text-fw-muted">
             All preferences stay strictly in your browser. Zero telemetry.
           </p>
@@ -727,10 +729,10 @@ export function SettingsPage() {
         {pubkey && (
           <Link
             to="/lists"
-            className="px-3 py-1.5 rounded-xl bg-purple-500/15 hover:bg-purple-500/25 text-xs font-semibold text-fw-verified-text flex items-center gap-1.5 shrink-0 transition"
+            className="px-3 py-1.5 bg-purple-500/15 hover:bg-purple-500/25 text-xs font-semibold text-fw-verified-text flex items-center gap-1.5 shrink-0 transition"
           >
             <List className="w-3.5 h-3.5" />
-            Lists
+            {t('nav.lists')}
           </Link>
         )}
       </div>

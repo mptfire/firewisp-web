@@ -90,5 +90,24 @@ describe('Forums reactions & inline emotes + DM inline emotes + Local AI/Bot lik
     })
     expect(own.tier).toBe('none')
     expect(own.score).toBe(0)
+
+    const aiStudio = evaluateAiLikelihood({
+      pubkey: PK,
+      profile: { name: 'Zaploom · AI print studio', about: 'Custom prints' },
+    })
+    expect(aiStudio.score).toBeGreaterThanOrEqual(35)
+    expect(aiStudio.tier).toBe('medium')
+  })
+
+  it('removes Bookmarks/Drafts from left sidebar nav, puts Drafts quick button above New Post, and strips sidebar/LiveZaps rounded borders', () => {
+    const layout = read('src/components/Layout.tsx')
+    expect(layout).toContain('data-testid="drafts-quick-button"')
+    expect(layout).not.toContain("to: '/bookmarks'")
+    expect(layout).not.toContain("to: '/drafts'")
+    expect(layout).not.toContain('border-fw-primary/45')
+
+    const zaps = read('src/components/LiveZapsCard.tsx')
+    expect(zaps).not.toContain('border-red-500/35')
+    expect(zaps).not.toContain('rounded-md text-[11px] font-bold')
   })
 })

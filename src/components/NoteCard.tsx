@@ -1223,7 +1223,7 @@ export const NoteCard = memo(function NoteCard({
               )}
               {powBits >= 12 && (
                 <span
-                  className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded bg-fw-zap/10 text-fw-zap-text border border-fw-zap/20"
+                  className="inline-flex items-center gap-0.5 text-[10px] px-1 py-0.5 bg-fw-zap/10 text-fw-zap-text"
                   title={`Verified NIP-13 Proof-of-Work (${powBits} leading zero bits)`}
                 >
                   <Cpu className="w-2.5 h-2.5" />
@@ -1251,7 +1251,7 @@ export const NoteCard = memo(function NoteCard({
                   }}
                   title={isFollowingAuthor ? `Unfollow ${displayName}` : `Follow ${displayName}`}
                   aria-label={isFollowingAuthor ? `Unfollow ${displayName}` : `Follow ${displayName}`}
-                  className={`px-2 py-1 rounded-lg text-[11px] font-medium flex items-center gap-1 transition cursor-pointer disabled:opacity-50 ${
+                  className={`px-2 py-1 text-[11px] font-medium flex items-center gap-1 transition cursor-pointer disabled:opacity-50 ${
                     isFollowingAuthor
                       ? 'bg-fw-surface-2/75 hover:bg-fw-surface-3 text-fw-text-secondary hover:text-fw-text'
                       : 'bg-emerald-500/15 hover:bg-emerald-500/25 text-fw-following-text'

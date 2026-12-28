@@ -62,7 +62,7 @@ export const AiLikelihoodBadge = memo(function AiLikelihoodBadge({
     })
   }, [enabled, cleanPk, myPubkey, profile, event, follows, wotEntry, wotMinVouches, replyLatencySec])
 
-  if (!result || result.tier === 'none') return null
+  if (!result) return null
 
   const colorClass =
     result.tier === 'declared_bot'
@@ -71,13 +71,15 @@ export const AiLikelihoodBadge = memo(function AiLikelihoodBadge({
         ? 'bg-rose-500/20 text-rose-300'
         : result.tier === 'medium'
           ? 'bg-amber-500/20 text-amber-300'
-          : 'bg-fw-surface-2 text-fw-muted'
+          : 'text-fw-muted/75'
 
   const label = result.tier === 'declared_bot' ? 'BOT' : `AI ${result.score}%`
   const tooltip =
     result.tier === 'declared_bot'
       ? `Declared bot/agent (${result.reasons.join('; ')}) — local check, zero external calls`
-      : `Local AI/bot heuristic (${result.score}%): ${result.reasons.join('; ')} — estimate only, zero external calls`
+      : result.reasons.length > 0
+        ? `Local AI/bot estimate (${result.score}%): ${result.reasons.join('; ')} — zero external calls`
+        : `Local AI/bot estimate (${result.score}%): looks human (no bot/AI signals detected) — zero external calls`
 
   return (
     <span

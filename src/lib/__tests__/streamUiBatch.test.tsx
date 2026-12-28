@@ -47,7 +47,7 @@ describe('stream/feed UI source pins', () => {
     const followsIdx = feed.indexOf("<span>{follows.length.toLocaleString()} Follows</span>")
     expect(heartIdx).toBeGreaterThan(0)
     expect(followsIdx).toBeGreaterThan(heartIdx)
-    expect(feed).toContain("makeListFeedKey(FAVORITES_LIST_DTAG), 'Favorites', Heart")
+    expect(feed).toContain("makeListFeedKey(FAVORITES_LIST_DTAG), t('tab.favorites'), Heart")
     expect(feed).not.toContain('isFavoritesIconTab')
     // Topics are a collapsible menu button (after the "+ Trending" pill) that expands the chips.
     const trendingIdx = feed.indexOf('+ Trending')

@@ -94,7 +94,7 @@ function ZapCommentBody({ comment }: { comment: string }) {
           href={yt.url}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-500/15 border border-red-500/35 text-[11px] font-medium text-fw-error-text hover:bg-red-500/25"
+          className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-red-500/15 text-[11px] font-medium text-fw-error-text hover:bg-red-500/25"
         >
           YouTube · {yt.videoId}
         </a>
@@ -255,7 +255,7 @@ export function LiveZapsCard({ compact = false }: { compact?: boolean }) {
         </span>
         <div className="flex items-center gap-1 shrink-0">
           <span
-            className={`px-1.5 py-0.5 rounded text-[11px] font-bold tracking-wider uppercase flex items-center gap-0.5 transition-all duration-200 ${
+            className={`px-1.5 py-0.5 text-[11px] font-bold tracking-wider uppercase flex items-center gap-0.5 transition-all duration-200 ${
               circuitActive
                 ? 'bg-fw-zap/25 text-fw-zap-text shadow-[0_0_10px_rgba(255,212,59,0.55)]'
                 : 'bg-fw-surface-2/70 text-fw-muted'
@@ -276,14 +276,14 @@ export function LiveZapsCard({ compact = false }: { compact?: boolean }) {
             }}
             aria-label="Hide Live Zaps"
             title="Hide Live Zaps"
-            className="p-0.5 rounded-md text-fw-muted hover:text-fw-text hover:bg-fw-surface-2 cursor-pointer transition"
+            className="p-0.5 text-fw-muted hover:text-fw-text hover:bg-fw-surface-2 cursor-pointer transition"
           >
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>
 
-      {/* Total-zaps period selector (active = green) */}
+      {/* Total-zaps period selector (active = green, flat square) */}
       <div
         role="group"
         aria-label="Live zaps period"
@@ -295,7 +295,7 @@ export function LiveZapsCard({ compact = false }: { compact?: boolean }) {
             type="button"
             aria-pressed={periodHours === h}
             onClick={() => setPeriodHours(h)}
-            className={`flex-1 py-0.5 rounded text-[11px] font-semibold tabular-nums transition cursor-pointer ${
+            className={`flex-1 py-0.5 text-[11px] font-semibold tabular-nums transition cursor-pointer ${
               periodHours === h
                 ? 'bg-emerald-500/20 text-fw-success-text'
                 : 'bg-transparent text-fw-muted hover:text-fw-text-secondary hover:bg-fw-surface-2/60'
@@ -368,9 +368,9 @@ export function LiveZapsCard({ compact = false }: { compact?: boolean }) {
                 key={z.id}
                 className={`group/zap py-1.5 px-1 transition space-y-1 ${
                   isFreshHit
-                    ? 'bg-fw-zap/12 rounded'
+                    ? 'bg-fw-zap/12'
                     : isBigZap
-                      ? 'bg-fw-zap/5 rounded'
+                      ? 'bg-fw-zap/5'
                       : 'hover:bg-fw-surface-1/60'
                 }`}
               >
@@ -393,7 +393,7 @@ export function LiveZapsCard({ compact = false }: { compact?: boolean }) {
                   </Link>
                   <div className="flex items-center gap-1 shrink-0">
                     <span
-                      className={`px-1.5 py-0.5 rounded-md text-[11px] font-bold flex items-center gap-0.5 ${
+                      className={`px-1.5 py-0.5 text-[11px] font-bold flex items-center gap-0.5 ${
                         isBigZap
                           ? 'bg-fw-zap/25 text-fw-zap-text'
                           : 'bg-fw-zap/15 text-fw-zap-text'
@@ -444,7 +444,7 @@ export function LiveZapsCard({ compact = false }: { compact?: boolean }) {
                   {z.targetLiveNaddr ? (
                     <Link
                       to={`/live/${z.targetLiveNaddr}`}
-                      className="px-1.5 py-0.5 rounded bg-red-600/20 hover:bg-red-600/35 border border-red-500/35 text-[11px] font-semibold text-red-300 flex items-center gap-0.5 shrink-0"
+                      className="px-1.5 py-0.5 bg-red-600/20 hover:bg-red-600/35 text-[11px] font-semibold text-red-300 flex items-center gap-0.5 shrink-0"
                     >
                       <Radio className="w-2.5 h-2.5" />
                       stream
@@ -452,7 +452,7 @@ export function LiveZapsCard({ compact = false }: { compact?: boolean }) {
                   ) : z.targetEventId ? (
                     <Link
                       to={`/e/${z.targetEventId}`}
-                      className="px-1.5 py-0.5 rounded bg-fw-surface-2 hover:bg-fw-surface-3 text-[11px] font-medium text-fw-text-secondary hover:text-fw-text shrink-0"
+                      className="px-1.5 py-0.5 bg-fw-surface-2 hover:bg-fw-surface-3 text-[11px] font-medium text-fw-text-secondary hover:text-fw-text shrink-0"
                     >
                       note
                     </Link>

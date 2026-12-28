@@ -26,9 +26,9 @@ export interface AiLikelihoodResult {
 }
 
 const BOT_CLIENT_RE = /\b(bot|agent|clawstr|autopost|rss2nostr|feed2nostr|cron|webhook)\b/i
-const BOT_NAME_RE = /(?:^|[\s_\-[])(?:bot|ai[\s_-]?agent|autopost)(?:[\s_\-\]]|$)|🤖/i
+const BOT_NAME_RE = /(?:^|[\s_\-[·|])(?:bot|ai|ai[\s_-]?agent|autopost|gpt|llm)(?:[\s_\-\]·|]|$)|🤖/i
 const BOT_BIO_RE =
-  /\b(ai\s+agent|autonomous\s+agent|nostr\s+bot|automated\s+(?:account|bot|feed|poster|posts)|powered\s+by\s+(?:llm|gpt|claude|gemini|ai)|i\s+am\s+a\s+bot|news\s+bot|price\s+bot)\b/i
+  /\b(ai\s+agent|autonomous\s+agent|nostr\s+bot|automated\s+(?:account|bot|feed|poster|posts)|powered\s+by\s+(?:llm|gpt|claude|gemini|ai)|i\s+am\s+a\s+bot|news\s+bot|price\s+bot|ai\s+print\s+studio|ai\s+assistant)\b/i
 
 const AI_CLICHE_PATTERNS: RegExp[] = [
   /\bdelve\s+into\b/i,
@@ -202,7 +202,18 @@ export function evaluateAiLikelihood(input: AiLikelihoodInput): AiLikelihoodResu
     }
   }
 
-  // 6. Web-of-Trust dampening (avoid false-flagging human friends unless self-disclosed)
+  // 6. Lightweight baseline signal for sparse/unverified accounts vs verified humans
+  if (!bioDisclosed && rawScore === 0) {
+    if (!input.profile?.about && !input.profile?.nip05 && !input.isFollowing && !input.wotTrusted) {
+      rawScore += 14
+      reasons.push('Unverified sparse profile outside Web of Trust')
+    } else if (!input.isFollowing && !input.wotTrusted) {
+      rawScore += 6
+      reasons.push('Outside Web of Trust')
+    }
+  }
+
+  // 7. Web-of-Trust dampening (avoid false-flagging human friends unless self-disclosed)
   if (!bioDisclosed && rawScore > 0) {
     if (input.isFollowing) {
       rawScore = Math.round(rawScore * 0.5)
@@ -213,7 +224,7 @@ export function evaluateAiLikelihood(input: AiLikelihoodInput): AiLikelihoodResu
 
   const score = Math.max(0, Math.min(95, rawScore))
   const tier: AiLikelihoodTier =
-    score >= 70 ? 'high' : score >= 50 ? 'medium' : score >= 35 ? 'low' : 'none'
+    score >= 70 ? 'high' : score >= 35 ? 'medium' : score > 0 ? 'low' : 'none'
 
   return { score, tier, reasons }
 }

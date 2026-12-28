@@ -28,7 +28,6 @@ import {
   CalendarClock,
 } from 'lucide-react'
 import {
-  NavBookmarksIcon,
   NavFeedIcon,
   NavListsIcon,
   NavLiveIcon,
@@ -171,7 +170,6 @@ export function Layout({ children }: { children: ReactNode }) {
   const hideRightSidebar = isTheaterMode || isGalleryWideMode || isChatRoute
   const showBlockClock = useSettingsStore((s) => s.showBlockClock)
   const showGlobalAudio = useSettingsStore((s) => s.showGlobalAudio)
-  const showBookmarksNav = useSettingsStore((s) => s.showBookmarksNav)
   const hideRepliesInExplore = useSettingsStore((s) => s.hideRepliesInExplore)
   const spamFilterEnabled = useSettingsStore((s) => s.spamFilterEnabled)
   const follows = useNostrStore((s) => s.follows)
@@ -614,18 +612,6 @@ export function Layout({ children }: { children: ReactNode }) {
       badge: liveCount > 0 ? liveCount : undefined,
       badgeTone: 'red',
     },
-    ...(showBookmarksNav ? [{ to: '/bookmarks', label: t('nav.bookmarks'), icon: NavBookmarksIcon }] : []),
-    ...(pubkey
-      ? [
-          {
-            to: '/drafts',
-            label: t('nav.drafts'),
-            icon: ({ className }: NavIconProps) => <CalendarClock className={className} />,
-            badge: draftsAndScheduledCount > 0 ? draftsAndScheduledCount : undefined,
-            badgeTone: 'orange' as const,
-          },
-        ]
-      : []),
     ...(pubkey ? [{ to: '/lists', label: t('nav.lists'), icon: NavListsIcon }] : []),
     ...(pubkey ? [{ to: `/p/${pubkey}`, label: t('nav.profile'), icon: NavProfileIcon }] : []),
     { to: '/settings', label: t('nav.settings'), icon: NavSettingsIcon },
@@ -693,7 +679,7 @@ export function Layout({ children }: { children: ReactNode }) {
 
             {pubkey && activeMyMusic && (
               <div className="mb-3">
-                <div className="px-2.5 py-1.5 rounded-xl bg-fw-surface-1/85 border border-fw-outline-variant text-[11px]">
+                <div className="px-2.5 py-1.5 bg-fw-surface-1/85 text-[11px]">
                   <div className="flex items-center gap-1.5 min-w-0 overflow-hidden text-fw-accent-text">
                     <Music className="w-3 h-3 shrink-0" />
                     <div className="min-w-0 flex-1 overflow-hidden">
@@ -727,7 +713,7 @@ export function Layout({ children }: { children: ReactNode }) {
               </div>
             )}
 
-            <nav data-fw-nav="" className="space-y-1">
+            <nav data-fw-nav="" className="space-y-0.5">
               {navItems.map(({ to, label, icon: Icon, end, badge, badgeTone }) => (
                 <NavLink
                   key={to}
@@ -735,10 +721,10 @@ export function Layout({ children }: { children: ReactNode }) {
                   end={end}
                   onClick={(e) => scrollTopIfCurrent(e, to)}
                   className={({ isActive }) =>
-                    `flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-sm font-medium border transition-[background-color,border-color,color] duration-500 ease-out ${
+                    `flex items-center justify-between gap-2 px-3 py-2 text-sm font-medium transition-[background-color,color] duration-200 ease-out ${
                       isActive
-                        ? 'bg-fw-primary-container text-fw-accent-text border-fw-primary/45'
-                        : 'bg-transparent border-transparent text-fw-text-secondary hover:bg-fw-surface-3 hover:text-fw-text'
+                        ? 'bg-fw-primary-container text-fw-accent-text font-semibold'
+                        : 'bg-transparent text-fw-text-secondary hover:bg-fw-surface-3 hover:text-fw-text'
                     }`
                   }
                 >
@@ -748,12 +734,12 @@ export function Layout({ children }: { children: ReactNode }) {
                   </span>
                   {badge !== undefined && (
                     <span
-                      className={`px-1.5 py-0.5 rounded-md border text-[10px] font-bold tabular-nums leading-none ${
+                      className={`px-1.5 py-0.5 text-[10px] font-bold tabular-nums leading-none ${
                         badgeTone === 'green'
-                          ? 'bg-emerald-500/20 border-emerald-500/45 text-fw-success-text'
+                          ? 'bg-emerald-500/20 text-fw-success-text'
                           : badgeTone === 'orange'
-                            ? 'bg-fw-primary-container border-fw-primary/50 text-fw-accent-text'
-                            : 'bg-red-600/15 border-red-500/40 text-fw-error-text'
+                            ? 'bg-fw-primary-container text-fw-accent-text'
+                            : 'bg-red-600/20 text-fw-error-text'
                       }`}
                     >
                       {badge}
@@ -763,12 +749,12 @@ export function Layout({ children }: { children: ReactNode }) {
               ))}
               <a
                 href="https://arcade.firewisp.de/" target="_blank" rel="noopener noreferrer"
-                className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-sm font-semibold border border-transparent bg-transparent text-[#c084fc] hover:bg-fw-surface-3 hover:text-[#e9d5ff] transition-[background-color,border-color,color] duration-300 ease-out"
+                className="flex items-center justify-between gap-2 px-3 py-2 text-sm font-semibold bg-transparent text-[#c084fc] hover:bg-fw-surface-3 hover:text-[#e9d5ff] transition-[background-color,color] duration-200 ease-out"
               >
                 <span className="flex items-center gap-3 min-w-0">
                   <Gamepad2 className="w-4 h-4 shrink-0" />
                   <span className="truncate">Arcade</span>
-                  <span className="px-1.5 py-0.5 rounded-md border border-[#c084fc]/45 bg-[#c084fc]/10 text-[9px] font-bold uppercase tracking-wider text-[#c084fc] leading-none">Beta</span>
+                  <span className="px-1.5 py-0.5 bg-[#c084fc]/15 text-[9px] font-bold uppercase tracking-wider text-[#c084fc] leading-none">Beta</span>
                 </span>
               </a>
             </nav>
@@ -813,7 +799,7 @@ export function Layout({ children }: { children: ReactNode }) {
                     {sortedRelayEntries.map(([url, st]) => (
                       <div
                         key={url}
-                        className={`flex items-center justify-between gap-1.5 px-1.5 py-0.5 rounded-md ${
+                        className={`flex items-center justify-between gap-1.5 px-1.5 py-0.5 ${
                           st === 'connected'
                             ? 'bg-emerald-500/10'
                             : st === 'connecting'
@@ -825,7 +811,7 @@ export function Layout({ children }: { children: ReactNode }) {
                           {url.replace(/^wss?:\/\//, '')}
                         </span>
                         <span
-                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                          className={`w-1.5 h-1.5 shrink-0 ${
                             st === 'connected'
                               ? 'bg-emerald-400'
                               : st === 'connecting'
@@ -840,7 +826,7 @@ export function Layout({ children }: { children: ReactNode }) {
                 {unhealthyConfiguredRelays.length > 0 && (
                   <Link
                     to="/settings?section=relays&checkHealth=1"
-                    className="mt-1.5 flex items-center justify-between gap-1.5 px-2 py-1 rounded-lg bg-amber-500/12 hover:bg-amber-500/20 text-[11px] text-fw-warning-text transition"
+                    className="mt-1.5 flex items-center justify-between gap-1.5 px-2 py-1 bg-amber-500/12 hover:bg-amber-500/20 text-[11px] text-fw-warning-text transition"
                     title={`Unhealthy relays: ${unhealthyConfiguredRelays.map((u) => u.replace(/^wss:\/\//, '')).join(', ')}`}
                   >
                     <span className="truncate font-medium">
@@ -857,7 +843,7 @@ export function Layout({ children }: { children: ReactNode }) {
                   >
                     <span className="flex items-center gap-1.5 min-w-0">
                       <span
-                        className={`w-2 h-2 rounded-full shrink-0 ${
+                        className={`w-2 h-2 shrink-0 ${
                           bunkerStatus === 'connected'
                             ? 'bg-emerald-400'
                             : bunkerStatus === 'checking'
@@ -887,7 +873,7 @@ export function Layout({ children }: { children: ReactNode }) {
                       onClick={() =>
                         void (bunkerStatus === 'disconnected' ? reconnectBunker() : pingBunker())
                       }
-                      className="px-1.5 py-0.5 rounded-md bg-fw-surface-0 hover:bg-fw-surface-2 border border-fw-outline-variant text-[11px] font-medium text-fw-text-secondary hover:text-fw-text disabled:opacity-50 cursor-pointer shrink-0 transition"
+                      className="px-1.5 py-0.5 bg-fw-surface-1 hover:bg-fw-surface-2 text-[11px] font-medium text-fw-text-secondary hover:text-fw-text disabled:opacity-50 cursor-pointer shrink-0 transition"
                     >
                       {bunkerStatus === 'disconnected' ? 'Reconnect' : 'Ping'}
                     </button>
@@ -916,7 +902,7 @@ export function Layout({ children }: { children: ReactNode }) {
                         aria-pressed={inlineMediaPlayback}
                         onClick={() => setInlineMediaPlayback(true)}
                         title="Play streams, YouTube & music previews inline inside notes"
-                        className={`px-1.5 py-0.5 rounded text-[11px] font-semibold transition cursor-pointer ${
+                        className={`px-1.5 py-0.5 text-[11px] font-semibold transition cursor-pointer ${
                           inlineMediaPlayback
                             ? 'bg-fw-primary/15 text-fw-accent-text'
                             : 'text-fw-muted hover:text-fw-text-secondary'
@@ -930,7 +916,7 @@ export function Layout({ children }: { children: ReactNode }) {
                         aria-pressed={!inlineMediaPlayback}
                         onClick={() => setInlineMediaPlayback(false)}
                         title="Privacy mode: blocks passive YouTube/Google & Apple iTunes requests until you open links"
-                        className={`px-1.5 py-0.5 rounded text-[11px] font-semibold transition cursor-pointer inline-flex items-center gap-0.5 ${
+                        className={`px-1.5 py-0.5 text-[11px] font-semibold transition cursor-pointer inline-flex items-center gap-0.5 ${
                           !inlineMediaPlayback
                             ? 'bg-emerald-500/15 text-fw-success-text'
                             : 'text-fw-muted hover:text-fw-text-secondary'
@@ -960,7 +946,7 @@ export function Layout({ children }: { children: ReactNode }) {
                           aria-pressed={showRepliesInFollows}
                           onClick={() => setShowRepliesInFollows(true)}
                           title="Show replies in your feed"
-                          className={`px-1.5 py-0.5 rounded text-[10px] font-semibold transition cursor-pointer ${
+                          className={`px-1.5 py-0.5 text-[10px] font-semibold transition cursor-pointer ${
                             showRepliesInFollows
                               ? 'bg-emerald-500/15 text-fw-success-text'
                               : 'text-fw-muted hover:text-fw-text-secondary'
@@ -974,7 +960,7 @@ export function Layout({ children }: { children: ReactNode }) {
                           aria-pressed={!showRepliesInFollows}
                           onClick={() => setShowRepliesInFollows(false)}
                           title="Hide replies in your feed"
-                          className={`px-1.5 py-0.5 rounded text-[10px] font-semibold transition cursor-pointer ${
+                          className={`px-1.5 py-0.5 text-[10px] font-semibold transition cursor-pointer ${
                             !showRepliesInFollows
                               ? 'bg-fw-surface-3 text-fw-text'
                               : 'text-fw-muted hover:text-fw-text-secondary'
@@ -1002,7 +988,7 @@ export function Layout({ children }: { children: ReactNode }) {
                         }}
                         title="Pop out Fire Wisp Mini companion window"
                         aria-label="Pop out Fire Wisp Mini"
-                        className="px-1.5 py-0.5 rounded bg-fw-primary/15 hover:bg-fw-primary/25 text-[10px] font-bold tracking-wide text-fw-accent-text cursor-pointer transition"
+                        className="px-1.5 py-0.5 bg-fw-primary/15 hover:bg-fw-primary/25 text-[10px] font-bold tracking-wide text-fw-accent-text cursor-pointer transition"
                       >
                         MINI
                       </button>
@@ -1147,13 +1133,28 @@ export function Layout({ children }: { children: ReactNode }) {
 
           {children}
 
-          {/* Compact flat square New Post CTA (T29): docked cleanly at bottom-right of the feed column */}
+          {/* Compact flat square New Post CTA (T29) with Drafts/Scheduled quick button above when items are saved */}
           {isFeedPage && (
             <div
               data-testid="new-post-fab-wrap"
               className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:bottom-5 z-30 pointer-events-none pr-4"
             >
-              <div className="flex justify-end">
+              <div className="flex flex-col items-end gap-1.5">
+                {pubkey && draftsAndScheduledCount > 0 && (
+                  <Link
+                    to="/drafts"
+                    data-testid="drafts-quick-button"
+                    title={`${t('nav.drafts')} (${draftsAndScheduledCount})`}
+                    aria-label={`${t('nav.drafts')} (${draftsAndScheduledCount})`}
+                    className="pointer-events-auto px-3 py-1.5 bg-fw-surface-2 hover:bg-fw-surface-3 text-fw-accent-text text-xs font-bold tracking-wide inline-flex items-center gap-1.5 shadow-lg shadow-black/35 transition"
+                  >
+                    <CalendarClock className="w-3.5 h-3.5 shrink-0" />
+                    <span>{t('nav.drafts')}</span>
+                    <span className="px-1 py-0.5 bg-fw-primary/20 text-fw-accent-text text-[10px] font-bold tabular-nums leading-none">
+                      {draftsAndScheduledCount}
+                    </span>
+                  </Link>
+                )}
                 <button
                   type="button"
                   onClick={handleToggleNewPost}
@@ -1312,7 +1313,7 @@ export function Layout({ children }: { children: ReactNode }) {
               {badge !== undefined && (
                 <span
                   aria-hidden="true"
-                  className={`absolute -top-1.5 -right-2.5 px-1 min-w-[16px] h-4 rounded-full text-[9px] font-bold flex items-center justify-center tabular-nums leading-none ${
+                  className={`absolute -top-1.5 -right-2.5 px-1 min-w-[16px] h-4 text-[9px] font-bold flex items-center justify-center tabular-nums leading-none ${
                     tone === 'green'
                       ? 'bg-emerald-500 text-black'
                       : tone === 'orange'
@@ -1489,44 +1490,30 @@ export function Layout({ children }: { children: ReactNode }) {
                   to={`/p/${pubkey}`}
                   onClick={() => closeMobileMore(false)}
                   className={({ isActive }) =>
-                    `flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-xs font-medium ${
+                    `flex items-center gap-2.5 px-3 py-2.5 text-xs font-medium ${
                       isActive
-                        ? 'bg-fw-primary-container border-fw-primary/50 text-fw-accent-text'
-                        : 'bg-fw-surface-2 hover:bg-fw-surface-3 border-fw-outline-variant text-fw-text'
+                        ? 'bg-fw-primary-container text-fw-accent-text'
+                        : 'bg-fw-surface-2 hover:bg-fw-surface-3 text-fw-text'
                     }`
                   }
                 >
                   <NavProfileIcon className="w-4 h-4 shrink-0" />
-                  <span>Profile</span>
+                  <span>{t('nav.profile')}</span>
                 </NavLink>
               )}
-              <NavLink
-                to="/bookmarks"
-                onClick={() => closeMobileMore(false)}
-                className={({ isActive }) =>
-                  `flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-xs font-medium ${
-                    isActive
-                      ? 'bg-fw-primary-container border-fw-primary/50 text-fw-accent-text'
-                      : 'bg-fw-surface-2 hover:bg-fw-surface-3 border-fw-outline-variant text-fw-text'
-                  }`
-                }
-              >
-                <NavBookmarksIcon className="w-4 h-4 shrink-0" />
-                <span>Bookmarks</span>
-              </NavLink>
               <NavLink
                 to="/settings"
                 onClick={() => closeMobileMore(false)}
                 className={({ isActive }) =>
-                  `flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-xs font-medium col-span-2 ${
+                  `flex items-center gap-2.5 px-3 py-2.5 text-xs font-medium col-span-2 ${
                     isActive
-                      ? 'bg-fw-primary-container border-fw-primary/50 text-fw-accent-text'
-                      : 'bg-fw-surface-2 hover:bg-fw-surface-3 border-fw-outline-variant text-fw-text'
+                      ? 'bg-fw-primary-container text-fw-accent-text'
+                      : 'bg-fw-surface-2 hover:bg-fw-surface-3 text-fw-text'
                   }`
                 }
               >
                 <NavSettingsIcon className="w-4 h-4 shrink-0" />
-                <span>Settings &amp; Appearance (5 Themes)</span>
+                <span>{t('nav.settings')}</span>
               </NavLink>
             </div>
 
