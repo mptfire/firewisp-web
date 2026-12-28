@@ -3056,7 +3056,9 @@ describe('Full code-audit regression & security hardening', () => {
     )
     expect(parsed85?.score.rank).toBe(75)
 
-    const evalRes = evaluateWotStatus({
+    // Fail-closed against 8-hop Sybil GrapeRank attacks: unvouched hop:null accounts
+    // are NOT trusted by NIP-85 alone unless allowExternalNip85BeyondLocalWot is explicitly set.
+    const evalBlockedByDefault = evaluateWotStatus({
       targetPubkey: nip85Only,
       myPubkey: owner,
       followsSet: new Set([f1, f2, f3]),
@@ -3065,8 +3067,49 @@ describe('Full code-audit regression & security hardening', () => {
       nip85Scores: parsed85 ? { [parsed85.targetPubkey]: parsed85.score } : undefined,
       nip85MinRank: 20,
     })
+    expect(evalBlockedByDefault.trusted).toBe(false)
+    expect(evalBlockedByDefault.nip85Rank).toBe(75)
+
+    // Explicit opt-in still allows external NIP-85 beyond local WoT when not flagged
+    const evalRes = evaluateWotStatus({
+      targetPubkey: nip85Only,
+      myPubkey: owner,
+      followsSet: new Set([f1, f2, f3]),
+      entries: snap.entries,
+      minVouches: 3,
+      nip85Scores: parsed85 ? { [parsed85.targetPubkey]: parsed85.score } : undefined,
+      nip85MinRank: 20,
+      allowExternalNip85BeyondLocalWot: true,
+    })
     expect(evalRes.trusted).toBe(true)
     expect(evalRes.nip85Rank).toBe(75)
+
+    // High-rank NIP-85 account flagged by >=3 reporters or >=10 muters is rejected fail-closed
+    const parsedFlagged = parseNip85AssertionEvent(
+      {
+        kind: KIND_NIP85_USER_ASSERTION,
+        pubkey: provider,
+        created_at: 501,
+        tags: [
+          ['d', nip85Only],
+          ['rank', '92'],
+          ['reporters', '4'],
+        ],
+      },
+      provider,
+    )
+    const evalFlagged = evaluateWotStatus({
+      targetPubkey: nip85Only,
+      myPubkey: owner,
+      followsSet: new Set([f1, f2, f3]),
+      entries: snap.entries,
+      minVouches: 3,
+      nip85Scores: parsedFlagged ? { [parsedFlagged.targetPubkey]: parsedFlagged.score } : undefined,
+      nip85MinRank: 20,
+      allowExternalNip85BeyondLocalWot: true,
+    })
+    expect(evalFlagged.trusted).toBe(false)
+    expect(evalFlagged.nip85Flagged).toBe(true)
 
     // Citrine localhost ws:// and NIP-85 provider pubkey validation in settings store
     expect(useSettingsStore.getState().setNip85RelayUrl('ws://127.0.0.1:4869')).toBe(true)

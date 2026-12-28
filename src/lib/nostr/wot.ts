@@ -4,6 +4,8 @@ import { isValidHex64, sanitizeRelayUrl } from '../sanitize'
 export const KIND_NIP85_USER_ASSERTION = 30382
 export const KIND_NIP85_PROVIDER_LIST = 10040
 export const NIP85_BRAINSTORM_RELAY = 'wss://nip85.brainstorm.world'
+export const NIP85_REPORT_WARNING_THRESHOLD = 3
+export const NIP85_MUTE_WARNING_THRESHOLD = 10
 
 export interface WotEntry {
   vouches: number
@@ -40,6 +42,7 @@ export interface WotEvaluation {
   vouches: number
   by: string[]
   nip85Rank?: number
+  nip85Flagged?: boolean
   isFavorite?: boolean
   mutedByFollows?: number
   downrankedByMutes?: boolean
@@ -563,6 +566,8 @@ export function evaluateWotStatus(params: {
   minVouches: number
   nip85Scores?: Record<string, Nip85TrustScore>
   nip85MinRank?: number
+  /** Allow external NIP-85 rank to trust accounts with zero local 2-hop/3-hop connection (default false — defends against 8-hop Sybil GrapeRank attacks). */
+  allowExternalNip85BeyondLocalWot?: boolean
   collectiveMuteDownrank?: boolean
   collectiveMuteThreshold?: number
 }): WotEvaluation {
@@ -571,7 +576,13 @@ export function evaluateWotStatus(params: {
   const nip85Score = params.nip85Scores?.[cleanTarget]
   const nip85Rank = nip85Score?.rank
   const minRank = Math.max(1, Math.min(100, params.nip85MinRank ?? 20))
-  const nip85Trusted = nip85Rank !== undefined && nip85Rank >= minRank
+  const nip85Flagged = Boolean(
+    nip85Score &&
+      ((nip85Score.reporters ?? 0) >= NIP85_REPORT_WARNING_THRESHOLD ||
+        (nip85Score.muters ?? 0) >= NIP85_MUTE_WARNING_THRESHOLD),
+  )
+  const nip85Trusted = !nip85Flagged && nip85Rank !== undefined && nip85Rank >= minRank
+  const nip85Meta = nip85Flagged ? { nip85Flagged: true } : {}
 
   if (cleanMe && cleanTarget === cleanMe) {
     return { trusted: true, hop: 0, vouches: 0, by: [], nip85Rank }
@@ -600,6 +611,7 @@ export function evaluateWotStatus(params: {
   if (entry) {
     const trusted =
       !downrankedByMutes &&
+      !nip85Flagged &&
       (entry.vouches >= Math.max(1, Math.floor(params.minVouches)) || nip85Trusted)
     return {
       trusted,
@@ -607,6 +619,7 @@ export function evaluateWotStatus(params: {
       vouches: entry.vouches,
       by: entry.by,
       nip85Rank,
+      ...nip85Meta,
       ...muteMeta,
     }
   }
@@ -619,16 +632,18 @@ export function evaluateWotStatus(params: {
       vouches: hop3Entry.vouches,
       by: hop3Entry.by,
       nip85Rank,
+      ...nip85Meta,
       ...muteMeta,
     }
   }
 
   return {
-    trusted: !downrankedByMutes && nip85Trusted,
+    trusted: Boolean(params.allowExternalNip85BeyondLocalWot) && !downrankedByMutes && nip85Trusted,
     hop: null,
     vouches: 0,
     by: [],
     nip85Rank,
+    ...nip85Meta,
     ...muteMeta,
   }
 }
