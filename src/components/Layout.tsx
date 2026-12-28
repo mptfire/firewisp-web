@@ -789,7 +789,7 @@ export function Layout({ children }: { children: ReactNode }) {
                         : 'relay.firewisp.de'}
                     </span>
                     <span
-                      className={`w-2 h-2 rounded-full shrink-0 ${
+                      className={`w-2 h-2 shrink-0 ${
                         firewispRelayUp ? 'bg-emerald-400' : 'bg-amber-400'
                       }`}
                     />
@@ -1463,7 +1463,7 @@ export function Layout({ children }: { children: ReactNode }) {
                     <span>Chat</span>
                   </span>
                   {unreadDmCount > 0 && (
-                    <span className="px-1.5 py-0.5 rounded-full bg-fw-primary text-fw-on-primary text-[10px] font-semibold">
+                    <span className="px-1.5 py-0.5 bg-fw-primary text-fw-on-primary text-[10px] font-semibold">
                       {unreadDmCount > 99 ? '99+' : unreadDmCount}
                     </span>
                   )}

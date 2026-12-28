@@ -34,7 +34,12 @@ export interface ParsedNoteResult {
   quotes: string[]
 }
 
-const parsedNoteCache = new Map<string, ParsedNoteResult>()
+interface CachedParsedNote {
+  content: string
+  result: ParsedNoteResult
+}
+
+const parsedNoteCache = new Map<string, CachedParsedNote>()
 
 /** Encodes and caches pubkey -> npub1... across NoteCard mounts. */
 export function encodeNpubCached(pubkey: string): string {
@@ -279,10 +284,10 @@ export function parseNoteContent(
   const cacheId = typeof event.id === 'string' && event.id.length === 64 ? event.id : null
   if (cacheId) {
     const cached = parsedNoteCache.get(cacheId)
-    if (cached) {
+    if (cached && cached.content === event.content) {
       parsedNoteCache.delete(cacheId)
       parsedNoteCache.set(cacheId, cached)
-      return cached
+      return cached.result
     }
   }
   const imeta = extractImetaMap(event.tags)
@@ -552,7 +557,7 @@ export function parseNoteContent(
       const oldest = parsedNoteCache.keys().next().value
       if (oldest !== undefined) parsedNoteCache.delete(oldest)
     }
-    parsedNoteCache.set(cacheId, result)
+    parsedNoteCache.set(cacheId, { content: event.content, result })
   }
   return result
 }

@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { evaluateAiLikelihood } from '../nostr/aiBotScore'
+import { clearContentCachesForTests, parseNoteContent } from '../nostr/content'
 import { parseProfileEvent } from '../store/nostrStoreHelpers'
 
 const ROOT = path.resolve(__dirname, '../../..')
@@ -109,5 +110,23 @@ describe('Forums reactions & inline emotes + DM inline emotes + Local AI/Bot lik
     const zaps = read('src/components/LiveZapsCard.tsx')
     expect(zaps).not.toContain('border-red-500/35')
     expect(zaps).not.toContain('rounded-md text-[11px] font-bold')
+  })
+
+  it('parseNoteContent never returns stale original cached segments when translated text shares the same event.id', () => {
+    clearContentCachesForTests()
+    const ev = {
+      id: 'f'.repeat(64),
+      kind: 1,
+      content: 'Está también en zapstore como app',
+      tags: [] as string[][],
+    }
+    const orig = parseNoteContent(ev)
+    expect(orig.segments[0]).toEqual({ type: 'text', text: 'Está también en zapstore como app' })
+
+    const translated = parseNoteContent({ ...ev, content: 'It is also on zapstore as an app' })
+    expect(translated.segments[0]).toEqual({
+      type: 'text',
+      text: 'It is also on zapstore as an app',
+    })
   })
 })

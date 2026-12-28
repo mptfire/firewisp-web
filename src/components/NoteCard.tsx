@@ -1018,7 +1018,7 @@ export const NoteCard = memo(function NoteCard({
     () =>
       displayedContent === event.content
         ? parsed.segments
-        : parseNoteContent({ ...event, content: displayedContent }).segments,
+        : parseNoteContent({ content: displayedContent, tags: event.tags, kind: event.kind }).segments,
     [displayedContent, event, parsed]
   )
   const eventEmojiMap = useMemo(() => extractNip30EmojiMap(event.tags), [event.tags])
