@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import type { Event } from 'nostr-tools/pure'
-import { ArrowLeft, Loader2, Radio, Search, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, ExternalLink, Loader2, MessageSquare, Radio, Search, ShieldCheck } from 'lucide-react'
 import { useT } from '../lib/i18n'
 import { PROFILE_INDEXER_RELAYS } from '../lib/constants'
 import { nostrPool } from '../lib/nostr/pool'
-import { extractReplyRefs } from '../lib/nostr/content'
+import {
+  describeAddressableSource,
+  extractReplyRefs,
+  parseAddressableCoord,
+} from '../lib/nostr/content'
 import { KIND_LIVE_CHAT_MESSAGE, liveNaddrFromATag } from '../lib/nostr/nip53'
 import { parseNip65RelayListEvent, type CachedRelayList } from '../lib/nostr/relayHealth'
 import { evaluateNoteSpam, isFastReplyBot } from '../lib/nostr/spamFilter'
@@ -46,6 +50,10 @@ export function ThreadPage() {
     [focusEvent],
   )
   const parentRef = useMemo(() => (focusEvent ? extractReplyRefs(focusEvent) : {}), [focusEvent])
+  const parsedAddressable = useMemo(
+    () => parseAddressableCoord(parentRef.rootAddress || parentRef.parentAddress),
+    [parentRef.rootAddress, parentRef.parentAddress],
+  )
   const rootEvent = useNostrStore((s) =>
     parentRef.rootId && parentRef.rootId !== parentRef.replyId && parentRef.rootId !== eventId
       ? s.events[parentRef.rootId]
@@ -89,6 +97,9 @@ export function ThreadPage() {
   const [replies, setReplies] = useState<Event[]>(() =>
     eventId ? useNostrStore.getState().getCachedReplies(eventId) : [],
   )
+  const [addressableRoot, setAddressableRoot] = useState<Event | null>(null)
+  const [siblingComments, setSiblingComments] = useState<Event[]>([])
+  const [siblingsExpanded, setSiblingsExpanded] = useState(false)
   const [loading, setLoading] = useState(true)
   const [fallbackProbing, setFallbackProbing] = useState(false)
   const [fallbackRelaysTried, setFallbackRelaysTried] = useState<string[]>([])
@@ -131,6 +142,9 @@ export function ThreadPage() {
     if (!eventId) return
     let active = true
     setLoading(true)
+    setAddressableRoot(null)
+    setSiblingComments([])
+    setSiblingsExpanded(false)
     setFallbackProbing(false)
     setFallbackRelaysTried([])
     setSweepResult(null)
@@ -142,11 +156,13 @@ export function ThreadPage() {
 
     void (async () => {
       try {
-        const [mainList, replyList] = await Promise.all([
+        const [mainList, replyListLower, replyListUpper] = await Promise.all([
           nostrPool.query(readRelays, { ids: [eventId], limit: 1 }, 4000),
           nostrPool.query(readRelays, { kinds: [1, 1111], '#e': [eventId], limit: 80 }, 4500),
+          nostrPool.query(readRelays, { kinds: [1111], '#E': [eventId], limit: 40 }, 4000),
         ])
         if (!active) return
+        const replyList = [...replyListLower, ...replyListUpper]
         for (const ev of mainList) ingestEvent(ev)
         for (const ev of replyList) ingestEvent(ev)
 
@@ -283,11 +299,57 @@ export function ThreadPage() {
           }
         }
 
+        // Fetch addressable root + sibling NIP-22 comments when the focused note targets an `A`/`a` coordinate
+        // (e.g. Zapstore kind:32267 app review, NIP-23 kind:30023 article, NIP-53 kind:30311 stream, Napplet).
+        const resolvedMain = main || useNostrStore.getState().events[eventId]
+        if (active && resolvedMain) {
+          const mainRefs = extractReplyRefs(resolvedMain)
+          const addr = parseAddressableCoord(mainRefs.rootAddress || mainRefs.parentAddress)
+          if (addr) {
+            const addrRelays =
+              addr.kind === 32267 && !strictRelayOnly
+                ? [...new Set([...readRelays, 'wss://relay.zapstore.dev'])].slice(0, 12)
+                : readRelays
+            const [addrRoots, addrSiblings] = await Promise.all([
+              nostrPool.query(
+                addrRelays,
+                { kinds: [addr.kind], authors: [addr.pubkey], '#d': [addr.dTag], limit: 2 },
+                3500,
+              ),
+              nostrPool.query(
+                addrRelays,
+                { kinds: [1111], '#A': [addr.raw], limit: 40 },
+                4000,
+              ),
+            ])
+            if (active) {
+              if (addrRoots.length > 0) {
+                addrRoots.sort((a, b) => b.created_at - a.created_at)
+                setAddressableRoot(addrRoots[0])
+                authors.add(addrRoots[0].pubkey)
+              }
+              const byId = new Map<string, Event>()
+              for (const sib of addrSiblings) {
+                if (sib.id === eventId) continue
+                ingestEvent(sib)
+                authors.add(sib.pubkey)
+                byId.set(sib.id, sib)
+              }
+              setSiblingComments(
+                [...byId.values()].sort((a, b) => b.created_at - a.created_at),
+              )
+            }
+          }
+        }
+
         void fetchProfiles([...authors])
         setReplies((prev) => {
           const byId = new Map<string, Event>()
           for (const ev of prev) {
-            if (ev.id !== eventId && ev.tags.some((t) => t[0] === 'e' && t[1] === eventId)) {
+            if (
+              ev.id !== eventId &&
+              ev.tags.some((t) => (t[0] === 'e' || t[0] === 'E') && t[1] === eventId)
+            ) {
               byId.set(ev.id, ev)
             }
           }
@@ -493,6 +555,27 @@ export function ThreadPage() {
     followSet,
   ])
 
+  const addressableContext = useMemo(
+    () => (focusEvent ? describeAddressableSource(parentRef, addressableRoot) : null),
+    [focusEvent, parentRef, addressableRoot],
+  )
+
+  const visibleSiblingComments = useMemo(
+    () => siblingComments.filter((c) => !isEventDeleted(c) && !isEventMuted(c)),
+    [
+      siblingComments,
+      isEventDeleted,
+      isEventMuted,
+      deletedByAuthor,
+      mutedPubkeys,
+      mutedHashtags,
+      mutedWords,
+      privateMutedPubkeys,
+      privateMutedHashtags,
+      privateMutedWords,
+    ],
+  )
+
   return (
     <div>
       <div className="sticky top-[calc(52px+env(safe-area-inset-top,0px))] md:top-0 z-20 bg-fw-surface-0/90 backdrop-blur-md border-b border-fw-outline-variant px-4 py-3 flex items-center gap-3">
@@ -518,6 +601,56 @@ export function ThreadPage() {
           >
             Open live stream chat
           </Link>
+        </div>
+      )}
+
+      {!focusLiveChatNaddr && addressableContext && (
+        <div
+          data-testid="thread-source-context"
+          className="px-4 py-3 border-b border-fw-outline-variant bg-fw-surface-1/90 flex items-start justify-between gap-3 flex-wrap text-xs"
+        >
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex items-center gap-2 flex-wrap">
+              <MessageSquare className="w-3.5 h-3.5 text-fw-accent-text shrink-0" />
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-fw-accent-text">
+                {addressableContext.kindLabel}
+              </span>
+              {addressableContext.version && (
+                <span className="px-1.5 py-0.5 bg-fw-surface-2 text-[10px] font-mono text-fw-text-secondary">
+                  v{addressableContext.version.replace(/^v/i, '')}
+                </span>
+              )}
+            </div>
+            <div className="font-semibold text-sm text-fw-text break-words">
+              {addressableContext.title}
+            </div>
+            {addressableContext.subtitle && (
+              <p className="text-xs text-fw-muted line-clamp-2 break-words">
+                {addressableContext.subtitle}
+              </p>
+            )}
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            {addressableContext.internalLink && addressableContext.internalLinkLabel && (
+              <Link
+                to={addressableContext.internalLink}
+                className="px-2.5 py-1.5 bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary font-semibold transition"
+              >
+                {addressableContext.internalLinkLabel}
+              </Link>
+            )}
+            {addressableContext.externalUrl && addressableContext.externalUrlLabel && (
+              <a
+                href={addressableContext.externalUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-2.5 py-1.5 bg-fw-surface-2 hover:bg-fw-surface-3 text-fw-accent-text font-semibold inline-flex items-center gap-1 transition"
+              >
+                <span>{addressableContext.externalUrlLabel}</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            )}
+          </div>
         </div>
       )}
 
@@ -652,6 +785,27 @@ export function ThreadPage() {
       {visibleReplies.map((r) => (
         <NoteCard key={r.id} event={r} hideParentPreview showWotBadge />
       ))}
+
+      {visibleSiblingComments.length > 0 && parsedAddressable && (
+        <div className="border-t border-fw-outline-variant">
+          <button
+            type="button"
+            onClick={() => setSiblingsExpanded((v) => !v)}
+            className="w-full px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wider text-fw-muted hover:text-fw-text hover:bg-fw-surface-1/60 flex items-center justify-between transition cursor-pointer"
+          >
+            <span>
+              Other comments on {addressableContext?.title || parsedAddressable.dTag} ({visibleSiblingComments.length})
+            </span>
+            <span className="text-[11px] font-medium normal-case text-fw-accent-text">
+              {siblingsExpanded ? 'Hide' : 'Show'}
+            </span>
+          </button>
+          {siblingsExpanded &&
+            visibleSiblingComments.map((c) => (
+              <NoteCard key={c.id} event={c} hideParentPreview showWotBadge />
+            ))}
+        </div>
+      )}
     </div>
   )
 }

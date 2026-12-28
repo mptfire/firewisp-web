@@ -1,6 +1,7 @@
 import * as nip19 from 'nostr-tools/nip19'
 import type { Event } from 'nostr-tools/pure'
 import { sanitizeHttpUrl, sanitizePublicHttpsUrl } from '../sanitize'
+import { liveNaddrFromATag } from './nip53'
 import { cleanTrackingUrl } from './urlClean'
 import { extractSongLink, type SongLinkRef } from './songLink'
 import { extractYouTubeVideo, type YouTubeRef } from './youtube'
@@ -565,11 +566,80 @@ export function parseNoteContent(
 /**
  * Extracts NIP-10 root & direct reply event IDs from a note's `e` tags.
  */
-export function extractReplyRefs(event: Pick<Event, 'tags'>): {
+export interface ParsedAddressableCoord {
+  kind: number
+  pubkey: string
+  dTag: string
+  raw: string
+}
+
+export function parseAddressableCoord(
+  raw: string | null | undefined,
+): ParsedAddressableCoord | null {
+  if (!raw || typeof raw !== 'string') return null
+  const trimmed = raw.trim()
+  const parts = trimmed.split(':')
+  if (parts.length < 3) return null
+  const kind = Number(parts[0])
+  const pubkey = (parts[1] || '').trim().toLowerCase()
+  const dTag = parts.slice(2).join(':')
+  if (!Number.isInteger(kind) || kind < 0 || !/^[0-9a-f]{64}$/.test(pubkey)) return null
+  return { kind, pubkey, dTag, raw: `${kind}:${pubkey}:${dTag}` }
+}
+
+export interface ReplyRefs {
   rootId?: string
   replyId?: string
-} {
-  const eTags = event.tags.filter((t) => t[0] === 'e' && t[1])
+  /** NIP-22 addressable root (`A` tag) or comment `a` coordinate (`kind:pubkey:dTag`). */
+  rootAddress?: string
+  /** NIP-22 addressable parent (`a` tag). */
+  parentAddress?: string
+  /** NIP-22 root kind (`K` tag or kind parsed from `rootAddress`). */
+  rootKind?: number
+  /** NIP-22 external / app identifier (`I` or `i` tag, e.g. `de.rtard.wisp` or URL). */
+  externalId?: string
+  /** Optional version tag (`v`, e.g. app review version `1.3.18`). */
+  version?: string
+}
+
+const HEX64_REF_RE = /^[0-9a-f]{64}$/i
+
+export function extractReplyRefs(event: Pick<Event, 'tags'> & { kind?: number }): ReplyRefs {
+  const tags = event.tags || []
+  const upperE = tags.find((t) => t[0] === 'E' && t[1] && HEX64_REF_RE.test(t[1]))?.[1]?.toLowerCase()
+  const upperA = tags.find((t) => t[0] === 'A' && t[1])?.[1]?.trim()
+  const upperKRaw = tags.find((t) => t[0] === 'K' && t[1])?.[1]?.trim()
+  const isNip22 = event.kind === 1111 || Boolean(upperE || upperA || upperKRaw)
+
+  if (isNip22) {
+    const lowerE = tags.find((t) => t[0] === 'e' && t[1] && HEX64_REF_RE.test(t[1]))?.[1]?.toLowerCase()
+    const lowerA = tags.find((t) => t[0] === 'a' && t[1])?.[1]?.trim()
+    const lowerKRaw = tags.find((t) => t[0] === 'k' && t[1])?.[1]?.trim()
+    const rootAddress = upperA || lowerA || undefined
+    const parentAddress = lowerA || upperA || undefined
+    const parsedAddr = parseAddressableCoord(rootAddress)
+    const kNum = upperKRaw ? Number(upperKRaw) : lowerKRaw ? Number(lowerKRaw) : undefined
+    const rootKind =
+      typeof kNum === 'number' && Number.isInteger(kNum) && kNum >= 0
+        ? kNum
+        : parsedAddr?.kind
+    const externalId =
+      tags.find((t) => (t[0] === 'I' || t[0] === 'i') && t[1])?.[1]?.trim() || undefined
+    const version = tags.find((t) => t[0] === 'v' && t[1])?.[1]?.trim() || undefined
+    const rootId = upperE || lowerE || undefined
+    const replyId = lowerE || upperE || undefined
+    return {
+      ...(rootId ? { rootId } : {}),
+      ...(replyId ? { replyId } : {}),
+      ...(rootAddress ? { rootAddress } : {}),
+      ...(parentAddress ? { parentAddress } : {}),
+      ...(rootKind !== undefined ? { rootKind } : {}),
+      ...(externalId ? { externalId } : {}),
+      ...(version ? { version } : {}),
+    }
+  }
+
+  const eTags = tags.filter((t) => t[0] === 'e' && t[1])
   if (eTags.length === 0) return {}
 
   const markedRoot = eTags.find((t) => t[3] === 'root')?.[1]
@@ -583,6 +653,106 @@ export function extractReplyRefs(event: Pick<Event, 'tags'>): {
   if (positional.length === 0) return {}
   if (positional.length === 1) return { rootId: positional[0][1], replyId: positional[0][1] }
   return { rootId: positional[0][1], replyId: positional[positional.length - 1][1] }
+}
+
+export interface AddressableSourceContext {
+  kind: number
+  kindLabel: string
+  title: string
+  subtitle?: string
+  version?: string
+  authorPubkey?: string
+  internalLink?: string
+  internalLinkLabel?: string
+  externalUrl?: string
+  externalUrlLabel?: string
+}
+
+/**
+ * Produces human-readable source context for NIP-22 comments targeting addressable events
+ * (`kind: 32267` Zapstore apps, `30311` live streams, `30023` articles, `35129`/`35130` Napplets)
+ * or external `I`/`i` identifiers.
+ */
+export function describeAddressableSource(
+  refs: ReplyRefs,
+  rootEvent?: Event | null,
+): AddressableSourceContext | null {
+  const coord = parseAddressableCoord(refs.rootAddress || refs.parentAddress)
+  const kind = coord?.kind ?? refs.rootKind
+  if (kind === undefined && !refs.externalId) return null
+
+  const rootTitle =
+    rootEvent?.tags.find((t) => (t[0] === 'title' || t[0] === 'name') && t[1])?.[1]?.trim() || ''
+  const rootSummary =
+    rootEvent?.tags.find((t) => (t[0] === 'summary' || t[0] === 'description') && t[1])?.[1]?.trim() || ''
+
+  if (kind === 32267) {
+    const appId = coord?.dTag || refs.externalId || 'App'
+    const isSafeAppId = /^[a-z0-9._-]+$/i.test(appId)
+    return {
+      kind: 32267,
+      kindLabel: 'Zapstore App Review',
+      title: rootTitle || appId,
+      subtitle: rootSummary || (rootTitle && appId !== rootTitle ? appId : undefined),
+      version: refs.version,
+      authorPubkey: coord?.pubkey,
+      ...(isSafeAppId
+        ? {
+            externalUrl: `https://zapstore.dev/apps/${encodeURIComponent(appId)}`,
+            externalUrlLabel: 'Open on Zapstore',
+          }
+        : {}),
+    }
+  }
+
+  if (kind === 30311 && coord) {
+    const naddr = liveNaddrFromATag(coord.raw)
+    return {
+      kind: 30311,
+      kindLabel: 'Live Stream',
+      title: rootTitle || coord.dTag || 'Live Stream',
+      subtitle: rootSummary || undefined,
+      authorPubkey: coord.pubkey,
+      ...(naddr ? { internalLink: `/live/${naddr}`, internalLinkLabel: 'Open live stream' } : {}),
+    }
+  }
+
+  if (kind === 30023 && coord) {
+    return {
+      kind: 30023,
+      kindLabel: 'Long-Form Article',
+      title: rootTitle || coord.dTag || 'Article',
+      subtitle: rootSummary || undefined,
+      authorPubkey: coord.pubkey,
+      internalLink: `/p/${coord.pubkey}`,
+      internalLinkLabel: 'View author',
+    }
+  }
+
+  if ((kind === 35129 || kind === 35130) && coord) {
+    return {
+      kind,
+      kindLabel: kind === 35130 ? 'Napp' : 'Napplet',
+      title: rootTitle || coord.dTag || 'Arcade App',
+      subtitle: rootSummary || undefined,
+      authorPubkey: coord.pubkey,
+      internalLink: '/arcade',
+      internalLinkLabel: 'Open Arcade',
+    }
+  }
+
+  const safeExternalUrl = sanitizePublicHttpsUrl(refs.externalId)
+  return {
+    kind: kind ?? 0,
+    kindLabel: kind !== undefined ? `Scoped Comment (kind ${kind})` : 'Scoped Comment',
+    title: rootTitle || coord?.dTag || refs.externalId || 'Source thread',
+    subtitle: rootSummary || undefined,
+    version: refs.version,
+    authorPubkey: coord?.pubkey,
+    ...(safeExternalUrl
+      ? { externalUrl: safeExternalUrl, externalUrlLabel: 'Open source' }
+      : {}),
+  }
 }
 
 /**

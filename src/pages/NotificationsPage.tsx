@@ -917,6 +917,17 @@ export function NotificationsPage() {
             ev.kind === 9735 ? extractZapReceiptBlockHeight(ev) : extractEventBlockHeight(ev)
 
           const profileTarget = `/p/${actorPubkey}`
+          const hintAuthors = [
+            ...new Set([
+              actorPubkey,
+              ...ev.tags
+                .filter((t) => (t[0] === 'p' || t[0] === 'P') && t[1] && /^[0-9a-f]{64}$/i.test(t[1]))
+                .map((t) => t[1].toLowerCase()),
+            ]),
+          ].slice(0, 6)
+          const threadNavState = linkTarget.startsWith('/e/')
+            ? { hintAuthors }
+            : undefined
           const openNotification = () => {
             if (isUnread) markNotificationRead(pubkey, ev.id)
           }
@@ -933,7 +944,7 @@ export function NotificationsPage() {
                   if ((e.target as HTMLElement).closest('a,button')) return
                   if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
                   openNotification()
-                  navigate(linkTarget)
+                  navigate(linkTarget, threadNavState ? { state: threadNavState } : undefined)
                 }}
                 className="flex items-start gap-3 min-w-0 flex-1 cursor-pointer"
               >
