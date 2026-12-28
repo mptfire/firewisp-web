@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { formatCompactCount } from '../lib/format'
+import { useT } from '../lib/i18n'
 import {
   ArrowRight,
   CheckCircle2,
@@ -299,6 +300,7 @@ function LiveDirectoryCard({
 }
 
 export function LiveDirectoryPage() {
+  const t = useT()
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const urlView = searchParams.get('view') || ''
@@ -603,7 +605,7 @@ export function LiveDirectoryPage() {
               <Radio className="w-3 h-3 animate-pulse" />
               LIVE
             </span>
-            <h1 className="font-bold text-base text-fw-text truncate">Live Streams</h1>
+            <h1 className="font-bold text-base text-fw-text truncate">{t('nav.live')}</h1>
             <span className="text-xs text-fw-muted shrink-0">
               {allFreshSorted.length} {allFreshSorted.length === 1 ? 'stream' : 'streams'}
             </span>
@@ -617,7 +619,7 @@ export function LiveDirectoryPage() {
                 })
               }}
               aria-expanded={spacesOpen}
-              className={`px-2 py-1 rounded-full text-[11px] font-semibold flex items-center gap-1 shrink-0 transition cursor-pointer ${
+              className={`px-2 py-1 text-[11px] font-semibold flex items-center gap-1 shrink-0 transition cursor-pointer ${
                 spacesOpen
                   ? 'bg-violet-500/25 text-violet-200'
                   : 'bg-violet-500/12 hover:bg-violet-500/22 text-violet-300'
@@ -637,7 +639,7 @@ export function LiveDirectoryPage() {
                 })
               }}
               aria-expanded={listeningOpen}
-              className={`px-2 py-1 rounded-full text-[11px] font-semibold flex items-center gap-1 shrink-0 transition cursor-pointer ${
+              className={`px-2 py-1 text-[11px] font-semibold flex items-center gap-1 shrink-0 transition cursor-pointer ${
                 listeningOpen
                   ? 'bg-emerald-500/25 text-emerald-200'
                   : 'bg-emerald-500/12 hover:bg-emerald-500/22 text-emerald-300'
@@ -663,7 +665,7 @@ export function LiveDirectoryPage() {
                 })
               }}
               aria-pressed={replaysOpen}
-              className={`px-2 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 shrink-0 transition cursor-pointer ${
+              className={`px-2 py-1 text-[11px] font-semibold flex items-center gap-1 shrink-0 transition cursor-pointer ${
                 replaysOpen
                   ? 'bg-fw-primary/20 text-fw-accent-text'
                   : 'bg-fw-surface-2/70 hover:bg-fw-surface-2 text-fw-text-secondary'
@@ -677,7 +679,7 @@ export function LiveDirectoryPage() {
               type="button"
               onClick={() => setLivelierEnabled((v) => !v)}
               aria-pressed={livelierEnabled}
-              className={`px-2 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 shrink-0 transition cursor-pointer ${
+              className={`px-2 py-1 text-[11px] font-semibold flex items-center gap-1 shrink-0 transition cursor-pointer ${
                 livelierEnabled
                   ? 'bg-cyan-500/20 text-cyan-300'
                   : 'bg-fw-surface-2/70 hover:bg-fw-surface-2 text-fw-muted hover:text-fw-text'
@@ -695,7 +697,7 @@ export function LiveDirectoryPage() {
               type="button"
               onClick={toggleShowNsfw}
               aria-pressed={showNsfw}
-              className={`px-2 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 shrink-0 transition cursor-pointer ${
+              className={`px-2 py-1 text-[11px] font-semibold flex items-center gap-1 shrink-0 transition cursor-pointer ${
                 showNsfw
                   ? 'bg-red-500/20 text-fw-error-text'
                   : 'bg-fw-surface-2/70 hover:bg-fw-surface-2 text-fw-muted hover:text-fw-text'
@@ -724,7 +726,7 @@ export function LiveDirectoryPage() {
               disabled={verifyingLive || allFreshSorted.length === 0}
               title="Check HLS stream manifests to hide offline streams (privacy-safe, opt-in)"
               aria-label="Verify live streams"
-              className="px-2.5 py-1 rounded-xl bg-fw-surface-2/70 hover:bg-fw-surface-2 disabled:opacity-50 text-xs font-semibold text-fw-text flex items-center gap-1.5 transition cursor-pointer disabled:cursor-not-allowed"
+              className="px-2.5 py-1 bg-fw-surface-2/70 hover:bg-fw-surface-2 disabled:opacity-50 text-xs font-semibold text-fw-text flex items-center gap-1.5 transition cursor-pointer disabled:cursor-not-allowed"
             >
               {verifyingLive ? (
                 <Loader2 className="w-3 h-3 animate-spin text-fw-accent-text" />
@@ -742,25 +744,25 @@ export function LiveDirectoryPage() {
               <button
                 type="button"
                 onClick={() => setFilterMode('all')}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                className={`px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${
                   filterMode === 'all'
                     ? 'bg-fw-primary text-fw-on-primary'
-                    : 'text-fw-muted hover:text-fw-text'
+                    : 'bg-fw-surface-2/40 text-fw-muted hover:text-fw-text'
                 }`}
               >
-                All
+                {t('tab.all')}
               </button>
               <button
                 type="button"
                 onClick={() => setFilterMode('following')}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold flex items-center gap-1 transition cursor-pointer ${
+                className={`px-2.5 py-1 text-xs font-semibold flex items-center gap-1 transition cursor-pointer ${
                   filterMode === 'following'
                     ? 'bg-emerald-600 text-white'
-                    : 'text-fw-muted hover:text-fw-text'
+                    : 'bg-fw-surface-2/40 text-fw-muted hover:text-fw-text'
                 }`}
               >
                 <Users className="w-3 h-3" />
-                Following
+                {t('tab.following')}
                 {followedCount > 0 && (
                   <span className="text-[10px] opacity-85">({followedCount})</span>
                 )}
@@ -805,14 +807,14 @@ export function LiveDirectoryPage() {
           )}
         </div>
 
-        {/* Active tag chips */}
+        {/* Active tag chips (flat square) */}
         {topTags.length > 0 && (
           <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
             {selectedTag && (
               <button
                 type="button"
                 onClick={() => setSelectedTag(null)}
-                className="px-2 py-0.5 rounded-lg bg-fw-primary/20 text-fw-accent-text text-[11px] font-medium flex items-center gap-1 shrink-0 cursor-pointer"
+                className="px-2 py-0.5 bg-fw-primary/20 text-fw-accent-text text-[11px] font-medium flex items-center gap-1 shrink-0 cursor-pointer"
               >
                 #{selectedTag}
                 <X className="w-3 h-3" />
@@ -825,7 +827,7 @@ export function LiveDirectoryPage() {
                   key={tag}
                   type="button"
                   onClick={() => setSelectedTag(tag)}
-                  className="px-2 py-0.5 rounded-lg bg-fw-surface-2/60 hover:bg-fw-surface-2 text-[11px] text-fw-text-secondary hover:text-fw-text shrink-0 transition cursor-pointer"
+                  className="px-2 py-0.5 bg-fw-surface-2/60 hover:bg-fw-surface-2 text-[11px] text-fw-text-secondary hover:text-fw-text shrink-0 transition cursor-pointer"
                 >
                   #{tag}
                 </button>

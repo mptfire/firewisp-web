@@ -35,6 +35,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { formatRelativeTime } from '../lib/format'
+import { useT } from '../lib/i18n'
 import { extractEventBlockHeight } from '../lib/blockClock'
 import { nostrPool } from '../lib/nostr/pool'
 import { type MediaAttachment } from '../lib/nostr/content'
@@ -386,6 +387,7 @@ function MediaGridTile({
 }
 
 export function ProfilePage() {
+  const t = useT()
   const { pubkey: rawId } = useParams<{ pubkey: string }>()
   const navigate = useNavigate()
   const myPubkey = useAuthStore((s) => s.pubkey)
@@ -1818,7 +1820,7 @@ export function ProfilePage() {
                 className="px-3 py-1.5 rounded-lg bg-fw-surface-2/75 hover:bg-fw-surface-3 text-xs font-semibold text-fw-text flex items-center gap-1.5 transition cursor-pointer"
               >
                 <Pencil className="w-3.5 h-3.5 text-fw-accent-text" />
-                <span>Edit Profile</span>
+                <span>{t('profile.edit')}</span>
               </button>
             ) : (
               <>
@@ -1877,7 +1879,7 @@ export function ProfilePage() {
           )}
           {displayedFollowsMe && (
             <span className="px-1.5 py-0.5 rounded-md bg-fw-surface-2/80 text-[10px] font-medium text-fw-text-secondary">
-              Follows you
+              {t('profile.follows_you')}
             </span>
           )}
         </div>
@@ -2279,14 +2281,14 @@ export function ProfilePage() {
       <div className="flex overflow-x-auto no-scrollbar border-b border-fw-outline-variant text-xs sm:text-sm font-medium bg-fw-surface-0">
         {(
           [
-            ['notes', 'Notes'],
-            ['feed', 'Feed'],
-            ['replies', 'Replies'],
-            ['media', 'Media'],
-            ['zaps', 'Zaps'],
-            ['streams', 'Streams'],
-            ['likes', 'Likes'],
-            ['bookmarks', 'Bookmarks'],
+            ['notes', t('tab.notes')],
+            ['feed', t('tab.feed')],
+            ['replies', t('tab.replies')],
+            ['media', t('tab.media')],
+            ['zaps', t('filter.zaps')],
+            ['streams', t('nav.live')],
+            ['likes', t('filter.reactions')],
+            ['bookmarks', t('nav.bookmarks')],
           ] as [ProfileTab, string][]
         ).map(([id, label]) => (
           <button

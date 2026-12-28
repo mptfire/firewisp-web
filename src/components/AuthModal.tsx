@@ -15,12 +15,14 @@ import {
 import { Nip46BunkerSigner } from '../lib/nostr/signer'
 import { isNcryptsec } from '../lib/crypto/nip49'
 import { isLikelyMnemonic } from '../lib/crypto/nip06'
+import { useT } from '../lib/i18n'
 import { useAuthStore } from '../lib/store/useAuthStore'
 import { ThemeBrandLogo } from './ThemeBrandLogo'
 
 type Tab = 'extension' | 'bunker' | 'key' | 'create'
 
 export function AuthModal() {
+  const t = useT()
   const open = useAuthStore((s) => s.authModalOpen)
   const close = useAuthStore((s) => s.closeAuthModal)
   const hasVault = useAuthStore((s) => s.hasEncryptedVault)
@@ -278,19 +280,19 @@ export function AuthModal() {
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Sign in to Fire Wisp"
+        aria-label={t('auth.sign_in_title')}
         className="w-full max-w-md rounded-2xl bg-fw-surface-1 border border-fw-outline-variant p-5 shadow-2xl max-h-[90vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2.5">
             <ThemeBrandLogo className="w-7 h-7 rounded-lg" />
-            <h2 className="font-bold text-base">Sign in to Fire Wisp</h2>
+            <h2 className="font-bold text-base">{t('auth.sign_in_title')}</h2>
           </div>
           <button
             type="button"
             onClick={close}
-            aria-label="Close"
+            aria-label={t('btn.close')}
             className="p-1.5 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-3 cursor-pointer"
           >
             <X className="w-4 h-4" />
@@ -354,10 +356,10 @@ export function AuthModal() {
         <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-fw-surface-0 border border-fw-outline-variant mb-4 text-xs">
           {(
             [
-              ['extension', 'Extension'],
-              ['bunker', 'Bunker'],
-              ['key', 'Key / npub'],
-              ['create', 'New'],
+              ['extension', t('auth.tab_extension')],
+              ['bunker', t('auth.tab_bunker')],
+              ['key', t('auth.tab_key')],
+              ['create', t('auth.tab_new')],
             ] as [Tab, string][]
           ).map(([id, label]) => (
             <button

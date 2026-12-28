@@ -340,6 +340,12 @@ export const WEB_ONLY_EN_STRINGS = {
   'settings.translation_loading_manifest': 'Loading model list…',
   'btn.download': 'Download',
 
-  // Common web-only navigation/bookmarks
+  // Common web-only navigation/bookmarks & AuthModal
   'nav.bookmarks': 'Bookmarks',
+  'nav.drafts': 'Drafts',
+  'auth.sign_in_title': 'Sign in to Fire Wisp',
+  'auth.tab_extension': 'Extension',
+  'auth.tab_bunker': 'Bunker',
+  'auth.tab_key': 'Key / npub',
+  'auth.tab_new': 'New',
 }

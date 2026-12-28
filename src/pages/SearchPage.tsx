@@ -30,6 +30,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { extractEventBlockHeight } from '../lib/blockClock'
+import { useT } from '../lib/i18n'
 import { PROFILE_INDEXER_RELAYS } from '../lib/constants'
 import { sanitizeRelayUrl } from '../lib/sanitize'
 import { evaluateWotStatus } from '../lib/nostr/wot'
@@ -140,6 +141,7 @@ function resolveDirectJump(raw: string): string | null {
 }
 
 export function SearchPage() {
+  const t = useT()
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
   const myPubkey = useAuthStore((s) => s.pubkey)
@@ -1490,11 +1492,11 @@ export function SearchPage() {
           >
             {(
               [
-                ['all', 'All'],
-                ['notes', `Notes${filteredAndSortedNotes.length > 0 ? ` (${filteredAndSortedNotes.length})` : ''}`],
-                ['people', `People${visiblePeople.length > 0 ? ` (${visiblePeople.length})` : ''}`],
-                ['hashtags', `Hashtags${visibleHashtags.length > 0 ? ` (${visibleHashtags.length})` : ''}`],
-                ['live', `Live Streams${visibleLiveStreams.length > 0 ? ` (${visibleLiveStreams.length})` : ''}`],
+                ['all', t('tab.all')],
+                ['notes', `${t('tab.notes')}${filteredAndSortedNotes.length > 0 ? ` (${filteredAndSortedNotes.length})` : ''}`],
+                ['people', `${t('tab.people')}${visiblePeople.length > 0 ? ` (${visiblePeople.length})` : ''}`],
+                ['hashtags', `${t('tab.hashtags')}${visibleHashtags.length > 0 ? ` (${visibleHashtags.length})` : ''}`],
+                ['live', `${t('nav.live')}${visibleLiveStreams.length > 0 ? ` (${visibleLiveStreams.length})` : ''}`],
                 ['archive', `Archival${archiveEvents.length > 0 ? ` (${archiveEvents.length})` : ''}`],
               ] as Array<[SearchScope, string]>
             ).map(([id, label]) => (

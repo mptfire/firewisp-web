@@ -1,5 +1,11 @@
 import { Suspense, lazy, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
-import { requeueScheduledPost, takeDueScheduledPosts } from '../lib/scheduledPosts'
+import {
+  DRAFTS_UPDATED_EVENT,
+  listSavedDrafts,
+  listScheduledPosts,
+  requeueScheduledPost,
+  takeDueScheduledPosts,
+} from '../lib/scheduledPosts'
 import { containsNsecSecret } from '../lib/nostr/nsecGuard'
 import { useComposerUiStore } from '../lib/store/useComposerUiStore'
 import { Link, NavLink, matchPath, useLocation, useNavigate } from 'react-router-dom'
@@ -19,6 +25,7 @@ import {
   ShieldCheck,
   X,
   Gamepad2,
+  CalendarClock,
 } from 'lucide-react'
 import {
   NavBookmarksIcon,
@@ -527,6 +534,18 @@ export function Layout({ children }: { children: ReactNode }) {
     return total
   }, [pubkey, dms, mutedPubkeys, privateMutedPubkeys, chatMetaTick])
 
+  const [draftsTick, setDraftsTick] = useState(0)
+  useEffect(() => {
+    const onDrafts = () => setDraftsTick((v) => v + 1)
+    window.addEventListener(DRAFTS_UPDATED_EVENT, onDrafts)
+    return () => window.removeEventListener(DRAFTS_UPDATED_EVENT, onDrafts)
+  }, [])
+  const draftsAndScheduledCount = useMemo(() => {
+    if (!pubkey) return 0
+    void draftsTick
+    return listScheduledPosts(pubkey).length + listSavedDrafts(pubkey).length
+  }, [pubkey, draftsTick])
+
   const connectedCount = Object.values(relayStatuses).filter((s) => s === 'connected').length
   const totalCount = Math.max(Object.keys(relayStatuses).length, 1)
   const firewispRelayUp = relayStatuses[FIREWISP_RELAY] === 'connected'
@@ -596,6 +615,17 @@ export function Layout({ children }: { children: ReactNode }) {
       badgeTone: 'red',
     },
     ...(showBookmarksNav ? [{ to: '/bookmarks', label: t('nav.bookmarks'), icon: NavBookmarksIcon }] : []),
+    ...(pubkey
+      ? [
+          {
+            to: '/drafts',
+            label: t('nav.drafts'),
+            icon: ({ className }: NavIconProps) => <CalendarClock className={className} />,
+            badge: draftsAndScheduledCount > 0 ? draftsAndScheduledCount : undefined,
+            badgeTone: 'orange' as const,
+          },
+        ]
+      : []),
     ...(pubkey ? [{ to: '/lists', label: t('nav.lists'), icon: NavListsIcon }] : []),
     ...(pubkey ? [{ to: `/p/${pubkey}`, label: t('nav.profile'), icon: NavProfileIcon }] : []),
     { to: '/settings', label: t('nav.settings'), icon: NavSettingsIcon },
@@ -1117,13 +1147,13 @@ export function Layout({ children }: { children: ReactNode }) {
 
           {children}
 
-          {/* Ditto-style compose FAB: sticky bottom-right of the feed column, Feed page only, 80 px (2x). */}
+          {/* Compact flat square New Post CTA (T29): docked cleanly at bottom-right of the feed column */}
           {isFeedPage && (
             <div
               data-testid="new-post-fab-wrap"
-              className="sticky bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] md:bottom-[38vh] z-30 pointer-events-none"
+              className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:bottom-5 z-30 pointer-events-none pr-4"
             >
-              <div className="flex justify-end -mr-9">
+              <div className="flex justify-end">
                 <button
                   type="button"
                   onClick={handleToggleNewPost}
@@ -1143,13 +1173,23 @@ export function Layout({ children }: { children: ReactNode }) {
                         : 'New post (N)'
                   }
                   data-testid="new-post-button"
-                  className="relative pointer-events-auto w-20 h-20 rounded-full bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary flex items-center justify-center shadow-2xl shadow-black/45 transition hover:scale-105 focus-visible:ring-2 focus-visible:ring-fw-primary/40 cursor-pointer"
+                  className="relative pointer-events-auto px-4 py-2.5 bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-xs font-bold tracking-wide flex items-center gap-2 shadow-xl shadow-black/35 transition focus-visible:ring-2 focus-visible:ring-fw-primary/40 cursor-pointer"
                 >
-                  {newPostOpen ? <X className="w-9 h-9" /> : <SquarePen className="w-9 h-9" />}
+                  {newPostOpen ? (
+                    <>
+                      <X className="w-4 h-4 shrink-0" />
+                      <span>{t('btn.close')}</span>
+                    </>
+                  ) : (
+                    <>
+                      <SquarePen className="w-4 h-4 shrink-0" />
+                      <span>{t('compose.new_post')}</span>
+                    </>
+                  )}
                   {!newPostOpen && hasComposerDraft && (
                     <span
                       data-testid="new-post-draft-dot"
-                      className="absolute top-3 right-3 w-3 h-3 rounded-full bg-fw-zap ring-2 ring-fw-surface-0"
+                      className="w-2 h-2 bg-fw-zap shrink-0"
                     />
                   )}
                 </button>
@@ -1587,9 +1627,9 @@ export function Layout({ children }: { children: ReactNode }) {
         </div>
       )}
 
-      {/* PoW Mining Status Pill */}
+      {/* PoW Mining Status Bar */}
       {powBusyMessage && (
-        <div className="fixed bottom-[calc(4.25rem+env(safe-area-inset-bottom,0px))] md:bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-fw-surface-2 border border-fw-primary/40 shadow-xl flex items-center gap-2 text-xs text-fw-accent-text">
+        <div className="fixed bottom-[calc(4.25rem+env(safe-area-inset-bottom,0px))] md:bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 bg-fw-surface-2 shadow-xl flex items-center gap-2 text-xs text-fw-accent-text">
           <Cpu className="w-4 h-4 animate-pulse" />
           {powBusyMessage}
         </div>

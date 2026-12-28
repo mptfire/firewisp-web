@@ -17,6 +17,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { makeListFeedKey } from '../lib/nostr/followSets'
+import { useT } from '../lib/i18n'
 import {
   KIND_BOOKMARK_SET,
   KIND_INTEREST_SET,
@@ -41,6 +42,7 @@ function parseTabParam(raw: string | null): ListsTab {
 }
 
 export function ListsPage() {
+  const t = useT()
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
   const pubkey = useAuthStore((s) => s.pubkey)
@@ -94,7 +96,7 @@ export function ListsPage() {
     return (
       <div className="p-10 text-center space-y-3">
         <List className="w-8 h-8 mx-auto text-fw-verified-text" />
-        <h1 className="text-lg font-bold">Lists</h1>
+        <h1 className="text-lg font-bold">{t('nav.lists')}</h1>
         <p className="text-sm text-fw-muted max-w-sm mx-auto">
           Group people, bookmarks, hashtags, and relays into named NIP-51 lists that sync across
           Nostr clients.
@@ -104,7 +106,7 @@ export function ListsPage() {
           onClick={openAuthModal}
           className="px-4 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-sm font-semibold cursor-pointer"
         >
-          Sign in
+          {t('auth.log_in')}
         </button>
       </div>
     )

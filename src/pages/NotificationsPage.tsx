@@ -21,6 +21,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { formatRelativeTime } from '../lib/format'
+import { useT } from '../lib/i18n'
 import { extractEventBlockHeight, extractZapReceiptBlockHeight } from '../lib/blockClock'
 import { useAuthStore } from '../lib/store/useAuthStore'
 import { getBuiltinEmoteByKey, resolveReactionEmoteSrc } from '../lib/nostr/customEmotes'
@@ -65,6 +66,7 @@ import { ReactionEmote } from '../components/ReactionEmote'
 import { ReplaceableListAlertBanner } from '../components/ReplaceableListAlertBanner'
 
 export function NotificationsPage() {
+  const t = useT()
   const navigate = useNavigate()
   const [selectedChartTypes, setSelectedChartTypes] = useState<NotificationChartType[]>([])
   const toggleChartType = (key: NotificationChartType) =>
@@ -346,13 +348,13 @@ export function NotificationsPage() {
     return (
       <div className="p-10 text-center space-y-3">
         <Bell className="w-8 h-8 mx-auto text-fw-accent-text" />
-        <h1 className="text-lg font-bold">Notifications</h1>
+        <h1 className="text-lg font-bold">{t('nav.notifications')}</h1>
         <p className="text-sm text-fw-muted">Sign in to see replies, likes, reposts, and zaps.</p>
         <button
           onClick={openAuthModal}
           className="px-4 py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-sm font-semibold cursor-pointer"
         >
-          Sign in
+          {t('auth.log_in')}
         </button>
       </div>
     )
@@ -362,7 +364,7 @@ export function NotificationsPage() {
     <div>
       <div className="sticky top-[calc(52px+env(safe-area-inset-top,0px))] md:top-0 z-20 bg-fw-surface-0/90 backdrop-blur-md border-b border-fw-outline-variant px-4 py-3.5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <h1 className="font-bold text-base">Notifications</h1>
+          <h1 className="font-bold text-base">{t('nav.notifications')}</h1>
           {unreadCount > 0 && (
             <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/20 text-fw-success-text text-[10px] font-bold tabular-nums leading-none">
               {unreadCount} unread

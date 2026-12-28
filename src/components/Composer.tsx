@@ -50,7 +50,7 @@ import { useT } from '../lib/i18n'
 import { useLiveStore } from '../lib/store/useLiveStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
 import { useSettingsStore, type ComposerSize } from '../lib/store/useSettingsStore'
-import { addScheduledPost } from '../lib/scheduledPosts'
+import { addScheduledPost, saveLocalDraft } from '../lib/scheduledPosts'
 import { Avatar } from './Avatar'
 import { BlossomGalleryModal } from './BlossomGalleryModal'
 import { YouTubeCard } from './YouTubeCard'
@@ -633,6 +633,32 @@ export function Composer({
       setUploading(false)
       setUploadingHost(null)
     }
+  }
+
+  const handleSaveDraft = () => {
+    const cleanText = text.trim()
+    if (!cleanText) {
+      setError('Write something to save first')
+      return
+    }
+    if (containsNsecSecret(cleanText)) {
+      setError(NSEC_BLOCK_MESSAGE)
+      return
+    }
+    if (!pubkey) {
+      openAuthModal()
+      return
+    }
+    const saved = saveLocalDraft(cleanText, pubkey)
+    if (!saved) {
+      setError('Could not save draft')
+      return
+    }
+    setError(null)
+    setText('')
+    if (persistDraft) useComposerUiStore.getState().clearDraft()
+    useNostrStore.getState().setToast('Saved to Drafts')
+    onScheduled?.()
   }
 
   const handleSchedulePost = () => {
@@ -1411,7 +1437,7 @@ export function Composer({
 
               {notePowEnabled && (
                 <span
-                  className="inline-flex items-center gap-1 text-[11px] text-fw-zap-text/90 bg-fw-zap/10 border border-fw-zap/20 px-2 py-0.5 rounded-full"
+                  className="inline-flex items-center gap-1 text-[11px] text-fw-zap-text/90 bg-fw-zap/10 px-2 py-0.5"
                   title="NIP-13 anti-spam proof-of-work mined automatically in a background Web Worker"
                 >
                   <Cpu className="w-3 h-3" />
@@ -1427,13 +1453,13 @@ export function Composer({
                   value={scheduleAt}
                   onChange={(e) => setScheduleAt(e.target.value)}
                   aria-label="Schedule date and time"
-                  className="px-2 py-1.5 rounded-xl bg-fw-surface-0 border border-fw-outline-variant text-xs text-fw-text"
+                  className="px-2 py-1.5 bg-fw-surface-0 text-xs text-fw-text"
                 />
                 <button
                   type="button"
                   onClick={handleSchedulePost}
                   data-testid="composer-schedule-confirm"
-                  className="px-3 py-1.5 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-xs font-semibold cursor-pointer"
+                  className="px-3 py-1.5 bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-xs font-semibold cursor-pointer"
                 >
                   Schedule
                 </button>
@@ -1448,9 +1474,20 @@ export function Composer({
                     onCancel()
                   }}
                   data-testid="composer-cancel"
-                  className="px-3 py-1.5 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 text-fw-text-secondary hover:text-fw-text text-sm font-semibold transition cursor-pointer"
+                  className="px-3 py-1.5 bg-fw-surface-2 hover:bg-fw-surface-3 text-fw-text-secondary hover:text-fw-text text-sm font-semibold transition cursor-pointer"
                 >
-                  Cancel
+                  {t('btn.cancel')}
+                </button>
+              )}
+              {!compact && !replyTo && !previewMode && text.trim().length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleSaveDraft}
+                  data-testid="composer-save-draft"
+                  title="Save this note to local Drafts"
+                  className="px-3 py-1.5 bg-fw-surface-2 hover:bg-fw-surface-3 text-fw-text-secondary hover:text-fw-text text-sm font-semibold transition cursor-pointer"
+                >
+                  {t('btn.save_draft')}
                 </button>
               )}
               {!compact && !replyTo && !previewMode && (
@@ -1460,7 +1497,7 @@ export function Composer({
                   aria-expanded={scheduleOpen}
                   data-testid="composer-schedule"
                   title="Schedule this post for later (publishes while Fire Wisp is open)"
-                  className={`px-3 py-1.5 rounded-xl text-sm font-semibold flex items-center gap-1.5 transition cursor-pointer ${
+                  className={`px-3 py-1.5 text-sm font-semibold flex items-center gap-1.5 transition cursor-pointer ${
                     scheduleOpen
                       ? 'bg-fw-primary/15 text-fw-accent-text'
                       : 'bg-fw-surface-2 hover:bg-fw-surface-3 text-fw-text-secondary hover:text-fw-text'

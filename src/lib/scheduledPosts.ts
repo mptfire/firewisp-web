@@ -19,9 +19,26 @@ export interface ScheduledPost {
   attempts?: number
 }
 
+export interface SavedDraft {
+  id: string
+  /** Normalized 64-hex Nostr pubkey of the account that owns this local draft. */
+  authorPubkey: string
+  text: string
+  createdAt: number
+  updatedAt: number
+}
+
 export const MAX_SCHEDULED_RETRIES = 5
 
 const STORAGE_KEY = 'firewisp_scheduled_posts_v1'
+const DRAFTS_STORAGE_KEY = 'firewisp_saved_drafts_v1'
+export const DRAFTS_UPDATED_EVENT = 'fw-drafts-updated'
+
+function notifyDraftsUpdated(): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(DRAFTS_UPDATED_EVENT))
+  }
+}
 
 function storage(): Storage | null {
   try {
@@ -79,8 +96,56 @@ function write(posts: ScheduledPost[]) {
     } else {
       st.setItem(STORAGE_KEY, JSON.stringify(posts))
     }
+    notifyDraftsUpdated()
   } catch {
     // storage quota/unavailable — scheduled post simply not persisted
+  }
+}
+
+function readAllDraftsRaw(): SavedDraft[] {
+  const st = storage()
+  if (!st) return []
+  try {
+    const raw = st.getItem(DRAFTS_STORAGE_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw) as unknown
+    if (!Array.isArray(parsed)) return []
+    return parsed
+      .filter((d): d is SavedDraft => {
+        if (!d || typeof d !== 'object') return false
+        const rec = d as Partial<SavedDraft>
+        return (
+          typeof rec.id === 'string' &&
+          typeof rec.authorPubkey === 'string' &&
+          isValidHex64(rec.authorPubkey.toLowerCase()) &&
+          typeof rec.text === 'string' &&
+          typeof rec.updatedAt === 'number' &&
+          Number.isFinite(rec.updatedAt)
+        )
+      })
+      .map((d) => ({
+        ...d,
+        authorPubkey: d.authorPubkey.toLowerCase(),
+        createdAt: typeof d.createdAt === 'number' && Number.isFinite(d.createdAt) ? d.createdAt : d.updatedAt,
+      }))
+      .sort((a, b) => b.updatedAt - a.updatedAt)
+  } catch {
+    return []
+  }
+}
+
+function writeDrafts(drafts: SavedDraft[]) {
+  const st = storage()
+  if (!st) return
+  try {
+    if (drafts.length === 0) {
+      st.removeItem(DRAFTS_STORAGE_KEY)
+    } else {
+      st.setItem(DRAFTS_STORAGE_KEY, JSON.stringify(drafts))
+    }
+    notifyDraftsUpdated()
+  } catch {
+    // storage quota/unavailable
   }
 }
 
@@ -159,12 +224,100 @@ export function requeueScheduledPost(post: ScheduledPost): boolean {
   return true
 }
 
-/** Clears all locally queued scheduled posts (called on hard logout). */
+export function updateScheduledPost(
+  id: string,
+  authorPubkey: string | null | undefined,
+  patch: { text?: string; scheduledFor?: number },
+): ScheduledPost | null {
+  const owner = normalizePubkey(authorPubkey)
+  if (!owner) return null
+  const all = readAllRaw()
+  const idx = all.findIndex((p) => p.id === id && p.authorPubkey === owner)
+  if (idx === -1) return null
+  const current = all[idx]
+  const nextText = patch.text !== undefined ? patch.text.trim() : current.text
+  if (!nextText || containsNsecSecret(nextText)) return null
+  const nextFor =
+    patch.scheduledFor !== undefined
+      ? Math.floor(patch.scheduledFor)
+      : current.scheduledFor
+  if (!Number.isFinite(nextFor)) return null
+  const updated: ScheduledPost = {
+    ...current,
+    text: nextText,
+    scheduledFor: nextFor,
+    attempts: 0,
+  }
+  const next = [...all.slice(0, idx), updated, ...all.slice(idx + 1)].sort(
+    (a, b) => a.scheduledFor - b.scheduledFor,
+  )
+  write(next)
+  return updated
+}
+
+/** Lists saved local drafts belonging strictly to `authorPubkey`. */
+export function listSavedDrafts(authorPubkey: string | null | undefined): SavedDraft[] {
+  const owner = normalizePubkey(authorPubkey)
+  if (!owner) return []
+  return readAllDraftsRaw().filter((d) => d.authorPubkey === owner)
+}
+
+/** Saves a new local draft or updates an existing draft by ID (nsec-guarded, pubkey-scoped). */
+export function saveLocalDraft(
+  text: string,
+  authorPubkey: string | null | undefined,
+  existingId?: string,
+): SavedDraft | null {
+  const owner = normalizePubkey(authorPubkey)
+  const clean = text.trim()
+  if (!owner || !clean || containsNsecSecret(clean)) return null
+  const nowSec = Math.floor(Date.now() / 1000)
+  const all = readAllDraftsRaw()
+  if (existingId) {
+    const idx = all.findIndex((d) => d.id === existingId && d.authorPubkey === owner)
+    if (idx !== -1) {
+      const updated: SavedDraft = {
+        ...all[idx],
+        text: clean,
+        updatedAt: nowSec,
+      }
+      const next = [...all.slice(0, idx), updated, ...all.slice(idx + 1)].sort(
+        (a, b) => b.updatedAt - a.updatedAt,
+      )
+      writeDrafts(next)
+      return updated
+    }
+  }
+  const draft: SavedDraft = {
+    id: `dr_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
+    authorPubkey: owner,
+    text: clean,
+    createdAt: nowSec,
+    updatedAt: nowSec,
+  }
+  writeDrafts([draft, ...all])
+  return draft
+}
+
+export function removeSavedDraft(
+  id: string,
+  authorPubkey: string | null | undefined,
+): SavedDraft[] {
+  const owner = normalizePubkey(authorPubkey)
+  if (!owner) return []
+  const next = readAllDraftsRaw().filter((d) => !(d.id === id && d.authorPubkey === owner))
+  writeDrafts(next)
+  return next.filter((d) => d.authorPubkey === owner)
+}
+
+/** Clears all locally queued scheduled posts and saved drafts (called on hard logout). */
 export function clearAllScheduledPosts(): void {
   const st = storage()
   if (!st) return
   try {
     st.removeItem(STORAGE_KEY)
+    st.removeItem(DRAFTS_STORAGE_KEY)
+    notifyDraftsUpdated()
   } catch {
     // ignore storage errors
   }

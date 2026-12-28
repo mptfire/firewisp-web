@@ -141,13 +141,13 @@ describe('stream/feed UI source pins', () => {
     expect(yt).toContain('data-testid="youtube-mini-button"')
   })
 
-  it('Layout: floating Post FAB (80 px) at the right edge of the feed column, raised to audio-bar level (md:bottom-[38vh])', () => {
+  it('Layout: flat square New Post CTA (T29) docked at bottom-right of the feed column', () => {
     const layout = read('src/components/Layout.tsx')
     expect(layout).toContain('data-testid="new-post-fab-wrap"')
     expect(layout).toContain('data-testid="new-post-button"')
-    expect(layout).toContain('md:bottom-[38vh]')
-    expect(layout).toContain('w-20 h-20 rounded-full bg-fw-primary')
-    expect(layout).toContain('SquarePen className="w-9 h-9"')
+    expect(layout).toContain('md:bottom-5')
+    expect(layout).toContain('bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary')
+    expect(layout).toContain('SquarePen className="w-4 h-4 shrink-0"')
     expect(layout).not.toContain('data-testid="new-post-button-mobile"')
     // inline composer docked in the feed column (same shape/position as the old docked composer)
     const feed = read('src/pages/FeedPage.tsx')

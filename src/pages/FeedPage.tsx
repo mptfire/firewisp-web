@@ -597,9 +597,9 @@ export function FeedPage() {
 
   return (
     <div>
-      {/* Sticky Feed Tabs */}
-      <div data-fw-feed-tabs="" className="sticky top-[calc(52px+env(safe-area-inset-top,0px))] md:top-0 z-20 bg-fw-surface-0/90 backdrop-blur-md border-b border-fw-outline-variant flex overflow-x-auto text-xs sm:text-sm font-medium">
-        {visibleTabs.map(([id, label, Icon]) => {
+      {/* Sticky Feed Tabs — iconless flat underline tabs (T29) */}
+      <div data-fw-feed-tabs="" className="sticky top-[calc(52px+env(safe-area-inset-top,0px))] md:top-0 z-20 bg-fw-surface-0/95 backdrop-blur-md border-b border-fw-outline-variant flex overflow-x-auto text-xs sm:text-sm font-medium">
+        {visibleTabs.map(([id, label]) => {
           const isCustomTab = isAnyCustomFeedKey(id)
           const inactiveAccent = isInterestFeedKey(id)
             ? 'text-fw-warning-text'
@@ -607,7 +607,7 @@ export function FeedPage() {
               ? 'text-cyan-400'
               : isCustomTab
                 ? 'text-fw-verified-text'
-                : ''
+                : 'text-fw-muted'
           return (
             <button
               key={id}
@@ -619,15 +619,12 @@ export function FeedPage() {
                   window.scrollTo({ top: 0, behavior: 'smooth' })
                 }
               }}
-              className={`flex-1 min-w-[74px] px-2.5 py-3.5 flex items-center justify-center gap-1.5 border-b-2 transition whitespace-nowrap cursor-pointer ${
+              className={`flex-1 min-w-[74px] px-3 py-3 flex items-center justify-center border-b-2 transition whitespace-nowrap cursor-pointer ${
                 tab === id
-                  ? 'border-fw-primary text-fw-text'
-                  : 'border-transparent text-fw-muted hover:text-fw-text'
+                  ? 'border-fw-primary text-fw-text font-semibold'
+                  : `border-transparent ${inactiveAccent} hover:text-fw-text hover:bg-fw-surface-1/60`
               }`}
             >
-              <Icon
-                className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${tab === id ? 'text-fw-accent-text' : inactiveAccent}`}
-              />
               <span className="max-w-[140px] truncate">{label}</span>
             </button>
           )
@@ -661,10 +658,10 @@ export function FeedPage() {
                       }}
                       aria-label="Include Fire Wisp Favorites in For You"
                       title={`Include Fire Wisp Favorites (${favoritesMembers.size}) in For You`}
-                      className={`inline-flex items-center gap-1 px-1.5 h-5 rounded-full transition cursor-pointer ${
+                      className={`inline-flex items-center gap-1 px-2 h-6 transition cursor-pointer ${
                         forYouIncludeFavorites
                           ? 'bg-rose-500/20 text-rose-400'
-                          : 'text-fw-muted hover:bg-fw-surface-2 hover:text-fw-text-secondary'
+                          : 'bg-fw-surface-2/40 text-fw-muted hover:bg-fw-surface-2 hover:text-fw-text-secondary'
                       }`}
                     >
                       <Heart className={`w-3 h-3 ${forYouIncludeFavorites ? 'fill-current' : ''}`} />
@@ -679,14 +676,14 @@ export function FeedPage() {
                       clearFeedTab('foryou')
                     }}
                     title="Include direct posts and reposts from your followed accounts"
-                    className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold transition cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 px-2 py-1 text-[10px] font-semibold transition cursor-pointer ${
                       forYouIncludeFollows
                         ? 'bg-sky-500/15 text-fw-sky-blue'
-                        : 'text-fw-muted hover:bg-fw-surface-2 hover:text-fw-text-secondary'
+                        : 'bg-fw-surface-2/40 text-fw-muted hover:bg-fw-surface-2 hover:text-fw-text-secondary'
                     }`}
                   >
                     <span
-                      className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                      className={`w-1.5 h-1.5 shrink-0 ${
                         forYouIncludeFollows ? 'bg-sky-400' : 'bg-fw-surface-3'
                       }`}
                     />
@@ -700,14 +697,14 @@ export function FeedPage() {
                       clearFeedTab('foryou')
                     }}
                     title="Include posts from accounts endorsed by your follows (2-hop Web of Trust)"
-                    className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold transition cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 px-2 py-1 text-[10px] font-semibold transition cursor-pointer ${
                       forYouIncludeExtended
                         ? 'bg-violet-500/15 text-fw-verified-text'
-                        : 'text-fw-muted hover:bg-fw-surface-2 hover:text-fw-text-secondary'
+                        : 'bg-fw-surface-2/40 text-fw-muted hover:bg-fw-surface-2 hover:text-fw-text-secondary'
                     }`}
                   >
                     <span
-                      className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                      className={`w-1.5 h-1.5 shrink-0 ${
                         forYouIncludeExtended ? 'bg-violet-400' : 'bg-fw-surface-3'
                       }`}
                     />
@@ -728,14 +725,14 @@ export function FeedPage() {
                       clearFeedTab('foryou')
                     }}
                     title="Include posts zapped by or sent to your 1-hop & 2-hop Web of Trust"
-                    className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold transition cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 px-2 py-1 text-[10px] font-semibold transition cursor-pointer ${
                       forYouIncludeWotZapped
                         ? 'bg-fw-zap/15 text-fw-zap-text'
-                        : 'text-fw-muted hover:bg-fw-surface-2 hover:text-fw-text-secondary'
+                        : 'bg-fw-surface-2/40 text-fw-muted hover:bg-fw-surface-2 hover:text-fw-text-secondary'
                     }`}
                   >
                     <span
-                      className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                      className={`w-1.5 h-1.5 shrink-0 ${
                         forYouIncludeWotZapped ? 'bg-fw-zap' : 'bg-fw-surface-3'
                       }`}
                     />
@@ -749,14 +746,14 @@ export function FeedPage() {
                       clearFeedTab('foryou')
                     }}
                     title="Include spam-filtered global trending highlights"
-                    className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold transition cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 px-2 py-1 text-[10px] font-semibold transition cursor-pointer ${
                       forYouIncludeTrending
                         ? 'bg-fw-primary/15 text-fw-accent-text'
-                        : 'text-fw-muted hover:bg-fw-surface-2 hover:text-fw-text-secondary'
+                        : 'bg-fw-surface-2/40 text-fw-muted hover:bg-fw-surface-2 hover:text-fw-text-secondary'
                     }`}
                   >
                     <span
-                      className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                      className={`w-1.5 h-1.5 shrink-0 ${
                         forYouIncludeTrending ? 'bg-fw-primary' : 'bg-fw-surface-3'
                       }`}
                     />
@@ -771,14 +768,14 @@ export function FeedPage() {
                         data-testid="topics-menu-button"
                         onClick={() => setTopicsMenuOpen((v) => !v)}
                         title="Choose which followed topics appear in For You"
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold transition cursor-pointer ${
+                        className={`inline-flex items-center gap-1 px-2 py-1 text-[10px] font-semibold transition cursor-pointer ${
                           forYouEnabledTopicCount > 0
                             ? 'bg-emerald-600/20 text-fw-success-text'
-                            : 'text-fw-muted hover:bg-fw-surface-2 hover:text-fw-text-secondary'
+                            : 'bg-fw-surface-2/40 text-fw-muted hover:bg-fw-surface-2 hover:text-fw-text-secondary'
                         }`}
                       >
                         <span
-                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                          className={`w-1.5 h-1.5 shrink-0 ${
                             forYouEnabledTopicCount > 0 ? 'bg-emerald-400' : 'bg-fw-surface-3'
                           }`}
                         />
@@ -798,7 +795,7 @@ export function FeedPage() {
                           <div
                             role="menu"
                             data-testid="topics-menu"
-                            className="absolute left-0 top-full mt-1 z-30 w-64 max-h-72 overflow-y-auto rounded-xl bg-fw-surface-1 border border-fw-outline-variant shadow-2xl p-2 flex flex-wrap gap-1"
+                            className="absolute left-0 top-full mt-1 z-30 w-64 max-h-72 overflow-y-auto bg-fw-surface-1 border border-fw-outline-variant shadow-2xl p-2 flex flex-wrap gap-1"
                           >
                             {forYouTopicTags.map((tag) => {
                               const enabled = forYouTopicOverrides[tag] !== false
@@ -812,14 +809,14 @@ export function FeedPage() {
                                     clearFeedTab('foryou')
                                   }}
                                   title={`Include notes tagged #${tag} in For You (NIP-51 kind-10015 / 30015 followed topic)`}
-                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold transition cursor-pointer ${
+                                  className={`inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-semibold transition cursor-pointer ${
                                     enabled
                                       ? 'bg-emerald-600/20 text-fw-success-text'
                                       : 'text-fw-muted hover:bg-fw-surface-2 hover:text-fw-text-secondary'
                                   }`}
                                 >
                                   <span
-                                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                                    className={`w-1.5 h-1.5 shrink-0 ${
                                       enabled ? 'bg-emerald-400' : 'bg-fw-surface-3'
                                     }`}
                                   />
@@ -831,7 +828,7 @@ export function FeedPage() {
                               to="/lists?tab=interests"
                               onClick={() => setTopicsMenuOpen(false)}
                               title="Open your Topics (hashtag interest sets) in Lists"
-                              className="inline-flex w-full items-center justify-center px-2 py-1 mt-1 rounded-full text-[10px] font-semibold bg-fw-surface-2/70 hover:bg-fw-surface-2 text-fw-accent-text hover:text-fw-text transition"
+                              className="inline-flex w-full items-center justify-center px-2 py-1 mt-1 text-[10px] font-semibold bg-fw-surface-2/70 hover:bg-fw-surface-2 text-fw-accent-text hover:text-fw-text transition"
                             >
                               View Topics →
                             </Link>
@@ -915,10 +912,10 @@ export function FeedPage() {
                   aria-pressed={wotFilterZapped}
                   onClick={() => setWotFilterZapped(!wotFilterZapped)}
                   title="Show only zapped posts by authors in your Web of Trust"
-                  className={`ml-1 px-2 py-0.5 rounded-full text-[10px] font-semibold inline-flex items-center gap-1 transition cursor-pointer shrink-0 ${
+                  className={`ml-1 px-2 py-1 text-[10px] font-semibold inline-flex items-center gap-1 transition cursor-pointer shrink-0 ${
                     wotFilterZapped
                       ? 'bg-emerald-500/20 text-fw-success-text'
-                      : 'text-fw-muted hover:bg-fw-surface-2 hover:text-fw-text-secondary'
+                      : 'bg-fw-surface-2/40 text-fw-muted hover:bg-fw-surface-2 hover:text-fw-text-secondary'
                   }`}
                 >
                   <ShieldCheck className="w-3 h-3" />
@@ -951,10 +948,10 @@ export function FeedPage() {
                   aria-pressed={wotFilterExplore}
                   onClick={() => setWotFilterExplore(!wotFilterExplore)}
                   title="Show only Explore posts from authors inside your Web of Trust"
-                  className={`ml-1 px-2 py-0.5 rounded-full text-[10px] font-semibold inline-flex items-center gap-1 transition cursor-pointer shrink-0 ${
+                  className={`ml-1 px-2 py-1 text-[10px] font-semibold inline-flex items-center gap-1 transition cursor-pointer shrink-0 ${
                     wotFilterExplore
                       ? 'bg-emerald-500/20 text-fw-success-text'
-                      : 'text-fw-muted hover:bg-fw-surface-2 hover:text-fw-text-secondary'
+                      : 'bg-fw-surface-2/40 text-fw-muted hover:bg-fw-surface-2 hover:text-fw-text-secondary'
                   }`}
                 >
                   <ShieldCheck className="w-3 h-3" />
@@ -1073,7 +1070,7 @@ export function FeedPage() {
               to="/wot"
               title="Open Web of Trust Social Graph & Settings"
               aria-label="Open Web of Trust"
-              className="px-2 py-0.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 text-[10px] font-semibold text-fw-success-text inline-flex items-center gap-1 transition shrink-0"
+              className="px-2 py-1 bg-emerald-500/15 hover:bg-emerald-500/25 text-[10px] font-semibold text-fw-success-text inline-flex items-center gap-1 transition shrink-0"
             >
               <ShieldCheck className="w-3 h-3" />
               <span>WoT</span>
@@ -1136,15 +1133,20 @@ export function FeedPage() {
           />
           {scheduledPosts.length > 0 && (
             <div data-testid="scheduled-posts-list" className="mt-2 space-y-1.5">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-fw-muted">
-                <Clock className="w-3 h-3" />
-                Scheduled posts ({scheduledPosts.length})
-                <span className="font-normal">— publish while Fire Wisp is open</span>
+              <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-fw-muted">
+                <span className="flex items-center gap-1.5">
+                  <Clock className="w-3 h-3" />
+                  Scheduled posts ({scheduledPosts.length})
+                  <span className="font-normal">— publish while Fire Wisp is open</span>
+                </span>
+                <Link to="/drafts" className="text-fw-accent-text hover:underline shrink-0">
+                  Manage all →
+                </Link>
               </div>
               {scheduledPosts.map((p) => (
                 <div
                   key={p.id}
-                  className="flex items-center justify-between gap-2 rounded-lg bg-fw-surface-1 border border-fw-outline-variant px-2.5 py-1.5"
+                  className="flex items-center justify-between gap-2 bg-fw-surface-1 px-2.5 py-1.5"
                 >
                   <div className="min-w-0">
                     <div className="text-[11px] text-fw-muted tabular-nums">
@@ -1157,7 +1159,7 @@ export function FeedPage() {
                     aria-label="Cancel scheduled post"
                     title="Cancel scheduled post"
                     onClick={() => setScheduledPosts(removeScheduledPost(p.id, pubkey))}
-                    className="p-1 rounded-lg text-fw-muted hover:text-fw-error-text hover:bg-fw-surface-3 cursor-pointer shrink-0"
+                    className="p-1 text-fw-muted hover:text-fw-error-text hover:bg-fw-surface-3 cursor-pointer shrink-0"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -1168,12 +1170,12 @@ export function FeedPage() {
         </div>
       )}
 
-      {/* Buffered new-notes indicator (zero scroll jumping while reading) */}
+      {/* Buffered new-notes indicator (flat square bar, zero scroll jumping while reading) */}
       {pendingCount > 0 && (
         <div className="sticky top-[calc(102px+env(safe-area-inset-top,0px))] md:top-[52px] z-20 flex justify-center py-2 pointer-events-none">
           <button
             onClick={handleShowNew}
-            className="pointer-events-auto px-4 py-1.5 rounded-full bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-xs font-semibold shadow-lg shadow-black/40 flex items-center gap-1.5 transition cursor-pointer"
+            className="pointer-events-auto px-4 py-1.5 bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-xs font-semibold shadow-lg shadow-black/40 flex items-center gap-1.5 transition cursor-pointer"
           >
             <ArrowUp className="w-3.5 h-3.5" />
             Show {pendingCount} new {pendingCount === 1 ? 'note' : 'notes'}

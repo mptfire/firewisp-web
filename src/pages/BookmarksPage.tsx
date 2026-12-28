@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { Bookmark, List } from 'lucide-react'
+import { useT } from '../lib/i18n'
 import { nostrPool } from '../lib/nostr/pool'
 import { useNostrStore } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { NoteCard } from '../components/NoteCard'
 
 export function BookmarksPage() {
+  const t = useT()
   const bookmarks = useNostrStore((s) => s.bookmarks)
   const events = useNostrStore((s) => s.events)
   const userReadRelays = useNostrStore((s) => s.userReadRelays)
@@ -64,7 +66,7 @@ export function BookmarksPage() {
       <div className="sticky top-[calc(52px+env(safe-area-inset-top,0px))] md:top-0 z-20 bg-fw-surface-0/90 backdrop-blur-md border-b border-fw-outline-variant px-4 py-3.5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Bookmark className="w-4 h-4 text-fw-accent-text" />
-          <h1 className="font-bold text-base">Bookmarks ({bookmarks.length})</h1>
+          <h1 className="font-bold text-base">{t('nav.bookmarks')} ({bookmarks.length})</h1>
         </div>
         <Link
           to="/lists?tab=bookmarks"

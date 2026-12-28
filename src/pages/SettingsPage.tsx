@@ -737,11 +737,11 @@ export function SettingsPage() {
 
       <ReplaceableListAlertBanner />
 
-      {/* Group filter pills */}
+      {/* Category underline tabs (T29 non-pill) */}
       <div
         role="tablist"
         aria-label="Settings categories"
-        className="px-4 py-2.5 flex flex-wrap items-center gap-1.5 bg-fw-surface-1/40"
+        className="px-4 flex flex-wrap items-center gap-1 border-b border-fw-outline-variant bg-fw-surface-1/40"
       >
         {SETTINGS_GROUP_PILLS.map((pill) => {
           const active = activeGroup === pill.id
@@ -758,14 +758,14 @@ export function SettingsPage() {
                   setOpenGroups((prev) => (prev[nextGroup] ? prev : { ...prev, [nextGroup]: true }))
                 }
               }}
-              className={`px-2.5 py-1 rounded-full text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer ${
+              className={`px-3 py-2 border-b-2 text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer ${
                 active
-                  ? 'bg-fw-primary-container text-fw-text'
-                  : 'text-fw-text-secondary hover:bg-fw-surface-2 hover:text-fw-text'
+                  ? 'border-fw-primary text-fw-text bg-fw-surface-2/40'
+                  : 'border-transparent text-fw-text-secondary hover:bg-fw-surface-2/30 hover:text-fw-text'
               }`}
             >
               {pill.dotClass && (
-                <span aria-hidden="true" className={`w-2 h-2 rounded-full ${pill.dotClass}`} />
+                <span aria-hidden="true" className={`w-2 h-2 ${pill.dotClass}`} />
               )}
               <span>{pill.label}</span>
             </button>

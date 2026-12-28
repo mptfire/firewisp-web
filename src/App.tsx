@@ -39,6 +39,9 @@ const SearchPage = lazy(() =>
 const BookmarksPage = lazy(() =>
   import('./pages/BookmarksPage').then((m) => ({ default: m.BookmarksPage })),
 )
+const DraftsPage = lazy(() =>
+  import('./pages/DraftsPage').then((m) => ({ default: m.DraftsPage })),
+)
 const ListsPage = lazy(() =>
   import('./pages/ListsPage').then((m) => ({ default: m.ListsPage })),
 )
@@ -420,6 +423,7 @@ function MainApp() {
               <Route path="/messages/:peerPubkey" element={<MessagesPage />} />
               <Route path="/search" element={<SearchPage />} />
               <Route path="/bookmarks" element={<BookmarksPage />} />
+              <Route path="/drafts" element={<DraftsPage />} />
               <Route path="/lists" element={<ListsPage />} />
               <Route path="/lists/:setType/:dTag" element={<SetDetailPage />} />
               <Route path="/lists/:dTag" element={<ListDetailPage />} />

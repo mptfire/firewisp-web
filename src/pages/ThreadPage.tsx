@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import type { Event } from 'nostr-tools/pure'
 import { ArrowLeft, Loader2, Radio, Search, ShieldCheck } from 'lucide-react'
+import { useT } from '../lib/i18n'
 import { PROFILE_INDEXER_RELAYS } from '../lib/constants'
 import { nostrPool } from '../lib/nostr/pool'
 import { extractReplyRefs } from '../lib/nostr/content'
@@ -22,6 +23,7 @@ import { NoteCard } from '../components/NoteCard'
 import { Composer } from '../components/Composer'
 
 export function ThreadPage() {
+  const t = useT()
   const { eventId: rawEventId } = useParams<{ eventId: string }>()
   const navigate = useNavigate()
   const location = useLocation()
@@ -497,7 +499,7 @@ export function ThreadPage() {
         <button
           onClick={() => navigate(-1)}
           className="p-1.5 rounded-lg hover:bg-fw-surface-3 text-fw-text-secondary cursor-pointer"
-          aria-label="Back"
+          aria-label={t('btn.back')}
         >
           <ArrowLeft className="w-5 h-5" />
         </button>
@@ -570,7 +572,7 @@ export function ThreadPage() {
           </div>
           <Composer
             replyTo={focusEvent}
-            placeholder="Write a reply…"
+            placeholder={t('compose.reply_placeholder')}
             compact
             onPublished={(ev) =>
               setReplies((prev) =>
@@ -628,17 +630,17 @@ export function ThreadPage() {
       )}
 
       <div className="px-4 py-2 text-xs font-semibold uppercase tracking-wider text-fw-muted border-b border-fw-outline-variant flex items-center justify-between gap-2">
-        <span>Replies ({visibleReplies.length})</span>
+        <span>{t('tab.replies')} ({visibleReplies.length})</span>
         {myPubkey && (
           <button
             type="button"
             aria-pressed={wotPrioritizeReplies}
             onClick={() => setWotPrioritizeReplies(!wotPrioritizeReplies)}
             title="Show Web of Trust replies before unknown accounts"
-            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold normal-case tracking-normal border inline-flex items-center gap-1 transition cursor-pointer ${
+            className={`px-2 py-0.5 text-[10px] font-semibold normal-case tracking-normal inline-flex items-center gap-1 transition cursor-pointer ${
               wotPrioritizeReplies
-                ? 'bg-emerald-500/20 border-emerald-500/45 text-fw-success-text'
-                : 'bg-fw-surface-0 border-fw-outline-variant text-fw-muted hover:text-fw-text-secondary'
+                ? 'bg-emerald-500/20 text-fw-success-text'
+                : 'bg-fw-surface-2/40 text-fw-muted hover:text-fw-text-secondary'
             }`}
           >
             <ShieldCheck className="w-3 h-3" />
