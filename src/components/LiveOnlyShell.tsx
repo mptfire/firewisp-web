@@ -155,10 +155,12 @@ export function LiveOnlyShell({ children }: { children: ReactNode }) {
                 <Link
                   key={id}
                   to={to}
-                  className={`px-3 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-2 whitespace-nowrap transition shrink-0 ${
+                  data-testid={`live-nav-${id}`}
+                  aria-current={active ? 'page' : undefined}
+                  className={`px-3 py-2 text-xs inline-flex items-center gap-2 whitespace-nowrap transition shrink-0 border-b-2 md:border-b-0 md:border-l-2 ${
                     active
-                      ? 'bg-fw-primary/15 text-fw-accent-text'
-                      : 'text-fw-text-secondary hover:text-fw-text hover:bg-fw-surface-1'
+                      ? 'border-fw-primary text-fw-accent-text font-semibold'
+                      : 'border-transparent text-fw-text-secondary font-medium hover:text-fw-text'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5 shrink-0" />

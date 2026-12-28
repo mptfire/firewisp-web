@@ -114,6 +114,63 @@ function ShareTargetRoute() {
   return <Navigate to="/" replace />
 }
 
+function SwcPairingBridge() {
+  // Scrapper Wallet "Pair with FireWisp": the extension pushes a fresh SWC pairing URI from
+  // its content script via same-origin postMessage. Never persist silently: validate the
+  // NIP-47 URI strictly, then ask the user to confirm the client fingerprint before saving
+  // it with Remember = true.
+  const [pendingSwcPairing, setPendingSwcPairing] = useState<{
+    uri: string
+    clientPubkey: string
+    walletPubkey: string
+    relays: string[]
+  } | null>(null)
+  const swcUri = useSettingsStore((s) => s.swcUri)
+  const existingSwcClientPubkey = useMemo(() => {
+    if (!swcUri) return null
+    try {
+      return pubkeyHex(hexToBytes(parseSWCUri(swcUri).secretHex))
+    } catch {
+      return null
+    }
+  }, [swcUri])
+
+  useEffect(() => {
+    const onScrapperPairing = (ev: MessageEvent) => {
+      if (ev.source !== window || ev.origin !== window.location.origin) return
+      const data = ev.data as { type?: unknown; uri?: unknown } | null
+      if (!data || data.type !== 'fw:set-swc-uri') return
+      const pairing = parseSwcPairingPush(data.uri)
+      if (!pairing) return
+      setPendingSwcPairing(pairing)
+    }
+    window.addEventListener('message', onScrapperPairing)
+    return () => window.removeEventListener('message', onScrapperPairing)
+  }, [])
+
+  const confirmSwcPairing = () => {
+    if (!pendingSwcPairing) return
+    invalidateNwcInspectionCache(pendingSwcPairing.uri)
+    useSettingsStore.getState().setSwcUri(pendingSwcPairing.uri, true)
+    useNostrStore
+      .getState()
+      .setToast(`Scruple Wallet Connect paired (Client ${pendingSwcPairing.clientPubkey.slice(0, 8)}…)`)
+    setPendingSwcPairing(null)
+  }
+
+  if (!pendingSwcPairing) return null
+  return (
+    <SwcPairingConfirmModal
+      clientPubkey={pendingSwcPairing.clientPubkey}
+      walletPubkey={pendingSwcPairing.walletPubkey}
+      relays={pendingSwcPairing.relays}
+      existingClientPubkey={existingSwcClientPubkey}
+      onCancel={() => setPendingSwcPairing(null)}
+      onConfirm={confirmSwcPairing}
+    />
+  )
+}
+
 function LiveOnlyApp() {
   const pubkey = useAuthStore((s) => s.pubkey)
   const restoreSession = useAuthStore((s) => s.restoreSession)
@@ -160,24 +217,27 @@ function LiveOnlyApp() {
   return (
     <ErrorBoundary>
       <BrowserRouter>
-        <LiveOnlyShell>
-          <Suspense
-            fallback={
-              <div className="flex items-center justify-center py-16 text-sm text-fw-muted">
-                Loading Live Streams…
-              </div>
-            }
-          >
-            <Routes>
-              <Route path="/" element={<LiveDirectoryPage />} />
-              <Route path="/live" element={<LiveDirectoryPage />} />
-              <Route path="/live/:naddr" element={<LiveStreamPage />} />
-              <Route path="/p/:pubkey" element={<ProfilePage />} />
-              <Route path="/e/:eventId" element={<ThreadPage />} />
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
-          </Suspense>
-        </LiveOnlyShell>
+        <>
+          <LiveOnlyShell>
+            <Suspense
+              fallback={
+                <div className="flex items-center justify-center py-16 text-sm text-fw-muted">
+                  Loading Live Streams…
+                </div>
+              }
+            >
+              <Routes>
+                <Route path="/" element={<LiveDirectoryPage />} />
+                <Route path="/live" element={<LiveDirectoryPage />} />
+                <Route path="/live/:naddr" element={<LiveStreamPage />} />
+                <Route path="/p/:pubkey" element={<ProfilePage />} />
+                <Route path="/e/:eventId" element={<ThreadPage />} />
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
+            </Suspense>
+          </LiveOnlyShell>
+          <SwcPairingBridge />
+        </>
       </BrowserRouter>
     </ErrorBoundary>
   )
@@ -188,47 +248,6 @@ export function App() {
 }
 
 function MainApp() {
-  // Scrapper Wallet "Pair with FireWisp": the extension pushes a fresh SWC pairing URI from
-  // its content script via same-origin postMessage. Never persist silently: validate the
-  // NIP-47 URI strictly, then ask the user to confirm the client fingerprint before saving
-  // it with Remember = true.
-  const [pendingSwcPairing, setPendingSwcPairing] = useState<{
-    uri: string
-    clientPubkey: string
-    walletPubkey: string
-    relays: string[]
-  } | null>(null)
-  const swcUri = useSettingsStore((s) => s.swcUri)
-  const existingSwcClientPubkey = useMemo(() => {
-    if (!swcUri) return null
-    try {
-      return pubkeyHex(hexToBytes(parseSWCUri(swcUri).secretHex))
-    } catch {
-      return null
-    }
-  }, [swcUri])
-  useEffect(() => {
-    const onScrapperPairing = (ev: MessageEvent) => {
-      if (ev.source !== window || ev.origin !== window.location.origin) return
-      const data = ev.data as { type?: unknown; uri?: unknown } | null
-      if (!data || data.type !== 'fw:set-swc-uri') return
-      const pairing = parseSwcPairingPush(data.uri)
-      if (!pairing) return
-      setPendingSwcPairing(pairing)
-    }
-    window.addEventListener('message', onScrapperPairing)
-    return () => window.removeEventListener('message', onScrapperPairing)
-  }, [])
-
-  const confirmSwcPairing = () => {
-    if (!pendingSwcPairing) return
-    invalidateNwcInspectionCache(pendingSwcPairing.uri)
-    useSettingsStore.getState().setSwcUri(pendingSwcPairing.uri, true)
-    useNostrStore
-      .getState()
-      .setToast(`Scruple Wallet Connect paired (Client ${pendingSwcPairing.clientPubkey.slice(0, 8)}…)`)
-    setPendingSwcPairing(null)
-  }
   const restoreSession = useAuthStore((s) => s.restoreSession)
   const sessionRestored = useAuthStore((s) => s.sessionRestored)
   const pubkey = useAuthStore((s) => s.pubkey)
@@ -436,16 +455,7 @@ function MainApp() {
             </Routes>
           </Suspense>
         </Layout>
-        {pendingSwcPairing && (
-          <SwcPairingConfirmModal
-            clientPubkey={pendingSwcPairing.clientPubkey}
-            walletPubkey={pendingSwcPairing.walletPubkey}
-            relays={pendingSwcPairing.relays}
-            existingClientPubkey={existingSwcClientPubkey}
-            onCancel={() => setPendingSwcPairing(null)}
-            onConfirm={confirmSwcPairing}
-          />
-        )}
+        <SwcPairingBridge />
         </>
       </BrowserRouter>
     </ErrorBoundary>
