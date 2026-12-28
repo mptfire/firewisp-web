@@ -360,6 +360,7 @@ describe('Fire Wisp non-bloat protocol features', () => {
       })
 
       const publishedEvents: Event[] = []
+      vi.spyOn(nostrPool, 'query').mockResolvedValue([])
       vi.spyOn(nostrPool, 'publish').mockImplementation(async (_relays, ev) => {
         publishedEvents.push(ev)
         return [{ relay: 'wss://relay.firewisp.de', ok: true }]

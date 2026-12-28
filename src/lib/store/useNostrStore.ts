@@ -5858,20 +5858,43 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       return
     }
     const clean = targetPubkey.toLowerCase()
+    const wasFollowingAtTap = get().follows.some((p) => p.toLowerCase() === clean)
+    const wantFollow = !wasFollowingAtTap
     try {
-      // SAFETY: Fetch latest kind-3 before modifying if not yet loaded so we NEVER wipe a follow list!
+      // SAFETY: Always fetch latest kind-3 across read+write relays before modifying
+      // so follows made on mobile or another tab are never clobbered.
       let baseEvent = get().rawFollowsEvent
-      if (!baseEvent) {
-        const readRelays = [
-          ...new Set([...useSettingsStore.getState().getReadRelays(), ...get().userReadRelays]),
-        ].slice(0, 10)
+      const syncRelays = [
+        ...new Set([
+          ...useSettingsStore.getState().getReadRelays(),
+          ...useSettingsStore.getState().getWriteRelays(),
+          ...get().userReadRelays,
+          ...get().userWriteRelays,
+        ]),
+      ].slice(0, 10)
+      if (syncRelays.length > 0) {
         const latest = await nostrPool.query(
-          readRelays,
+          syncRelays,
           { kinds: [3], authors: [signer.pubkey], limit: 3 },
-          4000,
+          baseEvent ? 2500 : 4000,
         )
-        if (latest.length > 0) {
-          baseEvent = [...latest].sort((a, b) => b.created_at - a.created_at)[0]
+        const remoteBest = [...latest]
+          .filter((ev) => ev.kind === 3 && ev.pubkey.toLowerCase() === signer.pubkey.toLowerCase())
+          .sort((a, b) => {
+            if (b.created_at !== a.created_at) return b.created_at - a.created_at
+            return (
+              b.tags.filter((t) => t[0] === 'p' && t[1]).length -
+              a.tags.filter((t) => t[0] === 'p' && t[1]).length
+            )
+          })[0]
+        if (
+          remoteBest &&
+          (!baseEvent ||
+            remoteBest.created_at > baseEvent.created_at ||
+            (remoteBest.created_at === baseEvent.created_at &&
+              remoteBest.tags.length > baseEvent.tags.length))
+        ) {
+          baseEvent = remoteBest
           const syncedFollows = [
             ...new Set(
               baseEvent.tags
@@ -5884,10 +5907,14 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       }
 
       const existingTags = baseEvent ? baseEvent.tags.map((t) => [...t]) : get().follows.map((p) => ['p', p])
-      const wasFollowing = existingTags.some(
+      const alreadyFollowing = existingTags.some(
         (t) => t[0] === 'p' && t[1]?.toLowerCase() === clean,
       )
-      const nextTags = wasFollowing
+      if (alreadyFollowing === wantFollow) {
+        set({ toastMessage: wantFollow ? 'Already followed' : 'Already unfollowed' })
+        return
+      }
+      const nextTags = !wantFollow
         ? existingTags.filter((t) => !(t[0] === 'p' && t[1]?.toLowerCase() === clean))
         : [...existingTags, ['p', clean]]
       const nextFollows = [
@@ -5912,12 +5939,13 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         content: baseEvent?.content || '',
       })
       recordReplaceableBaseline(signer.pubkey, 3, nextFollows.length)
+      recordLocalListPublish(signer.pubkey.toLowerCase(), 3, ev.created_at, nextFollows)
       set({ follows: nextFollows, rawFollowsEvent: ev, followsLoaded: true })
       const writeRelays = [
         ...new Set([...useSettingsStore.getState().getWriteRelays(), ...get().userWriteRelays]),
       ]
       await nostrPool.publish(writeRelays, ev)
-      set({ toastMessage: wasFollowing ? 'Unfollowed' : 'Followed' })
+      set({ toastMessage: wantFollow ? 'Followed' : 'Unfollowed' })
     } catch (err) {
       set({
         toastMessage: err instanceof Error ? err.message : 'Failed to update follow list',
@@ -5943,17 +5971,37 @@ export const useNostrStore = create<NostrState>((set, get) => ({
 
     try {
       let baseEvent = get().rawFollowsEvent
-      if (!baseEvent) {
-        const readRelays = [
-          ...new Set([...useSettingsStore.getState().getReadRelays(), ...get().userReadRelays]),
-        ].slice(0, 10)
+      const syncRelays = [
+        ...new Set([
+          ...useSettingsStore.getState().getReadRelays(),
+          ...useSettingsStore.getState().getWriteRelays(),
+          ...get().userReadRelays,
+          ...get().userWriteRelays,
+        ]),
+      ].slice(0, 10)
+      if (syncRelays.length > 0) {
         const latest = await nostrPool.query(
-          readRelays,
+          syncRelays,
           { kinds: [3], authors: [signer.pubkey], limit: 3 },
-          4000,
+          baseEvent ? 2500 : 4000,
         )
-        if (latest.length > 0) {
-          baseEvent = [...latest].sort((a, b) => b.created_at - a.created_at)[0]
+        const remoteBest = [...latest]
+          .filter((ev) => ev.kind === 3 && ev.pubkey.toLowerCase() === signer.pubkey.toLowerCase())
+          .sort((a, b) => {
+            if (b.created_at !== a.created_at) return b.created_at - a.created_at
+            return (
+              b.tags.filter((t) => t[0] === 'p' && t[1]).length -
+              a.tags.filter((t) => t[0] === 'p' && t[1]).length
+            )
+          })[0]
+        if (
+          remoteBest &&
+          (!baseEvent ||
+            remoteBest.created_at > baseEvent.created_at ||
+            (remoteBest.created_at === baseEvent.created_at &&
+              remoteBest.tags.length > baseEvent.tags.length))
+        ) {
+          baseEvent = remoteBest
           const syncedFollows = [
             ...new Set(
               baseEvent.tags
@@ -6002,6 +6050,7 @@ export const useNostrStore = create<NostrState>((set, get) => ({
         content: baseEvent?.content || '',
       })
       recordReplaceableBaseline(signer.pubkey, 3, nextFollows.length)
+      recordLocalListPublish(signer.pubkey.toLowerCase(), 3, ev.created_at, nextFollows)
       set({ follows: nextFollows, rawFollowsEvent: ev, followsLoaded: true })
       const writeRelays = [
         ...new Set([...useSettingsStore.getState().getWriteRelays(), ...get().userWriteRelays]),
