@@ -1,6 +1,26 @@
 {
   "games": [
     {
+      "id": "wormstr",
+      "title": "Wormstr",
+      "category": "artillery",
+      "categoryLabel": "Artillery",
+      "status": "live",
+      "featured": true,
+      "community": true,
+      "url": "https://wormstr.vercel.app/",
+      "zapstoreUrl": "https://zapstore.dev/apps/app.wormstr",
+      "repoUrl": "https://github.com/negr087/worms",
+      "license": "MIT",
+      "author": {
+        "name": "negr0",
+        "nip05": "negr0@hodl.ar",
+        "npub": "npub1yrffsyxk5hujkpz6mcpwhwkujqmdwswvdp4sqs2ug26zxmly45hsfpn8p0",
+        "pubkey": "20d29810d6a5f92b045ade02ebbadc9036d741cc686b00415c42b4236fe4ad2f"
+      },
+      "image": "media/wormstr-cover.png"
+    },
+    {
       "id": "nostrblastmas",
       "title": "NOSTRBLASTMAS",
       "category": "shooter",
@@ -156,6 +176,10 @@
     }
   ],
   "categories": [
+    {
+      "id": "artillery",
+      "label": "Artillery"
+    },
     {
       "id": "puzzle",
       "label": "Puzzle"
