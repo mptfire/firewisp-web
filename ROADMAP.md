@@ -228,6 +228,7 @@ Public roadmap for the **Fire Wisp** Nostr ecosystem (Web/PWA, Android APK, PoW 
 - [ ] 📋 **Later Backlog (`v1.3.16+`)**:
   - **T15a — Cold-Start Optimization (~200 ms win)**: move synchronous `RelayHealthTracker`, `RelayHintStore`, and `RelayScoreBoard` cache loads off the main thread onto `Dispatchers.IO` (eliminates the ~250 ms / `Skipped 39 frames!` pre-first-frame hitch observed during `v1.3.15` cold-start profiling).
   - **T15b — Inline "Run Here" Napplet Mode + Full-Screen Toggle**: add optional single-active inline `~360dp × 420dp` card play (with `NappletPromptPolicy.INLINE_SUPPRESSED` & touch-scroll guard) alongside the existing true full-screen `Dialog` player in `ArcadeScreen`.
+  - **Wormstr Offline NAPP (`kind: 35130`, MIT `negr087/worms`)**: ~1.78 MiB lean offline edition (25 files, built-in Web Audio synth, pass-and-play + AI + 8 Solo Campaigns + Map Editor, zero relays/clearnet) verified locally via 5-viewport Android WebView CDP matrix; optional `+8.5 MiB` `sounds/music/*.mp3` pack via `media-src 'self'` parked as a possible later enhancement.
   - Top-bar menu & selector visual polish (enhance dropdown feel/transitions and header typography further beyond `M1`).
   - NymChat-inspired ephemeral / mesh chat review (evaluate geohash / Bluetooth off-grid chat concepts for future mobile releases).
   - Animated vector/Lottie splash screen (`SplashScreen.kt`), `.jsonl` archive backup/restore, and optional Zapped Posts feed.
