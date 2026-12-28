@@ -64,6 +64,7 @@ import { AddToListButton } from '../components/AddToListButton'
 import { Avatar } from '../components/Avatar'
 import { ReactionEmote } from '../components/ReactionEmote'
 import { ReplaceableListAlertBanner } from '../components/ReplaceableListAlertBanner'
+import { AiLikelihoodBadge } from '../components/AiLikelihoodBadge'
 
 export function NotificationsPage() {
   const t = useT()
@@ -956,6 +957,7 @@ export function NotificationsPage() {
                       >
                         <EmoteText text={name} emojiMap={buildEmojiMapFromRecord(p?.emojis)} />
                       </Link>{' '}
+                      <AiLikelihoodBadge pubkey={actorPubkey} event={ev} />{' '}
                       <Link
                         to={linkTarget}
                         onClick={openNotification}

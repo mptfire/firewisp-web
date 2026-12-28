@@ -127,8 +127,10 @@ import {
 } from '../components/chat/ChatMessageActions'
 import { ChatMessageContent } from '../components/chat/ChatMessageContent'
 import { EncryptedChatFileCard } from '../components/chat/EncryptedChatFileCard'
+import { EmoteAutocomplete } from '../components/emotes/EmoteAutocomplete'
 import { EmotePicker } from '../components/emotes/EmotePicker'
 import { EmoteText } from '../components/emotes/EmoteText'
+import { useEmoteInput } from '../hooks/useEmoteInput'
 import { MediaLightbox } from '../components/MediaLightbox'
 import { ChatContextMenu, type ContextMenuState } from '../components/chat/ChatContextMenu'
 import { ChatSettingsModal } from '../components/chat/ChatSettingsModal'
@@ -443,6 +445,7 @@ function ChatComposer({
   const [dragOver, setDragOver] = useState(false)
   const canSend = !sending && !uploading && (Boolean(value.trim()) || pendingAttachments.length > 0)
   const allowAnyFiles = isDm && e2eFilesEnabled
+  const asciiEmoticonsEnabled = useSettingsStore((s) => s.asciiEmoticonsEnabled)
   const mentions = useMentionInput<HTMLTextAreaElement>({
     value,
     onChange,
@@ -450,6 +453,12 @@ function ChatComposer({
     chatterPubkeys: mentionChatterPubkeys,
     followPubkeys,
     excludePubkey,
+  })
+  const emotes = useEmoteInput({
+    value,
+    onChange,
+    inputRef: textareaRef,
+    asciiConvertEnabled: asciiEmoticonsEnabled,
   })
 
   useEffect(() => {
@@ -594,17 +603,33 @@ function ChatComposer({
           onHoverIndex={mentions.setActiveIndex}
           position="top"
         />
+        <EmoteAutocomplete
+          isOpen={emotes.autocompleteOpen}
+          query={emotes.autocompleteQuery}
+          results={emotes.autocompleteResults}
+          activeIndex={emotes.autocompleteActiveIndex}
+          onSelect={emotes.selectAutocompleteEmote}
+          onHoverIndex={emotes.setAutocompleteActiveIndex}
+          position="top"
+        />
 
         <textarea
           ref={textareaRef}
           rows={expanded ? 6 : 3}
           value={value}
           onChange={(e) => {
+            emotes.inputProps.onChange(e)
             const nextVal = e.target.value
-            onChange(nextVal)
             mentions.syncFromText(nextVal, e.target.selectionStart ?? nextVal.length)
           }}
-          onClick={(e) => mentions.syncFromElement(e.currentTarget, value)}
+          onSelect={(e) => {
+            emotes.inputProps.onSelect(e)
+            mentions.syncFromElement(e.currentTarget, value)
+          }}
+          onClick={(e) => {
+            emotes.inputProps.onClick(e)
+            mentions.syncFromElement(e.currentTarget, value)
+          }}
           onKeyUp={(e) => {
             if (
               e.key !== 'ArrowDown' &&
@@ -618,6 +643,10 @@ function ChatComposer({
           }}
           onKeyDown={(e) => {
             if (mentions.handleKeyDown(e)) return
+            if (emotes.autocompleteOpen) {
+              emotes.inputProps.onKeyDown(e)
+              if (e.defaultPrevented) return
+            }
             if (e.key === 'Escape' && replyTarget) {
               e.preventDefault()
               onCancelReply()

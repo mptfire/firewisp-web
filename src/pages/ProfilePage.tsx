@@ -82,6 +82,7 @@ import { useScrupleStore } from '../lib/store/useScrupleStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { useStatusStore } from '../lib/store/useStatusStore'
 import { AddToListButton } from '../components/AddToListButton'
+import { AiLikelihoodBadge } from '../components/AiLikelihoodBadge'
 import { Avatar } from '../components/Avatar'
 import { GatedMedia } from '../components/GatedMedia'
 import { MediaLightbox } from '../components/MediaLightbox'
@@ -1874,6 +1875,7 @@ export function ProfilePage() {
           <h2 className="text-xl font-bold">
             <EmoteText text={displayName} emojiMap={profileEmojiMap} />
           </h2>
+          <AiLikelihoodBadge pubkey={hexPubkey} />
           {showDistinctHandle && (
             <span className="text-sm text-fw-muted">@{profile?.name}</span>
           )}

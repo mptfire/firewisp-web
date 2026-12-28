@@ -14,6 +14,7 @@ export interface NostrProfile {
   nip05?: string
   lud16?: string
   website?: string
+  bot?: boolean
   emojis?: Record<string, string>
   updatedAt: number
 }
@@ -40,6 +41,7 @@ export function parseProfileEvent(event: Event): NostrProfile | null {
   try {
     const raw = JSON.parse(event.content) as Record<string, unknown>
     const emojis = extractProfileNip30Emojis(event.tags)
+    const isBot = raw.bot === true || raw.bot === 'true'
     return {
       pubkey: event.pubkey,
       name: clipStr(raw.name, 120),
@@ -50,6 +52,7 @@ export function parseProfileEvent(event: Event): NostrProfile | null {
       nip05: clipStr(raw.nip05, 200),
       lud16: clipStr(raw.lud16, 200),
       website: clipStr(raw.website, 500),
+      ...(isBot ? { bot: true } : {}),
       ...(emojis ? { emojis } : {}),
       updatedAt: event.created_at,
     }

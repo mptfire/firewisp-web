@@ -86,6 +86,7 @@ import { LiveHoverPreview, type HoverPreviewStatus } from './LiveHoverPreview'
 import { MediaLightbox } from './MediaLightbox'
 import { NostrMusicCard } from './NostrMusicCard'
 import { AddToListButton } from './AddToListButton'
+import { AiLikelihoodBadge } from './AiLikelihoodBadge'
 import { ReactionEmote } from './ReactionEmote'
 import { SongLinkCard } from './SongLinkCard'
 import { WotBadge } from './WotBadge'
@@ -1230,6 +1231,7 @@ export const NoteCard = memo(function NoteCard({
                 </span>
               )}
               {showWotBadge && <WotBadge pubkey={event.pubkey} compact />}
+              <AiLikelihoodBadge pubkey={event.pubkey} event={event} />
             </div>
 
             <div className="flex items-center gap-1 shrink-0">

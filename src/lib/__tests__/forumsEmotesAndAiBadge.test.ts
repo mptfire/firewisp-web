@@ -1,0 +1,94 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { evaluateAiLikelihood } from '../nostr/aiBotScore'
+import { parseProfileEvent } from '../store/nostrStoreHelpers'
+
+const ROOT = path.resolve(__dirname, '../../..')
+const read = (rel: string) => fs.readFileSync(path.join(ROOT, rel), 'utf8')
+
+const PK = 'c'.repeat(64)
+
+describe('Forums reactions & inline emotes + DM inline emotes + Local AI/Bot likelihood badge', () => {
+  it('ForumsPanel wires kind:7 reaction fetching, optimistic liked state, error surfacing, and inline emotes', () => {
+    const src = read('src/components/chat/ForumsPanel.tsx')
+    expect(src).toContain('useEmoteInput')
+    expect(src).toContain('EmoteAutocomplete')
+    expect(src).toContain('EmotePicker')
+    expect(src).toContain('EmoteText')
+    expect(src).toContain('appendNip30EmojiTags')
+    expect(src).toContain('reactionsByTarget')
+    expect(src).toContain('{ kinds: [7], \'#e\': [topic.id], limit: 200 }')
+    expect(src).toContain("throw new Error(reason || 'Forum relay rejected reaction.')")
+  })
+
+  it('MessagesPage ChatComposer wires useEmoteInput + EmoteAutocomplete for inline DM emotes', () => {
+    const src = read('src/pages/MessagesPage.tsx')
+    expect(src).toContain("import { EmoteAutocomplete } from '../components/emotes/EmoteAutocomplete'")
+    expect(src).toContain("import { useEmoteInput } from '../hooks/useEmoteInput'")
+    expect(src).toContain('emotes.autocompleteOpen')
+    expect(src).toContain('emotes.selectAutocompleteEmote')
+  })
+
+  it('parses NIP-24 bot:true flag in parseProfileEvent', () => {
+    const parsed = parseProfileEvent({
+      id: '1'.repeat(64),
+      kind: 0,
+      pubkey: PK,
+      created_at: 1_760_000_000,
+      tags: [],
+      sig: '2'.repeat(128),
+      content: JSON.stringify({ name: 'NewsBot', bot: true }),
+    })
+    expect(parsed?.bot).toBe(true)
+  })
+
+  it('flags NIP-24 bot:true and NIP-32 agent labels as declared_bot (98%)', () => {
+    const r1 = evaluateAiLikelihood({
+      pubkey: PK,
+      profile: { name: 'RelayBot', bot: true },
+    })
+    expect(r1.tier).toBe('declared_bot')
+    expect(r1.score).toBe(98)
+
+    const r2 = evaluateAiLikelihood({
+      pubkey: PK,
+      event: {
+        content: 'Autonomous summary',
+        tags: [['L', 'agent']],
+        created_at: 1_760_000_000,
+      },
+    })
+    expect(r2.tier).toBe('declared_bot')
+    expect(r2.score).toBe(98)
+  })
+
+  it('scores AI-like heuristic signals and dampens followed human accounts', () => {
+    const aiText =
+      "In today's fast-paced world, let's delve into why this is a game-changer — it's not just code, it's a tapestry of sovereignty — and a testament to open protocols — crucial to note."
+    const high = evaluateAiLikelihood({
+      pubkey: PK,
+      profile: { name: 'Alpha', about: 'Autonomous agent powered by LLM' },
+      event: { content: aiText, tags: [], created_at: 1_760_000_000 },
+      replyLatencySec: 4,
+    })
+    expect(high.tier).toBe('high')
+    expect(high.score).toBeGreaterThanOrEqual(70)
+
+    const friendNormal = evaluateAiLikelihood({
+      pubkey: PK,
+      profile: { name: 'Steve', about: 'Building sovereign Nostr tools' },
+      event: { content: 'Coffee is brewing — ready to ship!', tags: [], created_at: 1_760_000_000 },
+      isFollowing: true,
+    })
+    expect(friendNormal.tier).toBe('none')
+
+    const own = evaluateAiLikelihood({
+      pubkey: PK,
+      profile: { name: 'Bot', bot: true },
+      isMe: true,
+    })
+    expect(own.tier).toBe('none')
+    expect(own.score).toBe(0)
+  })
+})

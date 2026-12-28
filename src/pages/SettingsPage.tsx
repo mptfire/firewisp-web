@@ -3117,6 +3117,23 @@ export function SettingsPage() {
           )}
         </div>
 
+        <label className="flex items-center justify-between text-xs p-3 bg-fw-surface-1 cursor-pointer">
+          <div>
+            <div className="font-medium text-fw-text">Show AI / Bot likelihood badge</div>
+            <div className="text-fw-muted">
+              Displays a local heuristic BOT / AI % badge next to author names on posts and notifications (NIP-24 bot flag, cadence, and phrasing signals — zero external API calls).
+            </div>
+          </div>
+          <input
+            id="fw-setting-ai-likelihood-badge"
+            name="setting-ai-likelihood-badge"
+            type="checkbox"
+            checked={settings.showAiLikelihoodBadge}
+            onChange={(e) => settings.setShowAiLikelihoodBadge(e.target.checked)}
+            className="accent-fw-primary"
+          />
+        </label>
+
         <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
           <div>
             <div className="font-medium text-fw-text">Hide stray replies in Explore</div>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
   Check,
@@ -12,10 +12,14 @@ import {
   RefreshCw,
   Send,
   ShieldCheck,
+  Smile,
   Trash2,
   X,
 } from 'lucide-react'
 import type { Event } from 'nostr-tools/pure'
+import { useEmoteInput } from '../../hooks/useEmoteInput'
+import { extractNip30EmojiMap, mergeEmojiMaps } from '../../lib/emotes/nip30'
+import { appendNip30EmojiTags, buildEmojiMapFromText } from '../../lib/nostr/customEmotes'
 import { formatRelativeTime } from '../../lib/format'
 import { nostrPool } from '../../lib/nostr/pool'
 import { createScopedRelayAuthHandler } from '../../lib/nostr/nip42'
@@ -23,7 +27,11 @@ import { containsNsecSecret, NSEC_BLOCK_MESSAGE } from '../../lib/nostr/nsecGuar
 import { sanitizePublicHttpsUrl, sanitizeRelayUrl } from '../../lib/sanitize'
 import { useAuthStore } from '../../lib/store/useAuthStore'
 import { useNostrStore } from '../../lib/store/useNostrStore'
+import { useSettingsStore } from '../../lib/store/useSettingsStore'
 import { Avatar } from '../Avatar'
+import { EmoteAutocomplete } from '../emotes/EmoteAutocomplete'
+import { EmotePicker } from '../emotes/EmotePicker'
+import { EmoteText } from '../emotes/EmoteText'
 
 export interface ForumRelayBookmark {
   url: string
@@ -112,6 +120,9 @@ export function ForumsPanel() {
 
   const [topics, setTopics] = useState<Event[]>([])
   const [repliesByTopic, setRepliesByTopic] = useState<Record<string, Event[]>>({})
+  const [reactionsByTarget, setReactionsByTarget] = useState<
+    Record<string, { count: number; mine: boolean; busy?: boolean }>
+  >({})
   const [selectedBoard, setSelectedBoard] = useState<string>('all')
   const [selectedTopic, setSelectedTopic] = useState<Event | null>(null)
   const [loading, setLoading] = useState(false)
@@ -134,6 +145,26 @@ export function ForumsPanel() {
   const [replyText, setReplyText] = useState('')
   const [busyAction, setBusyAction] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  const asciiEmoticonsEnabled = useSettingsStore((s) => s.asciiEmoticonsEnabled)
+  const topicBodyRef = useRef<HTMLTextAreaElement | null>(null)
+  const topicEmoteBtnRef = useRef<HTMLButtonElement | null>(null)
+  const replyInputRef = useRef<HTMLInputElement | null>(null)
+  const replyEmoteBtnRef = useRef<HTMLButtonElement | null>(null)
+
+  const topicEmotes = useEmoteInput({
+    value: newBody,
+    onChange: setNewBody,
+    inputRef: topicBodyRef,
+    asciiConvertEnabled: asciiEmoticonsEnabled,
+  })
+  const replyEmotes = useEmoteInput({
+    value: replyText,
+    onChange: setReplyText,
+    inputRef: replyInputRef,
+    asciiConvertEnabled: asciiEmoticonsEnabled,
+    submitOnEnter: true,
+  })
 
   const activeForum = useMemo(
     () => forums.find((f) => f.url === activeUrl) ?? forums[0],
@@ -284,6 +315,8 @@ export function ForumsPanel() {
 
       const collected: Event[] = []
       const seen = new Set<string>()
+      const reactionEvents: Event[] = []
+      const seenReactions = new Set<string>()
       await new Promise<void>((resolve) => {
         let done = false
         const finish = () => {
@@ -296,10 +329,19 @@ export function ForumsPanel() {
         const timer = setTimeout(finish, 5000)
         const sub = nostrPool.subscribeVerified(
           [relayUrl],
-          [{ kinds: [1111], '#E': [topic.id], limit: 150 }, { kinds: [1111], '#e': [topic.id], limit: 150 }],
+          [
+            { kinds: [1111], '#E': [topic.id], limit: 150 },
+            { kinds: [1111], '#e': [topic.id], limit: 150 },
+            { kinds: [7], '#e': [topic.id], limit: 200 },
+          ],
           {
             onevent: (ev) => {
-              if (!seen.has(ev.id)) {
+              if (ev.kind === 7) {
+                if (!seenReactions.has(ev.id)) {
+                  seenReactions.add(ev.id)
+                  reactionEvents.push(ev as Event)
+                }
+              } else if (!seen.has(ev.id)) {
                 seen.add(ev.id)
                 collected.push(ev as Event)
               }
@@ -311,6 +353,56 @@ export function ForumsPanel() {
       })
       collected.sort((a, b) => a.created_at - b.created_at)
       setRepliesByTopic((prev) => ({ ...prev, [topic.id]: collected }))
+
+      // Fetch kind:7 reactions on replies too so heart counters populate across the thread
+      if (collected.length > 0) {
+        const replyIds = collected.map((r) => r.id).slice(0, 120)
+        await new Promise<void>((resolve) => {
+          let done = false
+          const finish = () => {
+            if (done) return
+            done = true
+            clearTimeout(timer)
+            sub.close()
+            resolve()
+          }
+          const timer = setTimeout(finish, 3000)
+          const sub = nostrPool.subscribeVerified(
+            [relayUrl],
+            [{ kinds: [7], '#e': replyIds, limit: 250 }],
+            {
+              onevent: (ev) => {
+                if (!seenReactions.has(ev.id)) {
+                  seenReactions.add(ev.id)
+                  reactionEvents.push(ev as Event)
+                }
+              },
+              oneose: finish,
+              ...(onauth ? { onauth } : {}),
+            },
+          )
+        })
+      }
+
+      const myPkLower = useAuthStore.getState().pubkey?.toLowerCase() ?? ''
+      const tally: Record<string, { actors: Set<string>; mine: boolean }> = {}
+      for (const r of reactionEvents) {
+        const targetId = [...r.tags].reverse().find((t) => t[0] === 'e' && t[1])?.[1]
+        if (!targetId) continue
+        if ((r.content || '').trim() === '-') continue
+        if (!tally[targetId]) tally[targetId] = { actors: new Set(), mine: false }
+        const actor = r.pubkey.toLowerCase()
+        tally[targetId].actors.add(actor)
+        if (myPkLower && actor === myPkLower) tally[targetId].mine = true
+      }
+      setReactionsByTarget((prev) => {
+        const next = { ...prev }
+        for (const [tid, info] of Object.entries(tally)) {
+          next[tid] = { count: info.actors.size, mine: info.mine }
+        }
+        return next
+      })
+
       const authors = [...new Set(collected.map((e) => e.pubkey))]
       if (authors.length > 0) void fetchProfiles(authors)
     },
@@ -378,6 +470,7 @@ export function ForumsPanel() {
         ['title', newTitle.trim()],
         ['t', newBoard.trim().toLowerCase() || 'general-discussion'],
       ]
+      appendNip30EmojiTags(newBody.trim(), tags, useNostrStore.getState().userEmojiLookup)
       const signed = await signer.signEvent({
         kind: 11,
         created_at: Math.floor(Date.now() / 1000),
@@ -428,6 +521,7 @@ export function ForumsPanel() {
         ['p', selectedTopic.pubkey],
         ['t', board],
       ]
+      appendNip30EmojiTags(replyText.trim(), tags, useNostrStore.getState().userEmojiLookup)
       const signed = await signer.signEvent({
         kind: 1111,
         created_at: Math.floor(Date.now() / 1000),
@@ -458,7 +552,21 @@ export function ForumsPanel() {
   }
 
   const handleReact = async (target: Event) => {
-    if (!signer?.canSign) return
+    if (!signer?.canSign) {
+      setError('Sign in with a signing key to react to forum posts.')
+      return
+    }
+    const prevState = reactionsByTarget[target.id] ?? { count: 0, mine: false }
+    if (prevState.busy) return
+    setError(null)
+    setReactionsByTarget((prev) => ({
+      ...prev,
+      [target.id]: {
+        count: prevState.mine ? Math.max(1, prevState.count) : prevState.count + 1,
+        mine: true,
+        busy: true,
+      },
+    }))
     try {
       const signed = await signer.signEvent({
         kind: 7,
@@ -467,8 +575,9 @@ export function ForumsPanel() {
           ...(activeForum?.protectedOnly || nip11Meta?.authRequired ? [['-']] : []),
           ['e', target.id, activeUrl],
           ['p', target.pubkey],
+          ['k', String(target.kind)],
         ],
-        content: '🔥',
+        content: '+',
       })
       const onauth = createScopedRelayAuthHandler({
         allowedRelays: [activeUrl],
@@ -476,9 +585,26 @@ export function ForumsPanel() {
         getActivePubkey: () => useAuthStore.getState().pubkey,
         allowPaidRelays: true,
       })
-      await nostrPool.publish([activeUrl], signed, { onauth })
-    } catch {
-      // non-fatal
+      const results = await nostrPool.publish([activeUrl], signed, { onauth })
+      if (!results.some((r) => r.ok)) {
+        const reason = results.find((r) => r.reason)?.reason
+        throw new Error(reason || 'Forum relay rejected reaction.')
+      }
+      setReactionsByTarget((prev) => ({
+        ...prev,
+        [target.id]: {
+          count: prev[target.id]?.count ?? prevState.count + 1,
+          mine: true,
+          busy: false,
+        },
+      }))
+      useNostrStore.getState().setToast('Liked forum post')
+    } catch (err) {
+      setReactionsByTarget((prev) => ({
+        ...prev,
+        [target.id]: { count: prevState.count, mine: prevState.mine, busy: false },
+      }))
+      setError(err instanceof Error ? err.message : 'Failed to react to forum post.')
     }
   }
 
@@ -645,29 +771,70 @@ export function ForumsPanel() {
               className="w-48 px-3 py-1.5 bg-fw-surface-0 text-xs font-mono text-fw-text placeholder:text-fw-muted focus:outline-none"
             />
           </div>
-          <textarea
-            rows={3}
-            value={newBody}
-            onChange={(e) => setNewBody(e.target.value)}
-            placeholder="Write topic body (NIP-7D kind:11, NIP-70 protected automatically)…"
-            className="w-full px-3 py-2 bg-fw-surface-0 text-xs text-fw-text placeholder:text-fw-muted focus:outline-none resize-none"
-            required
-          />
-          <div className="flex justify-end gap-2">
+          <div className="relative">
+            <EmoteAutocomplete
+              isOpen={topicEmotes.autocompleteOpen}
+              query={topicEmotes.autocompleteQuery}
+              results={topicEmotes.autocompleteResults}
+              activeIndex={topicEmotes.autocompleteActiveIndex}
+              onSelect={topicEmotes.selectAutocompleteEmote}
+              onHoverIndex={topicEmotes.setAutocompleteActiveIndex}
+              position="bottom"
+            />
+            <EmotePicker
+              isOpen={topicEmotes.pickerOpen}
+              onClose={topicEmotes.closePicker}
+              onSelect={topicEmotes.insertEmote}
+              recentEmotes={topicEmotes.recentEmotes}
+              anchorRef={topicEmoteBtnRef}
+              position="bottom"
+              align="left"
+            />
+            <textarea
+              ref={topicBodyRef}
+              rows={3}
+              value={newBody}
+              onChange={topicEmotes.inputProps.onChange}
+              onKeyDown={topicEmotes.inputProps.onKeyDown}
+              onSelect={topicEmotes.inputProps.onSelect}
+              onClick={topicEmotes.inputProps.onClick}
+              placeholder="Write topic body (NIP-7D kind:11, supports :emotes:)…"
+              className="w-full px-3 py-2 bg-fw-surface-0 text-xs text-fw-text placeholder:text-fw-muted focus:outline-none resize-none"
+              required
+            />
+          </div>
+          <div className="flex items-center justify-between gap-2">
             <button
+              ref={topicEmoteBtnRef}
               type="button"
-              onClick={() => setCreatingTopic(false)}
-              className="px-3 py-1.5 bg-fw-surface-2 text-xs text-fw-muted hover:text-fw-text cursor-pointer"
+              onClick={topicEmotes.togglePicker}
+              title="Insert emoji or custom emote (or type :shortcode)"
+              aria-label="Insert emoji"
+              className={`px-2 py-1 text-xs inline-flex items-center gap-1 cursor-pointer ${
+                topicEmotes.pickerOpen
+                  ? 'bg-fw-primary/20 text-fw-accent-text'
+                  : 'bg-fw-surface-2 text-fw-muted hover:text-fw-text'
+              }`}
             >
-              Cancel
+              <Smile className="w-3.5 h-3.5" />
+              <span>Emoji</span>
             </button>
-            <button
-              type="submit"
-              disabled={busyAction}
-              className="px-4 py-1.5 bg-fw-primary text-fw-on-primary text-xs font-semibold cursor-pointer disabled:opacity-50"
-            >
-              {busyAction ? 'Publishing…' : 'Publish Topic'}
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setCreatingTopic(false)}
+                className="px-3 py-1.5 bg-fw-surface-2 text-xs text-fw-muted hover:text-fw-text cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={busyAction}
+                className="px-4 py-1.5 bg-fw-primary text-fw-on-primary text-xs font-semibold cursor-pointer disabled:opacity-50"
+              >
+                {busyAction ? 'Publishing…' : 'Publish Topic'}
+              </button>
+            </div>
           </div>
         </form>
       )}
@@ -715,19 +882,33 @@ export function ForumsPanel() {
                   <span>· {formatRelativeTime(selectedTopic.created_at)}</span>
                 </div>
                 <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => void handleReact(selectedTopic)}
-                    className="p-1 rounded-lg hover:bg-fw-surface-2 text-fw-muted hover:text-fw-accent-text cursor-pointer"
-                    title="React 🔥"
-                  >
-                    <Heart className="w-3.5 h-3.5" />
-                  </button>
+                  {(() => {
+                    const rx = reactionsByTarget[selectedTopic.id]
+                    return (
+                      <button
+                        type="button"
+                        disabled={rx?.busy}
+                        onClick={() => void handleReact(selectedTopic)}
+                        className={`px-1.5 py-1 inline-flex items-center gap-1 transition cursor-pointer ${
+                          rx?.mine
+                            ? 'bg-rose-500/20 text-rose-400'
+                            : 'hover:bg-fw-surface-2 text-fw-muted hover:text-rose-400'
+                        }`}
+                        title={rx?.mine ? 'Liked' : 'Like topic'}
+                        aria-label="Like topic"
+                      >
+                        <Heart className={`w-3.5 h-3.5 ${rx?.mine ? 'fill-current' : ''}`} />
+                        {rx && rx.count > 0 && (
+                          <span className="text-[11px] font-semibold tabular-nums">{rx.count}</span>
+                        )}
+                      </button>
+                    )
+                  })()}
                   {pubkey && selectedTopic.pubkey.toLowerCase() === pubkey.toLowerCase() && (
                     <button
                       type="button"
                       onClick={() => void handleDeleteOwn(selectedTopic)}
-                      className="p-1 rounded-lg hover:bg-red-500/15 text-fw-muted hover:text-fw-error-text cursor-pointer"
+                      className="p-1 hover:bg-red-500/15 text-fw-muted hover:text-fw-error-text cursor-pointer"
                       title="Delete topic (NIP-09)"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -736,7 +917,13 @@ export function ForumsPanel() {
                 </div>
               </div>
               <div className="text-xs text-fw-text whitespace-pre-wrap break-words leading-relaxed">
-                {selectedTopic.content}
+                <EmoteText
+                  text={selectedTopic.content}
+                  emojiMap={mergeEmojiMaps(
+                    buildEmojiMapFromText(selectedTopic.content),
+                    extractNip30EmojiMap(selectedTopic.tags),
+                  )}
+                />
               </div>
             </article>
 
@@ -745,6 +932,7 @@ export function ForumsPanel() {
               {(repliesByTopic[selectedTopic.id] ?? []).map((rep) => {
                 const rp = profiles[rep.pubkey]
                 const rName = rp?.display_name || rp?.name || `${rep.pubkey.slice(0, 10)}…`
+                const rx = reactionsByTarget[rep.id]
                 return (
                   <div key={rep.id} className="bg-fw-surface-1/60 px-3.5 py-2.5 space-y-1">
                     <div className="flex items-center justify-between gap-2 text-[11px] text-fw-muted">
@@ -756,16 +944,26 @@ export function ForumsPanel() {
                       <div className="flex items-center gap-1">
                         <button
                           type="button"
+                          disabled={rx?.busy}
                           onClick={() => void handleReact(rep)}
-                          className="p-1 rounded hover:bg-fw-surface-2 text-fw-muted hover:text-fw-accent-text cursor-pointer"
+                          className={`px-1.5 py-0.5 inline-flex items-center gap-1 transition cursor-pointer ${
+                            rx?.mine
+                              ? 'bg-rose-500/20 text-rose-400'
+                              : 'hover:bg-fw-surface-2 text-fw-muted hover:text-rose-400'
+                          }`}
+                          title={rx?.mine ? 'Liked' : 'Like reply'}
+                          aria-label="Like reply"
                         >
-                          <Heart className="w-3 h-3" />
+                          <Heart className={`w-3 h-3 ${rx?.mine ? 'fill-current' : ''}`} />
+                          {rx && rx.count > 0 && (
+                            <span className="text-[10px] font-semibold tabular-nums">{rx.count}</span>
+                          )}
                         </button>
                         {pubkey && rep.pubkey.toLowerCase() === pubkey.toLowerCase() && (
                           <button
                             type="button"
                             onClick={() => void handleDeleteOwn(rep)}
-                            className="p-1 rounded hover:bg-red-500/15 text-fw-muted hover:text-fw-error-text cursor-pointer"
+                            className="p-1 hover:bg-red-500/15 text-fw-muted hover:text-fw-error-text cursor-pointer"
                           >
                             <Trash2 className="w-3 h-3" />
                           </button>
@@ -773,7 +971,13 @@ export function ForumsPanel() {
                       </div>
                     </div>
                     <p className="text-xs text-fw-text whitespace-pre-wrap break-words leading-relaxed">
-                      {rep.content}
+                      <EmoteText
+                        text={rep.content}
+                        emojiMap={mergeEmojiMaps(
+                          buildEmojiMapFromText(rep.content),
+                          extractNip30EmojiMap(rep.tags),
+                        )}
+                      />
                     </p>
                   </div>
                 )
@@ -784,13 +988,49 @@ export function ForumsPanel() {
           {signer?.canSign && (
             <form
               onSubmit={(e) => void handleSendReply(e)}
-              className="px-4 py-2.5 border-t border-fw-outline-variant bg-fw-surface-1/60 flex items-center gap-2 shrink-0"
+              className="relative px-4 py-2.5 border-t border-fw-outline-variant bg-fw-surface-1/60 flex items-center gap-2 shrink-0"
             >
+              <EmoteAutocomplete
+                isOpen={replyEmotes.autocompleteOpen}
+                query={replyEmotes.autocompleteQuery}
+                results={replyEmotes.autocompleteResults}
+                activeIndex={replyEmotes.autocompleteActiveIndex}
+                onSelect={replyEmotes.selectAutocompleteEmote}
+                onHoverIndex={replyEmotes.setAutocompleteActiveIndex}
+                position="top"
+              />
+              <EmotePicker
+                isOpen={replyEmotes.pickerOpen}
+                onClose={replyEmotes.closePicker}
+                onSelect={replyEmotes.insertEmote}
+                recentEmotes={replyEmotes.recentEmotes}
+                anchorRef={replyEmoteBtnRef}
+                position="top"
+                align="left"
+              />
+              <button
+                ref={replyEmoteBtnRef}
+                type="button"
+                onClick={replyEmotes.togglePicker}
+                title="Insert emoji or custom emote (or type :shortcode)"
+                aria-label="Insert emoji"
+                className={`p-2 cursor-pointer shrink-0 ${
+                  replyEmotes.pickerOpen
+                    ? 'bg-fw-primary/20 text-fw-accent-text'
+                    : 'bg-fw-surface-0 text-fw-muted hover:text-fw-text'
+                }`}
+              >
+                <Smile className="w-4 h-4" />
+              </button>
               <input
+                ref={replyInputRef}
                 type="text"
                 value={replyText}
-                onChange={(e) => setReplyText(e.target.value)}
-                placeholder="Write a NIP-22 reply…"
+                onChange={replyEmotes.inputProps.onChange}
+                onKeyDown={replyEmotes.inputProps.onKeyDown}
+                onSelect={replyEmotes.inputProps.onSelect}
+                onClick={replyEmotes.inputProps.onClick}
+                placeholder="Write a NIP-22 reply (type : for emotes)…"
                 className="flex-1 px-3 py-2 bg-fw-surface-0 text-xs text-fw-text placeholder:text-fw-muted focus:outline-none"
               />
               <button
