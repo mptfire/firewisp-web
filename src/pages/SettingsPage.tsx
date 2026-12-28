@@ -2720,7 +2720,7 @@ export function SettingsPage() {
               type="text"
               value={newMuteWord}
               onChange={(e) => setNewMuteWord(e.target.value)}
-              placeholder="Mute word or domain… (e.g. evmnest)"
+              placeholder="Mute word or domain… (e.g. spamdomain)"
               className="flex-1 px-3 py-2 rounded-xl bg-fw-surface-1 border border-fw-outline-variant text-xs focus:outline-none focus:border-fw-primary"
             />
             <button

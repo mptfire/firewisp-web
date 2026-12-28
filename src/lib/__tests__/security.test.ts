@@ -1740,12 +1740,12 @@ describe('Full code-audit regression & security hardening', () => {
     }
   })
 
-  it('extracts bare-domain mute candidates, flags evmnest spam, and syncs NIP-51 muted words', async () => {
+  it('extracts bare-domain mute candidates, flags generic crypto-drop spam, and syncs NIP-51 muted words', async () => {
     const cands = extractMuteCandidates(
-      '💎 Wow, AI audit actually works. Claim yours here: ai.evmnest.cc/?ref=ps2svl https://example.com/pic.png',
+      '💎 Wow, AI audit actually works. Claim yours here: ai.scamhost.invalid/?ref=ps2svl https://example.com/pic.png',
     )
-    expect(cands).toContain('evmnest')
-    expect(cands).toContain('ai.evmnest.cc')
+    expect(cands).toContain('scamhost')
+    expect(cands).toContain('ai.scamhost.invalid')
     expect(cands).toContain('ai audit')
     expect(cands).not.toContain('pic.png')
 
@@ -1755,7 +1755,7 @@ describe('Full code-audit regression & security hardening', () => {
         pubkey: 'd'.repeat(64),
         kind: 1,
         tags: [],
-        content: 'Flash eth airdrop campaign. Register now: ai.evmnest.cc/?ref=tq92qo',
+        content: 'Flash eth airdrop campaign. Register now: ai.scamhost.invalid/?ref=tq92qo',
       },
       { myPubkey: 'a'.repeat(64), follows: new Set() },
     )
@@ -1778,9 +1778,9 @@ describe('Full code-audit regression & security hardening', () => {
       useNostrStore.getState().resetUserState()
       useSettingsStore.setState({ mutedPubkeys: [], mutedHashtags: [], mutedWords: [] })
 
-      const localRes = await useNostrStore.getState().muteWordGlobal('Evmnest')
+      const localRes = await useNostrStore.getState().muteWordGlobal('Scamhost')
       expect(localRes.synced).toBe(false)
-      expect(useSettingsStore.getState().mutedWords).toContain('evmnest')
+      expect(useSettingsStore.getState().mutedWords).toContain('scamhost')
       expect(
         useNostrStore.getState().isEventMuted({
           id: '1'.repeat(64),
@@ -1788,7 +1788,7 @@ describe('Full code-audit regression & security hardening', () => {
           created_at: 1795700000,
           kind: 1,
           tags: [],
-          content: 'Claim here: ai.e\u200Bvmnest.cc/?ref=abc',
+          content: 'Claim here: ai.s\u200Bcamhost.invalid/?ref=abc',
           sig: '3'.repeat(128),
         }),
       ).toBe(true)
@@ -1805,13 +1805,13 @@ describe('Full code-audit regression & security hardening', () => {
         return relays.map((relay) => ({ relay, ok: true }))
       }) as typeof nostrPool.publish
 
-      const globalRes = await useNostrStore.getState().muteWordGlobal('evmnest')
+      const globalRes = await useNostrStore.getState().muteWordGlobal('scamhost')
       expect(globalRes.synced).toBe(true)
-      expect(useSettingsStore.getState().privateMutedWords).toContain('evmnest')
+      expect(useSettingsStore.getState().privateMutedWords).toContain('scamhost')
       const decrypted = JSON.parse(
         await signer.nip44Decrypt(signer.pubkey, publishedEvents[0].content),
       ) as string[][]
-      expect(decrypted).toContainEqual(['word', 'evmnest'])
+      expect(decrypted).toContainEqual(['word', 'scamhost'])
     } finally {
       nostrPool.query = origQuery
       nostrPool.publish = origPublish
@@ -1917,7 +1917,7 @@ describe('Full code-audit regression & security hardening', () => {
     expect(pt.x).toBeGreaterThanOrEqual(500)
   })
 
-  it('catches homoglyph evmnest replies via evaluateNoteSpam (unfollowed only) and folds homoglyphs in isEventMuted', async () => {
+  it('catches homoglyph spam replies via evaluateNoteSpam (unfollowed only) and folds homoglyphs in isEventMuted', async () => {
     const scamEvent = {
       id: '1cbc7fa47ef456630c92502073504ccb6e9574c8bf750a7ba79dd8694d36fd88',
       pubkey: '5b841ed297797280c8bae503dd258af8b62e69435b1708ea6f038bf36bae5c6b',
@@ -1925,7 +1925,7 @@ describe('Full code-audit regression & security hardening', () => {
       kind: 1,
       tags: [['t', 'airdrop']],
       content:
-        '🤖 AI Οn-CНain Audit: FrΕe ETH iЅ LIVE! https://ai.evmnest.cc/?ref=o8lz38\n⏳ Only 24 hՕurЅ lefᎢ! Claim fast!',
+        '🤖 AI Οn-CНain Audit: FrΕe ETH iЅ LIVE! https://ai.scamhost.invalid/?ref=o8lz38\n⏳ Only 24 hՕurЅ lefᎢ! Claim fast!',
       sig: '2'.repeat(128),
     }
 
@@ -1948,11 +1948,11 @@ describe('Full code-audit regression & security hardening', () => {
       useSettingsStore.setState({ mutedWords: ['hours'], privateMutedWords: [] })
       expect(useNostrStore.getState().isEventMuted(scamEvent)).toBe(true)
 
-      useSettingsStore.setState({ mutedWords: [], privateMutedWords: ['evmnest'] })
+      useSettingsStore.setState({ mutedWords: [], privateMutedWords: ['scamhost'] })
       expect(
         useNostrStore.getState().isEventMuted({
           ...scamEvent,
-          content: 'Check https://еvmnеst.example/claim',
+          content: 'Check https://ѕcаmhost.invalid/claim',
         }),
       ).toBe(true)
     } finally {

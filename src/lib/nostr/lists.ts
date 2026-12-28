@@ -309,7 +309,7 @@ const SCAM_PHRASE_CANDIDATES = [
 ]
 
 /**
- * Extracts likely spam words and domains (both https:// and bare domains like ai.evmnest.cc)
+ * Extracts likely spam words and domains (both https:// and bare domains like promo.example.invalid)
  * from note content for 1-tap NIP-51 word muting.
  */
 export function extractMuteCandidates(content: string): string[] {
@@ -331,7 +331,7 @@ export function extractMuteCandidates(content: string): string[] {
     if (labels.length < 2) continue
     const tld = labels[labels.length - 1]
     if (!/^[a-z]{2,12}$/.test(tld) || FAKE_FILE_TLDS.has(tld)) continue
-    // Second-level label first (e.g. "evmnest" from "ai.evmnest.cc") so 1 tap blocks all subdomains
+    // Second-level label first (e.g. "scamhost" from "ai.scamhost.invalid") so 1 tap blocks all subdomains
     const brandLabel = labels.length >= 2 ? labels[labels.length - 2] : ''
     if (brandLabel.length >= 3 && !GENERIC_HOST_LABELS.has(brandLabel)) {
       push(brandLabel)

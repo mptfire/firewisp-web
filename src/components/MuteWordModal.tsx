@@ -111,7 +111,7 @@ export function MuteWordModal({ noteContent, onClose }: MuteWordModalProps) {
             type="text"
             value={word}
             onChange={(e) => setWord(e.target.value)}
-            placeholder="Word, phrase, or domain (e.g. evmnest)…"
+            placeholder="Word, phrase, or domain (e.g. spamdomain)…"
             autoFocus
             className="w-full px-3 py-2 rounded-xl bg-fw-surface-0 border border-fw-outline-variant text-sm text-fw-text placeholder-fw-muted focus:outline-none focus:border-fw-primary"
           />

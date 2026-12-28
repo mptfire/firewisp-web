@@ -9,7 +9,7 @@ export const INVISIBLE_CHAR_RE = /[\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u1
 const FANCY_UNICODE_RE = /[\u{1D400}-\u{1D7FF}]/gu
 
 const SPAM_PHRASE_RE =
-  /(?:\b(?:airdrop|giveaway|claim\s+your\s+(?:free|reward|tokens?|btc|eth|sats)|free\s+(?:btc|eth|bitcoin|usdt|crypto|money)|win\s+free\s+(?:eth|btc|crypto)|holiday\s+eth\s+drop|new\s+year\s+eth|xmas\s+eth|eth\s+(?:airdrop|giveaway|drop)|limited\s+new\s+year\s+pool|santa\s+ai\s+checked\s+your\s+wallet|ai\s+scan\s*=\s*ticket|wallet\s+played\s*[—–-]\s*collect|max\s+\d+\s*eth|guaranteed\s+(?:profit|returns?)|100x\s+gem|pump\s+signal|dm\s+(?:me\s+)?for\s+promo|whatsapp\s*\+?\d|casino\s+bonus|slot\s+gacor|judi\s+online|togel|betting\s+tips|double\s+your\s+(?:btc|eth|bitcoin|sats)|send\s+\d+\s*(?:btc|eth|sats)\s+get|wallet\s+audit|ai\s+audit)\b|evmnest|evmorbit(?:\.cc)?|https?:\/\/(?:t\.me|wa\.me|tinyurl\.com|bit\.ly)\/)/i
+  /(?:\b(?:airdrop|giveaway|claim\s+your\s+(?:free|reward|tokens?|btc|eth|sats)|claim\s+(?:up\s+to\s+)?\d+(?:\.\d+)?\s*(?:eth|btc|usdt|sol)|free\s+(?:btc|eth|bitcoin|usdt|crypto|money)|win\s+free\s+(?:eth|btc|crypto)|(?:eth|btc|crypto)\s+(?:airdrop|giveaway|drop|claim)|eligible\s+for\s+(?:the\s+)?(?:eth|btc|airdrop|drop|reward)|wallet\s+(?:snapshot|eligibility|claim)|guaranteed\s+(?:profit|returns?)|100x\s+gem|pump\s+signal|dm\s+(?:me\s+)?for\s+promo|whatsapp\s*\+?\d|casino\s+bonus|slot\s+gacor|judi\s+online|togel|betting\s+tips|double\s+your\s+(?:btc|eth|bitcoin|sats)|send\s+\d+\s*(?:btc|eth|sats)\s+get|wallet\s+audit|ai\s+audit)\b|https?:\/\/(?:t\.me|wa\.me|tinyurl\.com|bit\.ly)\/)/i
 
 const URL_RE = /https?:\/\/[^\s]+/gi
 

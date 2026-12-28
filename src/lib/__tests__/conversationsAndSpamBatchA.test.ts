@@ -20,17 +20,17 @@ function makeNote(overrides: Partial<Event> = {}): Event {
   }
 }
 
-describe('Batch A — Conversations feed & ETH-drop spam hardening', () => {
-  it('blocks evmorbit / holiday ETH drop scam spam notes', () => {
+describe('Batch A — Conversations feed & generic crypto-drop spam filtering', () => {
+  it('blocks generic crypto-drop scam spam notes without flagging normal notes', () => {
     const scam1 = makeNote({
       pubkey: SPAMMER,
       content:
-        '🎁❄️ HOLIDAY ETH DROP! ❄️🎁 🎮 On-chain game — win FREE ETH for activity! 🏆 👉 https://happy.evmorbit.cc/?ref=6h3lmv 🚀 Limited New Year pool! 💎',
+        '🎁 On-chain game — win FREE ETH for activity! Claim up to 2.5 ETH 👉 https://promo.scam-example.invalid/?ref=6h3lmv',
     })
     const scam2 = makeNote({
       pubkey: SPAMMER,
       content:
-        '🎅🚀 NEW YEAR GAME — WIN ETH! 🚀🎅 🎯 AI scan = ticket to FREE ETH airdrop! 💰 🎁 https://happy.evmorbit.cc/?ref=gm2i1a',
+        '🚀 Check wallet eligibility for FREE ETH airdrop now! https://bonus.scam-example.invalid/?ref=gm2i1a',
     })
     const legit = makeNote({
       pubkey: FRIEND,
@@ -75,7 +75,7 @@ describe('Batch A — Conversations feed & ETH-drop spam hardening', () => {
       pubkey: SPAMMER,
       created_at: 300,
       tags: [['p', ME]],
-      content: '🎁❄️ HOLIDAY ETH DROP! https://happy.evmorbit.cc/?ref=1x1z81',
+      content: '🎁 Win FREE ETH drop now! https://promo.scam-example.invalid/?ref=1x1z81',
     })
 
     const res = buildConversationEntries({
@@ -146,7 +146,7 @@ describe('Batch A — Conversations feed & ETH-drop spam hardening', () => {
       pubkey: SPAMMER,
       created_at: 600,
       tags: [['e', standalone.id, '', 'reply']],
-      content: '🎁❄️ HOLIDAY ETH DROP! https://happy.evmorbit.cc/?ref=abc',
+      content: '🎁 Claim your free ETH drop! https://promo.scam-example.invalid/?ref=abc',
     })
 
     const res = buildConversationEntries({
