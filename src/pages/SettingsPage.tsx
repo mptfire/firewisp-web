@@ -294,11 +294,11 @@ export function SettingsPage() {
   const autoCheckHealth = searchParams.get('checkHealth') === '1'
   const autoCheckedRef = useRef(false)
   useEffect(() => {
-    if (requestedSection === 'relays') {
-      setSelectedRailSection('relays')
+    if (requestedSection === 'relays' || requestedSection === 'wallet') {
+      setSelectedRailSection(requestedSection)
       setActiveGroup((prev) => (prev === 'all' || prev === 'network' ? prev : 'network'))
       setOpenGroups((prev) => (prev.network ? prev : { ...prev, network: true }))
-      setOpenSections((prev) => (prev.relays ? prev : { ...prev, relays: true }))
+      setOpenSections((prev) => (prev[requestedSection] ? prev : { ...prev, [requestedSection]: true }))
     }
   }, [requestedSection])
 
@@ -806,7 +806,7 @@ export function SettingsPage() {
         },
         {
           id: 'wallet',
-          label: 'Lightning & Scruple',
+          label: 'Wallets',
           icon: Wallet,
           badge: walletConnectedCount > 0 ? 'Live' : undefined,
           badgeTone: 'ok',
@@ -871,6 +871,7 @@ export function SettingsPage() {
                   <button
                     key={item.id}
                     type="button"
+                    title={item.label}
                     onClick={() => selectStudioSection(item.id, grp.group)}
                     className={`w-full px-2.5 py-2 rounded-lg text-left text-xs flex items-center justify-between gap-2 transition cursor-pointer ${
                       active
@@ -1537,15 +1538,15 @@ export function SettingsPage() {
         {unhealthyConfiguredRelays.length > 0 && (
           <div className="px-3 py-2 rounded-xl bg-amber-500/10 text-xs text-fw-warning-text flex items-center justify-between gap-2 flex-wrap">
             <span>
-              Fire Wisp noticed {unhealthyConfiguredRelays.length} unhealthy{' '}
-              {unhealthyConfiguredRelays.length === 1 ? 'relay' : 'relays'} (
+              {unhealthyConfiguredRelays.length}{' '}
+              {unhealthyConfiguredRelays.length === 1 ? 'relay has' : 'relays have'} been unreachable for 5+ days (
               <span className="font-mono">
                 {unhealthyConfiguredRelays
                   .slice(0, 3)
                   .map((u) => u.replace(/^wss:\/\//, ''))
                   .join(', ')}
               </span>
-              ). Remove dead relays and publish your updated NIP-65 list.
+              ). Consider removing dead relays and publishing your updated NIP-65 list.
             </span>
             {!probingRelays && (
               <button

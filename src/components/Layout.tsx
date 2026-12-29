@@ -915,8 +915,8 @@ export function Layout({ children }: { children: ReactNode }) {
                 aria-label="Arcade"
                 className={
                   isStudioRoute
-                    ? 'w-full h-10 flex items-center justify-center text-[#c084fc] hover:bg-fw-surface-2 hover:text-[#e9d5ff] border-l-2 border-l-transparent transition'
-                    : 'flex items-center justify-between gap-2 px-3 py-2 text-sm font-semibold bg-transparent text-[#c084fc] hover:bg-fw-surface-2 hover:text-[#e9d5ff] border-l-2 border-l-transparent transition-[background-color,color] duration-200 ease-out'
+                    ? 'w-full h-10 flex items-center justify-center text-fw-verified-text hover:bg-fw-surface-2 hover:text-fw-text border-l-2 border-l-transparent transition'
+                    : 'flex items-center justify-between gap-2 px-3 py-2 text-sm font-semibold bg-transparent text-fw-verified-text hover:bg-fw-surface-2 hover:text-fw-text border-l-2 border-l-transparent transition-[background-color,color] duration-200 ease-out'
                 }
               >
                 {isStudioRoute ? (
@@ -925,7 +925,7 @@ export function Layout({ children }: { children: ReactNode }) {
                   <span className="flex items-center gap-3 min-w-0">
                     <Gamepad2 className="w-4 h-4 shrink-0" />
                     <span className="truncate">Arcade</span>
-                    <span className="px-1.5 py-0.5 bg-[#c084fc]/15 text-[9px] font-bold uppercase tracking-wider text-[#c084fc] leading-none">
+                    <span className="px-1.5 py-0.5 bg-fw-verified/20 text-[9px] font-bold uppercase tracking-wider text-fw-verified-text leading-none">
                       Beta
                     </span>
                   </span>
@@ -1341,11 +1341,11 @@ export function Layout({ children }: { children: ReactNode }) {
 
           {children}
 
-          {/* Compact flat square New Post CTA (T29) with Drafts/Scheduled quick button above when items are saved */}
+          {/* Compact flat square New Post CTA (T29) positioned ~3/4 down viewport on desktop with Drafts quick button above */}
           {isFeedPage && (
             <div
               data-testid="new-post-fab-wrap"
-              className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:bottom-5 z-30 pointer-events-none pr-4"
+              className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:bottom-[22vh] z-30 pointer-events-none pr-4"
             >
               <div className="flex flex-col items-end gap-1.5">
                 {pubkey && draftsAndScheduledCount > 0 && (

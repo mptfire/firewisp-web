@@ -339,12 +339,12 @@ export const ChatBubble = memo(function ChatBubble({
         data-testid="live-chat-scrap-alert"
         title="Scrap receipt from a public kind:9323 announcement — not yet verified on-chain"
       >
-        <div className="flex items-center justify-between gap-1.5">
-          <div className="flex items-center gap-1.5 text-fw-accent-text font-semibold min-w-0">
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex items-center flex-wrap gap-x-1.5 gap-y-0.5 text-fw-accent-text font-semibold min-w-0">
             <span aria-hidden="true" className="text-base leading-none font-semibold shrink-0">
               ℈
             </span>
-            <Link to={`/p/${msg.senderPubkey}`} className="hover:underline truncate">
+            <Link to={`/p/${msg.senderPubkey}`} className="hover:underline font-bold break-words">
               <EmoteText
                 text={name}
                 emojiMap={buildEmojiMapFromRecord(profile?.emojis)}
@@ -360,7 +360,7 @@ export const ChatBubble = memo(function ChatBubble({
               </span>
             )}
           </div>
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0 pt-0.5">
             <span className="text-[10px] font-normal text-fw-muted">
               {formatChatTime(msg.createdAt)}
             </span>
@@ -384,7 +384,7 @@ export const ChatBubble = memo(function ChatBubble({
                 tx ↗
               </a>
             )}
-            <div className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 flex items-center gap-0.5 transition">
+            <div className="flex sm:hidden sm:group-hover:flex sm:group-focus-within:flex items-center gap-0.5">
               <button
                 type="button"
                 onClick={() => onReply(msg)}
@@ -414,10 +414,10 @@ export const ChatBubble = memo(function ChatBubble({
           isMutedMsg ? 'opacity-65' : ''
         }`}
       >
-        <div className="flex items-center justify-between gap-1.5">
-          <div className="flex items-center gap-1.5 text-fw-zap-text font-semibold min-w-0">
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex items-center flex-wrap gap-x-1.5 gap-y-0.5 text-fw-zap-text font-semibold min-w-0">
             <Zap className="w-3.5 h-3.5 fill-fw-zap shrink-0" />
-            <Link to={`/p/${msg.senderPubkey}`} className="hover:underline truncate">
+            <Link to={`/p/${msg.senderPubkey}`} className="hover:underline font-bold break-words">
               <EmoteText
                 text={name}
                 emojiMap={buildEmojiMapFromRecord(profile?.emojis)}
@@ -431,7 +431,7 @@ export const ChatBubble = memo(function ChatBubble({
               </span>
             )}
           </div>
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0 pt-0.5">
             <span className="text-[10px] font-normal text-fw-muted">
               {formatChatTime(msg.createdAt)}
             </span>
@@ -443,7 +443,7 @@ export const ChatBubble = memo(function ChatBubble({
                 · {msg.blockHeight.toLocaleString()}
               </span>
             )}
-            <div className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 flex items-center gap-0.5 transition">
+            <div className="flex sm:hidden sm:group-hover:flex sm:group-focus-within:flex items-center gap-0.5">
               <button
                 type="button"
                 onClick={() => onReply(msg)}

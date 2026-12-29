@@ -408,6 +408,21 @@ export function classifyRelayHealth(
 }
 
 /**
+ * Returns true only when a relay has been persistently unreachable across the full 5-day
+ * local history window (failing at the start of the 5-day window AND still down today with
+ * zero successful connections across all 5 days). Prevents brief maintenance/update blips
+ * from triggering sidebar or settings "unhealthy relay" warnings.
+ */
+export function isRelayPersistentlyUnhealthy(rating: RelayHealthRating): boolean {
+  if (rating.tier !== 'down') return false
+  if (rating.trend5d.length < RELAY_HISTORY_DAYS) return false
+  if (rating.trend5d.some((d) => d.ok > 0)) return false
+  const oldest = rating.trend5d[0]
+  const badDays = rating.trend5d.filter((d) => d.fail > 0 && d.ok === 0)
+  return Boolean(oldest && oldest.fail > 0 && oldest.ok === 0 && badDays.length >= 2)
+}
+
+/**
  * Per-relay health circuit breaker and rolling latency scorer for outbox routing.
  */
 export class RelayHealthTracker {

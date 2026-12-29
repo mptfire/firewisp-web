@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import QRCode from 'qrcode'
 import { Check, Copy, ExternalLink, Loader2, QrCode, Wallet, X, Zap } from 'lucide-react'
 import { FIREWISP_RELAY } from '../lib/constants'
@@ -817,6 +818,18 @@ export function StreamZapBar({
                   )
                 })()}
             </div>
+            {!nwcUri && !hasWebln && (
+              <p className="text-[11px] text-fw-muted">
+                Want 1-tap Zap in this browser? Connect or restore your NWC wallet in{' '}
+                <Link
+                  to="/settings?section=wallet"
+                  className="text-fw-accent-text hover:underline font-medium"
+                >
+                  Settings → Wallets
+                </Link>
+                .
+              </p>
+            )}
           </div>
         </div>
       )}

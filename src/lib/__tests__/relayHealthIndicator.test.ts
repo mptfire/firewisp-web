@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   classifyRelayHealth,
   formatRelayLatency,
+  isRelayPersistentlyUnhealthy,
   RelayHealthTracker,
 } from '../nostr/relayHealth'
 import { probeRelayHealth, probeRelaysBatch } from '../nostr/relayHealthProbe'
@@ -110,6 +111,31 @@ describe('inline relay health classification & local probe', () => {
     )
     expect(stillDown.tier).toBe('down')
     expect(stillDown.label).toBe('Down')
+    // A single-day blip or brief maintenance window must NOT trigger the persistent 5-day warning
+    expect(isRelayPersistentlyUnhealthy(stillDown)).toBe(false)
+
+    // Failing across a full 5-day span with zero successes triggers the persistent warning
+    const dayMs = 86_400_000
+    const longTracker = new RelayHealthTracker()
+    longTracker.recordFailure('wss://longdead.example.com', now - 4 * dayMs, 'timeout')
+    longTracker.recordFailure('wss://longdead.example.com', now, 'timeout')
+    const longDeadRating = classifyRelayHealth(
+      'wss://longdead.example.com',
+      'disconnected',
+      longTracker.getSnapshot('wss://longdead.example.com', now),
+      now,
+    )
+    expect(isRelayPersistentlyUnhealthy(longDeadRating)).toBe(true)
+
+    // A single success anywhere in the 5-day window clears the persistent warning
+    longTracker.recordSuccess('wss://longdead.example.com', 140, now - 2 * dayMs)
+    const recoveredRating = classifyRelayHealth(
+      'wss://longdead.example.com',
+      'disconnected',
+      longTracker.getSnapshot('wss://longdead.example.com', now),
+      now,
+    )
+    expect(isRelayPersistentlyUnhealthy(recoveredRating)).toBe(false)
   })
 
   it('formats latency consistently', () => {

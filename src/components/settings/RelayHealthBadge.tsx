@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { RelayStatus } from '../../lib/nostr/pool'
 import {
   classifyRelayHealth,
+  isRelayPersistentlyUnhealthy,
   relayHealth,
   type RelayDayTrendPoint,
   type RelayHealthRating,
@@ -22,7 +23,11 @@ export function getRelayHealthRating(
   return classifyRelayHealth(url, status, relayHealth.getSnapshot(url))
 }
 
-/** Returns unique relay URLs currently classified as down / error / in-cooldown. */
+/**
+ * Returns unique relay URLs that have been persistently unreachable across 5+ days
+ * (zero successful connections across the 5-day history window). Transient maintenance
+ * blips still show their live status dot in Settings -> Relays without firing warnings.
+ */
 export function getUnhealthyRelays(
   urls: readonly string[],
   relayStatuses: Record<string, RelayStatus | string | undefined>,
@@ -33,7 +38,7 @@ export function getUnhealthyRelays(
     if (!url || seen.has(url)) continue
     seen.add(url)
     const rating = getRelayHealthRating(url, relayStatuses[url])
-    if (rating.tier === 'down') {
+    if (isRelayPersistentlyUnhealthy(rating)) {
       unhealthy.push(url)
     }
   }

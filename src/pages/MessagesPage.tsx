@@ -3092,6 +3092,19 @@ export function MessagesPage() {
             </button>
           </div>
 
+          {/* Elevated New Chat CTA (~3/4 up rail, directly below Spaces instead of buried at bottom) */}
+          <div className="pt-2">
+            <button
+              type="button"
+              onClick={() => openWideNewChat(inboxProtoFilter === 'marmot' ? 'marmot' : inboxProtoFilter === 'cordn' ? 'cordn' : 'dm')}
+              data-testid="rail-new-chat-btn"
+              className="w-full py-2.5 px-3 bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-xs font-extrabold tracking-wide inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>New Chat</span>
+            </button>
+          </div>
+
           {/* Relay Inbox quick status */}
           <div className="space-y-0.5 pt-1 border-t border-fw-outline-variant/60">
             <div className="px-2.5 pt-2 pb-1 text-[10px] font-extrabold uppercase tracking-[0.09em] text-fw-muted">
@@ -3124,19 +3137,6 @@ export function MessagesPage() {
               <Settings className="w-3 h-3 shrink-0" />
             </button>
           </div>
-        </div>
-
-        {/* Bottom-left prominent New Chat CTA */}
-        <div className="pt-3 border-t border-fw-outline-variant space-y-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => openWideNewChat(inboxProtoFilter === 'marmot' ? 'marmot' : inboxProtoFilter === 'cordn' ? 'cordn' : 'dm')}
-            data-testid="rail-new-chat-btn"
-            className="w-full py-2.5 px-3 bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-xs font-extrabold tracking-wide inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>New Chat</span>
-          </button>
         </div>
       </aside>
       )}

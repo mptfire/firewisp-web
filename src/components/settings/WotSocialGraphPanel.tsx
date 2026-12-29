@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import * as nip19 from 'nostr-tools/nip19'
-import { Heart, Shuffle, Users, VolumeX } from 'lucide-react'
+import { Ban, Check, ChevronDown, ChevronUp, Heart, Plus, Shuffle, Users, VolumeX } from 'lucide-react'
 import { FAVORITES_LIST_DTAG } from '../../lib/nostr/followSets'
 import type { WotEntry } from '../../lib/nostr/wot'
 import { useListsStore } from '../../lib/store/useListsStore'
@@ -64,6 +64,9 @@ export function WotSocialGraphPanel({
 }: WotSocialGraphPanelProps) {
   const profiles = useNostrStore((s) => s.profiles)
   const fetchProfiles = useNostrStore((s) => s.fetchProfiles)
+  const toggleFollow = useNostrStore((s) => s.toggleFollow)
+  const blockPubkey = useNostrStore((s) => s.blockPubkey)
+  const unblockPubkey = useNostrStore((s) => s.unblockPubkey)
   const lists = useListsStore((s) => s.lists)
   const mutedPubkeys = useSettingsStore((s) => s.mutedPubkeys)
   const privateMutedPubkeys = useSettingsStore((s) => s.privateMutedPubkeys)
@@ -71,6 +74,11 @@ export function WotSocialGraphPanel({
 
   const [shuffleSeed, setShuffleSeed] = useState(0)
   const [topTab, setTopTab] = useState<'followed' | 'muted'>('followed')
+  const [topFollowedLimit, setTopFollowedLimit] = useState(10)
+  const [topMutedLimit, setTopMutedLimit] = useState(10)
+  const [actionBusyPk, setActionBusyPk] = useState<string | null>(null)
+
+  const followSet = useMemo(() => new Set(follows.map((p) => p.toLowerCase())), [follows])
 
   const favorites = useMemo(
     () => lists[FAVORITES_LIST_DTAG]?.members ?? [],
@@ -119,20 +127,24 @@ export function WotSocialGraphPanel({
     [allOwnMuted, shuffleSeed],
   )
 
-  const topFollowed = useMemo(
-    () =>
-      Object.entries(entries)
-        .sort((a, b) => b[1].vouches - a[1].vouches)
-        .slice(0, 10),
+  const allOwnMutedSet = useMemo(() => new Set(allOwnMuted), [allOwnMuted])
+
+  const allTopFollowedSorted = useMemo(
+    () => Object.entries(entries).sort((a, b) => b[1].vouches - a[1].vouches),
     [entries],
   )
+  const topFollowed = useMemo(
+    () => allTopFollowedSorted.slice(0, topFollowedLimit),
+    [allTopFollowedSorted, topFollowedLimit],
+  )
 
-  const topMuted = useMemo(
-    () =>
-      Object.entries(muteCounts)
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 10),
+  const allTopMutedSorted = useMemo(
+    () => Object.entries(muteCounts).sort((a, b) => b[1] - a[1]),
     [muteCounts],
+  )
+  const topMuted = useMemo(
+    () => allTopMutedSorted.slice(0, topMutedLimit),
+    [allTopMutedSorted, topMutedLimit],
   )
 
   const visiblePubkeys = useMemo(() => {
@@ -311,26 +323,97 @@ export function WotSocialGraphPanel({
 
         {topTab === 'followed' ? (
           topFollowed.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-              {topFollowed.map(([pk, entry]) => {
-                const prof = profiles[pk]
-                const label = formatShortName(pk, profiles)
-                return (
-                  <Link
-                    key={pk}
-                    to={`/p/${pk}`}
-                    className="flex items-center justify-between gap-2 p-1.5 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 transition min-w-0"
-                  >
-                    <span className="flex items-center gap-2 min-w-0">
-                      <Avatar src={prof?.picture} pubkey={pk} name={label} size="sm" />
-                      <span className="truncate font-medium text-fw-text">{label}</span>
-                    </span>
-                    <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-fw-success-text text-[11px] font-semibold tabular-nums shrink-0">
-                      {entry.vouches}
-                    </span>
-                  </Link>
-                )
-              })}
+            <div className="space-y-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                {topFollowed.map(([pk, entry]) => {
+                  const cleanPk = pk.toLowerCase()
+                  const prof = profiles[pk]
+                  const label = formatShortName(pk, profiles)
+                  const isFollowed = followSet.has(cleanPk)
+                  const isSelf = cleanPk === ownerPubkey.toLowerCase()
+                  return (
+                    <div
+                      key={pk}
+                      className="flex items-center justify-between gap-2 p-1.5 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 transition min-w-0"
+                    >
+                      <Link to={`/p/${pk}`} className="flex items-center gap-2 min-w-0 flex-1">
+                        <Avatar src={prof?.picture} pubkey={pk} name={label} size="sm" />
+                        <span className="truncate font-medium text-fw-text hover:underline">{label}</span>
+                      </Link>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span
+                          className="px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-fw-success-text text-[10px] font-semibold tabular-nums"
+                          title={`${entry.vouches} follows vouch for ${label}`}
+                        >
+                          {entry.vouches}
+                        </span>
+                        {!isSelf && (
+                          <button
+                            type="button"
+                            disabled={actionBusyPk === cleanPk}
+                            onClick={async () => {
+                              setActionBusyPk(cleanPk)
+                              try {
+                                await toggleFollow(cleanPk)
+                              } finally {
+                                setActionBusyPk(null)
+                              }
+                            }}
+                            title={isFollowed ? `Unfollow ${label}` : `Follow ${label}`}
+                            aria-label={isFollowed ? `Unfollow ${label}` : `Follow ${label}`}
+                            className={`px-2 py-1 rounded-md text-[10px] font-bold inline-flex items-center gap-0.5 transition cursor-pointer disabled:opacity-50 ${
+                              isFollowed
+                                ? 'bg-fw-surface-2 text-fw-success-text hover:bg-fw-surface-3'
+                                : 'bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary'
+                            }`}
+                          >
+                            {isFollowed ? (
+                              <>
+                                <Check className="w-3 h-3" />
+                                <span>Following</span>
+                              </>
+                            ) : (
+                              <>
+                                <Plus className="w-3 h-3" />
+                                <span>Follow</span>
+                              </>
+                            )}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+              {allTopFollowedSorted.length > 10 && (
+                <div className="flex items-center justify-between gap-2 pt-0.5">
+                  <span className="text-[11px] text-fw-muted">
+                    Showing {topFollowed.length} of {allTopFollowedSorted.length.toLocaleString()}
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    {topFollowedLimit > 10 && (
+                      <button
+                        type="button"
+                        onClick={() => setTopFollowedLimit(10)}
+                        className="px-2.5 py-1 rounded-md bg-fw-surface-1 hover:bg-fw-surface-2 text-[11px] font-semibold text-fw-text-secondary inline-flex items-center gap-1 cursor-pointer transition"
+                      >
+                        <ChevronUp className="w-3 h-3" />
+                        <span>Collapse</span>
+                      </button>
+                    )}
+                    {topFollowedLimit < Math.min(allTopFollowedSorted.length, 60) && (
+                      <button
+                        type="button"
+                        onClick={() => setTopFollowedLimit((n) => Math.min(n + 20, 60))}
+                        className="px-2.5 py-1 rounded-md bg-fw-surface-1 hover:bg-fw-surface-2 text-[11px] font-semibold text-fw-accent-text inline-flex items-center gap-1 cursor-pointer transition"
+                      >
+                        <ChevronDown className="w-3 h-3" />
+                        <span>Expand (+20)</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
           ) : (
             <p className="text-[11px] text-fw-muted">
@@ -338,26 +421,92 @@ export function WotSocialGraphPanel({
             </p>
           )
         ) : topMuted.length > 0 ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-            {topMuted.map(([pk, cnt]) => {
-              const prof = profiles[pk]
-              const label = formatShortName(pk, profiles)
-              return (
-                <Link
-                  key={pk}
-                  to={`/p/${pk}`}
-                  className="flex items-center justify-between gap-2 p-1.5 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 transition min-w-0"
-                >
-                  <span className="flex items-center gap-2 min-w-0">
-                    <Avatar src={prof?.picture} pubkey={pk} name={label} size="sm" />
-                    <span className="truncate font-medium text-fw-text">{label}</span>
-                  </span>
-                  <span className="px-1.5 py-0.5 rounded-md bg-red-500/15 text-fw-error-text text-[11px] font-semibold tabular-nums shrink-0">
-                    {cnt} mutes
-                  </span>
-                </Link>
-              )
-            })}
+          <div className="space-y-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+              {topMuted.map(([pk, cnt]) => {
+                const cleanPk = pk.toLowerCase()
+                const prof = profiles[pk]
+                const label = formatShortName(pk, profiles)
+                const isBlocked = allOwnMutedSet.has(cleanPk)
+                const isSelf = cleanPk === ownerPubkey.toLowerCase()
+                return (
+                  <div
+                    key={pk}
+                    className="flex items-center justify-between gap-2 p-1.5 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 transition min-w-0"
+                  >
+                    <Link to={`/p/${pk}`} className="flex items-center gap-2 min-w-0 flex-1">
+                      <Avatar src={prof?.picture} pubkey={pk} name={label} size="sm" />
+                      <span className="truncate font-medium text-fw-text hover:underline">{label}</span>
+                    </Link>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span
+                        className="px-1.5 py-0.5 rounded-md bg-red-500/15 text-fw-error-text text-[10px] font-semibold tabular-nums"
+                        title={`Muted by ${cnt} of your follows`}
+                      >
+                        {cnt}
+                      </span>
+                      {!isSelf && (
+                        <button
+                          type="button"
+                          disabled={actionBusyPk === cleanPk}
+                          onClick={async () => {
+                            setActionBusyPk(cleanPk)
+                            try {
+                              if (isBlocked) {
+                                await unblockPubkey(cleanPk, label)
+                              } else {
+                                await blockPubkey(cleanPk, label)
+                              }
+                            } finally {
+                              setActionBusyPk(null)
+                            }
+                          }}
+                          title={isBlocked ? `Unblock ${label}` : `Block & mute ${label}`}
+                          aria-label={isBlocked ? `Unblock ${label}` : `Block ${label}`}
+                          className={`px-2 py-1 rounded-md text-[10px] font-bold inline-flex items-center gap-0.5 transition cursor-pointer disabled:opacity-50 ${
+                            isBlocked
+                              ? 'bg-red-600/30 text-red-200 hover:bg-red-600/40'
+                              : 'bg-red-500/15 text-fw-error-text hover:bg-red-500/25'
+                          }`}
+                        >
+                          <Ban className="w-3 h-3" />
+                          <span>{isBlocked ? 'Blocked' : 'Block'}</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+            {allTopMutedSorted.length > 10 && (
+              <div className="flex items-center justify-between gap-2 pt-0.5">
+                <span className="text-[11px] text-fw-muted">
+                  Showing {topMuted.length} of {allTopMutedSorted.length.toLocaleString()}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  {topMutedLimit > 10 && (
+                    <button
+                      type="button"
+                      onClick={() => setTopMutedLimit(10)}
+                      className="px-2.5 py-1 rounded-md bg-fw-surface-1 hover:bg-fw-surface-2 text-[11px] font-semibold text-fw-text-secondary inline-flex items-center gap-1 cursor-pointer transition"
+                    >
+                      <ChevronUp className="w-3 h-3" />
+                      <span>Collapse</span>
+                    </button>
+                  )}
+                  {topMutedLimit < Math.min(allTopMutedSorted.length, 60) && (
+                    <button
+                      type="button"
+                      onClick={() => setTopMutedLimit((n) => Math.min(n + 20, 60))}
+                      className="px-2.5 py-1 rounded-md bg-fw-surface-1 hover:bg-fw-surface-2 text-[11px] font-semibold text-fw-accent-text inline-flex items-center gap-1 cursor-pointer transition"
+                    >
+                      <ChevronDown className="w-3 h-3" />
+                      <span>Expand (+20)</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         ) : (
           <p className="text-[11px] text-fw-muted">
