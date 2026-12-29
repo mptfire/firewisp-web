@@ -303,6 +303,14 @@ describe('Step 7 Stage A: Canonical Theme System, Pre-Paint Boot & WCAG Contrast
     ).toBe('#000000')
     expect(
       resolveThemeColor({ theme: 'ember', mode: 'light', accent: 'ember', oledBlack: true }),
+    ).toBe('#ffffff')
+    expect(
+      resolveThemeColor({
+        theme: 'ember',
+        mode: 'light',
+        accent: 'ember',
+        lightSurface: 'warm',
+      }),
     ).toBe('#faf7f2')
 
     const classes = new Set<string>()
@@ -319,6 +327,7 @@ describe('Step 7 Stage A: Canonical Theme System, Pre-Paint Boot & WCAG Contrast
         removeAttribute: (name: string) => {
           if (name === 'data-accent') delete fakeDoc.documentElement.dataset.accent
           if (name === 'data-fw-oled') delete fakeDoc.documentElement.dataset.fwOled
+          if (name === 'data-fw-light-surface') delete fakeDoc.documentElement.dataset.fwLightSurface
           if (name === 'data-fw-font-scale') delete fakeDoc.documentElement.dataset.fwFontScale
           delete attrs[name]
         },
@@ -353,15 +362,25 @@ describe('Step 7 Stage A: Canonical Theme System, Pre-Paint Boot & WCAG Contrast
 
     applyThemeToDocument(DEFAULT_THEME_PREF, fakeDoc)
     expect(fakeDoc.documentElement.dataset.fwOled).toBeUndefined()
+    expect(fakeDoc.documentElement.dataset.fwLightSurface).toBeUndefined()
     expect(fakeDoc.documentElement.dataset.fwFontScale).toBeUndefined()
-    expect(metaColor).toBe('#0e0e11')
+    expect(metaColor).toBe('#0d0e12')
+
+    applyThemeToDocument(
+      { theme: 'ember', mode: 'light', accent: 'ember', lightSurface: 'warm' },
+      fakeDoc,
+    )
+    expect(fakeDoc.documentElement.dataset.fwLightSurface).toBe('warm')
+    expect(metaColor).toBe('#faf7f2')
 
     const store = useSettingsStore.getState()
     store.setThemeMode('system')
     store.setThemeOledBlack(true)
+    store.setThemeLightSurface('warm')
     store.setThemeFontScale('largest')
     expect(useSettingsStore.getState().themeMode).toBe('system')
     expect(useSettingsStore.getState().themeOledBlack).toBe(true)
+    expect(useSettingsStore.getState().themeLightSurface).toBe('warm')
     expect(useSettingsStore.getState().themeFontScale).toBe('largest')
 
     store.setThemeFontScale('large')
@@ -369,11 +388,13 @@ describe('Step 7 Stage A: Canonical Theme System, Pre-Paint Boot & WCAG Contrast
 
     store.switchSettingsAccount('b'.repeat(64))
     expect(useSettingsStore.getState().themeOledBlack).toBe(true)
+    expect(useSettingsStore.getState().themeLightSurface).toBe('warm')
     expect(useSettingsStore.getState().themeFontScale).toBe('large')
 
     store.resetAppearance()
     expect(useSettingsStore.getState().themeMode).toBe('dark')
     expect(useSettingsStore.getState().themeOledBlack).toBe(false)
+    expect(useSettingsStore.getState().themeLightSurface).toBe('white')
     expect(useSettingsStore.getState().themeFontScale).toBe('default')
   })
 

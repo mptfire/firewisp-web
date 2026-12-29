@@ -85,6 +85,7 @@ export function NewChatStage({
   const [modeTab, setModeTab] = useState<NewChatTab>(initialTab)
   const [dirTab, setDirTab] = useState<DirectoryTab>('following')
   const [query, setQuery] = useState('')
+  const [showAllFavs, setShowAllFavs] = useState(false)
   const [selectedGroupPeers, setSelectedGroupPeers] = useState<string[]>([])
   const [groupSubject, setGroupSubject] = useState('')
   const [cordnInvite, setCordnInvite] = useState('')
@@ -222,71 +223,75 @@ export function NewChatStage({
       : []),
   ]
 
+  const visibleFavorites = showAllFavs ? favoriteTiles : favoriteTiles.slice(0, 5)
+
   return (
     <div
       data-testid="new-chat-stage"
       className="flex-1 flex flex-col min-w-0 min-h-0 bg-fw-surface-0 overflow-y-auto"
     >
-      {/* Top spacious stage header */}
-      <div className="px-5 sm:px-9 pt-6 pb-4 border-b border-fw-outline-variant flex flex-wrap items-end justify-between gap-4 shrink-0">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2 mb-1">
+      {/* Top spacious stage header — aligned cleanly with body width on ultrawide monitors */}
+      <div className="border-b border-fw-outline-variant shrink-0">
+        <div className="px-5 sm:px-9 pt-6 pb-4 max-w-[1160px] w-full flex flex-wrap items-end justify-between gap-4">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 mb-1">
+              {showCloseButton && onClose && (
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Back to conversations"
+                  className="p-1 text-fw-muted hover:text-fw-text hover:bg-fw-surface-2 transition cursor-pointer"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                </button>
+              )}
+              <span className="text-[10px] font-extrabold uppercase tracking-[0.09em] text-fw-accent-text">
+                Start New Conversation
+              </span>
+            </div>
+            <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-fw-text">
+              Pick a person or create a room
+            </h2>
+          </div>
+
+          {/* Flat borderless underline protocol tabs (zero rounded pills) */}
+          <div role="tablist" aria-label="New conversation protocol" className="flex flex-wrap items-center gap-5">
+            {tabs.map((tab) => {
+              const active = modeTab === tab.id
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => handleModeSelect(tab.id)}
+                  className={`pb-1.5 text-xs font-bold inline-flex items-center gap-1.5 border-b-2 transition cursor-pointer ${
+                    active
+                      ? 'border-fw-primary text-fw-accent-text'
+                      : `border-transparent ${tab.toneClass ?? 'text-fw-muted'} hover:text-fw-text`
+                  }`}
+                >
+                  {tab.lock && <Lock className="w-3 h-3 shrink-0" />}
+                  <span>{tab.label}</span>
+                </button>
+              )
+            })}
             {showCloseButton && onClose && (
               <button
                 type="button"
                 onClick={onClose}
-                aria-label="Back to conversations"
-                className="p-1 text-fw-muted hover:text-fw-text hover:bg-fw-surface-2 transition cursor-pointer"
+                className="hidden sm:inline-flex items-center gap-1 pb-1.5 text-xs text-fw-muted hover:text-fw-text cursor-pointer"
               >
-                <ArrowLeft className="w-4 h-4" />
+                <X className="w-3.5 h-3.5" />
+                <span>Close</span>
               </button>
             )}
-            <span className="text-[10px] font-extrabold uppercase tracking-[0.09em] text-fw-accent-text">
-              Start New Conversation
-            </span>
           </div>
-          <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-fw-text">
-            Pick a person or create a room
-          </h2>
-        </div>
-
-        {/* Flat borderless underline protocol tabs (zero rounded pills) */}
-        <div role="tablist" aria-label="New conversation protocol" className="flex flex-wrap items-center gap-5">
-          {tabs.map((tab) => {
-            const active = modeTab === tab.id
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => handleModeSelect(tab.id)}
-                className={`pb-1.5 text-xs font-bold inline-flex items-center gap-1.5 border-b-2 transition cursor-pointer ${
-                  active
-                    ? 'border-fw-primary text-fw-accent-text'
-                    : `border-transparent ${tab.toneClass ?? 'text-fw-muted'} hover:text-fw-text`
-                }`}
-              >
-                {tab.lock && <Lock className="w-3 h-3 shrink-0" />}
-                <span>{tab.label}</span>
-              </button>
-            )
-          })}
-          {showCloseButton && onClose && (
-            <button
-              type="button"
-              onClick={onClose}
-              className="hidden sm:inline-flex items-center gap-1 pb-1.5 text-xs text-fw-muted hover:text-fw-text cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-              <span>Close</span>
-            </button>
-          )}
         </div>
       </div>
 
       {/* Main spacious body */}
-      <div className="flex-1 px-5 sm:px-9 py-6 space-y-6 max-w-5xl w-full">
+      <div className="flex-1 px-5 sm:px-9 py-6 space-y-6 max-w-[1160px] w-full">
         {modeTab === 'cordn' ? (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             {/* Join existing room */}
@@ -490,20 +495,31 @@ export function NewChatStage({
               )}
             </div>
 
-            {/* ★ Fire Wisp Favorites card strip */}
+            {/* ★ Fire Wisp Favorites card strip (1 crisp row of 5 by default) */}
             {!query.trim() && favoriteTiles.length > 0 && (
               <section className="space-y-2.5">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <span className="text-[10px] font-extrabold uppercase tracking-[0.09em] text-fw-muted inline-flex items-center gap-1.5">
                     <Star className="w-3 h-3 text-fw-zap-text fill-current" />
                     <span>Fire Wisp Favorites</span>
                   </span>
-                  <span className="text-[11px] text-fw-muted">
-                    {modeTab === 'group' ? 'Click to add/remove member' : 'Click to open immediately'}
-                  </span>
+                  <div className="flex items-center gap-3">
+                    <span className="text-[11px] text-fw-muted hidden sm:inline">
+                      {modeTab === 'group' ? 'Click to add/remove member' : 'Click to open immediately'}
+                    </span>
+                    {favoriteTiles.length > 5 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAllFavs((v) => !v)}
+                        className="text-[11px] font-semibold text-fw-accent-text hover:underline cursor-pointer"
+                      >
+                        {showAllFavs ? 'Show less' : `Show all (${favoriteTiles.length})`}
+                      </button>
+                    )}
+                  </div>
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5">
-                  {favoriteTiles.map((pk) => {
+                  {visibleFavorites.map((pk) => {
                     const prof = profiles[pk]
                     const label = formatLabel(pk, prof)
                     const isPicked = modeTab === 'group' && selectedGroupPeers.includes(pk)
@@ -612,9 +628,9 @@ export function NewChatStage({
                       <div
                         key={`dir:${pk}`}
                         onClick={() => handlePickContact(pk)}
-                        className={`px-4 py-3 flex items-center gap-3.5 transition cursor-pointer ${
+                        className={`group/row px-4 py-3 flex items-center gap-3.5 transition cursor-pointer ${
                           isPicked
-                            ? 'bg-fw-primary-container border-l-2 border-l-fw-primary'
+                            ? 'bg-fw-surface-1 border-l-2 border-l-fw-primary'
                             : 'hover:bg-fw-surface-1'
                         }`}
                       >
@@ -686,7 +702,7 @@ export function NewChatStage({
                                 onClick={() =>
                                   onStartDirectChat(pk, modeTab === 'marmot' ? 'marmot' : 'nip17')
                                 }
-                                className="px-3 py-1.5 bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-xs font-bold cursor-pointer transition"
+                                className="px-3 py-1.5 bg-fw-surface-2 text-fw-text group-hover/row:bg-fw-primary group-hover/row:text-fw-on-primary hover:bg-fw-primary-hover hover:text-fw-on-primary text-xs font-bold cursor-pointer transition"
                               >
                                 {modeTab === 'marmot' ? '🔒 Marmot' : 'Message'}
                               </button>

@@ -24,9 +24,16 @@ import {
   X,
   Zap,
   Activity,
+  Cloud,
+  Globe,
+  Info,
+  Palette,
+  Smartphone,
+  Wallet,
 } from 'lucide-react'
 import { AboutSection } from '../components/settings/AboutSection'
 import { AndroidSection } from '../components/settings/AndroidSection'
+import { AppearanceLivePreview } from '../components/settings/AppearanceLivePreview'
 import { AppearanceSection } from '../components/settings/AppearanceSection'
 import { TranslationSection } from '../components/settings/TranslationSection'
 import { BlossomSection } from '../components/settings/BlossomSection'
@@ -202,9 +209,20 @@ export function SettingsPage() {
   })
   const toggleGroup = (group: SettingsGroupAccent) =>
     setOpenGroups((prev) => ({ ...prev, [group]: !prev[group] }))
-  const [openSections, setOpenSections] = useState<Record<string, boolean>>({})
-  const toggleSection = (id: string) =>
+  const [openSections, setOpenSections] = useState<Record<string, boolean>>(() => ({
+    appearance: true,
+  }))
+  const [selectedRailSection, setSelectedRailSection] = useState<string>('appearance')
+  const toggleSection = (id: string) => {
+    setSelectedRailSection(id)
     setOpenSections((prev) => ({ ...prev, [id]: !prev[id] }))
+  }
+  const selectStudioSection = (id: string, group: SettingsGroupAccent) => {
+    setSelectedRailSection(id)
+    setActiveGroup(group)
+    setOpenGroups((prev) => ({ ...prev, [group]: true }))
+    setOpenSections({ [id]: true })
+  }
   const showGroup = (group: SettingsGroupAccent) =>
     activeGroup === 'all' || activeGroup === group
   const [mutedUsersOpen, setMutedUsersOpen] = useState(false)
@@ -261,7 +279,8 @@ export function SettingsPage() {
   const autoCheckedRef = useRef(false)
   useEffect(() => {
     if (requestedSection === 'relays') {
-      setActiveGroup((prev) => (prev === 'all' || prev === 'network' ? prev : 'all'))
+      setSelectedRailSection('relays')
+      setActiveGroup((prev) => (prev === 'all' || prev === 'network' ? prev : 'network'))
       setOpenGroups((prev) => (prev.network ? prev : { ...prev, network: true }))
       setOpenSections((prev) => (prev.relays ? prev : { ...prev, relays: true }))
     }
@@ -717,9 +736,111 @@ export function SettingsPage() {
     }
   }, [privateMutedUsersOpen, settings.privateMutedPubkeys, fetchProfiles])
 
+  const studioNavGroups: ReadonlyArray<{
+    heading: string
+    group: SettingsGroupAccent
+    items: ReadonlyArray<{ id: string; label: string; icon: typeof Palette }>
+  }> = [
+    {
+      heading: 'Interface',
+      group: 'interface',
+      items: [
+        { id: 'appearance', label: 'Appearance', icon: Palette },
+        { id: 'language-translation', label: 'Language & Translate', icon: Globe },
+        { id: 'feed-tabs', label: 'Feed & Widgets', icon: LayoutGrid },
+      ],
+    },
+    {
+      heading: 'Network & Zaps',
+      group: 'network',
+      items: [
+        { id: 'relays', label: 'Nostr Relays', icon: Radio },
+        { id: 'blossom', label: 'Blossom Media', icon: Cloud },
+        { id: 'wallet', label: 'Lightning & Scruple', icon: Wallet },
+        { id: 'pow', label: 'Proof of Work', icon: Cpu },
+      ],
+    },
+    {
+      heading: 'Safety & Data',
+      group: 'safety',
+      items: [
+        { id: 'wot', label: 'Web of Trust & Spam', icon: ShieldCheck },
+        { id: 'backup', label: 'Backup & Export', icon: Database },
+        { id: 'mutes', label: 'Muted Lists', icon: VolumeX },
+        { id: 'privacy', label: 'Privacy & Account', icon: Shield },
+      ],
+    },
+    {
+      heading: 'Apps & Info',
+      group: 'apps',
+      items: [
+        { id: 'android', label: 'Fire Wisp Android', icon: Smartphone },
+        { id: 'about', label: 'About', icon: Info },
+      ],
+    },
+  ]
+
   return (
-    <div className="divide-y divide-fw-outline-variant">
-      <div className="px-4 py-3.5 flex items-center justify-between gap-2">
+    <div className="min-h-dvh flex bg-fw-surface-0">
+      {/* Pane 2: Settings Category Studio Rail (desktop lg+, matches Chat rail geometry) */}
+      <aside
+        data-testid="settings-studio-rail"
+        className="hidden lg:flex flex-col w-[228px] shrink-0 border-r border-fw-outline-variant bg-fw-surface-0 px-3 py-5 sticky top-0 h-dvh overflow-y-auto fw-no-scrollbar"
+      >
+        <div className="px-2.5 pb-4">
+          <h1 className="font-extrabold text-lg tracking-tight text-fw-text">{t('settings.title')}</h1>
+          <p className="text-[11px] text-fw-muted mt-0.5">Local only · Zero telemetry</p>
+        </div>
+
+        <nav className="space-y-4 flex-1" aria-label="Settings sections">
+          {studioNavGroups.map((grp) => (
+            <div key={grp.heading} className="space-y-0.5">
+              <div className="px-2.5 pb-1 text-[10px] font-extrabold uppercase tracking-[0.09em] text-fw-muted">
+                {grp.heading}
+              </div>
+              {grp.items.map((item) => {
+                const Icon = item.icon
+                const active = selectedRailSection === item.id
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => selectStudioSection(item.id, grp.group)}
+                    className={`w-full px-2.5 py-2 rounded-lg text-left text-xs flex items-center gap-2.5 transition cursor-pointer ${
+                      active
+                        ? 'bg-fw-surface-1 border border-fw-primary text-fw-text font-bold'
+                        : 'border border-transparent text-fw-text-secondary hover:bg-fw-surface-1/80 hover:text-fw-text'
+                    }`}
+                  >
+                    <Icon
+                      className={`w-3.5 h-3.5 shrink-0 ${
+                        active ? 'text-fw-accent-text' : 'text-fw-muted'
+                      }`}
+                    />
+                    <span className="truncate">{item.label}</span>
+                  </button>
+                )
+              })}
+            </div>
+          ))}
+        </nav>
+
+        {pubkey && (
+          <div className="pt-3 mt-3 border-t border-fw-outline-variant">
+            <Link
+              to="/lists"
+              className="w-full px-2.5 py-2 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-xs font-semibold text-fw-text-secondary hover:text-fw-text flex items-center gap-2 transition"
+            >
+              <List className="w-3.5 h-3.5 text-fw-accent-text" />
+              <span>{t('nav.lists')}</span>
+            </Link>
+          </div>
+        )}
+      </aside>
+
+      {/* Pane 3: Center Settings Canvas */}
+      <div className="flex-1 min-w-0 divide-y divide-fw-outline-variant">
+      <div className="lg:hidden px-4 py-3.5 flex items-center justify-between gap-2">
         <div>
           <h1 className="font-bold text-lg">{t('settings.title')}</h1>
           <p className="text-xs text-fw-muted">
@@ -739,11 +860,11 @@ export function SettingsPage() {
 
       <ReplaceableListAlertBanner />
 
-      {/* Category underline tabs (T29 non-pill) */}
+      {/* Category underline tabs (mobile/tablet < lg; desktop lg+ uses Settings Studio Rail) */}
       <div
         role="tablist"
         aria-label="Settings categories"
-        className="px-4 flex flex-wrap items-center gap-1 border-b border-fw-outline-variant bg-fw-surface-1/40"
+        className="lg:hidden px-4 flex flex-wrap items-center gap-1 border-b border-fw-outline-variant bg-fw-surface-1/40"
       >
         {SETTINGS_GROUP_PILLS.map((pill) => {
           const active = activeGroup === pill.id
@@ -3424,6 +3545,10 @@ export function SettingsPage() {
           )}
         </>
       )}
+      </div>
+
+      {/* Pane 4: Sticky Live Preview (shown in 3-Column mode, hidden in 2-Column Focused!) */}
+      {settings.themeLayoutMode !== 'single-column' && <AppearanceLivePreview />}
     </div>
   )
 }

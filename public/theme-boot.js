@@ -2,7 +2,7 @@
 (() => {
   const KEY = 'firewisp.web.theme.v1'
   const THEMES = {
-    ember: { modes: ['dark', 'light', 'system'], def: 'dark', dark: '#0e0e11', light: '#faf7f2' },
+    ember: { modes: ['dark', 'light', 'system'], def: 'dark', dark: '#0d0e12', light: '#ffffff' },
     ink: { modes: ['light'], def: 'light', dark: '#f6eddc', light: '#f6eddc' },
     cyberpunk: { modes: ['dark'], def: 'dark', dark: '#080e15', light: '#080e15' },
     retro: { modes: ['dark'], def: 'dark', dark: '#100e29', light: '#100e29' },
@@ -74,6 +74,7 @@
           ? parsed.accent
           : 'ember'
       const oledBlack = parsed.oledBlack === true && themeId !== 'ink'
+      const lightSurface = parsed.lightSurface === 'warm' ? 'warm' : 'white'
       const fontScale =
         parsed.fontScale === 'compact' || parsed.fontScale === 'large' || parsed.fontScale === 'largest'
           ? parsed.fontScale
@@ -83,7 +84,7 @@
         parsed.feedDensity === 'detailed' || parsed.feedDensity === 'compact'
           ? parsed.feedDensity
           : 'full'
-      return { theme: themeId, mode, accent, oledBlack, fontScale, avatarStyle, feedDensity }
+      return { theme: themeId, mode, accent, oledBlack, lightSurface, fontScale, avatarStyle, feedDensity }
     } catch {
       return fallback
     }
@@ -105,6 +106,11 @@
         root.dataset.fwOled = 'true'
       } else {
         root.removeAttribute('data-fw-oled')
+      }
+      if (effectiveMode === 'light' && pref.lightSurface === 'warm') {
+        root.dataset.fwLightSurface = 'warm'
+      } else {
+        root.removeAttribute('data-fw-light-surface')
       }
       if (pref.fontScale === 'compact' || pref.fontScale === 'large' || pref.fontScale === 'largest') {
         root.dataset.fwFontScale = pref.fontScale
@@ -128,7 +134,14 @@
     const meta = document.querySelector('meta[name="theme-color"]')
     if (meta) {
       const cfg = THEMES[pref.theme] || THEMES.ember
-      const color = effectiveMode === 'dark' && pref.oledBlack ? '#000000' : effectiveMode === 'light' ? cfg.light : cfg.dark
+      const color =
+        effectiveMode === 'dark' && pref.oledBlack
+          ? '#000000'
+          : effectiveMode === 'light' && pref.lightSurface === 'warm'
+            ? '#faf7f2'
+            : effectiveMode === 'light'
+              ? cfg.light
+              : cfg.dark
       meta.setAttribute('content', color)
     }
   } catch {

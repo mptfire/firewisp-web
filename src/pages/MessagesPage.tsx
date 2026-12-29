@@ -2815,9 +2815,25 @@ export function MessagesPage() {
     />
   )
 
+  const getInboxTrustTag = (peerPk: string): { label: string; cls: string } => {
+    const clean = peerPk.toLowerCase()
+    if (favoritesSet.has(clean)) {
+      return { label: '★ Fav', cls: 'bg-amber-500/15 text-fw-zap-text' }
+    }
+    if (followSet.has(clean)) {
+      return { label: 'Follow', cls: 'bg-fw-surface-2 text-fw-muted' }
+    }
+    const vouches = wotEntries[clean]?.vouches ?? 0
+    if (vouches >= Math.max(1, wotMinVouches)) {
+      return { label: 'WoT', cls: 'bg-fw-primary/15 text-fw-accent-text' }
+    }
+    return { label: 'Req', cls: 'bg-fw-surface-2 text-fw-muted' }
+  }
+
   return (
     <div className="h-[calc(100dvh-52px-5rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] md:h-dvh flex overflow-hidden">
-      {/* Nested Chat Navigation Rail (desktop lg+) */}
+      {/* Nested Chat Navigation Rail (desktop lg+; hidden in Firemail which provides its own dedicated Folder Rail) */}
+      {!isFiremailSection && (
       <aside
         data-testid="chat-nav-rail"
         className="hidden lg:flex flex-col justify-between w-52 shrink-0 border-r border-fw-outline-variant bg-fw-surface-0 px-3 py-4 min-h-0"
@@ -3123,8 +3139,10 @@ export function MessagesPage() {
           </button>
         </div>
       </aside>
+      )}
 
-      {/* Middle pane: Clean Thread Column (ultra-clean on lg+, compact switcher on < lg) */}
+      {/* Middle pane: Clean Thread Column (hidden in Firemail/Forums so they use the full width without an empty DM placeholder) */}
+      {!isSpecialRightSection && (
       <section
         className={`${
           isThreadSelected ? 'hidden md:flex' : 'flex'
@@ -4318,6 +4336,7 @@ export function MessagesPage() {
                     ).length
                     const isSelected = activePeer === peerPk
                     const isMuted = mutedThreadSet.has(peerPk)
+                    const trustTag = getInboxTrustTag(peerPk)
                     return (
                       <button
                         key={`all-marmot-dm:${peerPk}`}
@@ -4355,6 +4374,9 @@ export function MessagesPage() {
                                   text={peerName}
                                   emojiMap={buildEmojiMapFromRecord(peerProfile?.emojis)}
                                 />
+                              </span>
+                              <span className={`px-1 py-0.5 text-[9px] font-bold leading-none shrink-0 ${trustTag.cls}`}>
+                                {trustTag.label}
                               </span>
                             </span>
                             <div className="flex items-center gap-1 shrink-0">
@@ -4452,6 +4474,7 @@ export function MessagesPage() {
                         : mail.senderPubkey
                     const peerProfile = profiles[peerPk]
                     const peerName = formatPeerLabel(peerPk, peerProfile)
+                    const trustTag = getInboxTrustTag(peerPk)
                     return (
                       <button
                         key={`all-fm:${mail.id}`}
@@ -4474,8 +4497,11 @@ export function MessagesPage() {
                         />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-baseline justify-between gap-2">
-                            <span className="text-sm font-semibold text-fw-text truncate">
-                              {peerName}
+                            <span className="inline-flex items-center gap-1 min-w-0 text-sm font-semibold text-fw-text">
+                              <span className="truncate">{peerName}</span>
+                              <span className={`px-1 py-0.5 text-[9px] font-bold leading-none shrink-0 ${trustTag.cls}`}>
+                                {trustTag.label}
+                              </span>
                             </span>
                             <span className="text-[10px] text-fw-muted shrink-0">
                               {formatRelativeTime(mail.createdAt, { underMinuteLabel: 'now' })}
@@ -4526,6 +4552,7 @@ export function MessagesPage() {
                 isMarmotLatest && lastMarmotMsg
                   ? lastMarmotMsg.content
                   : formatDmLastMessagePreview(conv.lastMessage)
+              const trustTag = !isGroupConv ? getInboxTrustTag(conv.peerPubkey) : null
               return (
                 <div
                   key={conv.peerPubkey}
@@ -4657,6 +4684,11 @@ export function MessagesPage() {
                               emojiMap={buildEmojiMapFromRecord(peerProfile?.emojis)}
                             />
                           </span>
+                          {trustTag && (
+                            <span className={`px-1 py-0.5 text-[9px] font-bold leading-none shrink-0 ${trustTag.cls}`}>
+                              {trustTag.label}
+                            </span>
+                          )}
                         </div>
                         <div className="flex items-center gap-1 shrink-0">
                           {isPinned && <Pin className="w-3 h-3 text-fw-accent-text" />}
@@ -4726,11 +4758,12 @@ export function MessagesPage() {
           )}
         </div>
       </section>
+      )}
 
       {/* Right pane: Wide New Chat Stage, Firemail, Forums, active DM thread, or NIP-29 group chat */}
       <section
         className={`${
-          isThreadSelected ? 'flex' : 'hidden md:flex'
+          isThreadSelected || isSpecialRightSection ? 'flex' : 'hidden md:flex'
         } flex-col flex-1 min-w-0 bg-fw-surface-0 min-h-0`}
       >
         {newChatOpen ? (
@@ -4741,7 +4774,7 @@ export function MessagesPage() {
               <button
                 type="button"
                 onClick={() => setActiveTab(lastDmTab)}
-                className="p-1 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-2 cursor-pointer"
+                className="p-1 text-fw-muted hover:text-fw-text hover:bg-fw-surface-2 cursor-pointer"
                 aria-label="Back to chat sidebar"
               >
                 <ArrowLeft className="w-4 h-4" />
@@ -4750,6 +4783,21 @@ export function MessagesPage() {
             </div>
             <FiremailPanel
               onCompose={(seed) => setFiremailCompose({ open: true, seed: seed ?? null })}
+              onSwitchSpace={(space) => {
+                setNewChatOpen(false)
+                setJoinGroupOpen(false)
+                setDiscoverGroupsOpen(false)
+                setActiveGroupKey(null)
+                if (space === 'dms') setActiveTab(lastDmTab)
+                else if (space === 'forums') setActiveTab('forums')
+                else if (space === 'groups') setActiveTab('groups')
+              }}
+              dmUnreadCount={totalUnreadCount}
+              dmRelaySummary={
+                userDmRelays.length > 0
+                  ? `${liveDmRelayCount}/${userDmRelays.length} DM relays live`
+                  : undefined
+              }
             />
           </div>
         ) : isForumsSection ? (

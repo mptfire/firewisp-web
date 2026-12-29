@@ -191,24 +191,24 @@
 }
 
 /* ============================================================================
- * Theme 1 (Default): Ember Dark
+ * Theme 1 (Default): Deep Obsidian Dark (Ember accent default)
  * ========================================================================== */
 :root,
 :root.dark,
 :root[data-fw-theme="ember"].dark {
   color-scheme: dark;
   --color-scheme: dark;
-  --color-surface-0: #0e0e11;
-  --color-surface-1: #15161c;
-  --color-surface-2: #20222c;
-  --color-surface-3: #232530;
-  --color-surface-4: #2a2d3a;
-  --color-surface-variant: #262938;
-  --color-text: #f4f1ea;
-  --color-text-secondary: #d4d2cb;
-  --color-muted: #bbb8b1;
-  --color-outline: #9999a4;
-  --color-outline-variant: #444753;
+  --color-surface-0: #0d0e12;
+  --color-surface-1: #13151c;
+  --color-surface-2: #1b1d26;
+  --color-surface-3: #222530;
+  --color-surface-4: #292c38;
+  --color-surface-variant: #232633;
+  --color-text: #f3f4f6;
+  --color-text-secondary: #d1d5db;
+  --color-muted: #b0b6c2;
+  --color-outline: #989eaa;
+  --color-outline-variant: #2d303d;
   --color-scroll: #272730;
   --color-scroll-hover: #3a3a46;
 
@@ -275,25 +275,25 @@
 }
 
 /* ============================================================================
- * Theme 1b: Ember Light
+ * Theme 1b: Crisp White Light (default light surface)
  * ========================================================================== */
 :root.light,
 :root[data-fw-theme="ember"].light {
   color-scheme: light;
   --color-scheme: light;
-  --color-surface-0: #faf7f2;
-  --color-surface-1: #fffdf9;
-  --color-surface-2: #f4f1ea;
-  --color-surface-3: #f0ece4;
-  --color-surface-4: #eae6de;
-  --color-surface-variant: #eeeae3;
-  --color-text: #201e1c;
-  --color-text-secondary: #413e38;
-  --color-muted: #58544f;
-  --color-outline: #726e67;
-  --color-outline-variant: #d3cec5;
-  --color-scroll: #b7b2a9;
-  --color-scroll-hover: #918c82;
+  --color-surface-0: #ffffff;
+  --color-surface-1: #f5f7f9;
+  --color-surface-2: #edf0f3;
+  --color-surface-3: #e6eaee;
+  --color-surface-4: #dfe4e9;
+  --color-surface-variant: #eef1f4;
+  --color-text: #0f1419;
+  --color-text-secondary: #334155;
+  --color-muted: #4b5563;
+  --color-outline: #64748b;
+  --color-outline-variant: #d9e0e6;
+  --color-scroll: #b7c0c9;
+  --color-scroll-hover: #8f9ba8;
 
   --color-primary: #e65100;
   --color-primary-hover: #b63f08;
@@ -713,14 +713,34 @@
  * ========================================================================== */
 :root.dark[data-fw-oled="true"] {
   --color-surface-0: #000000;
-  --color-surface-1: #09090c;
-  --color-surface-2: #121319;
-  --color-surface-3: #181a22;
-  --color-surface-4: #1f222c;
-  --color-surface-variant: #161820;
+  --color-surface-1: #0a0a0d;
+  --color-surface-2: #121217;
+  --color-surface-3: #18181f;
+  --color-surface-4: #1f2029;
+  --color-surface-variant: #15161c;
+  --color-outline-variant: #24242e;
   --color-background: var(--color-surface-0);
   --color-surface: var(--color-surface-1);
-  --color-primary-container: color-mix(in srgb, var(--color-primary) 16%, var(--color-surface));
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+}
+
+/* ============================================================================
+ * Optional Warm Paper Surface Override (Light polarities only)
+ * ========================================================================== */
+:root.light[data-fw-light-surface="warm"] {
+  --color-surface-0: #faf7f2;
+  --color-surface-1: #fffdf9;
+  --color-surface-2: #f4f1ea;
+  --color-surface-3: #f0ece4;
+  --color-surface-4: #eae6de;
+  --color-surface-variant: #eeeae3;
+  --color-text: #1c1917;
+  --color-text-secondary: #413e38;
+  --color-muted: #57534e;
+  --color-outline: #726e67;
+  --color-outline-variant: #d6cfc2;
+  --color-background: var(--color-surface-0);
+  --color-surface: var(--color-surface-1);
 }
 
 :root[data-fw-font-scale="compact"] {

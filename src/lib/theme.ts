@@ -26,12 +26,14 @@ export type FontScale = 'compact' | 'default' | 'large' | 'largest'
 export type AvatarStyle = 'circle' | 'square'
 export type LayoutMode = 'two-column' | 'single-column'
 export type FeedDensity = 'full' | 'detailed' | 'compact'
+export type LightSurface = 'white' | 'warm'
 
 export interface ThemePreference {
   theme: ThemeId
   mode: ThemeMode
   accent: AccentId
   oledBlack?: boolean
+  lightSurface?: LightSurface
   fontScale?: FontScale
   avatarStyle?: AvatarStyle
   layoutMode?: LayoutMode
@@ -68,13 +70,13 @@ export const THEME_DEFINITIONS: readonly ThemeDefinition[] = [
   {
     id: 'ember',
     label: 'Ember',
-    description: 'Signature Obsidian & Warm Parchment palettes with Dark, Light, or System modes.',
+    description: 'Deep Obsidian & Crisp White with optional OLED Black and Warm Paper surfaces.',
     modes: ['dark', 'light', 'system'],
     defaultMode: 'dark',
-    themeColor: { dark: '#0e0e11', light: '#faf7f2' },
+    themeColor: { dark: '#0d0e12', light: '#ffffff' },
     swatches: {
-      dark: ['#0e0e11', '#15161c', '#e8590c', '#f4f1ea'],
-      light: ['#faf7f2', '#fffdf9', '#e65100', '#201e1c'],
+      dark: ['#0d0e12', '#13151c', '#e8590c', '#f3f4f6'],
+      light: ['#ffffff', '#f5f7f9', '#e65100', '#0f1419'],
     },
   },
   {
@@ -124,7 +126,7 @@ export const THEME_DEFINITIONS: readonly ThemeDefinition[] = [
 ] as const
 
 export const ACCENT_DEFINITIONS: readonly AccentDefinition[] = [
-  { id: 'ember', label: 'Default', swatchDark: '#e8590c', swatchLight: '#e65100' },
+  { id: 'ember', label: 'Ember', swatchDark: '#e8590c', swatchLight: '#e65100' },
   { id: 'red', label: 'Red', swatchDark: '#f87171', swatchLight: '#dc2626' },
   { id: 'bitcoin', label: 'Orange', swatchDark: '#f7931a', swatchLight: '#b66605' },
   { id: 'amber', label: 'Amber', swatchDark: '#fbbf24', swatchLight: '#b45309' },
@@ -231,6 +233,8 @@ export function normalizeThemePreference(raw: unknown): ThemePreference {
     ? (rawAccent as AccentId)
     : 'ember'
   const oledBlack = obj.oledBlack === true && def.id !== 'ink'
+  const lightSurface: LightSurface | undefined =
+    obj.lightSurface === 'warm' ? 'warm' : undefined
   const rawScale = typeof obj.fontScale === 'string' ? obj.fontScale.trim() : ''
   const fontScale: FontScale | undefined =
     rawScale === 'compact' || rawScale === 'large' || rawScale === 'largest'
@@ -250,6 +254,7 @@ export function normalizeThemePreference(raw: unknown): ThemePreference {
     mode,
     accent,
     ...(oledBlack ? { oledBlack: true } : {}),
+    ...(lightSurface ? { lightSurface } : {}),
     ...(fontScale ? { fontScale } : {}),
     ...(avatarStyle ? { avatarStyle } : {}),
     ...(layoutMode ? { layoutMode } : {}),
@@ -263,6 +268,9 @@ export function resolveThemeColor(pref: ThemePreference): string {
   const effectiveMode = resolveEffectiveMode(normalized)
   if (effectiveMode === 'dark' && normalized.oledBlack) {
     return '#000000'
+  }
+  if (effectiveMode === 'light' && normalized.lightSurface === 'warm') {
+    return '#faf7f2'
   }
   return effectiveMode === 'light' ? def.themeColor.light : def.themeColor.dark
 }
@@ -323,6 +331,11 @@ export function applyThemeToDocument(
       root.dataset.fwOled = 'true'
     } else {
       root.removeAttribute('data-fw-oled')
+    }
+    if (effectiveMode === 'light' && normalized.lightSurface === 'warm') {
+      root.dataset.fwLightSurface = 'warm'
+    } else {
+      root.removeAttribute('data-fw-light-surface')
     }
     if (
       normalized.fontScale === 'compact' ||

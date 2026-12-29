@@ -45,6 +45,7 @@ import {
   type FeedDensity,
   type FontScale,
   type LayoutMode,
+  type LightSurface,
   type ThemeId,
   type ThemeMode,
   type ThemePreference,
@@ -575,6 +576,7 @@ export interface SettingsState {
   themeMode: ThemeMode
   themeAccent: AccentId
   themeOledBlack: boolean
+  themeLightSurface: LightSurface
   themeFontScale: FontScale
   themeAvatarStyle: AvatarStyle
   themeLayoutMode: LayoutMode
@@ -584,6 +586,7 @@ export interface SettingsState {
   setThemeMode: (mode: ThemeMode) => void
   setThemeAccent: (accent: AccentId) => void
   setThemeOledBlack: (oledBlack: boolean) => void
+  setThemeLightSurface: (lightSurface: LightSurface) => void
   setThemeFontScale: (fontScale: FontScale) => void
   setThemeAvatarStyle: (avatarStyle: AvatarStyle) => void
   setThemeLayoutMode: (layoutMode: LayoutMode) => void
@@ -1368,6 +1371,7 @@ const initial = {
   themeMode: initialAppearance.mode,
   themeAccent: initialAppearance.accent,
   themeOledBlack: Boolean(initialAppearance.oledBlack),
+  themeLightSurface: initialAppearance.lightSurface ?? 'white',
   themeFontScale: initialAppearance.fontScale ?? 'default',
   themeAvatarStyle: initialAppearance.avatarStyle ?? 'circle',
   themeLayoutMode: initialAppearance.layoutMode ?? 'two-column',
@@ -1380,6 +1384,7 @@ function buildAppearancePatch(next: ThemePreference) {
     themeMode: next.mode,
     themeAccent: next.accent,
     themeOledBlack: Boolean(next.oledBlack),
+    themeLightSurface: next.lightSurface ?? ('white' as LightSurface),
     themeFontScale: next.fontScale ?? ('default' as FontScale),
     themeAvatarStyle: next.avatarStyle ?? ('circle' as AvatarStyle),
     themeLayoutMode: next.layoutMode ?? ('two-column' as LayoutMode),
@@ -1399,6 +1404,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
           mode: cur.themeMode,
           accent: cur.themeAccent,
           oledBlack: cur.themeOledBlack,
+          lightSurface: cur.themeLightSurface,
           fontScale: cur.themeFontScale,
           avatarStyle: cur.themeAvatarStyle,
           layoutMode: cur.themeLayoutMode,
@@ -1418,6 +1424,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
           mode,
           accent: cur.themeAccent,
           oledBlack: cur.themeOledBlack,
+          lightSurface: cur.themeLightSurface,
           fontScale: cur.themeFontScale,
           avatarStyle: cur.themeAvatarStyle,
           layoutMode: cur.themeLayoutMode,
@@ -1437,6 +1444,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
           mode: cur.themeMode,
           accent,
           oledBlack: cur.themeOledBlack,
+          lightSurface: cur.themeLightSurface,
           fontScale: cur.themeFontScale,
           avatarStyle: cur.themeAvatarStyle,
           layoutMode: cur.themeLayoutMode,
@@ -1456,6 +1464,27 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
           mode: cur.themeMode,
           accent: cur.themeAccent,
           oledBlack,
+          lightSurface: cur.themeLightSurface,
+          fontScale: cur.themeFontScale,
+          avatarStyle: cur.themeAvatarStyle,
+          layoutMode: cur.themeLayoutMode,
+          feedDensity: cur.themeFeedDensity,
+        }),
+      ),
+    )
+    set(buildAppearancePatch(next))
+  },
+
+  setThemeLightSurface: (lightSurface) => {
+    const cur = get()
+    const next = applyThemeToDocument(
+      writeStoredThemePreference(
+        normalizeThemePreference({
+          theme: cur.themeId,
+          mode: cur.themeMode,
+          accent: cur.themeAccent,
+          oledBlack: cur.themeOledBlack,
+          lightSurface,
           fontScale: cur.themeFontScale,
           avatarStyle: cur.themeAvatarStyle,
           layoutMode: cur.themeLayoutMode,
@@ -1475,6 +1504,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
           mode: cur.themeMode,
           accent: cur.themeAccent,
           oledBlack: cur.themeOledBlack,
+          lightSurface: cur.themeLightSurface,
           fontScale,
           avatarStyle: cur.themeAvatarStyle,
           layoutMode: cur.themeLayoutMode,
@@ -1494,6 +1524,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
           mode: cur.themeMode,
           accent: cur.themeAccent,
           oledBlack: cur.themeOledBlack,
+          lightSurface: cur.themeLightSurface,
           fontScale: cur.themeFontScale,
           avatarStyle,
           layoutMode: cur.themeLayoutMode,
@@ -1513,6 +1544,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
           mode: cur.themeMode,
           accent: cur.themeAccent,
           oledBlack: cur.themeOledBlack,
+          lightSurface: cur.themeLightSurface,
           fontScale: cur.themeFontScale,
           avatarStyle: cur.themeAvatarStyle,
           layoutMode,
@@ -1532,6 +1564,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
           mode: cur.themeMode,
           accent: cur.themeAccent,
           oledBlack: cur.themeOledBlack,
+          lightSurface: cur.themeLightSurface,
           fontScale: cur.themeFontScale,
           avatarStyle: cur.themeAvatarStyle,
           layoutMode: cur.themeLayoutMode,

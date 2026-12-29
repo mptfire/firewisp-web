@@ -170,8 +170,11 @@ export function Layout({ children }: { children: ReactNode }) {
     location.pathname.startsWith('/chat/') ||
     location.pathname === '/messages' ||
     location.pathname.startsWith('/messages/')
+  const isSettingsRoute =
+    location.pathname === '/settings' || location.pathname.startsWith('/settings/')
+  const isStudioRoute = isChatRoute || isSettingsRoute
   const hideRightSidebar =
-    isTheaterMode || isGalleryWideMode || isChatRoute || themeLayoutMode === 'single-column'
+    isTheaterMode || isGalleryWideMode || isStudioRoute || themeLayoutMode === 'single-column'
   const showBlockClock = useSettingsStore((s) => s.showBlockClock)
   const showGlobalAudio = useSettingsStore((s) => s.showGlobalAudio)
   const hideRepliesInExplore = useSettingsStore((s) => s.hideRepliesInExplore)
@@ -262,7 +265,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const hasMiniPlayer = useLiveStore((s) => s.miniPlayers.length > 0)
   const liveVideoSize = useLiveStore((s) => s.liveVideoSize)
   const collapseLeftForLive = isTheaterMode && liveVideoSize === 'xl'
-  const liveShellMaxWidth = isChatRoute
+  const liveShellMaxWidth = isStudioRoute
     ? 'max-w-none'
     : !isTheaterMode
       ? 'max-w-[1440px]'
@@ -664,14 +667,23 @@ export function Layout({ children }: { children: ReactNode }) {
 
   return (
     <div data-fw-shell="" className="min-h-dvh bg-fw-surface-0 text-fw-text flex justify-center">
-      <div className={`w-full ${liveShellMaxWidth} flex min-h-dvh`} style={liveShellStyle}>
-        {/* Left Sidebar (desktop — collapses to 58px slim icon rail on /chat, hidden on /live/:naddr XL) */}
-        {isChatRoute ? (
-          <aside
-            data-testid="chat-slim-app-rail"
-            className="hidden md:flex flex-col items-center justify-between w-[58px] shrink-0 border-r border-fw-outline-variant bg-fw-surface-0 py-3.5 sticky top-0 h-dvh"
-          >
-            <div className="flex flex-col items-center gap-1.5 w-full">
+      <div
+        className={`w-full ${liveShellMaxWidth} flex min-h-dvh transition-[max-width] duration-200 ease-out`}
+        style={liveShellStyle}
+      >
+        {/* Left Sidebar (desktop — single persistent <aside> that glides smoothly between 240px and 58px slim icon rail on /chat & /settings) */}
+        <aside
+          data-testid={isStudioRoute ? 'chat-slim-app-rail' : 'desktop-app-sidebar'}
+          className={`${
+            collapseLeftForLive ? 'hidden' : 'hidden md:flex'
+          } flex-col shrink-0 border-r border-fw-outline-variant bg-fw-surface-0 sticky top-0 h-dvh overflow-y-auto fw-no-scrollbar transition-[width,padding] duration-200 ease-out ${
+            isStudioRoute
+              ? 'w-[58px] items-center justify-between px-0 py-3.5'
+              : 'w-60 px-3 py-4 gap-3.5'
+          }`}
+        >
+          <div className={isStudioRoute ? 'flex flex-col items-center gap-1.5 w-full' : 'w-full'}>
+            {isStudioRoute ? (
               <Link
                 to="/"
                 onClick={(e) => scrollTopIfCurrent(e, '/')}
@@ -681,111 +693,33 @@ export function Layout({ children }: { children: ReactNode }) {
               >
                 <ThemeBrandLogo className="w-8 h-8 rounded-lg" />
               </Link>
-              <nav data-fw-nav="" className="flex flex-col items-center gap-1 w-full">
-                {navItems.map(({ to, label, icon: Icon, end, badge, badgeTone }) => (
-                  <NavLink
-                    key={to}
-                    to={to}
-                    end={end}
-                    title={badge !== undefined ? `${label} (${badge})` : label}
-                    aria-label={label}
-                    onClick={(e) => scrollTopIfCurrent(e, to)}
-                    className={({ isActive }) =>
-                      `relative w-full h-10 flex items-center justify-center transition-[background-color,color] duration-150 ${
-                        isActive
-                          ? 'bg-fw-primary-container text-fw-accent-text border-l-2 border-l-fw-primary'
-                          : 'text-fw-muted hover:bg-fw-surface-2 hover:text-fw-text border-l-2 border-l-transparent'
-                      }`
-                    }
-                  >
-                    <Icon className="w-[18px] h-[18px] shrink-0" />
-                    {badge !== undefined && (
-                      <span
-                        className={`absolute top-1.5 right-1.5 min-w-[14px] h-[14px] px-0.5 flex items-center justify-center text-[8px] font-bold tabular-nums leading-none ${
-                          badgeTone === 'green'
-                            ? 'bg-emerald-500 text-black'
-                            : badgeTone === 'orange'
-                              ? 'bg-fw-primary text-fw-on-primary'
-                              : 'bg-red-600 text-white'
-                        }`}
-                      >
-                        {typeof badge === 'number' && badge > 99 ? '99+' : badge}
-                      </span>
-                    )}
-                  </NavLink>
-                ))}
-                <a
-                  href="https://arcade.firewisp.de/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  title="Arcade (Beta)"
-                  aria-label="Arcade"
-                  className="w-full h-10 flex items-center justify-center text-[#c084fc] hover:bg-fw-surface-2 hover:text-[#e9d5ff] border-l-2 border-l-transparent transition"
-                >
-                  <Gamepad2 className="w-[18px] h-[18px] shrink-0" />
-                </a>
-              </nav>
-            </div>
-            <div className="flex flex-col items-center gap-2">
-              {pubkey ? (
-                <Link
-                  to={`/p/${pubkey}`}
-                  title={profile?.display_name || profile?.name || 'My Profile'}
-                  aria-label="My Profile"
-                >
-                  <Avatar
-                    src={profile?.picture}
-                    pubkey={pubkey}
-                    name={profile?.display_name || profile?.name}
-                    size="sm"
-                    disableHoverPreview
-                  />
-                </Link>
-              ) : (
-                <button
-                  type="button"
-                  onClick={openAuthModal}
-                  title="Sign In"
-                  aria-label="Sign In"
-                  className="w-9 h-9 bg-fw-primary text-fw-on-primary flex items-center justify-center cursor-pointer"
-                >
-                  <LogIn className="w-4 h-4" />
-                </button>
-              )}
-            </div>
-          </aside>
-        ) : (
-        <aside
-          className={`${
-            collapseLeftForLive ? 'hidden' : 'hidden md:flex'
-          } flex-col w-60 shrink-0 border-r border-fw-outline-variant px-3 py-4 sticky top-0 h-dvh overflow-y-auto fw-no-scrollbar gap-3.5`}
-        >
-          <div>
-            <div className="fw-flame-box mb-3 group">
-              <div className="fw-flame-box-inner flex items-center gap-2.5 px-3 py-2.5">
-                <Link
-                  to="/"
-                  onClick={(e) => scrollTopIfCurrent(e, '/')}
-                  aria-label="Fire Wisp Home"
-                  className="shrink-0"
-                >
-                  <ThemeBrandLogo className="relative z-[6] w-9 h-9 rounded-xl" />
-                </Link>
-                <div className="min-w-0">
+            ) : (
+              <div className="fw-flame-box mb-3 group">
+                <div className="fw-flame-box-inner flex items-center gap-2.5 px-3 py-2.5">
                   <Link
                     to="/"
-                    data-fw-brand=""
                     onClick={(e) => scrollTopIfCurrent(e, '/')}
-                    className="block font-bold text-lg leading-tight tracking-tight text-fw-text group-hover:text-fw-accent-text transition"
+                    aria-label="Fire Wisp Home"
+                    className="shrink-0"
                   >
-                    Fire Wisp
+                    <ThemeBrandLogo className="relative z-[6] w-9 h-9 rounded-xl" />
                   </Link>
-                  <BlockClock enabled={showBlockClock} />
+                  <div className="min-w-0">
+                    <Link
+                      to="/"
+                      data-fw-brand=""
+                      onClick={(e) => scrollTopIfCurrent(e, '/')}
+                      className="block font-bold text-lg leading-tight tracking-tight text-fw-text group-hover:text-fw-accent-text transition"
+                    >
+                      Fire Wisp
+                    </Link>
+                    <BlockClock enabled={showBlockClock} />
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
 
-            {pubkey && activeMyMusic && (
+            {!isStudioRoute && pubkey && activeMyMusic && (
               <div className="mb-3">
                 <div className="px-2.5 py-1.5 bg-fw-surface-1/85 text-[11px]">
                   <div className="flex items-center gap-1.5 min-w-0 overflow-hidden text-fw-accent-text">
@@ -821,52 +755,100 @@ export function Layout({ children }: { children: ReactNode }) {
               </div>
             )}
 
-            <nav data-fw-nav="" className="space-y-0.5">
+            <nav
+              data-fw-nav=""
+              className={isStudioRoute ? 'flex flex-col items-center gap-1 w-full' : 'space-y-0.5'}
+            >
               {navItems.map(({ to, label, icon: Icon, end, badge, badgeTone }) => (
                 <NavLink
                   key={to}
                   to={to}
                   end={end}
+                  title={isStudioRoute ? (badge !== undefined ? `${label} (${badge})` : label) : undefined}
+                  aria-label={label}
                   onClick={(e) => scrollTopIfCurrent(e, to)}
                   className={({ isActive }) =>
-                    `flex items-center justify-between gap-2 px-3 py-2 text-sm font-medium transition-[background-color,color] duration-200 ease-out ${
-                      isActive
-                        ? 'bg-fw-primary-container text-fw-accent-text font-semibold'
-                        : 'bg-transparent text-fw-text-secondary hover:bg-fw-surface-3 hover:text-fw-text'
-                    }`
+                    isStudioRoute
+                      ? `relative w-full h-10 flex items-center justify-center transition-[background-color,color] duration-150 ${
+                          isActive
+                            ? 'bg-fw-surface-1 text-fw-accent-text border-l-2 border-l-fw-primary'
+                            : 'text-fw-muted hover:bg-fw-surface-2 hover:text-fw-text border-l-2 border-l-transparent'
+                        }`
+                      : `flex items-center justify-between gap-2 px-3 py-2 text-sm font-medium transition-[background-color,color] duration-200 ease-out ${
+                          isActive
+                            ? 'bg-fw-surface-1 text-fw-accent-text font-semibold border-l-2 border-l-fw-primary'
+                            : 'bg-transparent text-fw-text-secondary hover:bg-fw-surface-2 hover:text-fw-text border-l-2 border-l-transparent'
+                        }`
                   }
                 >
-                  <span className="flex items-center gap-3 min-w-0">
-                    <Icon className="w-4 h-4 shrink-0" />
-                    <span className="truncate">{label}</span>
-                  </span>
-                  {badge !== undefined && (
-                    <span
-                      className={`px-1.5 py-0.5 text-[10px] font-bold tabular-nums leading-none ${
-                        badgeTone === 'green'
-                          ? 'bg-emerald-500/20 text-fw-success-text'
-                          : badgeTone === 'orange'
-                            ? 'bg-fw-primary-container text-fw-accent-text'
-                            : 'bg-red-600/20 text-fw-error-text'
-                      }`}
-                    >
-                      {badge}
-                    </span>
+                  {isStudioRoute ? (
+                    <>
+                      <Icon className="w-[18px] h-[18px] shrink-0" />
+                      {badge !== undefined && (
+                        <span
+                          className={`absolute top-1.5 right-1.5 min-w-[14px] h-[14px] px-0.5 flex items-center justify-center text-[8px] font-bold tabular-nums leading-none ${
+                            badgeTone === 'green'
+                              ? 'bg-emerald-500 text-black'
+                              : badgeTone === 'orange'
+                                ? 'bg-fw-primary text-fw-on-primary'
+                                : 'bg-red-600 text-white'
+                          }`}
+                        >
+                          {typeof badge === 'number' && badge > 99 ? '99+' : badge}
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <span className="flex items-center gap-3 min-w-0">
+                        <Icon className="w-4 h-4 shrink-0" />
+                        <span className="truncate">{label}</span>
+                      </span>
+                      {badge !== undefined && (
+                        <span
+                          className={`px-1.5 py-0.5 text-[10px] font-bold tabular-nums leading-none ${
+                            badgeTone === 'green'
+                              ? 'bg-emerald-500/20 text-fw-success-text'
+                              : badgeTone === 'orange'
+                                ? 'bg-fw-primary-container text-fw-accent-text'
+                                : 'bg-red-600/20 text-fw-error-text'
+                          }`}
+                        >
+                          {badge}
+                        </span>
+                      )}
+                    </>
                   )}
                 </NavLink>
               ))}
               <a
-                href="https://arcade.firewisp.de/" target="_blank" rel="noopener noreferrer"
-                className="flex items-center justify-between gap-2 px-3 py-2 text-sm font-semibold bg-transparent text-[#c084fc] hover:bg-fw-surface-3 hover:text-[#e9d5ff] transition-[background-color,color] duration-200 ease-out"
+                href="https://arcade.firewisp.de/"
+                target="_blank"
+                rel="noopener noreferrer"
+                title={isStudioRoute ? 'Arcade (Beta)' : undefined}
+                aria-label="Arcade"
+                className={
+                  isStudioRoute
+                    ? 'w-full h-10 flex items-center justify-center text-[#c084fc] hover:bg-fw-surface-2 hover:text-[#e9d5ff] border-l-2 border-l-transparent transition'
+                    : 'flex items-center justify-between gap-2 px-3 py-2 text-sm font-semibold bg-transparent text-[#c084fc] hover:bg-fw-surface-2 hover:text-[#e9d5ff] border-l-2 border-l-transparent transition-[background-color,color] duration-200 ease-out'
+                }
               >
-                <span className="flex items-center gap-3 min-w-0">
-                  <Gamepad2 className="w-4 h-4 shrink-0" />
-                  <span className="truncate">Arcade</span>
-                  <span className="px-1.5 py-0.5 bg-[#c084fc]/15 text-[9px] font-bold uppercase tracking-wider text-[#c084fc] leading-none">Beta</span>
-                </span>
+                {isStudioRoute ? (
+                  <Gamepad2 className="w-[18px] h-[18px] shrink-0" />
+                ) : (
+                  <span className="flex items-center gap-3 min-w-0">
+                    <Gamepad2 className="w-4 h-4 shrink-0" />
+                    <span className="truncate">Arcade</span>
+                    <span className="px-1.5 py-0.5 bg-[#c084fc]/15 text-[9px] font-bold uppercase tracking-wider text-[#c084fc] leading-none">
+                      Beta
+                    </span>
+                  </span>
+                )}
               </a>
             </nav>
 
+            {!isStudioRoute && (
+            <>
             <div className="mt-3 pt-3 border-t border-fw-outline-variant px-1">
               <button
                 type="button"
@@ -1174,9 +1156,40 @@ export function Layout({ children }: { children: ReactNode }) {
                 <LiveZapsCard />
               </div>
             ) : null}
+            </>
+            )}
           </div>
+
+          {isStudioRoute && (
+            <div className="flex flex-col items-center gap-2">
+              {pubkey ? (
+                <Link
+                  to={`/p/${pubkey}`}
+                  title={profile?.display_name || profile?.name || 'My Profile'}
+                  aria-label="My Profile"
+                >
+                  <Avatar
+                    src={profile?.picture}
+                    pubkey={pubkey}
+                    name={profile?.display_name || profile?.name}
+                    size="sm"
+                    disableHoverPreview
+                  />
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  onClick={openAuthModal}
+                  title="Sign In"
+                  aria-label="Sign In"
+                  className="w-9 h-9 bg-fw-primary text-fw-on-primary flex items-center justify-center cursor-pointer"
+                >
+                  <LogIn className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+          )}
         </aside>
-        )}
 
         {/* Main Center Column */}
         <main
