@@ -1203,8 +1203,10 @@ export function MessagesPage() {
   const wotMuteCounts = useWotStore((s) => s.muteCounts)
 
   const marmotStatus = useMarmotStore((s) => s.status)
+  const marmotError = useMarmotStore((s) => s.error)
   const marmotKeyPackagePublished = useMarmotStore((s) => s.keyPackagePublished)
   const marmotRelayListPublished = useMarmotStore((s) => s.keyPackageRelayListPublished)
+  const marmotKeyPackageOwner = useMarmotStore((s) => s.keyPackageOwner)
   const marmotGroups = useMarmotStore((s) => s.groups)
   const marmotMessagesByPeer = useMarmotStore((s) => s.messagesByPeer)
   const marmotMessagesByGroup = useMarmotStore((s) => s.messagesByGroup)
@@ -1331,6 +1333,21 @@ export function MessagesPage() {
     () => marmotGroups.filter((g) => !g.isDirect),
     [marmotGroups],
   )
+  const marmotDirectPeers = useMemo(() => {
+    const peerSet = new Set<string>(Object.keys(marmotMessagesByPeer))
+    for (const g of marmotGroups) {
+      if (g.isDirect && g.peerPubkey) {
+        peerSet.add(g.peerPubkey.toLowerCase())
+      }
+    }
+    return [...peerSet].sort((a, b) => {
+      const aMsgs = marmotMessagesByPeer[a]
+      const bMsgs = marmotMessagesByPeer[b]
+      const aTs = aMsgs?.[aMsgs.length - 1]?.createdAt ?? 0
+      const bTs = bMsgs?.[bMsgs.length - 1]?.createdAt ?? 0
+      return bTs - aTs
+    })
+  }, [marmotGroups, marmotMessagesByPeer])
   const activeMarmotGroup = useMemo(
     () =>
       activeMarmotGroupId
@@ -3814,39 +3831,68 @@ export function MessagesPage() {
             </div>
           ) : inboxProtoFilter === 'marmot' ? (
             <div className="divide-y divide-fw-outline-variant">
-              <div className="p-3 bg-fw-surface-1/60 flex items-center justify-between gap-2 text-[11px]">
-                <div className="min-w-0">
-                  <span className="text-emerald-300 font-semibold block truncate">
-                    {marmotStatus === 'loading'
-                      ? 'Starting Marmot MLS…'
+              <div className="p-3 bg-fw-surface-1/60 space-y-2 text-[11px]">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <span
+                      className={`font-semibold block truncate ${
+                        marmotStatus === 'error' ? 'text-fw-error-text' : 'text-emerald-300'
+                      }`}
+                    >
+                      {marmotStatus === 'loading'
+                        ? 'Starting Marmot MLS…'
+                        : marmotStatus === 'error'
+                          ? 'Marmot MLS error'
+                          : marmotKeyPackagePublished
+                            ? marmotRelayListPublished
+                              ? 'KeyPackage + 10051 active ✓'
+                              : 'Marmot KeyPackage active ✓'
+                            : 'Marmot MLS ready'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={marmotStatus === 'loading'}
+                    onClick={async () => {
+                      try {
+                        await publishMarmotKeyPackage()
+                        useNostrStore
+                          .getState()
+                          .setToast('Published Marmot KeyPackage (30443) + relay list (10051)')
+                      } catch (err) {
+                        useNostrStore
+                          .getState()
+                          .setToast(err instanceof Error ? err.message : 'Failed to publish KeyPackage')
+                      }
+                    }}
+                    className="px-2 py-1 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 font-semibold cursor-pointer disabled:opacity-50 shrink-0"
+                  >
+                    {marmotKeyPackageOwner === 'other_device'
+                      ? 'Make Active'
                       : marmotKeyPackagePublished
-                        ? marmotRelayListPublished
-                          ? 'KeyPackage + 10051 active ✓'
-                          : 'Marmot KeyPackage active ✓'
-                        : 'Marmot MLS ready'}
-                  </span>
+                        ? 'Rotate Key'
+                        : 'Publish Key'}
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  disabled={marmotStatus === 'loading'}
-                  onClick={async () => {
-                    try {
-                      await publishMarmotKeyPackage()
-                      useNostrStore
-                        .getState()
-                        .setToast('Published Marmot KeyPackage (30443) + relay list (10051)')
-                    } catch (err) {
-                      useNostrStore
-                        .getState()
-                        .setToast(err instanceof Error ? err.message : 'Failed to publish KeyPackage')
-                    }
-                  }}
-                  className="px-2 py-1 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 font-semibold cursor-pointer disabled:opacity-50 shrink-0"
-                >
-                  {marmotKeyPackagePublished ? 'Rotate Key' : 'Publish Key'}
-                </button>
+                {marmotError && (
+                  <div className="p-2 bg-red-500/10 text-fw-error-text flex items-center justify-between gap-2">
+                    <span className="break-words">{marmotError}</span>
+                    <button
+                      type="button"
+                      onClick={() => void initMarmot()}
+                      className="px-2 py-0.5 bg-red-500/20 hover:bg-red-500/30 font-semibold cursor-pointer shrink-0"
+                    >
+                      Retry
+                    </button>
+                  </div>
+                )}
+                {!marmotError && marmotKeyPackageOwner === 'other_device' && (
+                  <div className="p-2 bg-amber-500/10 text-amber-300 leading-snug">
+                    Another device holds your newest KeyPackage — new invites will route there until you click <strong>Make Active</strong>.
+                  </div>
+                )}
               </div>
-              {Object.keys(marmotMessagesByPeer).length === 0 && marmotMultiGroups.length === 0 ? (
+              {marmotDirectPeers.length === 0 && marmotMultiGroups.length === 0 ? (
                 <div className="p-8 text-center space-y-2">
                   <MessageSquare className="w-7 h-7 mx-auto text-emerald-400/70" />
                   <p className="text-xs text-fw-muted">
@@ -3897,9 +3943,9 @@ export function MessagesPage() {
                       </button>
                     )
                   })}
-                  {Object.entries(marmotMessagesByPeer).map(([peerPk, msgs]) => {
+                  {marmotDirectPeers.map((peerPk) => {
+                    const msgs = marmotMessagesByPeer[peerPk] ?? []
                     const last = msgs[msgs.length - 1]
-                    if (!last) return null
                     const peerProfile = profiles[peerPk]
                     const peerName = formatPeerLabel(peerPk, peerProfile)
                     return (
@@ -3922,11 +3968,15 @@ export function MessagesPage() {
                         <div className="min-w-0 flex-1">
                           <div className="flex items-baseline justify-between gap-2">
                             <span className="text-sm font-semibold text-fw-text truncate">{peerName}</span>
-                            <span className="text-[10px] text-fw-muted shrink-0">
-                              {formatRelativeTime(last.createdAt, { underMinuteLabel: 'now' })}
-                            </span>
+                            {last && (
+                              <span className="text-[10px] text-fw-muted shrink-0">
+                                {formatRelativeTime(last.createdAt, { underMinuteLabel: 'now' })}
+                              </span>
+                            )}
                           </div>
-                          <p className="text-xs text-fw-muted truncate mt-0.5">{last.content}</p>
+                          <p className="text-xs text-fw-muted truncate mt-0.5">
+                            {last ? last.content : 'MLS direct session ready'}
+                          </p>
                         </div>
                       </button>
                     )

@@ -7,6 +7,9 @@ import { generateSecretKey, getPublicKey } from 'nostr-tools/pure'
 import { bytesToHex } from 'nostr-tools/utils'
 import { LiveOnlyShell } from '../../components/LiveOnlyShell'
 import * as liveHostMode from '../liveHostMode'
+import { useAuthStore } from '../store/useAuthStore'
+import { useLiveStore } from '../store/useLiveStore'
+import { useNostrStore } from '../store/useNostrStore'
 import { useSettingsStore } from '../store/useSettingsStore'
 import { App } from '../../App'
 
@@ -61,6 +64,10 @@ describe('live.firewisp.de LiveOnlyShell & LiveOnlyApp parity', () => {
 
   it('handles 1-click Scrapper fw:set-swc-uri postMessage inside LiveOnlyApp and shows confirmation modal', async () => {
     vi.spyOn(liveHostMode, 'isLiveOnlyHost').mockReturnValue(true)
+    vi.spyOn(useAuthStore.getState(), 'restoreSession').mockResolvedValue(undefined)
+    vi.spyOn(useNostrStore.getState(), 'hydrateProfilesFromCache').mockResolvedValue(undefined)
+    vi.spyOn(useNostrStore.getState(), 'initPoolListener').mockReturnValue(() => {})
+    vi.spyOn(useLiveStore.getState(), 'subscribeLiveDiscovery').mockReturnValue(() => {})
 
     container = document.createElement('div')
     document.body.appendChild(container)

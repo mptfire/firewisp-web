@@ -5,8 +5,10 @@
  * Marmot client ID on this browser).
  */
 import { create } from 'zustand'
+import type { MarmotWelcomeRumor } from '../nostr/nip17'
 import type {
   FireWispMarmotRuntime,
+  LatestKeyPackageOwner,
   MarmotGroupSummary,
   MarmotMessageRecord,
 } from '../../messaging/marmot/marmotRuntime'
@@ -37,14 +39,17 @@ interface MarmotState {
   ownerPubkey: string | null
   keyPackagePublished: boolean
   keyPackageRelayListPublished: boolean
+  keyPackageOwner: LatestKeyPackageOwner
   groups: MarmotGroupSummary[]
   messagesByPeer: Record<string, MarmotMessageRecord[]>
   messagesByGroup: Record<string, MarmotMessageRecord[]>
   peerKeyPackageStatus: Record<string, 'checking' | 'ready' | 'missing'>
+  pendingWelcomeRumors: MarmotWelcomeRumor[]
 
   initMarmot: () => Promise<boolean>
   publishKeyPackage: () => Promise<void>
   checkPeerKeyPackage: (peerPubkey: string) => Promise<boolean>
+  receiveWelcomeRumor: (rumor: MarmotWelcomeRumor) => void
   sendDirectMessage: (peerPubkey: string, content: string) => Promise<MarmotMessageRecord>
   sendGroupMessage: (groupId: string, content: string) => Promise<MarmotMessageRecord>
   resetMarmot: () => void
@@ -59,10 +64,12 @@ export const useMarmotStore = create<MarmotState>((set, get) => ({
   ownerPubkey: null,
   keyPackagePublished: false,
   keyPackageRelayListPublished: false,
+  keyPackageOwner: 'unknown',
   groups: [],
   messagesByPeer: {},
   messagesByGroup: {},
   peerKeyPackageStatus: {},
+  pendingWelcomeRumors: [],
 
   initMarmot: async () => {
     const auth = useAuthStore.getState()
@@ -95,6 +102,7 @@ export const useMarmotStore = create<MarmotState>((set, get) => ({
         const rt = new mod.FireWispMarmotRuntime({
           signer,
           relays: [...nostr.userWriteRelays, ...nostr.userDmRelays],
+          ownDmRelays: [...nostr.userDmRelays],
           onMessage: (msg) => {
             set((state) => {
               const nextByGroup = {
@@ -119,8 +127,12 @@ export const useMarmotStore = create<MarmotState>((set, get) => ({
           },
         })
         runtimeInstance = rt
-        const { keyPackagePublished, keyPackageRelayListPublished, cachedMessages } =
-          await rt.start(nostr.userDmRelays)
+        const {
+          keyPackagePublished,
+          keyPackageRelayListPublished,
+          keyPackageOwner,
+          cachedMessages,
+        } = await rt.start(nostr.userDmRelays)
 
         set((state) => {
           const nextByGroup = { ...state.messagesByGroup }
@@ -137,10 +149,21 @@ export const useMarmotStore = create<MarmotState>((set, get) => ({
             error: null,
             keyPackagePublished,
             keyPackageRelayListPublished,
+            keyPackageOwner,
             messagesByGroup: nextByGroup,
             messagesByPeer: nextByPeer,
           }
         })
+
+        // Drain any kind:444 Welcomes unwrapped before Marmot finished initializing
+        const queued = get().pendingWelcomeRumors
+        if (queued.length > 0 && runtimeInstance === rt) {
+          set({ pendingWelcomeRumors: [] })
+          for (const rumor of queued) {
+            if (runtimeInstance !== rt) break
+            await rt.handleWelcomeRumor(rumor)
+          }
+        }
         return true
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Failed to initialize Marmot MLS'
@@ -154,15 +177,37 @@ export const useMarmotStore = create<MarmotState>((set, get) => ({
     return initPromise
   },
 
+  receiveWelcomeRumor: (rumor) => {
+    const auth = useAuthStore.getState()
+    const pubkey = auth.pubkey?.toLowerCase() ?? null
+    if (!pubkey) return
+
+    if (runtimeInstance && get().ownerPubkey === pubkey && get().status === 'ready') {
+      void runtimeInstance.handleWelcomeRumor(rumor)
+      return
+    }
+
+    set((state) => {
+      if (state.pendingWelcomeRumors.some((r) => r.id === rumor.id)) return state
+      return { pendingWelcomeRumors: [...state.pendingWelcomeRumors.slice(-49), rumor] }
+    })
+
+    // Only auto-start the lazy MLS runtime if this browser actually holds a local KeyPackage slot.
+    if (get().status === 'idle' && hasLocalMarmotProfile(pubkey) && auth.signer?.canEncrypt) {
+      void get().initMarmot()
+    }
+  },
+
   publishKeyPackage: async () => {
     const ok = await get().initMarmot()
     if (!ok || !runtimeInstance) {
       throw new Error(get().error || 'Marmot MLS is not ready')
     }
-    const { relayListPublished } = await runtimeInstance.publishKeyPackage()
+    const { relayListPublished, keyPackageOwner } = await runtimeInstance.publishKeyPackage()
     set({
       keyPackagePublished: true,
       keyPackageRelayListPublished: relayListPublished || get().keyPackageRelayListPublished,
+      keyPackageOwner,
     })
   },
 
@@ -226,10 +271,12 @@ export const useMarmotStore = create<MarmotState>((set, get) => ({
       ownerPubkey: null,
       keyPackagePublished: false,
       keyPackageRelayListPublished: false,
+      keyPackageOwner: 'unknown',
       groups: [],
       messagesByPeer: {},
       messagesByGroup: {},
       peerKeyPackageStatus: {},
+      pendingWelcomeRumors: [],
     })
   },
 }))

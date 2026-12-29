@@ -5128,6 +5128,12 @@ export const useNostrStore = create<NostrState>((set, get) => ({
               })
               return
             }
+            if (payload.type === 'marmotWelcome') {
+              void import('./useMarmotStore')
+                .then((m) => m.useMarmotStore.getState().receiveWelcomeRumor(payload.rumor))
+                .catch(() => {})
+              return
+            }
             const reaction = payload.reaction
             set((s) => {
               const nextReactions = appendDmReactionBounded(s.dmReactions, reaction)
@@ -5358,6 +5364,10 @@ export const useNostrStore = create<NostrState>((set, get) => ({
               firemails: [mail, ...s.firemails].sort((a, b) => b.createdAt - a.createdAt),
             }
           })
+        } else if (payload.type === 'marmotWelcome') {
+          void import('./useMarmotStore')
+            .then((m) => m.useMarmotStore.getState().receiveWelcomeRumor(payload.rumor))
+            .catch(() => {})
         } else {
           const reaction = payload.reaction
           set((s) => {
@@ -6788,6 +6798,10 @@ export const useNostrStore = create<NostrState>((set, get) => ({
               void persistFiremailMessages(myPubkey, [mail])
               return { firemails: [mail, ...s.firemails].sort((a, b) => b.createdAt - a.createdAt) }
             })
+          } else if (payload.type === 'marmotWelcome') {
+            void import('./useMarmotStore')
+              .then((m) => m.useMarmotStore.getState().receiveWelcomeRumor(payload.rumor))
+              .catch(() => {})
           }
         } catch {
           // leave retryable

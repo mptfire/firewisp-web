@@ -9,7 +9,10 @@ import {
   MarmotClient,
   createApplicationMessageIntent,
   createChatRumor,
+  createInviteIntent,
   deserializeApplicationData,
+  getKeyPackageIdentifier,
+  selectCurrentKeyPackages,
   type MarmotGroup,
   type NostrNetworkInterface,
   type PublishResponse,
@@ -19,7 +22,9 @@ import type { EventSigner } from 'applesauce-core'
 import type { Event, EventTemplate } from 'nostr-tools/pure'
 import type { Filter } from 'nostr-tools/filter'
 import { FIREWISP_RELAY } from '../../lib/constants'
-import { nostrPool } from '../../lib/nostr/pool'
+import { createScopedRelayAuthHandler } from '../../lib/nostr/nip42'
+import type { MarmotWelcomeRumor } from '../../lib/nostr/nip17'
+import { nostrPool, type PublishResult } from '../../lib/nostr/pool'
 import type { FireWispSigner } from '../../lib/nostr/signer'
 import { isValidHex64, sanitizeRelayUrl } from '../../lib/sanitize'
 
@@ -28,6 +33,15 @@ export const KIND_MARMOT_KEY_PACKAGE_LEGACY = 443
 export const KIND_MARMOT_WELCOME = 444
 export const KIND_MARMOT_GROUP_MSG = 445
 export const KIND_MARMOT_KEY_PACKAGE_RELAYS = 10051
+export const MARMOT_CLIENT_NAME = 'Fire Wisp'
+
+const METADATA_DISCOVERY_RELAYS = [
+  'wss://purplepag.es',
+  FIREWISP_RELAY,
+  'wss://relay.damus.io',
+  'wss://relay.primal.net',
+  'wss://relay.ditto.pub',
+]
 
 const FALLBACK_MARMOT_RELAYS = [
   FIREWISP_RELAY,
@@ -35,6 +49,10 @@ const FALLBACK_MARMOT_RELAYS = [
   'wss://relay.primal.net',
   'wss://relay.ditto.pub',
 ]
+
+const DISPLAYABLE_CHAT_RUMOR_KINDS = new Set([1, 9, 14])
+
+export type LatestKeyPackageOwner = 'unknown' | 'this_device' | 'other_device' | 'none'
 
 export interface MarmotMessageRecord {
   id: string
@@ -78,6 +96,14 @@ function getOrCreateClientId(pubkey: string): string {
     }
   }
   return hex
+}
+
+function isMetadataOnlyRelay(url: string): boolean {
+  try {
+    return new URL(url).hostname.toLowerCase() === 'purplepag.es'
+  } catch {
+    return false
+  }
 }
 
 /**
@@ -171,11 +197,13 @@ function createEventSignerAdapter(signer: FireWispSigner): EventSigner {
   }
 }
 
-function normalizeRelays(relays: readonly string[]): string[] {
+function normalizeRelays(relays: readonly string[], allowMetadataOnly = false): string[] {
   const out = new Set<string>()
   for (const r of relays) {
     const clean = sanitizeRelayUrl(r)
-    if (clean) out.add(clean)
+    if (!clean) continue
+    if (!allowMetadataOnly && isMetadataOnlyRelay(clean)) continue
+    out.add(clean)
   }
   if (out.size === 0) out.add(FIREWISP_RELAY)
   return [...out]
@@ -186,44 +214,176 @@ function parseRelayTagUrls(event: Event): string[] {
   for (const tag of event.tags) {
     if ((tag[0] === 'relay' || tag[0] === 'r') && typeof tag[1] === 'string') {
       const clean = sanitizeRelayUrl(tag[1])
-      if (clean) out.add(clean)
+      if (clean && !isMetadataOnlyRelay(clean)) out.add(clean)
     }
   }
   return [...out]
 }
 
-function createPoolNetworkAdapter(
-  getFallbackRelays: () => string[],
-): NostrNetworkInterface {
+function parseNip65Relays(event: Event): { read: string[]; write: string[] } {
+  const read = new Set<string>()
+  const write = new Set<string>()
+  for (const tag of event.tags) {
+    if (tag[0] !== 'r' || typeof tag[1] !== 'string') continue
+    const clean = sanitizeRelayUrl(tag[1])
+    if (!clean || isMetadataOnlyRelay(clean)) continue
+    const marker = typeof tag[2] === 'string' ? tag[2].trim().toLowerCase() : ''
+    if (!marker || marker === 'read') read.add(clean)
+    if (!marker || marker === 'write') write.add(clean)
+  }
+  return { read: [...read], write: [...write] }
+}
+
+/**
+ * Maps `nostrPool.publish()` results (whose keys strip trailing slashes) back onto the EXACT
+ * relay URL strings requested by `marmot-ts` (which normalizes with a trailing slash).
+ * Without exact key preservation, `KeyPackagePublisher.#publishAcknowledged` and `GroupRuntime`
+ * discard valid relay ACKs as unacknowledged.
+ */
+export function mapPublishResultsToRequestedRelays(
+  requestedRelays: readonly string[],
+  results: readonly PublishResult[],
+): Record<string, PublishResponse> {
+  const byClean = new Map<string, PublishResult>()
+  for (const r of results) {
+    const clean = sanitizeRelayUrl(r.relay)
+    if (clean) byClean.set(clean, r)
+  }
+
+  const mapped: Record<string, PublishResponse> = {}
+  for (const rawUrl of requestedRelays) {
+    const clean = sanitizeRelayUrl(rawUrl)
+    const match = clean ? byClean.get(clean) : undefined
+    if (match) {
+      mapped[rawUrl] = {
+        from: rawUrl,
+        ok: match.ok,
+        ...(match.reason ? { message: match.reason } : {}),
+      }
+    } else {
+      mapped[rawUrl] = {
+        from: rawUrl,
+        ok: false,
+        message: 'Invalid or skipped relay URL',
+      }
+    }
+  }
+  return mapped
+}
+
+function queryRelaysStrict(
+  targets: readonly string[],
+  filters: Filter[],
+  options: {
+    maxWaitMs?: number
+    onauth?: ReturnType<typeof createScopedRelayAuthHandler>
+  } = {},
+): Promise<Event[]> {
+  const cleanTargets = normalizeRelays(targets)
+  const maxWaitMs = options.maxWaitMs ?? 6000
+  return new Promise<Event[]>((resolve, reject) => {
+    const byId = new Map<string, Event>()
+    let settled = false
+    let receivedEose = false
+    let sawErrorClose = false
+    const closeReasons: string[] = []
+    let sub: { close: () => void } | null = null
+
+    const finish = (err?: Error) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      try {
+        sub?.close()
+      } catch {
+        // ignore close errors
+      }
+      if (err) {
+        reject(err)
+      } else {
+        resolve([...byId.values()].sort((a, b) => b.created_at - a.created_at))
+      }
+    }
+
+    const timer = setTimeout(() => {
+      if (receivedEose || byId.size > 0) {
+        finish()
+      } else {
+        finish(new Error(`Marmot relay query timed out (${cleanTargets.join(', ')})`))
+      }
+    }, maxWaitMs)
+
+    sub = nostrPool.subscribeVerified(cleanTargets, filters, {
+      onevent: (ev) => {
+        if (!byId.has(ev.id)) byId.set(ev.id, ev as Event)
+      },
+      oneose: () => {
+        receivedEose = true
+        if (sawErrorClose && byId.size === 0 && cleanTargets.length === 1) {
+          finish(
+            new Error(
+              `Marmot relay query failed (${closeReasons.join('; ') || cleanTargets[0]})`,
+            ),
+          )
+          return
+        }
+        finish()
+      },
+      onclose: (_relayUrl, reasons) => {
+        sawErrorClose = true
+        if (reasons.length > 0) closeReasons.push(...reasons)
+      },
+      ...(options.onauth ? { onauth: options.onauth } : {}),
+    })
+  })
+}
+
+function createPoolNetworkAdapter(params: {
+  signer: FireWispSigner
+  getFallbackRelays: () => string[]
+  getOwnDmRelays: () => string[]
+}): NostrNetworkInterface {
+  const buildScopedOwnAuth = () => {
+    const allowed = normalizeRelays(params.getOwnDmRelays())
+    if (allowed.length === 0 || !params.signer.canSign) return undefined
+    const activePk = params.signer.pubkey.toLowerCase()
+    return createScopedRelayAuthHandler({
+      allowedRelays: allowed,
+      signer: params.signer,
+      getActivePubkey: () => activePk,
+    })
+  }
+
   return {
     publish: async (relays, event) => {
-      const targets = normalizeRelays(relays.length > 0 ? relays : getFallbackRelays())
-      const results = await nostrPool.publish(targets, event as unknown as Event)
-      const mapped: Record<string, PublishResponse> = {}
-      for (const r of results) {
-        mapped[r.relay] = {
-          from: r.relay,
-          ok: r.ok,
-          ...(r.reason ? { message: r.reason } : {}),
-        }
-      }
-      return mapped
+      const requested = relays.length > 0 ? [...relays] : params.getFallbackRelays()
+      const targets = normalizeRelays(requested)
+      const onauth = buildScopedOwnAuth()
+      const results = await nostrPool.publish(
+        targets,
+        event as unknown as Event,
+        onauth ? { onauth } : undefined,
+      )
+      return mapPublishResultsToRequestedRelays(requested, results)
     },
     request: async (relays, filters) => {
-      const targets = normalizeRelays(relays.length > 0 ? relays : getFallbackRelays())
+      const targets = normalizeRelays(relays.length > 0 ? relays : params.getFallbackRelays())
       const list = (Array.isArray(filters) ? filters : [filters]) as unknown as Filter[]
-      const evs = await nostrPool.queryFast(targets, list, { maxWaitMs: 4500 })
+      const onauth = buildScopedOwnAuth()
+      const evs = await queryRelaysStrict(targets, list, { maxWaitMs: 6000, onauth })
       return evs as unknown as Awaited<ReturnType<NostrNetworkInterface['request']>>
     },
     subscription: (relays, filters) => {
-      const targets = normalizeRelays(relays.length > 0 ? relays : getFallbackRelays())
+      const targets = normalizeRelays(relays.length > 0 ? relays : params.getFallbackRelays())
       const list = (Array.isArray(filters) ? filters : [filters]) as unknown as Filter[]
       return {
         subscribe: (observer) => {
+          const onauth = buildScopedOwnAuth()
           const sub = nostrPool.subscribeVerified(targets, list, {
             onevent: (ev) => {
               observer.next?.(ev as unknown as Parameters<NonNullable<typeof observer.next>>[0])
             },
+            ...(onauth ? { onauth } : {}),
           })
           return {
             unsubscribe: () => sub.close(),
@@ -233,22 +393,37 @@ function createPoolNetworkAdapter(
     },
     getUserInboxRelays: async (pubkey) => {
       const cleanPk = pubkey.trim().toLowerCase()
-      if (!isValidHex64(cleanPk)) return [FIREWISP_RELAY]
+      const ownOutbox = normalizeRelays([FIREWISP_RELAY, ...params.getFallbackRelays()])
+      if (!isValidHex64(cleanPk)) return ownOutbox
+      const discovered = new Set<string>()
       try {
-        const evs = await nostrPool.queryFast(
-          FALLBACK_MARMOT_RELAYS,
-          [{ kinds: [10050], authors: [cleanPk], limit: 2 }],
-          { maxWaitMs: 3000 },
+        const lookupRelays = normalizeRelays(
+          [...METADATA_DISCOVERY_RELAYS, ...ownOutbox],
+          true,
         )
-        const latest = [...evs].sort((a, b) => b.created_at - a.created_at)[0]
-        if (latest) {
-          const parsed = parseRelayTagUrls(latest as Event)
-          if (parsed.length > 0) return parsed
+        const evs = await nostrPool.queryFast(
+          lookupRelays,
+          [{ kinds: [10050, 10002], authors: [cleanPk], limit: 4 }],
+          { maxWaitMs: 3500 },
+        )
+        const latest10050 = [...evs]
+          .filter((e) => e.kind === 10050)
+          .sort((a, b) => b.created_at - a.created_at)[0] as Event | undefined
+        if (latest10050) {
+          for (const url of parseRelayTagUrls(latest10050)) discovered.add(url)
         }
-      } catch {
-        // fallback below
+        const latest10002 = [...evs]
+          .filter((e) => e.kind === 10002)
+          .sort((a, b) => b.created_at - a.created_at)[0] as Event | undefined
+        if (latest10002) {
+          for (const url of parseNip65Relays(latest10002).read) discovered.add(url)
+        }
+      } catch (err) {
+        console.warn('[marmot] peer inbox relay lookup failed:', err)
       }
-      return normalizeRelays([FIREWISP_RELAY, ...getFallbackRelays()])
+      // Deliver Welcomes to peer kind:10050 + peer NIP-65 read + own outbox so AUTH-only
+      // third-party relays cannot silently blackhole every Welcome.
+      return normalizeRelays([...discovered, ...ownOutbox]).slice(0, 8)
     },
   }
 }
@@ -256,37 +431,45 @@ function createPoolNetworkAdapter(
 export class FireWispMarmotRuntime {
   readonly pubkey: string
   readonly client: MarmotClient
+  readonly clientId: string
   private readonly signer: FireWispSigner
   private readonly relays: string[]
+  private ownDmRelays: string[]
   private readonly msgCache: MarmotMessageCache
   private readonly onMessage: (msg: MarmotMessageRecord) => void
   private readonly onGroupsChanged: (groups: MarmotGroupSummary[]) => void
-  private inviteSub: { unsubscribe: () => void } | null = null
   private attachedGroups = new Set<string>()
+  private handledWelcomeIds = new Set<string>()
   private disposed = false
 
   constructor(params: {
     signer: FireWispSigner
     relays: string[]
+    ownDmRelays?: string[]
     onMessage: (msg: MarmotMessageRecord) => void
     onGroupsChanged: (groups: MarmotGroupSummary[]) => void
   }) {
     this.signer = params.signer
     this.pubkey = params.signer.pubkey.toLowerCase()
     this.relays = normalizeRelays([FIREWISP_RELAY, ...params.relays]).slice(0, 6)
+    this.ownDmRelays = normalizeRelays(params.ownDmRelays ?? [])
     this.msgCache = new MarmotMessageCache(this.pubkey)
     this.onMessage = params.onMessage
     this.onGroupsChanged = params.onGroupsChanged
 
-    const network = createPoolNetworkAdapter(() => this.relays)
+    const network = createPoolNetworkAdapter({
+      signer: params.signer,
+      getFallbackRelays: () => this.relays,
+      getOwnDmRelays: () => this.ownDmRelays,
+    })
     const database = indexedDBDatabase({ prefix: `fw-marmot:${this.pubkey}` })
-    const clientId = getOrCreateClientId(this.pubkey)
+    this.clientId = getOrCreateClientId(this.pubkey)
 
     this.client = new MarmotClient({
       signer: createEventSignerAdapter(params.signer),
       network,
       database,
-      clientId,
+      clientId: this.clientId,
     })
   }
 
@@ -325,6 +508,9 @@ export class FireWispMarmotRuntime {
     group.on('applicationMessage', (data: Uint8Array) => {
       try {
         const rumor = deserializeApplicationData(data)
+        if (!DISPLAYABLE_CHAT_RUMOR_KINDS.has(rumor.kind) || !rumor.content.trim()) {
+          return
+        }
         const summary = this.summarizeGroup(group)
         this.recordAndEmitMessage({
           id: rumor.id,
@@ -334,8 +520,8 @@ export class FireWispMarmotRuntime {
           content: rumor.content,
           createdAt: rumor.created_at,
         })
-      } catch {
-        // drop malformed application message
+      } catch (err) {
+        console.warn('[marmot] dropped malformed applicationMessage:', err)
       }
     })
 
@@ -345,28 +531,52 @@ export class FireWispMarmotRuntime {
   }
 
   /**
-   * Ensure a NIP-Marmot kind:10051 KeyPackage Relay List is published so other
-   * Marmot clients know which relays hold this browser's kind:30443 KeyPackage.
+   * Resolves the full relay set for publishing our kind:30443 KeyPackage:
+   * union of existing kind:10051 relays + NIP-65 write relays + FIREWISP_RELAY
+   * so inviters reading either 10051 or NIP-65 outbox always discover this browser.
    */
-  async publishKeyPackageRelayList(): Promise<boolean> {
-    if (!this.signer.canSign) return false
-    const publishRelays = normalizeRelays([FIREWISP_RELAY, ...this.relays, ...FALLBACK_MARMOT_RELAYS])
+  private async resolveKeyPackagePublishRelays(): Promise<{
+    existingList: Event | undefined
+    existingRelays: string[]
+    merged: string[]
+  }> {
+    const queryRelays = normalizeRelays([FIREWISP_RELAY, ...this.relays, ...FALLBACK_MARMOT_RELAYS])
     try {
-      // Preserve any existing kind:10051 relays from other devices and merge our relays
       const existing = await nostrPool.queryFast(
-        publishRelays,
+        queryRelays,
         [{ kinds: [KIND_MARMOT_KEY_PACKAGE_RELAYS], authors: [this.pubkey], limit: 2 }],
         { maxWaitMs: 3000 },
       )
       const latest = [...existing].sort((a, b) => b.created_at - a.created_at)[0] as Event | undefined
       const existingRelays = latest ? parseRelayTagUrls(latest) : []
       const merged = normalizeRelays([FIREWISP_RELAY, ...existingRelays, ...this.relays]).slice(0, 8)
+      return { existingList: latest, existingRelays, merged }
+    } catch {
+      return {
+        existingList: undefined,
+        existingRelays: [],
+        merged: normalizeRelays([FIREWISP_RELAY, ...this.relays]).slice(0, 8),
+      }
+    }
+  }
 
-      // Skip republish if existing kind:10051 already covers FIREWISP_RELAY + all current relays
-      if (latest && this.relays.every((r) => existingRelays.includes(r))) {
+  /**
+   * Ensure a kind:10051 KeyPackage Relay List is published so other
+   * Marmot clients know which relays hold this browser's kind:30443 KeyPackage.
+   */
+  async publishKeyPackageRelayList(resolved?: {
+    existingList: Event | undefined
+    existingRelays: string[]
+    merged: string[]
+  }): Promise<boolean> {
+    if (!this.signer.canSign) return false
+    const { existingList, existingRelays, merged } =
+      resolved ?? (await this.resolveKeyPackagePublishRelays())
+    const publishRelays = normalizeRelays([FIREWISP_RELAY, ...merged, ...FALLBACK_MARMOT_RELAYS])
+    try {
+      if (existingList && this.relays.every((r) => existingRelays.includes(r))) {
         return true
       }
-
       const signed = await this.signer.signEvent({
         kind: KIND_MARMOT_KEY_PACKAGE_RELAYS,
         created_at: Math.floor(Date.now() / 1000),
@@ -375,7 +585,74 @@ export class FireWispMarmotRuntime {
       })
       const results = await nostrPool.publish(publishRelays, signed as unknown as Event)
       return results.some((r) => r.ok)
+    } catch (err) {
+      console.warn('[marmot] failed to publish kind:10051 relay list:', err)
+      return false
+    }
+  }
+
+  /**
+   * Checks whether this browser's slot (`clientId`) owns the newest published kind:30443
+   * KeyPackage for this account. When another device published more recently, inviters pick
+   * that device's KeyPackage and this browser will not be able to decrypt new Welcomes until
+   * it republishes a fresh KeyPackage.
+   */
+  async checkLatestKeyPackageOwner(relays?: readonly string[]): Promise<LatestKeyPackageOwner> {
+    const searchRelays = normalizeRelays([
+      FIREWISP_RELAY,
+      ...(relays ?? this.relays),
+      ...FALLBACK_MARMOT_RELAYS,
+    ])
+    try {
+      const evs = await nostrPool.queryFast(
+        searchRelays,
+        [{ kinds: [KIND_MARMOT_KEY_PACKAGE, 5], authors: [this.pubkey], limit: 40 }],
+        { maxWaitMs: 3500 },
+      )
+      const current = selectCurrentKeyPackages(
+        evs as unknown as Parameters<typeof selectCurrentKeyPackages>[0],
+      )
+      if (current.length === 0) return 'none'
+      const newestSlot = getKeyPackageIdentifier(current[0])
+      return newestSlot === this.clientId ? 'this_device' : 'other_device'
     } catch {
+      return 'unknown'
+    }
+  }
+
+  /**
+   * Processes a single already-unwrapped kind:444 Welcome rumor forwarded from the
+   * unified kind:1059 DM decrypt queue (eliminating duplicate gift-wrap subscriptions).
+   */
+  async handleWelcomeRumor(rumor: MarmotWelcomeRumor): Promise<boolean> {
+    if (this.disposed) return false
+    if (this.handledWelcomeIds.has(rumor.id)) return false
+    this.handledWelcomeIds.add(rumor.id)
+
+    try {
+      const canJoin = await this.client.canJoinInvite(
+        rumor as unknown as Parameters<MarmotClient['canJoinInvite']>[0],
+      )
+      if (!canJoin) return false
+
+      const { group } = await this.client.joinGroupFromWelcome({
+        welcomeRumor: rumor as unknown as Parameters<MarmotClient['joinGroupFromWelcome']>[0]['welcomeRumor'],
+      })
+      this.attachGroup(group)
+      await this.client.groups.connect(group.id, { fallbackRelays: this.relays })
+      // Rotate leaf key material post-join for forward secrecy after backfill settles.
+      try {
+        await group.selfUpdate()
+      } catch (err) {
+        console.warn('[marmot] post-join selfUpdate skipped:', err)
+      }
+      this.emitGroups()
+      return true
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err)
+      if (!/already exists/i.test(msg)) {
+        console.warn('[marmot] Welcome join skipped:', msg)
+      }
       return false
     }
   }
@@ -383,12 +660,15 @@ export class FireWispMarmotRuntime {
   async start(dmInboxRelays: string[]): Promise<{
     keyPackagePublished: boolean
     keyPackageRelayListPublished: boolean
+    keyPackageOwner: LatestKeyPackageOwner
     cachedMessages: MarmotMessageRecord[]
   }> {
+    this.ownDmRelays = normalizeRelays(dmInboxRelays)
+
     // 1. Hydrate persisted decrypted Marmot messages from isolated IndexedDB
     const cachedMessages = await this.msgCache.loadAll()
 
-    // 2. Load persisted MLS groups and attach live listeners
+    // 2. Load persisted MLS groups and attach live listeners BEFORE connectAll()
     const loaded = await this.client.groups.loadAll()
     for (const g of loaded) {
       this.attachGroup(g)
@@ -403,111 +683,130 @@ export class FireWispMarmotRuntime {
     })
     this.client.groups.on('changed', () => this.emitGroups())
 
-    // Connect loaded groups to their relays for live kind:445 traffic
+    // Connect loaded groups to their relays for live kind:445 backfill + subscription
     this.client.groups.connectAll({ fallbackRelays: this.relays })
     this.emitGroups()
 
-    // 3. Ensure at least one published kind:30443 KeyPackage + kind:10051 relay list
+    // 3. Ensure an active, current, ACKed kind:30443 KeyPackage + kind:10051 relay list
+    const kpRelayPlan = await this.resolveKeyPackagePublishRelays()
     let keyPackagePublished = false
     let keyPackageRelayListPublished = false
     try {
-      const existing = await this.client.keyPackages.list()
-      if (existing.length === 0) {
-        await this.client.keyPackages.create({ relays: this.relays })
-      }
+      await this.client.keyPackages.ensurePublished({
+        relays: kpRelayPlan.merged,
+        client: MARMOT_CLIENT_NAME,
+      })
       keyPackagePublished = true
-      keyPackageRelayListPublished = await this.publishKeyPackageRelayList()
-    } catch {
+      keyPackageRelayListPublished = await this.publishKeyPackageRelayList(kpRelayPlan)
+    } catch (err) {
+      console.warn('[marmot] ensurePublished failed:', err)
       keyPackagePublished = false
     }
 
-    // 4. Listen for incoming kind:1059 Welcome invites and auto-join
+    // 4. Drain any legacy unread welcomes persisted from earlier sessions.
+    // Live kind:1059 gift wraps arrive through the single bounded NIP-59 decrypt queue
+    // in useNostrStore -> useMarmotStore.receiveWelcomeRumor() -> handleWelcomeRumor().
     try {
-      const inviteRelays = normalizeRelays([...dmInboxRelays, FIREWISP_RELAY, ...this.relays])
-      this.client.invites.on('decrypted', (rumor) => {
-        void (async () => {
-          try {
-            const { group } = await this.client.joinGroupFromWelcome({ welcomeRumor: rumor })
-            await this.client.invites.markAsRead(rumor.id)
-            this.attachGroup(group)
-            void this.client.groups.connect(group.id, { fallbackRelays: this.relays })
-            this.emitGroups()
-          } catch {
-            // ignore non-joinable or stale welcomes (e.g. welcomes for another device)
-          }
-        })()
-      })
-      this.inviteSub = await this.client.invites.listen(inviteRelays)
       const unread = await this.client.invites.getUnread()
       for (const rumor of unread) {
-        try {
-          const canJoin = await this.client.canJoinInvite(rumor)
-          if (canJoin) {
-            const { group } = await this.client.joinGroupFromWelcome({ welcomeRumor: rumor })
-            await this.client.invites.markAsRead(rumor.id)
-            this.attachGroup(group)
-            void this.client.groups.connect(group.id, { fallbackRelays: this.relays })
-          }
-        } catch {
-          // ignore
+        const joined = await this.handleWelcomeRumor(rumor as unknown as MarmotWelcomeRumor)
+        if (joined) {
+          await this.client.invites.markAsRead(rumor.id).catch(() => {})
         }
       }
       this.emitGroups()
-    } catch {
-      // non-fatal if invite listener fails
+    } catch (err) {
+      console.warn('[marmot] draining persisted unread welcomes failed:', err)
     }
 
-    return { keyPackagePublished, keyPackageRelayListPublished, cachedMessages }
+    const keyPackageOwner = await this.checkLatestKeyPackageOwner(kpRelayPlan.merged)
+
+    return {
+      keyPackagePublished,
+      keyPackageRelayListPublished,
+      keyPackageOwner,
+      cachedMessages,
+    }
   }
 
-  async publishKeyPackage(): Promise<{ relayListPublished: boolean }> {
-    await this.client.keyPackages.create({ relays: this.relays })
-    const relayListPublished = await this.publishKeyPackageRelayList()
-    return { relayListPublished }
+  async publishKeyPackage(): Promise<{
+    relayListPublished: boolean
+    keyPackageOwner: LatestKeyPackageOwner
+  }> {
+    const kpRelayPlan = await this.resolveKeyPackagePublishRelays()
+    await this.client.keyPackages.create({
+      relays: kpRelayPlan.merged,
+      client: MARMOT_CLIENT_NAME,
+    })
+    const relayListPublished = await this.publishKeyPackageRelayList(kpRelayPlan)
+    return { relayListPublished, keyPackageOwner: 'this_device' }
   }
 
-  async findPeerKeyPackage(peerPubkey: string, peerRelays: readonly string[] = []): Promise<Event | null> {
+  async findPeerKeyPackage(
+    peerPubkey: string,
+    peerRelays: readonly string[] = [],
+  ): Promise<Event | null> {
     const cleanPeer = peerPubkey.trim().toLowerCase()
     if (!isValidHex64(cleanPeer)) return null
 
-    // Query peer's kind:10051 KeyPackage Relay List first for cross-client discovery
-    let peerKpRelays: string[] = []
+    // Discover peer's kind:10051 KeyPackage Relay List AND NIP-65 write relays
+    const peerDiscoveredRelays: string[] = []
     try {
-      const kpListEvs = await nostrPool.queryFast(
-        normalizeRelays([...this.relays, ...peerRelays, ...FALLBACK_MARMOT_RELAYS]),
-        [{ kinds: [KIND_MARMOT_KEY_PACKAGE_RELAYS], authors: [cleanPeer], limit: 2 }],
-        { maxWaitMs: 2500 },
+      const metaRelays = normalizeRelays(
+        [...METADATA_DISCOVERY_RELAYS, ...this.relays, ...peerRelays],
+        true,
       )
-      const latest = [...kpListEvs].sort((a, b) => b.created_at - a.created_at)[0] as Event | undefined
-      if (latest) {
-        peerKpRelays = parseRelayTagUrls(latest)
-      }
-    } catch {
-      // fall through to default relays
+      const listEvs = await nostrPool.queryFast(
+        metaRelays,
+        [{ kinds: [KIND_MARMOT_KEY_PACKAGE_RELAYS, 10002], authors: [cleanPeer], limit: 4 }],
+        { maxWaitMs: 3000 },
+      )
+      const latest10051 = [...listEvs]
+        .filter((e) => e.kind === KIND_MARMOT_KEY_PACKAGE_RELAYS)
+        .sort((a, b) => b.created_at - a.created_at)[0] as Event | undefined
+      if (latest10051) peerDiscoveredRelays.push(...parseRelayTagUrls(latest10051))
+
+      const latest10002 = [...listEvs]
+        .filter((e) => e.kind === 10002)
+        .sort((a, b) => b.created_at - a.created_at)[0] as Event | undefined
+      if (latest10002) peerDiscoveredRelays.push(...parseNip65Relays(latest10002).write)
+    } catch (err) {
+      console.warn('[marmot] peer relay list lookup failed:', err)
     }
 
     const searchRelays = normalizeRelays([
-      ...peerKpRelays,
-      ...this.relays,
+      ...peerDiscoveredRelays,
       ...peerRelays,
+      ...this.relays,
       ...FALLBACK_MARMOT_RELAYS,
     ])
     const events = await nostrPool.queryFast(
       searchRelays,
-      [
-        { kinds: [KIND_MARMOT_KEY_PACKAGE], authors: [cleanPeer], limit: 5 },
-        { kinds: [KIND_MARMOT_KEY_PACKAGE_LEGACY], authors: [cleanPeer], limit: 5 },
-      ],
+      [{ kinds: [KIND_MARMOT_KEY_PACKAGE, 5], authors: [cleanPeer], limit: 40 }],
       { maxWaitMs: 4500 },
     )
-    const valid = events
-      .filter((e) => e.pubkey.toLowerCase() === cleanPeer)
-      .sort((a, b) => {
-        // Prefer Marmot v2 kind:30443 over legacy kind:443
-        if (a.kind !== b.kind) return a.kind === KIND_MARMOT_KEY_PACKAGE ? -1 : 1
-        return b.created_at - a.created_at
-      })
-    return (valid[0] as Event | undefined) ?? null
+
+    const currentCandidates = selectCurrentKeyPackages(
+      events.filter((e) => e.pubkey.toLowerCase() === cleanPeer) as unknown as Parameters<
+        typeof selectCurrentKeyPackages
+      >[0],
+    )
+
+    // Validate each candidate against marmot-ts's exact invite trust boundary (signature,
+    // cardinality, lifetime cap/current, credential binding, mls_proposals match) so the UI
+    // never advertises "KeyPackage ready ✓" for an event that createInviteIntent will reject.
+    for (const candidate of currentCandidates) {
+      try {
+        createInviteIntent({
+          keyPackageEvent: candidate,
+          actorPubkey: this.pubkey,
+        })
+        return candidate as unknown as Event
+      } catch {
+        // try next slot candidate
+      }
+    }
+    return null
   }
 
   async sendDirectMessage(params: {
@@ -526,25 +825,41 @@ export class FireWispMarmotRuntime {
       return others.length === 1 && others[0] === cleanPeer
     })
 
-    // 2. Otherwise discover peer's Marmot KeyPackage and establish an MLS group
+    // 2. Otherwise discover a validated kind:30443 KeyPackage and atomically found the group
     if (!targetGroup) {
       const kpEvent = await this.findPeerKeyPackage(cleanPeer, params.peerRelays)
       if (!kpEvent) {
         throw new Error(
-          'This contact has not published a Marmot KeyPackage (kind: 30443) yet — switch to E2E to send via NIP-17.',
+          'This contact has no valid Marmot KeyPackage (kind: 30443) yet — switch to E2E to send via NIP-17.',
         )
       }
-      const groupRelays = normalizeRelays([FIREWISP_RELAY, ...this.relays, ...(params.peerRelays ?? [])]).slice(0, 4)
+      const groupRelays = normalizeRelays([
+        FIREWISP_RELAY,
+        ...this.relays,
+        ...(params.peerRelays ?? []),
+      ]).slice(0, 4)
+
       targetGroup = await this.client.groups.create('DM', {
         description: 'Marmot MLS Direct Message',
         relays: groupRelays,
         adminPubkeys: [this.pubkey],
+        invitees: [kpEvent as unknown as Parameters<typeof createInviteIntent>[0]['keyPackageEvent']],
       })
+
+      // Founding create never throws on Welcome delivery failure and pendingWelcomes is
+      // in-memory only. Destroy the un-welcomed group immediately so no zombie group persists.
+      const failedWelcomes = targetGroup.snapshot.pendingWelcomes
+      if (failedWelcomes.length > 0) {
+        const first = failedWelcomes[0]
+        const reason =
+          (first && first.kind === 'failed' ? first.error : '') ||
+          'no relay accepted the Welcome invite'
+        await this.client.groups.destroy(targetGroup.id).catch(() => {})
+        this.emitGroups()
+        throw new Error(`Could not deliver Marmot Welcome invite: ${reason}`)
+      }
+
       this.attachGroup(targetGroup)
-      await this.client.groups.invite(
-        targetGroup.id,
-        kpEvent as unknown as Parameters<typeof this.client.groups.invite>[1],
-      )
       void this.client.groups.connect(targetGroup.id, { fallbackRelays: groupRelays })
     }
 
@@ -597,13 +912,8 @@ export class FireWispMarmotRuntime {
 
   dispose(): void {
     this.disposed = true
-    try {
-      this.inviteSub?.unsubscribe()
-    } catch {
-      // ignore
-    }
-    this.inviteSub = null
     this.attachedGroups.clear()
+    this.handledWelcomeIds.clear()
     this.msgCache.close()
     try {
       this.client.dispose()

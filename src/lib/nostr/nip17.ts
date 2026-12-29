@@ -25,11 +25,22 @@ export const KIND_DM_RUMOR = 14
 export const KIND_DM_FILE = 15
 export const KIND_DM_REACTION = 7
 export const KIND_SEAL = 13
+export const KIND_MARMOT_WELCOME = 444
 export const KIND_GIFT_WRAP = 1059
 export const KIND_DM_RELAYS = 10050
 export const MAX_DM_GROUP_PARTICIPANTS = 24
 export const MAX_DM_RUMOR_CONTENT_LEN = 32_768
+export const MAX_MARMOT_WELCOME_CONTENT_LEN = 512 * 1024
 export const MAX_DM_RUMOR_TAGS = 128
+
+export interface MarmotWelcomeRumor {
+  id: string
+  kind: 444
+  pubkey: string
+  created_at: number
+  tags: string[][]
+  content: string
+}
 
 export interface Nip17EncryptedFileMeta {
   url: string
@@ -78,6 +89,7 @@ export type UnwrappedGiftWrap =
   | { type: 'dm'; dm: DecryptedDm }
   | { type: 'reaction'; reaction: DecryptedDmReaction }
   | { type: 'firemail'; mail: FiremailMessage }
+  | { type: 'marmotWelcome'; wrapId: string; rumor: MarmotWelcomeRumor }
 
 function randomPastTimestamp(): number {
   const now = Math.floor(Date.now() / 1000)
@@ -404,7 +416,8 @@ export async function unwrapGiftWrapPayload(
     rumor.kind !== KIND_DM_RUMOR &&
     rumor.kind !== KIND_DM_FILE &&
     rumor.kind !== KIND_DM_REACTION &&
-    rumor.kind !== KIND_FIREMAIL_RUMOR
+    rumor.kind !== KIND_FIREMAIL_RUMOR &&
+    rumor.kind !== KIND_MARMOT_WELCOME
   ) {
     return null
   }
@@ -431,7 +444,9 @@ export async function unwrapGiftWrapPayload(
   if (Array.isArray(rumor.tags) && rumor.tags.length > 512) {
     return null
   }
-  if (typeof rumor.content === 'string' && rumor.content.length > MAX_DM_RUMOR_CONTENT_LEN * 2) {
+  const maxContentLen =
+    rumor.kind === KIND_MARMOT_WELCOME ? MAX_MARMOT_WELCOME_CONTENT_LEN : MAX_DM_RUMOR_CONTENT_LEN * 2
+  if (typeof rumor.content === 'string' && rumor.content.length > maxContentLen) {
     return null
   }
 
@@ -443,6 +458,38 @@ export async function unwrapGiftWrapPayload(
   }
   if (rumor.id !== undefined && (typeof rumor.id !== 'string' || rumor.id !== computedId)) {
     return null
+  }
+
+  if (rumor.kind === KIND_MARMOT_WELCOME) {
+    // Marmot Welcome rumors (kind: 444) carry NO `p` tags — only singleton `e` (KeyPackage event id)
+    // and singleton non-empty `relays` tags. Recipient routing is bound to the outer kind:1059 wrap.
+    if (!Array.isArray(rumor.tags) || typeof rumor.content !== 'string' || !rumor.content.trim()) {
+      return null
+    }
+    const eTags = rumor.tags.filter((t) => Array.isArray(t) && t[0] === 'e')
+    const relaysTags = rumor.tags.filter((t) => Array.isArray(t) && t[0] === 'relays')
+    if (
+      eTags.length !== 1 ||
+      typeof eTags[0]?.[1] !== 'string' ||
+      !isValidHex64(eTags[0][1]) ||
+      relaysTags.length !== 1 ||
+      relaysTags[0].length < 2 ||
+      relaysTags[0].slice(1).some((v) => typeof v !== 'string' || !v.trim())
+    ) {
+      return null
+    }
+    return {
+      type: 'marmotWelcome',
+      wrapId: wrap.id,
+      rumor: {
+        id: computedId,
+        kind: 444,
+        pubkey: rumor.pubkey.toLowerCase(),
+        created_at: rumor.created_at,
+        tags: rumor.tags.map((row) => row.map(String)),
+        content: rumor.content,
+      },
+    }
   }
 
   const allPTags = extractValidHexTags(rumor.tags, 'p')
