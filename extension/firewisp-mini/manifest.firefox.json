@@ -25,9 +25,7 @@
     "default_icon": "icon.png",
     "default_panel": "index.html"
   },
-  "permissions": [
-    "storage"
-  ],
+  "permissions": [],
   "content_security_policy": {
     "extension_pages": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: data: blob:; connect-src 'self' wss: https:; object-src 'none'; base-uri 'self'"
   }

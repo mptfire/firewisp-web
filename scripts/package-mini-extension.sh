@@ -20,8 +20,8 @@ cp "$EXT_SRC/background.js" "$OUT_DIR/chromium/background.js"
 cp "$EXT_SRC/manifest.firefox.json" "$OUT_DIR/firefox/manifest.json"
 
 if command -v zip >/dev/null 2>&1; then
-  (cd "$OUT_DIR/chromium" && zip -qr "$OUT_DIR/firewisp-mini-beta-chromium.zip" .)
-  (cd "$OUT_DIR/firefox" && zip -qr "$OUT_DIR/firewisp-mini-beta-firefox.zip" .)
+  (cd "$OUT_DIR/chromium" && zip -qr "$OUT_DIR/firewisp-mini-0.1.0-chromium.zip" .)
+  (cd "$OUT_DIR/firefox" && zip -qr "$OUT_DIR/firewisp-mini-0.1.0-firefox.xpi" .)
 fi
 
 ls -lh "$OUT_DIR"
