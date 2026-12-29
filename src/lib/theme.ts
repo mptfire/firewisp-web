@@ -70,13 +70,13 @@ export const THEME_DEFINITIONS: readonly ThemeDefinition[] = [
   {
     id: 'ember',
     label: 'Ember',
-    description: 'Deep Obsidian & Crisp White with optional OLED Black and Warm Paper surfaces.',
+    description: 'Deep Obsidian & Warm Stone with optional OLED Black and Reading Paper surfaces.',
     modes: ['dark', 'light', 'system'],
     defaultMode: 'dark',
-    themeColor: { dark: '#0d0e12', light: '#ffffff' },
+    themeColor: { dark: '#0d0e12', light: '#edebe6' },
     swatches: {
       dark: ['#0d0e12', '#13151c', '#e8590c', '#f3f4f6'],
-      light: ['#ffffff', '#f5f7f9', '#e65100', '#0f1419'],
+      light: ['#edebe6', '#faf9f6', '#c84b0f', '#22201d'],
     },
   },
   {
@@ -270,7 +270,7 @@ export function resolveThemeColor(pref: ThemePreference): string {
     return '#000000'
   }
   if (effectiveMode === 'light' && normalized.lightSurface === 'warm') {
-    return '#faf7f2'
+    return '#e5dfd2'
   }
   return effectiveMode === 'light' ? def.themeColor.light : def.themeColor.dark
 }

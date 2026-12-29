@@ -135,10 +135,13 @@
   --fw-effect-57: rgba(255, 255, 255, 0.05);
   --fw-effect-58: color-mix(in srgb, var(--color-primary) 40%, transparent);
 
-  /* Media player stays dark-framed across all themes */
+  /* Media player & audio equalizer stay dark-framed across all themes */
   --fw-media: var(--ink);
   --fw-on-media: var(--cream);
   --fw-media-focus: var(--honey);
+  --fw-eq-bg: #0b0c10;
+  --fw-eq-border: #242630;
+  --fw-eq-slot: rgba(255, 255, 255, 0.07);
   --fw-control-track: #797983;
   --fw-press: var(--color-surface-4);
   --fw-outline: var(--fw-hairline) solid var(--color-outline-variant);
@@ -275,31 +278,31 @@
 }
 
 /* ============================================================================
- * Theme 1b: Crisp White Light (default light surface)
+ * Theme 1b: Warm Stone Light (default low-glare daylight surface, zero blue cast)
  * ========================================================================== */
 :root.light,
 :root[data-fw-theme="ember"].light {
   color-scheme: light;
   --color-scheme: light;
-  --color-surface-0: #ffffff;
-  --color-surface-1: #f5f7f9;
-  --color-surface-2: #edf0f3;
-  --color-surface-3: #e6eaee;
-  --color-surface-4: #dfe4e9;
-  --color-surface-variant: #eef1f4;
-  --color-text: #0f1419;
-  --color-text-secondary: #334155;
-  --color-muted: #4b5563;
-  --color-outline: #64748b;
-  --color-outline-variant: #d9e0e6;
-  --color-scroll: #b7c0c9;
-  --color-scroll-hover: #8f9ba8;
+  --color-surface-0: #edebe6;
+  --color-surface-1: #faf9f6;
+  --color-surface-2: #e7e4dc;
+  --color-surface-3: #e0dcd3;
+  --color-surface-4: #d7d2c7;
+  --color-surface-variant: #e5e1d8;
+  --color-text: #22201d;
+  --color-text-secondary: #3f3b34;
+  --color-muted: #4d473e;
+  --color-outline: #5e584e;
+  --color-outline-variant: #d4cfc4;
+  --color-scroll: #b5afa3;
+  --color-scroll-hover: #8f887b;
 
-  --color-primary: #e65100;
-  --color-primary-hover: #b63f08;
-  --color-on-primary: #090807;
+  --color-primary: #c84b0f;
+  --color-primary-hover: #a53a08;
+  --color-on-primary: #ffffff;
   --color-on-primary-hover: #fff9db;
-  --color-accent-text: #913208;
+  --color-accent-text: #842b06;
   --color-focus: var(--color-accent-text);
 
   --color-secondary: #785100;
@@ -322,14 +325,14 @@
   --color-relay-unknown: #7c7a72;
   --color-verified: #a770f3;
 
-  --color-warning-text: #745000;
-  --color-error-text: #a51a26;
-  --color-success-text: #315e0a;
-  --color-liked-text: #a61744;
-  --color-reposted-text: #236332;
-  --color-zap-text: #824000;
-  --color-verified-text: #613791;
-  --color-following-text: #005c51;
+  --color-warning-text: #664500;
+  --color-error-text: #961622;
+  --color-success-text: #275108;
+  --color-liked-text: #96143d;
+  --color-reposted-text: #1c552a;
+  --color-zap-text: #733800;
+  --color-verified-text: #552f82;
+  --color-following-text: #005147;
 
   --color-liked: #ca395f;
   --color-reposted: #59bc6d;
@@ -728,17 +731,19 @@
  * Optional Warm Paper Surface Override (Light polarities only)
  * ========================================================================== */
 :root.light[data-fw-light-surface="warm"] {
-  --color-surface-0: #faf7f2;
-  --color-surface-1: #fffdf9;
-  --color-surface-2: #f4f1ea;
-  --color-surface-3: #f0ece4;
-  --color-surface-4: #eae6de;
-  --color-surface-variant: #eeeae3;
-  --color-text: #1c1917;
-  --color-text-secondary: #413e38;
-  --color-muted: #57534e;
-  --color-outline: #726e67;
-  --color-outline-variant: #d6cfc2;
+  --color-surface-0: #e5dfd2;
+  --color-surface-1: #f5f1e7;
+  --color-surface-2: #ded7c8;
+  --color-surface-3: #d6cebe;
+  --color-surface-4: #cec5b4;
+  --color-surface-variant: #dcd5c5;
+  --color-text: #231f1a;
+  --color-text-secondary: #3e372f;
+  --color-muted: #4b4338;
+  --color-outline: #584f42;
+  --color-outline-variant: #c7bfb0;
+  --color-scroll: #afa696;
+  --color-scroll-hover: #8a8171;
   --color-background: var(--color-surface-0);
   --color-surface: var(--color-surface-1);
 }

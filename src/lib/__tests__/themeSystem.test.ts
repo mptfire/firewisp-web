@@ -303,7 +303,7 @@ describe('Step 7 Stage A: Canonical Theme System, Pre-Paint Boot & WCAG Contrast
     ).toBe('#000000')
     expect(
       resolveThemeColor({ theme: 'ember', mode: 'light', accent: 'ember', oledBlack: true }),
-    ).toBe('#ffffff')
+    ).toBe('#edebe6')
     expect(
       resolveThemeColor({
         theme: 'ember',
@@ -311,7 +311,7 @@ describe('Step 7 Stage A: Canonical Theme System, Pre-Paint Boot & WCAG Contrast
         accent: 'ember',
         lightSurface: 'warm',
       }),
-    ).toBe('#faf7f2')
+    ).toBe('#e5dfd2')
 
     const classes = new Set<string>()
     const attrs: Record<string, string> = {}
@@ -371,7 +371,7 @@ describe('Step 7 Stage A: Canonical Theme System, Pre-Paint Boot & WCAG Contrast
       fakeDoc,
     )
     expect(fakeDoc.documentElement.dataset.fwLightSurface).toBe('warm')
-    expect(metaColor).toBe('#faf7f2')
+    expect(metaColor).toBe('#e5dfd2')
 
     const store = useSettingsStore.getState()
     store.setThemeMode('system')
@@ -542,6 +542,31 @@ describe('Step 7 Stage A: Canonical Theme System, Pre-Paint Boot & WCAG Contrast
           const ratio = contrastRatio(accText, bg)
           if (ratio < 4.5) {
             errors.push(`${tb.name}+${acc.id}: accent-text on ${sKey} = ${ratio.toFixed(2)} < 4.5`)
+          }
+        }
+      }
+      // Also audit Reading Paper (:root.light[data-fw-light-surface="warm"]) on top of ember-light
+      if (tb.name === 'ember-light') {
+        const warmBlock = blocks.find((b) =>
+          b.selector.includes(':root.light[data-fw-light-surface="warm"]'),
+        )
+        expect(warmBlock, 'Missing warm light surface block').toBeTruthy()
+        const warmVars = { ...vars, ...warmBlock!.vars }
+        for (const sKey of surfaces) {
+          const bg = resolveColorVar(sKey, warmVars)!
+          for (const fgKey of textTokens) {
+            const fg = resolveColorVar(fgKey, warmVars)!
+            const ratio = contrastRatio(fg, bg)
+            if (ratio < 4.5) {
+              errors.push(`reading-paper: ${fgKey} (${fg}) on ${sKey} (${bg}) = ${ratio.toFixed(2)} < 4.5`)
+            }
+          }
+          for (const uiKey of uiTokens) {
+            const fg = resolveColorVar(uiKey, warmVars)!
+            const ratio = contrastRatio(fg, bg)
+            if (ratio < 3.0) {
+              errors.push(`reading-paper: ${uiKey} (${fg}) on ${sKey} (${bg}) = ${ratio.toFixed(2)} < 3.0`)
+            }
           }
         }
       }

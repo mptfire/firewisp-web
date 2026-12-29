@@ -33,8 +33,8 @@ import {
 } from 'lucide-react'
 import { AboutSection } from '../components/settings/AboutSection'
 import { AndroidSection } from '../components/settings/AndroidSection'
-import { AppearanceLivePreview } from '../components/settings/AppearanceLivePreview'
 import { AppearanceSection } from '../components/settings/AppearanceSection'
+import { SettingsContextInspector } from '../components/settings/SettingsContextInspector'
 import { TranslationSection } from '../components/settings/TranslationSection'
 import { BlossomSection } from '../components/settings/BlossomSection'
 import { DmRelaysCard } from '../components/settings/DmRelaysCard'
@@ -213,6 +213,19 @@ export function SettingsPage() {
     appearance: true,
   }))
   const [selectedRailSection, setSelectedRailSection] = useState<string>('appearance')
+  const [isDesktopLg, setIsDesktopLg] = useState<boolean>(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(min-width: 1024px)').matches
+      : false,
+  )
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
+    const mq = window.matchMedia('(min-width: 1024px)')
+    const onChange = () => setIsDesktopLg(mq.matches)
+    onChange()
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
   const toggleSection = (id: string) => {
     setSelectedRailSection(id)
     setOpenSections((prev) => ({ ...prev, [id]: !prev[id] }))
@@ -224,7 +237,10 @@ export function SettingsPage() {
     setOpenSections({ [id]: true })
   }
   const showGroup = (group: SettingsGroupAccent) =>
-    activeGroup === 'all' || activeGroup === group
+    isDesktopLg ? true : activeGroup === 'all' || activeGroup === group
+  const showStudioSection = (id: string) => !isDesktopLg || selectedRailSection === id
+  const isSectionOpen = (id: string) =>
+    isDesktopLg ? selectedRailSection === id : Boolean(openSections[id])
   const [mutedUsersOpen, setMutedUsersOpen] = useState(false)
   const [privateMutedUsersOpen, setPrivateMutedUsersOpen] = useState(false)
   const [mutedTagsOpen, setMutedTagsOpen] = useState(false)
@@ -736,10 +752,21 @@ export function SettingsPage() {
     }
   }, [privateMutedUsersOpen, settings.privateMutedPubkeys, fetchProfiles])
 
+  const connectedRelayCount = Object.values(relayStatuses).filter((s) => s === 'connected').length
+  const totalRelayCount = Math.max(Object.keys(relayStatuses).length, settings.relays.length, 1)
+  const walletConnectedCount =
+    (settings.nwcUri?.trim() ? 1 : 0) + (settings.swcUri?.trim() ? 1 : 0)
+
   const studioNavGroups: ReadonlyArray<{
     heading: string
     group: SettingsGroupAccent
-    items: ReadonlyArray<{ id: string; label: string; icon: typeof Palette }>
+    items: ReadonlyArray<{
+      id: string
+      label: string
+      icon: typeof Palette
+      badge?: string
+      badgeTone?: 'muted' | 'ok' | 'warn'
+    }>
   }> = [
     {
       heading: 'Interface',
@@ -747,26 +774,65 @@ export function SettingsPage() {
       items: [
         { id: 'appearance', label: 'Appearance', icon: Palette },
         { id: 'language-translation', label: 'Language & Translate', icon: Globe },
-        { id: 'feed-tabs', label: 'Feed & Widgets', icon: LayoutGrid },
+        {
+          id: 'feed-tabs',
+          label: 'Feed & Widgets',
+          icon: LayoutGrid,
+          badge: `${enabledFeedOptionsCount}`,
+          badgeTone: 'muted',
+        },
       ],
     },
     {
       heading: 'Network & Zaps',
       group: 'network',
       items: [
-        { id: 'relays', label: 'Nostr Relays', icon: Radio },
-        { id: 'blossom', label: 'Blossom Media', icon: Cloud },
-        { id: 'wallet', label: 'Lightning & Scruple', icon: Wallet },
-        { id: 'pow', label: 'Proof of Work', icon: Cpu },
+        {
+          id: 'relays',
+          label: 'Nostr Relays',
+          icon: Radio,
+          badge:
+            unhealthyConfiguredRelays.length > 0
+              ? `${unhealthyConfiguredRelays.length} alert`
+              : `${settings.relays.length}`,
+          badgeTone: unhealthyConfiguredRelays.length > 0 ? 'warn' : 'muted',
+        },
+        {
+          id: 'blossom',
+          label: 'Blossom Media',
+          icon: Cloud,
+          badge: `${settings.blossomServers.length}`,
+          badgeTone: 'muted',
+        },
+        {
+          id: 'wallet',
+          label: 'Lightning & Scruple',
+          icon: Wallet,
+          badge: walletConnectedCount > 0 ? 'Live' : undefined,
+          badgeTone: 'ok',
+        },
+        {
+          id: 'pow',
+          label: 'Proof of Work',
+          icon: Cpu,
+          badge: settings.notePowEnabled ? `${settings.notePowBits}b` : 'Off',
+          badgeTone: 'muted',
+        },
       ],
     },
     {
       heading: 'Safety & Data',
       group: 'safety',
       items: [
-        { id: 'wot', label: 'Web of Trust & Spam', icon: ShieldCheck },
+        { id: 'wot', label: 'Web of Trust & Spam', icon: ShieldCheck, badge: '2-Hop', badgeTone: 'ok' },
         { id: 'backup', label: 'Backup & Export', icon: Database },
-        { id: 'mutes', label: 'Muted Lists', icon: VolumeX },
+        {
+          id: 'mutes',
+          label: 'Muted Lists',
+          icon: VolumeX,
+          badge: totalMutedAll > 0 ? `${totalMutedAll}` : undefined,
+          badgeTone: 'muted',
+        },
         { id: 'privacy', label: 'Privacy & Account', icon: Shield },
       ],
     },
@@ -782,7 +848,7 @@ export function SettingsPage() {
 
   return (
     <div className="min-h-dvh flex bg-fw-surface-0">
-      {/* Pane 2: Settings Category Studio Rail (desktop lg+, matches Chat rail geometry) */}
+      {/* Pane 2: Settings Category Studio Rail (desktop lg+, clean without stray Lists link) */}
       <aside
         data-testid="settings-studio-rail"
         className="hidden lg:flex flex-col w-[228px] shrink-0 border-r border-fw-outline-variant bg-fw-surface-0 px-3 py-5 sticky top-0 h-dvh overflow-y-auto fw-no-scrollbar"
@@ -806,40 +872,44 @@ export function SettingsPage() {
                     key={item.id}
                     type="button"
                     onClick={() => selectStudioSection(item.id, grp.group)}
-                    className={`w-full px-2.5 py-2 rounded-lg text-left text-xs flex items-center gap-2.5 transition cursor-pointer ${
+                    className={`w-full px-2.5 py-2 rounded-lg text-left text-xs flex items-center justify-between gap-2 transition cursor-pointer ${
                       active
                         ? 'bg-fw-surface-1 border border-fw-primary text-fw-text font-bold'
                         : 'border border-transparent text-fw-text-secondary hover:bg-fw-surface-1/80 hover:text-fw-text'
                     }`}
                   >
-                    <Icon
-                      className={`w-3.5 h-3.5 shrink-0 ${
-                        active ? 'text-fw-accent-text' : 'text-fw-muted'
-                      }`}
-                    />
-                    <span className="truncate">{item.label}</span>
+                    <span className="inline-flex items-center gap-2.5 min-w-0">
+                      <Icon
+                        className={`w-3.5 h-3.5 shrink-0 ${
+                          active ? 'text-fw-accent-text' : 'text-fw-muted'
+                        }`}
+                      />
+                      <span className="truncate">{item.label}</span>
+                    </span>
+                    {item.badge && (
+                      <span
+                        className={`text-[10px] font-bold tabular-nums shrink-0 ${
+                          item.badgeTone === 'warn'
+                            ? 'text-fw-warning-text'
+                            : item.badgeTone === 'ok'
+                              ? 'text-fw-success-text'
+                              : 'text-fw-muted'
+                        }`}
+                      >
+                        {item.badge}
+                      </span>
+                    )}
                   </button>
                 )
               })}
             </div>
           ))}
         </nav>
-
-        {pubkey && (
-          <div className="pt-3 mt-3 border-t border-fw-outline-variant">
-            <Link
-              to="/lists"
-              className="w-full px-2.5 py-2 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-xs font-semibold text-fw-text-secondary hover:text-fw-text flex items-center gap-2 transition"
-            >
-              <List className="w-3.5 h-3.5 text-fw-accent-text" />
-              <span>{t('nav.lists')}</span>
-            </Link>
-          </div>
-        )}
       </aside>
 
-      {/* Pane 3: Center Settings Canvas */}
-      <div className="flex-1 min-w-0 divide-y divide-fw-outline-variant">
+      {/* Pane 3: Balanced Center Settings Canvas (capped at 740px on desktop so option cards never bloat) */}
+      <div className="flex-1 min-w-0 lg:flex lg:justify-center lg:px-8 lg:py-6">
+      <div className="w-full lg:max-w-[740px] divide-y divide-fw-outline-variant lg:divide-y-0">
       <div className="lg:hidden px-4 py-3.5 flex items-center justify-between gap-2">
         <div>
           <h1 className="font-bold text-lg">{t('settings.title')}</h1>
@@ -899,29 +969,34 @@ export function SettingsPage() {
       {/* Group 1: Interface & Personalization */}
       {showGroup('interface') && (
         <>
-          <SettingsGroupBanner
-            group="interface"
-            isOpen={openGroups.interface}
-            onToggle={toggleGroup}
-          />
-          {openGroups.interface && (
+          {!isDesktopLg && (
+            <SettingsGroupBanner
+              group="interface"
+              isOpen={openGroups.interface}
+              onToggle={toggleGroup}
+            />
+          )}
+          {(isDesktopLg || openGroups.interface) && (
             <>
-              {/* Appearance (5 themes + Ember Light + 6 paired accents) */}
-              <AppearanceSection
-                isOpen={Boolean(openSections['appearance'])}
-                onToggle={toggleSection}
-              />
+              {showStudioSection('appearance') && (
+                <AppearanceSection
+                  isOpen={isSectionOpen('appearance')}
+                  onToggle={toggleSection}
+                />
+              )}
 
-              {/* Unified Language & Note Translation */}
-              <TranslationSection
-                isOpen={Boolean(openSections['language-translation'])}
-                onToggle={toggleSection}
-              />
+              {showStudioSection('language-translation') && (
+                <TranslationSection
+                  isOpen={isSectionOpen('language-translation')}
+                  onToggle={toggleSection}
+                />
+              )}
 
-              {/* Optional Feed Tabs */}
+              {/* Feed Tabs & Widgets */}
+              {showStudioSection('feed-tabs') && (
               <SettingsSection
             id="feed-tabs"
-            title="Feed Tabs"
+            title="Feed & Widgets"
             icon={LayoutGrid}
             accent="interface"
             badge={
@@ -929,18 +1004,143 @@ export function SettingsPage() {
                 {enabledFeedOptionsCount} active
               </span>
             }
-            isOpen={Boolean(openSections['feed-tabs'])}
+            isOpen={isSectionOpen('feed-tabs')}
             onToggle={toggleSection}
           >
-        <p className="text-xs text-fw-muted">
-          For You, Follows, and your selected sidebar feed (Trending / Extended / Explore / Wisp Relay) are always shown. Enable extra tabs below to pin multiple at once.
-        </p>
+        {/* Visual Card Grid 1: Pinned Extra Feed Tabs */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[10px] font-extrabold uppercase tracking-[0.09em] text-fw-muted">
+              Pinned Feed Tabs
+            </span>
+            <span className="text-[11px] text-fw-muted">For You &amp; Follows are always pinned</span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {(
+              [
+                {
+                  id: 'fw-setting-show-firewisp-tab',
+                  label: 'Fire Wisp Relay',
+                  sub: '12b PoW feed',
+                  checked: settings.showFireWispTab,
+                  onChange: settings.setShowFireWispTab,
+                },
+                {
+                  id: 'fw-setting-show-extended-tab',
+                  label: 'Extended',
+                  sub: '2-hop WoT',
+                  checked: settings.showExtendedTab,
+                  onChange: settings.setShowExtendedTab,
+                },
+                {
+                  id: 'fw-setting-show-explore-tab',
+                  label: 'Explore',
+                  sub: 'Global curated',
+                  checked: settings.showExploreTab,
+                  onChange: settings.setShowExploreTab,
+                },
+                {
+                  id: 'fw-setting-show-zapped-tab',
+                  label: 'Zapped',
+                  sub: 'Top Lightning',
+                  checked: settings.showZappedTab,
+                  onChange: settings.setShowZappedTab,
+                },
+              ] as const
+            ).map((tab) => (
+              <label
+                key={tab.id}
+                className={`p-3 rounded-[10px] cursor-pointer transition flex flex-col gap-0.5 ${
+                  tab.checked
+                    ? 'border-2 border-fw-primary bg-fw-surface-1 text-fw-text'
+                    : 'border border-fw-outline-variant bg-fw-surface-1/60 hover:bg-fw-surface-2 text-fw-text-secondary'
+                }`}
+              >
+                <input
+                  id={tab.id}
+                  type="checkbox"
+                  checked={tab.checked}
+                  onChange={(e) => tab.onChange(e.target.checked)}
+                  className="sr-only"
+                />
+                <span className="text-xs font-bold">{tab.label}</span>
+                <span className="text-[10px] text-fw-muted">{tab.sub}</span>
+              </label>
+            ))}
+          </div>
+        </div>
 
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
+        {/* Visual Chip Mixer: For You Feed Mix */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[10px] font-extrabold uppercase tracking-[0.09em] text-fw-muted">
+              For You Feed Mix
+            </span>
+            <span className="text-[11px] text-fw-muted">Toggle sources blended into For You</span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {(
+              [
+                {
+                  id: 'fw-setting-foryou-follows',
+                  label: 'Follows',
+                  checked: settings.forYouIncludeFollows,
+                  onChange: settings.setForYouIncludeFollows,
+                },
+                {
+                  id: 'fw-setting-foryou-extended',
+                  label: '2-Hop WoT',
+                  checked: settings.forYouIncludeExtended,
+                  onChange: settings.setForYouIncludeExtended,
+                },
+                {
+                  id: 'fw-setting-foryou-wot-zapped',
+                  label: 'WoT Zapped',
+                  checked: settings.forYouIncludeWotZapped,
+                  onChange: settings.setForYouIncludeWotZapped,
+                },
+                {
+                  id: 'fw-setting-foryou-trending',
+                  label: 'Trending',
+                  checked: settings.forYouIncludeTrending,
+                  onChange: settings.setForYouIncludeTrending,
+                },
+                {
+                  id: 'fw-setting-foryou-topics',
+                  label: 'Followed #Topics',
+                  checked: settings.forYouIncludeTopics,
+                  onChange: settings.setForYouIncludeTopics,
+                },
+              ] as const
+            ).map((src) => (
+              <label
+                key={src.id}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition ${
+                  src.checked
+                    ? 'border border-fw-primary bg-fw-surface-1 text-fw-accent-text'
+                    : 'border border-fw-outline-variant bg-fw-surface-1/60 text-fw-muted hover:text-fw-text'
+                }`}
+              >
+                <input
+                  id={src.id}
+                  type="checkbox"
+                  checked={src.checked}
+                  onChange={(e) => src.onChange(e.target.checked)}
+                  className="sr-only"
+                />
+                <span>{src.checked ? '✓' : '+'}</span>
+                <span>{src.label}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+
+        <div className="rounded-[10px] border border-fw-outline-variant bg-fw-surface-1 divide-y divide-fw-outline-variant overflow-hidden">
+        <label className="flex items-center justify-between gap-3 text-xs px-3.5 py-2.5 cursor-pointer hover:bg-fw-surface-2/50 transition">
           <div>
             <div className="font-medium text-fw-text">Show Live Now streaming bar</div>
             <div className="text-fw-muted">
-              Displays active NIP-53 Nostr live streams at the top of your feed. Click the LIVE pill to cycle card size.
+              Active NIP-53 Nostr live streams on Home.
             </div>
           </div>
           <input
@@ -953,11 +1153,11 @@ export function SettingsPage() {
           />
         </label>
 
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
+        <label className="flex items-center justify-between gap-3 text-xs px-3.5 py-2.5 cursor-pointer hover:bg-fw-surface-2/50 transition">
           <div>
             <div className="font-medium text-fw-text">Dock Live Now preview in right sidebar</div>
             <div className="text-fw-muted">
-              Moves the Home Live Streams preview into a compact card under Quick Search on desktop.
+              Compact card under Quick Search on desktop.
             </div>
           </div>
           <input
@@ -970,11 +1170,11 @@ export function SettingsPage() {
           />
         </label>
 
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
+        <label className="flex items-center justify-between gap-3 text-xs px-3.5 py-2.5 cursor-pointer hover:bg-fw-surface-2/50 transition">
           <div>
             <div className="font-medium text-fw-text">Show Listening pill in Live Now bar</div>
             <div className="text-fw-muted">
-              Displays a Listening pill next to Spaces in the Live Now bar when Favorites or Follows are playing music via NIP-38.
+              Highlights Favorites &amp; Follows playing music via NIP-38.
             </div>
           </div>
           <input
@@ -987,11 +1187,11 @@ export function SettingsPage() {
           />
         </label>
 
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
+        <label className="flex items-center justify-between gap-3 text-xs px-3.5 py-2.5 cursor-pointer hover:bg-fw-surface-2/50 transition">
           <div>
             <div className="font-medium text-fw-text">Show Bookmarks in menu</div>
             <div className="text-fw-muted">
-              Shows the Bookmarks page in the navigation menu (you can still bookmark notes anytime).
+              Pin Bookmarks to the left nav (always accessible in Profile).
             </div>
           </div>
           <input
@@ -1004,11 +1204,11 @@ export function SettingsPage() {
           />
         </label>
 
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
+        <label className="flex items-center justify-between gap-3 text-xs px-3.5 py-2.5 cursor-pointer hover:bg-fw-surface-2/50 transition">
           <div>
             <div className="font-medium text-fw-text">Show Live Zaps feed</div>
             <div className="text-fw-muted">
-              Displays the live NIP-57 zap scoreboard in the sidebar across feeds &amp; threads (swaps with stream Top Zappers on live streams).
+              Live NIP-57 zap scoreboard in the desktop sidebar.
             </div>
           </div>
           <input
@@ -1021,11 +1221,11 @@ export function SettingsPage() {
           />
         </label>
 
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
+        <label className="flex items-center justify-between gap-3 text-xs px-3.5 py-2.5 cursor-pointer hover:bg-fw-surface-2/50 transition">
           <div>
-            <div className="font-medium text-fw-text">Show Top Zappers / Top Scrappers card on live streams</div>
+            <div className="font-medium text-fw-text">Show Top Zappers / Top Scrappers on live streams</div>
             <div className="text-fw-muted">
-              Shows the leaderboard card (Lightning zaps + ℈ Scruple Scraps) in the live-stream sidebar and on the mobile stream page.
+              Lightning + Scruple stream leaderboard card.
             </div>
           </div>
           <input
@@ -1038,11 +1238,11 @@ export function SettingsPage() {
           />
         </label>
 
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
+        <label className="flex items-center justify-between gap-3 text-xs px-3.5 py-2.5 cursor-pointer hover:bg-fw-surface-2/50 transition">
           <div>
             <div className="font-medium text-fw-text">Show Global Audio deck</div>
             <div className="text-fw-muted">
-              Displays the persistent Global Audio volume slider (0–200% boost) and live 16-band graphic equalizer in the sidebar.
+              Persistent 0–200% boost slider and 16-band hardware LED equalizer.
             </div>
           </div>
           <input
@@ -1055,11 +1255,11 @@ export function SettingsPage() {
           />
         </label>
 
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
+        <label className="flex items-center justify-between gap-3 text-xs px-3.5 py-2.5 cursor-pointer hover:bg-fw-surface-2/50 transition">
           <div>
             <div className="font-medium text-fw-text">Show desktop Block Clock</div>
             <div className="text-fw-muted">
-              Displays the current Bitcoin block height under the Fire Wisp brand header on desktop (fetched via firewisp.de).
+              Bitcoin block height under the brand header on desktop.
             </div>
           </div>
           <input
@@ -1072,11 +1272,11 @@ export function SettingsPage() {
           />
         </label>
 
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
+        <label className="flex items-center justify-between gap-3 text-xs px-3.5 py-2.5 cursor-pointer hover:bg-fw-surface-2/50 transition">
           <div>
             <div className="font-medium text-fw-text">Mobile Data Saving mode</div>
             <div className="text-fw-muted">
-              Caps multi-bitrate live streams to ≤ 480p (~1.5 Mbps), starts on lowest quality, trims stream pre-buffering, and pauses hover previews to cut bandwidth.
+              Caps live streams to ≤ 480p and pauses hover previews.
             </div>
           </div>
           <input
@@ -1089,11 +1289,11 @@ export function SettingsPage() {
           />
         </label>
 
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
+        <label className="flex items-center justify-between gap-3 text-xs px-3.5 py-2.5 cursor-pointer hover:bg-fw-surface-2/50 transition">
           <div>
             <div className="font-medium text-fw-text">Hover over avatar for profile preview</div>
             <div className="text-fw-muted">
-              Shows a quick desktop preview pane with bio, Web of Trust vouches, and Follow button when hovering user avatars.
+              Quick bio, WoT vouches, and Follow button on desktop hover.
             </div>
           </div>
           <input
@@ -1106,11 +1306,11 @@ export function SettingsPage() {
           />
         </label>
 
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
+        <label className="flex items-center justify-between gap-3 text-xs px-3.5 py-2.5 cursor-pointer hover:bg-fw-surface-2/50 transition">
           <div>
             <div className="font-medium text-fw-text">Hover to preview live streams</div>
             <div className="text-fw-muted">
-              Plays a muted live preview when hovering over stream cards (connects directly to the stream host on hover).
+              Muted live preview when hovering over stream cards.
             </div>
           </div>
           <input
@@ -1123,11 +1323,11 @@ export function SettingsPage() {
           />
         </label>
 
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
+        <label className="flex items-center justify-between gap-3 text-xs px-3.5 py-2.5 cursor-pointer hover:bg-fw-surface-2/50 transition">
           <div>
             <div className="font-medium text-fw-text">Auto-convert ASCII emoticons</div>
             <div className="text-fw-muted">
-              Converts :) , :D , &lt;3 into Unicode emojis as you type (press Backspace right after to undo; URLs and code are untouched).
+              Converts :) , :D , &lt;3 into emoji as you type (Backspace undoes).
             </div>
           </div>
           <input
@@ -1139,8 +1339,9 @@ export function SettingsPage() {
             className="accent-fw-primary"
           />
         </label>
+        </div>
 
-        <div className="p-3 rounded-xl bg-fw-surface-1 space-y-2.5 text-xs">
+        <div className="p-3.5 rounded-[10px] border border-fw-outline-variant bg-fw-surface-1 space-y-2.5 text-xs">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div>
               <div className="font-medium text-fw-text">Emote Packs</div>
@@ -1165,7 +1366,7 @@ export function SettingsPage() {
             </select>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <label className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-fw-surface-0 cursor-pointer">
+            <label className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-fw-surface-0 border border-fw-outline-variant/60 cursor-pointer">
               <span className="text-fw-text font-medium">Standard Emoji</span>
               <input
                 id="fw-setting-emote-standard"
@@ -1175,7 +1376,7 @@ export function SettingsPage() {
                 className="accent-fw-primary"
               />
             </label>
-            <label className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-fw-surface-0 cursor-pointer">
+            <label className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-fw-surface-0 border border-fw-outline-variant/60 cursor-pointer">
               <span className="text-fw-text font-medium">Fire Wisp (34)</span>
               <input
                 id="fw-setting-emote-firewisp"
@@ -1185,7 +1386,7 @@ export function SettingsPage() {
                 className="accent-fw-primary"
               />
             </label>
-            <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-fw-surface-0 border-fw-outline-variant">
+            <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg bg-fw-surface-0 border border-fw-outline-variant/60">
               <label className="flex items-center gap-2 cursor-pointer min-w-0">
                 <input
                   id="fw-setting-emote-custom"
@@ -1212,7 +1413,8 @@ export function SettingsPage() {
           </div>
         </div>
 
-        <label className="flex items-center justify-between gap-3 text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
+        <div className="rounded-[10px] border border-fw-outline-variant bg-fw-surface-1 divide-y divide-fw-outline-variant overflow-hidden">
+        <label className="flex items-center justify-between gap-3 text-xs px-3.5 py-2.5 cursor-pointer hover:bg-fw-surface-2/50 transition">
           <div className="space-y-0.5">
             <div className="font-medium text-fw-text flex items-center gap-2 flex-wrap">
               <span>Play streams, YouTube &amp; music previews inline</span>
@@ -1224,7 +1426,7 @@ export function SettingsPage() {
               )}
             </div>
             <div className="text-fw-muted">
-              Turn OFF (Privacy / Out) to block passive YouTube thumbnails, oEmbed, Google iframes, and Apple iTunes lookups—links open in a new tab instead.
+              Turn OFF to block passive YouTube thumbnails, oEmbed, and music lookups.
             </div>
           </div>
           <input
@@ -1237,7 +1439,7 @@ export function SettingsPage() {
           />
         </label>
 
-        <label className="flex items-center justify-between gap-3 text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
+        <label className="flex items-center justify-between gap-3 text-xs px-3.5 py-2.5 cursor-pointer hover:bg-fw-surface-2/50 transition">
           <div className="space-y-0.5">
             <div className="font-medium text-fw-text flex items-center gap-2 flex-wrap">
               <span>Strict relay-only mode (disable external cache relays)</span>
@@ -1249,7 +1451,7 @@ export function SettingsPage() {
               )}
             </div>
             <div className="text-fw-muted">
-              Blocks passive connections to wss://cache2.primal.net/v1 (trending/hot feed) and wss://relay.primal.net (NIP-45 follower counts), using only your configured relays.
+              Uses only your configured relays, blocking passive cache-relay &amp; follower-count lookups.
             </div>
           </div>
           <input
@@ -1261,160 +1463,9 @@ export function SettingsPage() {
             className="accent-fw-primary"
           />
         </label>
-
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
-          <div>
-            <div className="font-medium text-fw-text">Show Fire Wisp relay tab</div>
-            <div className="text-fw-muted">
-              Dedicated feed for wss://relay.firewisp.de (12-bit PoW community relay).
-            </div>
-          </div>
-          <input
-            id="fw-setting-show-firewisp-tab"
-            name="setting-show-firewisp-tab"
-            type="checkbox"
-            checked={settings.showFireWispTab}
-            onChange={(e) => settings.setShowFireWispTab(e.target.checked)}
-            className="accent-fw-primary"
-          />
-        </label>
-
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
-          <div>
-            <div className="font-medium text-fw-text">Show Extended (2-hop WoT) tab</div>
-            <div className="text-fw-muted">
-              Posts from accounts endorsed by your follows (friends-of-friends).
-            </div>
-          </div>
-          <input
-            id="fw-setting-show-extended-tab"
-            name="setting-show-extended-tab"
-            type="checkbox"
-            checked={settings.showExtendedTab}
-            onChange={(e) => settings.setShowExtendedTab(e.target.checked)}
-            className="accent-fw-primary"
-          />
-        </label>
-
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
-          <div>
-            <div className="font-medium text-fw-text">Show Explore tab</div>
-            <div className="text-fw-muted">
-              Curated global Nostr discovery feed with anti-spam filtering.
-            </div>
-          </div>
-          <input
-            id="fw-setting-show-explore-tab"
-            name="setting-show-explore-tab"
-            type="checkbox"
-            checked={settings.showExploreTab}
-            onChange={(e) => settings.setShowExploreTab(e.target.checked)}
-            className="accent-fw-primary"
-          />
-        </label>
-
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
-          <div>
-            <div className="font-medium text-fw-text">Show Zapped tab</div>
-            <div className="text-fw-muted">
-              Posts receiving verified Lightning zaps across Nostr.
-            </div>
-          </div>
-          <input
-            id="fw-setting-show-zapped-tab"
-            name="setting-show-zapped-tab"
-            type="checkbox"
-            checked={settings.showZappedTab}
-            onChange={(e) => settings.setShowZappedTab(e.target.checked)}
-            className="accent-fw-primary"
-          />
-        </label>
-
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
-          <div>
-            <div className="font-medium text-fw-text">For You: Include Follows</div>
-            <div className="text-fw-muted">
-              Include direct posts and reposts from your followed accounts in For You.
-            </div>
-          </div>
-          <input
-            id="fw-setting-foryou-follows"
-            name="setting-foryou-follows"
-            type="checkbox"
-            checked={settings.forYouIncludeFollows}
-            onChange={(e) => settings.setForYouIncludeFollows(e.target.checked)}
-            className="accent-fw-primary"
-          />
-        </label>
-
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
-          <div>
-            <div className="font-medium text-fw-text">For You: Include 2-hop Web of Trust</div>
-            <div className="text-fw-muted">
-              Mix posts from accounts endorsed by your follows (2-hop WoT) into For You.
-            </div>
-          </div>
-          <input
-            id="fw-setting-foryou-extended"
-            name="setting-foryou-extended"
-            type="checkbox"
-            checked={settings.forYouIncludeExtended}
-            onChange={(e) => settings.setForYouIncludeExtended(e.target.checked)}
-            className="accent-fw-primary"
-          />
-        </label>
-
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
-          <div>
-            <div className="font-medium text-fw-text">For You: Include WoT Zapped posts</div>
-            <div className="text-fw-muted">
-              Include posts zapped by or received within your 1-hop &amp; 2-hop Web of Trust.
-            </div>
-          </div>
-          <input
-            id="fw-setting-foryou-wot-zapped"
-            name="setting-foryou-wot-zapped"
-            type="checkbox"
-            checked={settings.forYouIncludeWotZapped}
-            onChange={(e) => settings.setForYouIncludeWotZapped(e.target.checked)}
-            className="accent-fw-primary"
-          />
-        </label>
-
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
-          <div>
-            <div className="font-medium text-fw-text">For You: Include Trending posts</div>
-            <div className="text-fw-muted">
-              Mix spam-filtered global trending highlights into For You.
-            </div>
-          </div>
-          <input
-            id="fw-setting-foryou-trending"
-            name="setting-foryou-trending"
-            type="checkbox"
-            checked={settings.forYouIncludeTrending}
-            onChange={(e) => settings.setForYouIncludeTrending(e.target.checked)}
-            className="accent-fw-primary"
-          />
-        </label>
-
-        <label className="flex items-center justify-between text-xs p-3 rounded-xl bg-fw-surface-1 cursor-pointer">
-          <div>
-            <div className="font-medium text-fw-text">For You: Include Followed Topics (hashtags)</div>
-            <div className="text-fw-muted">
-              Include notes matching hashtags from your NIP-51 kind-10015 &amp; kind-30015 Interest lists.
-            </div>
-          </div>
-          <input
-            id="fw-setting-foryou-topics"
-            name="setting-foryou-topics"
-            type="checkbox"
-            checked={settings.forYouIncludeTopics}
-            onChange={(e) => settings.setForYouIncludeTopics(e.target.checked)}
-            className="accent-fw-primary"
-          />
-        </label>
+        </div>
       </SettingsSection>
+              )}
             </>
           )}
         </>
@@ -1423,14 +1474,17 @@ export function SettingsPage() {
       {/* Group 2: Network, Media & Zaps */}
       {showGroup('network') && (
         <>
-          <SettingsGroupBanner
-            group="network"
-            isOpen={openGroups.network}
-            onToggle={toggleGroup}
-          />
-          {openGroups.network && (
+          {!isDesktopLg && (
+            <SettingsGroupBanner
+              group="network"
+              isOpen={openGroups.network}
+              onToggle={toggleGroup}
+            />
+          )}
+          {(isDesktopLg || openGroups.network) && (
             <>
               {/* Relays */}
+              {showStudioSection('relays') && (
               <SettingsSection
             id="relays"
             title="Nostr Relays"
@@ -1446,7 +1500,7 @@ export function SettingsPage() {
                 )}
               </span>
             }
-            isOpen={Boolean(openSections['relays'])}
+            isOpen={isSectionOpen('relays')}
             onToggle={toggleSection}
           >
         <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -1803,13 +1857,20 @@ export function SettingsPage() {
         )}
             <DmRelaysCard relayStatuses={relayStatuses} />
           </SettingsSection>
+              )}
 
           {/* Blossom media servers */}
-          <BlossomSection isOpen={Boolean(openSections['blossom'])} onToggle={toggleSection} />
+          {showStudioSection('blossom') && (
+            <BlossomSection isOpen={isSectionOpen('blossom')} onToggle={toggleSection} />
+          )}
 
-          <WalletSection isOpen={Boolean(openSections['wallet'])} onToggle={toggleSection} />
+          {showStudioSection('wallet') && (
+            <WalletSection isOpen={isSectionOpen('wallet')} onToggle={toggleSection} />
+          )}
 
-          <PowSection isOpen={Boolean(openSections['pow'])} onToggle={toggleSection} />
+          {showStudioSection('pow') && (
+            <PowSection isOpen={isSectionOpen('pow')} onToggle={toggleSection} />
+          )}
             </>
           )}
         </>
@@ -1818,14 +1879,17 @@ export function SettingsPage() {
       {/* Group 3: Trust, Safety & Data */}
       {showGroup('safety') && (
         <>
-          <SettingsGroupBanner
-            group="safety"
-            isOpen={openGroups.safety}
-            onToggle={toggleGroup}
-          />
-          {openGroups.safety && (
+          {!isDesktopLg && (
+            <SettingsGroupBanner
+              group="safety"
+              isOpen={openGroups.safety}
+              onToggle={toggleGroup}
+            />
+          )}
+          {(isDesktopLg || openGroups.safety) && (
             <>
               {/* Web of Trust (WoT) */}
+              {showStudioSection('wot') && (
               <SettingsSection
             id="wot"
             title="Web of Trust (WoT)"
@@ -1838,7 +1902,7 @@ export function SettingsPage() {
                   : 'Sign in'}
               </span>
             }
-            isOpen={Boolean(openSections['wot'])}
+            isOpen={isSectionOpen('wot')}
             onToggle={toggleSection}
           >
         <p className="text-xs text-fw-muted">
@@ -2358,8 +2422,10 @@ export function SettingsPage() {
           )}
         </div>
       </SettingsSection>
+              )}
 
       {/* Backup, Export & Relay Sync */}
+      {showStudioSection('backup') && (
       <SettingsSection
         id="backup"
         title="Backup, Export (.jsonl) & Relay Sync"
@@ -2370,7 +2436,7 @@ export function SettingsPage() {
             {backupEvents.length > 0 ? `${backupEvents.length} cached` : '.jsonl & relay sync'}
           </span>
         }
-        isOpen={Boolean(openSections['backup'])}
+        isOpen={isSectionOpen('backup')}
         onToggle={toggleSection}
       >
         <p className="text-xs text-fw-muted leading-relaxed">
@@ -2705,8 +2771,10 @@ export function SettingsPage() {
           </div>
         )}
       </SettingsSection>
+      )}
 
       {/* Muted Words, Hashtags & Users */}
+      {showStudioSection('mutes') && (
       <SettingsSection
         id="mutes"
         title="Muted Words, Hashtags & Users"
@@ -2719,7 +2787,7 @@ export function SettingsPage() {
               : 'None'}
           </span>
         }
-        isOpen={Boolean(openSections['mutes'])}
+        isOpen={isSectionOpen('mutes')}
         onToggle={toggleSection}
       >
         {pubkey && (
@@ -3170,7 +3238,9 @@ export function SettingsPage() {
           )}
         </div>
       </SettingsSection>
+      )}
 
+      {showStudioSection('privacy') && (
       <SettingsSection
         id="privacy"
         title="Privacy & Key Backup"
@@ -3181,7 +3251,7 @@ export function SettingsPage() {
             Spam filter {settings.spamFilterEnabled ? 'on' : 'off'}
           </span>
         }
-        isOpen={Boolean(openSections['privacy'])}
+        isOpen={isSectionOpen('privacy')}
         onToggle={toggleSection}
       >
 
@@ -3523,6 +3593,7 @@ export function SettingsPage() {
           </div>
         )}
       </SettingsSection>
+      )}
             </>
           )}
         </>
@@ -3531,24 +3602,44 @@ export function SettingsPage() {
       {/* Group 4: Apps & Info */}
       {showGroup('apps') && (
         <>
-          <SettingsGroupBanner
-            group="apps"
-            isOpen={openGroups.apps}
-            onToggle={toggleGroup}
-          />
-          {openGroups.apps && (
+          {!isDesktopLg && (
+            <SettingsGroupBanner
+              group="apps"
+              isOpen={openGroups.apps}
+              onToggle={toggleGroup}
+            />
+          )}
+          {(isDesktopLg || openGroups.apps) && (
             <>
               {/* Fire Wisp for Android */}
-              <AndroidSection isOpen={Boolean(openSections['android'])} onToggle={toggleSection} />
-              <AboutSection isOpen={Boolean(openSections['about'])} onToggle={toggleSection} />
+              {showStudioSection('android') && (
+                <AndroidSection isOpen={isSectionOpen('android')} onToggle={toggleSection} />
+              )}
+              {showStudioSection('about') && (
+                <AboutSection isOpen={isSectionOpen('about')} onToggle={toggleSection} />
+              )}
             </>
           )}
         </>
       )}
       </div>
+      </div>
 
-      {/* Pane 4: Sticky Live Preview (shown in 3-Column mode, hidden in 2-Column Focused!) */}
-      {settings.themeLayoutMode !== 'single-column' && <AppearanceLivePreview />}
+      {/* Pane 4: Context-Aware Right Inspector (adapts to every section in 3-Column mode, hidden in 2-Column) */}
+      {settings.themeLayoutMode !== 'single-column' && (
+        <SettingsContextInspector
+          activeSection={selectedRailSection}
+          unhealthyRelayCount={unhealthyConfiguredRelays.length}
+          unhealthyRelayNames={unhealthyConfiguredRelays.map((u) => u.replace(/^wss?:\/\//, ''))}
+          connectedRelayCount={connectedRelayCount}
+          totalRelayCount={totalRelayCount}
+          dmRelayCount={userDmRelays.length}
+          nip65SyncedCount={syncedNip65Relays.length}
+          totalMutedUsers={totalMutedUsers}
+          totalMutedTags={totalMutedTags}
+          totalMutedWords={totalMutedWords}
+        />
+      )}
     </div>
   )
 }

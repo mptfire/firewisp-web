@@ -24,18 +24,15 @@ export function AppearanceLivePreview() {
         ? 'OLED Black'
         : 'Deep Obsidian'
       : themeLightSurface === 'warm'
-        ? 'Warm Paper'
-        : 'Crisp White'
+        ? 'Reading Paper'
+        : 'Warm Stone'
 
   const displayName = profile?.display_name || profile?.name || 'Fire Wisp User'
   const handle = profile?.nip05?.replace(/^_@/, '') || 'you@firewisp.de'
   const previewPk = pubkey || '0'.repeat(64)
 
   return (
-    <aside
-      data-testid="settings-live-preview"
-      className="hidden xl:flex flex-col w-[360px] shrink-0 border-l border-fw-outline-variant bg-fw-surface-1/40 p-5 gap-4 sticky top-0 h-dvh overflow-y-auto fw-no-scrollbar"
-    >
+    <div data-testid="settings-live-preview" className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-2">
         <span className="text-[10px] font-extrabold uppercase tracking-[0.09em] text-fw-muted">
           Live Preview
@@ -135,14 +132,14 @@ export function AppearanceLivePreview() {
         <button
           type="button"
           onClick={() => setThemeMode('light')}
-          className="text-left rounded-[10px] p-3.5 border border-[#d9e0e6] bg-[#ffffff] text-[#0f1419] hover:border-[#e65100] transition cursor-pointer space-y-1"
+          className="text-left rounded-[10px] p-3.5 border border-[#d4cfc4] bg-[#edebe6] text-[#22201d] hover:border-[#c84b0f] transition cursor-pointer space-y-1"
         >
           <div className="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider">
-            <span className="text-[#4b5563]">Crisp White Light Peek</span>
-            <span className="text-[#e65100]">Try Light →</span>
+            <span className="text-[#4d473e]">Warm Stone Light Peek</span>
+            <span className="text-[#842b06]">Try Light →</span>
           </div>
-          <p className="text-xs text-[#334155] leading-snug">
-            Clean #FFFFFF reading canvas with subtle #F5F7F9 surfaces and optional Warm Paper mode.
+          <p className="text-xs text-[#3f3b34] leading-snug">
+            Calm #EDEBE6 stone canvas with #FAF9F6 cards and optional low-glare Reading Paper mode.
           </p>
         </button>
       ) : (
@@ -160,6 +157,6 @@ export function AppearanceLivePreview() {
           </p>
         </button>
       )}
-    </aside>
+    </div>
   )
 }

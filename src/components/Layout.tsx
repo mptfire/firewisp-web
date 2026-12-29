@@ -181,6 +181,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const spamFilterEnabled = useSettingsStore((s) => s.spamFilterEnabled)
   const follows = useNostrStore((s) => s.follows)
   const dms = useNostrStore((s) => s.dms)
+  const firemails = useNostrStore((s) => s.firemails)
   const lists = useListsStore((s) => s.lists)
   const myStatusRecord = useStatusStore((s) =>
     pubkey ? s.statuses[pubkey.toLowerCase()] : undefined,
@@ -522,7 +523,11 @@ export function Layout({ children }: { children: ReactNode }) {
     if (typeof window === 'undefined') return
     const onChatMeta = () => setChatMetaTick((n) => n + 1)
     window.addEventListener('fw-chat-meta-updated', onChatMeta)
-    return () => window.removeEventListener('fw-chat-meta-updated', onChatMeta)
+    window.addEventListener('fw-firemail-meta-updated', onChatMeta)
+    return () => {
+      window.removeEventListener('fw-chat-meta-updated', onChatMeta)
+      window.removeEventListener('fw-firemail-meta-updated', onChatMeta)
+    }
   }, [])
 
   const marmotMessagesByPeer = useMarmotStore((s) => s.messagesByPeer)
@@ -552,6 +557,36 @@ export function Layout({ children }: { children: ReactNode }) {
     }
     return total
   }, [pubkey, dms, marmotMessagesByPeer, mutedPubkeys, privateMutedPubkeys, chatMetaTick])
+
+  const unreadFiremailCount = useMemo(() => {
+    if (!pubkey || firemails.length === 0) return 0
+    void chatMetaTick
+    const myPk = pubkey.toLowerCase()
+    const muted = new Set([...mutedPubkeys, ...privateMutedPubkeys].map((p) => p.toLowerCase()))
+    let readIds = new Set<string>()
+    let archivedIds = new Set<string>()
+    try {
+      const raw =
+        typeof localStorage !== 'undefined'
+          ? localStorage.getItem(`fw_firemail_meta_v1:${myPk}`)
+          : null
+      if (raw) {
+        const parsed = JSON.parse(raw) as { readIds?: string[]; archivedIds?: string[] }
+        if (Array.isArray(parsed.readIds)) readIds = new Set(parsed.readIds)
+        if (Array.isArray(parsed.archivedIds)) archivedIds = new Set(parsed.archivedIds)
+      }
+    } catch {
+      // ignore storage errors
+    }
+    let count = 0
+    for (const mail of firemails) {
+      if (mail.senderPubkey.toLowerCase() === myPk) continue
+      if (muted.has(mail.senderPubkey.toLowerCase())) continue
+      if (readIds.has(mail.id) || archivedIds.has(mail.id)) continue
+      count += 1
+    }
+    return count
+  }, [pubkey, firemails, mutedPubkeys, privateMutedPubkeys, chatMetaTick])
 
   const [draftsTick, setDraftsTick] = useState(0)
   useEffect(() => {
@@ -588,6 +623,8 @@ export function Layout({ children }: { children: ReactNode }) {
     end?: boolean
     badge?: string | number
     badgeTone?: 'red' | 'green' | 'orange'
+    secondaryBadge?: string | number
+    secondaryBadgeTitle?: string
   }> = [
     {
       to: '/',
@@ -622,6 +659,14 @@ export function Layout({ children }: { children: ReactNode }) {
             icon: NavMessagesIcon,
             badge: unreadDmCount > 0 ? (unreadDmCount > 99 ? '99+' : unreadDmCount) : undefined,
             badgeTone: 'orange' as const,
+            secondaryBadge:
+              unreadFiremailCount > 0
+                ? unreadFiremailCount > 99
+                  ? '99+'
+                  : unreadFiremailCount
+                : undefined,
+            secondaryBadgeTitle:
+              unreadFiremailCount > 0 ? `${unreadFiremailCount} unread Firemail` : undefined,
           },
         ]
       : []),
@@ -759,12 +804,32 @@ export function Layout({ children }: { children: ReactNode }) {
               data-fw-nav=""
               className={isStudioRoute ? 'flex flex-col items-center gap-1 w-full' : 'space-y-0.5'}
             >
-              {navItems.map(({ to, label, icon: Icon, end, badge, badgeTone }) => (
+              {navItems.map(
+                ({
+                  to,
+                  label,
+                  icon: Icon,
+                  end,
+                  badge,
+                  badgeTone,
+                  secondaryBadge,
+                  secondaryBadgeTitle,
+                }) => (
                 <NavLink
                   key={to}
                   to={to}
                   end={end}
-                  title={isStudioRoute ? (badge !== undefined ? `${label} (${badge})` : label) : undefined}
+                  title={
+                    isStudioRoute
+                      ? [
+                          label,
+                          badge !== undefined ? `${badge} unread` : null,
+                          secondaryBadgeTitle ?? null,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')
+                      : undefined
+                  }
                   aria-label={label}
                   onClick={(e) => scrollTopIfCurrent(e, to)}
                   className={({ isActive }) =>
@@ -797,6 +862,14 @@ export function Layout({ children }: { children: ReactNode }) {
                           {typeof badge === 'number' && badge > 99 ? '99+' : badge}
                         </span>
                       )}
+                      {secondaryBadge !== undefined && (
+                        <span
+                          title={secondaryBadgeTitle}
+                          className="absolute bottom-1 right-1.5 min-w-[14px] h-[14px] px-0.5 flex items-center justify-center text-[8px] font-bold tabular-nums leading-none bg-sky-500 text-black"
+                        >
+                          {secondaryBadge}
+                        </span>
+                      )}
                     </>
                   ) : (
                     <>
@@ -804,17 +877,30 @@ export function Layout({ children }: { children: ReactNode }) {
                         <Icon className="w-4 h-4 shrink-0" />
                         <span className="truncate">{label}</span>
                       </span>
-                      {badge !== undefined && (
-                        <span
-                          className={`px-1.5 py-0.5 text-[10px] font-bold tabular-nums leading-none ${
-                            badgeTone === 'green'
-                              ? 'bg-emerald-500/20 text-fw-success-text'
-                              : badgeTone === 'orange'
-                                ? 'bg-fw-primary-container text-fw-accent-text'
-                                : 'bg-red-600/20 text-fw-error-text'
-                          }`}
-                        >
-                          {badge}
+                      {(badge !== undefined || secondaryBadge !== undefined) && (
+                        <span className="inline-flex items-center gap-1 shrink-0">
+                          {secondaryBadge !== undefined && (
+                            <span
+                              title={secondaryBadgeTitle}
+                              data-testid="chat-firemail-unread-badge"
+                              className="px-1.5 py-0.5 text-[10px] font-bold tabular-nums leading-none bg-sky-500/20 text-sky-400"
+                            >
+                              {secondaryBadge}
+                            </span>
+                          )}
+                          {badge !== undefined && (
+                            <span
+                              className={`px-1.5 py-0.5 text-[10px] font-bold tabular-nums leading-none ${
+                                badgeTone === 'green'
+                                  ? 'bg-emerald-500/20 text-fw-success-text'
+                                  : badgeTone === 'orange'
+                                    ? 'bg-fw-primary-container text-fw-accent-text'
+                                    : 'bg-red-600/20 text-fw-error-text'
+                              }`}
+                            >
+                              {badge}
+                            </span>
+                          )}
                         </span>
                       )}
                     </>

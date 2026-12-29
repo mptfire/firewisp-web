@@ -2,7 +2,7 @@
 (() => {
   const KEY = 'firewisp.web.theme.v1'
   const THEMES = {
-    ember: { modes: ['dark', 'light', 'system'], def: 'dark', dark: '#0d0e12', light: '#ffffff' },
+    ember: { modes: ['dark', 'light', 'system'], def: 'dark', dark: '#0d0e12', light: '#edebe6' },
     ink: { modes: ['light'], def: 'light', dark: '#f6eddc', light: '#f6eddc' },
     cyberpunk: { modes: ['dark'], def: 'dark', dark: '#080e15', light: '#080e15' },
     retro: { modes: ['dark'], def: 'dark', dark: '#100e29', light: '#100e29' },
@@ -138,7 +138,7 @@
         effectiveMode === 'dark' && pref.oledBlack
           ? '#000000'
           : effectiveMode === 'light' && pref.lightSurface === 'warm'
-            ? '#faf7f2'
+            ? '#e5dfd2'
             : effectiveMode === 'light'
               ? cfg.light
               : cfg.dark

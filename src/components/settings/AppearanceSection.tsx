@@ -84,8 +84,8 @@ export function AppearanceSection({ isOpen, onToggle, embedded = false }: Appear
         ? 'OLED Black'
         : 'Deep Obsidian'
       : themeLightSurface === 'warm'
-        ? 'Warm Paper'
-        : 'Crisp White'
+        ? 'Reading Paper'
+        : 'Warm Stone'
   const accentLabel = ACCENT_DEFINITIONS.find((a) => a.id === themeAccent)?.label ?? 'Ember'
   const badgeText = `${surfaceBadge} · ${accentLabel}`
 
@@ -158,7 +158,7 @@ export function AppearanceSection({ isOpen, onToggle, embedded = false }: Appear
             {effectiveMode === 'dark' ? 'Dark surface' : 'Light surface'}
           </span>
           <span className="text-[11px] text-fw-muted">
-            {effectiveMode === 'dark' ? 'Deep Obsidian or true pitch-black OLED' : 'Crisp White or eye-friendly Warm Paper'}
+            {effectiveMode === 'dark' ? 'Deep Obsidian or true pitch-black OLED' : 'Warm Stone daylight or low-glare Reading Paper'}
           </span>
         </div>
 
@@ -201,10 +201,10 @@ export function AppearanceSection({ isOpen, onToggle, embedded = false }: Appear
             >
               <span
                 aria-hidden="true"
-                className="w-5 h-5 rounded-md bg-[#ffffff] border border-[#d1d5db]"
+                className="w-5 h-5 rounded-md bg-[#edebe6] border border-[#d4cfc4]"
               />
-              <span className="text-xs font-semibold">Crisp White</span>
-              <span className="text-[10px] text-fw-muted">Pure neutral daylight · #FFFFFF</span>
+              <span className="text-xs font-semibold">Warm Stone</span>
+              <span className="text-[10px] text-fw-muted">Calm daylight · #EDEBE6</span>
             </button>
             <button
               type="button"
@@ -214,10 +214,10 @@ export function AppearanceSection({ isOpen, onToggle, embedded = false }: Appear
             >
               <span
                 aria-hidden="true"
-                className="w-5 h-5 rounded-md bg-[#faf7f2] border border-[#d6cfc2]"
+                className="w-5 h-5 rounded-md bg-[#e5dfd2] border border-[#c7bfb0]"
               />
-              <span className="text-xs font-semibold">Warm Paper</span>
-              <span className="text-[10px] text-fw-muted">Softer reading cream · #FAF7F2</span>
+              <span className="text-xs font-semibold">Reading Paper</span>
+              <span className="text-[10px] text-fw-muted">Low-glare paper · #E5DFD2</span>
             </button>
           </div>
         )}

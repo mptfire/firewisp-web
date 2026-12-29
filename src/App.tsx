@@ -412,6 +412,21 @@ function MainApp() {
     return subscribeDms()
   }, [pubkey, signer, userReadRelays, subscribeDms])
 
+  // Lazily resume Marmot MLS in background ONLY if this browser already has a persisted Marmot identity
+  useEffect(() => {
+    if (!sessionRestored || !pubkey || !signer?.canEncrypt) return
+    const timer = setTimeout(() => {
+      void import('./lib/store/useMarmotStore')
+        .then((mod) => {
+          if (mod.hasLocalMarmotProfile(pubkey) && mod.useMarmotStore.getState().status === 'idle') {
+            void mod.useMarmotStore.getState().initMarmot()
+          }
+        })
+        .catch(() => {})
+    }, 1500)
+    return () => clearTimeout(timer)
+  }, [sessionRestored, pubkey, signer])
+
   useEffect(() => {
     if (!toastMessage) return
     const t = setTimeout(() => setToast(null), 3500)

@@ -234,7 +234,7 @@ export function SidebarAudioDeck() {
               ? 'Live 16-band Web Audio FFT spectrum analyzer'
               : 'Live audio equalizer (media host restricts raw CORS spectrum sampling)'
           }
-          className="relative h-12 px-2 py-1.5 rounded-lg bg-fw-surface-0/90 flex items-end gap-[3px] overflow-hidden"
+          className="relative h-12 px-2 py-1.5 rounded-lg bg-[var(--fw-eq-bg)] border border-[var(--fw-eq-border)] shadow-inner flex items-end gap-[3px] overflow-hidden"
         >
           {bars.map((val, idx) => {
             const barPct = Math.max(5, Math.round(val * 100))
@@ -248,7 +248,7 @@ export function SidebarAudioDeck() {
             return (
               <div
                 key={idx}
-                className="relative flex-1 h-full rounded-[1.5px] bg-fw-surface-1/80 overflow-hidden"
+                className="relative flex-1 h-full rounded-[1.5px] bg-[var(--fw-eq-slot)] overflow-hidden"
               >
                 {/* Level-accurate vertical spectrum fixed to full meter height, revealed via clip-path */}
                 <div

@@ -78,6 +78,9 @@ function saveFiremailMeta(pubkey: string, meta: FiremailLocalMeta): void {
         archivedIds: meta.archivedIds.slice(-400),
       }),
     )
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event('fw-firemail-meta-updated'))
+    }
   } catch {
     // ignore quota errors
   }
