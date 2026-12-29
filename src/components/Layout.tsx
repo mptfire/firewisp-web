@@ -20,6 +20,8 @@ import {
   Menu,
   MessageSquare,
   Music,
+  PanelLeftClose,
+  PanelLeftOpen,
   Play,
   Share,
   ShieldCheck,
@@ -209,6 +211,26 @@ export function Layout({ children }: { children: ReactNode }) {
   const isThreadRoute =
     location.pathname === '/e' || location.pathname.startsWith('/e/')
   const isStudioRoute = isChatRoute || isSettingsRoute
+  const [chatRailCollapsed, setChatRailCollapsed] = useState<boolean>(() => {
+    if (typeof localStorage === 'undefined') return false
+    try {
+      return localStorage.getItem('firewisp_chat_rail_collapsed_v1') === '1'
+    } catch {
+      return false
+    }
+  })
+  const toggleChatRailCollapsed = () => {
+    setChatRailCollapsed((prev) => {
+      const next = !prev
+      try {
+        localStorage.setItem('firewisp_chat_rail_collapsed_v1', next ? '1' : '0')
+      } catch {
+        // ignore
+      }
+      return next
+    })
+  }
+  const isSlimRail = isSettingsRoute || (isChatRoute && chatRailCollapsed)
   const hideRightSidebar =
     isTheaterMode ||
     isGalleryWideMode ||
@@ -764,28 +786,42 @@ export function Layout({ children }: { children: ReactNode }) {
         className={`w-full ${liveShellMaxWidth} flex min-h-dvh transition-[max-width] duration-200 ease-out`}
         style={liveShellStyle}
       >
-        {/* Left Sidebar (desktop — single persistent <aside> that glides smoothly between 240px and 58px slim icon rail on /chat & /settings) */}
+        {/* Left Sidebar (desktop — single persistent <aside>; mirrors landing page on /chat by default with optional 58px icon-only collapse) */}
         <aside
-          data-testid={isStudioRoute ? 'chat-slim-app-rail' : 'desktop-app-sidebar'}
+          data-testid={isSlimRail ? 'chat-slim-app-rail' : 'desktop-app-sidebar'}
           className={`${
             collapseLeftForLive ? 'hidden' : 'hidden md:flex'
           } flex-col shrink-0 border-r border-fw-outline-variant bg-fw-surface-0 sticky top-0 h-dvh overflow-y-auto fw-no-scrollbar transition-[width,padding] duration-200 ease-out ${
-            isStudioRoute
+            isSlimRail
               ? 'w-[58px] items-center justify-between px-0 py-3.5'
               : 'w-60 px-3 py-4 gap-3.5'
           }`}
         >
-          <div className={isStudioRoute ? 'flex flex-col items-center gap-1.5 w-full' : 'w-full'}>
-            {isStudioRoute ? (
-              <Link
-                to="/"
-                onClick={(e) => scrollTopIfCurrent(e, '/')}
-                aria-label="Fire Wisp Home"
-                title="Fire Wisp Home"
-                className="mb-2 shrink-0"
-              >
-                <ThemeBrandLogo className="w-8 h-8 rounded-lg" />
-              </Link>
+          <div className={isSlimRail ? 'flex flex-col items-center gap-1.5 w-full' : 'w-full'}>
+            {isSlimRail ? (
+              <div className="flex flex-col items-center gap-1.5 mb-2 shrink-0 w-full">
+                <Link
+                  to="/"
+                  onClick={(e) => scrollTopIfCurrent(e, '/')}
+                  aria-label="Fire Wisp Home"
+                  title="Fire Wisp Home"
+                  className="shrink-0"
+                >
+                  <ThemeBrandLogo className="w-8 h-8 rounded-lg" />
+                </Link>
+                {isChatRoute && (
+                  <button
+                    type="button"
+                    data-testid="toggle-chat-rail-btn"
+                    onClick={toggleChatRailCollapsed}
+                    title="Expand sidebar with text"
+                    aria-label="Expand sidebar with text"
+                    className="w-8 h-7 flex items-center justify-center text-fw-muted hover:text-fw-text hover:bg-fw-surface-2 transition cursor-pointer"
+                  >
+                    <PanelLeftOpen className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
             ) : (
               <div className="fw-flame-box mb-3 group">
                 <div className="fw-flame-box-inner flex items-center gap-2.5 px-3 py-2.5">
@@ -797,7 +833,7 @@ export function Layout({ children }: { children: ReactNode }) {
                   >
                     <ThemeBrandLogo className="relative z-[6] w-9 h-9 rounded-xl" />
                   </Link>
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <Link
                       to="/"
                       data-fw-brand=""
@@ -808,11 +844,23 @@ export function Layout({ children }: { children: ReactNode }) {
                     </Link>
                     <BlockClock enabled={showBlockClock} />
                   </div>
+                  {isChatRoute && (
+                    <button
+                      type="button"
+                      data-testid="toggle-chat-rail-btn"
+                      onClick={toggleChatRailCollapsed}
+                      title="Collapse sidebar to icons"
+                      aria-label="Collapse sidebar to icons"
+                      className="relative z-[6] p-1 text-fw-muted hover:text-fw-text hover:bg-fw-surface-2 transition cursor-pointer shrink-0"
+                    >
+                      <PanelLeftClose className="w-4 h-4" />
+                    </button>
+                  )}
                 </div>
               </div>
             )}
 
-            {!isStudioRoute && pubkey && activeMyMusic && (
+            {!isSlimRail && pubkey && activeMyMusic && (
               <div className="mb-3">
                 <div className="px-2.5 py-1.5 bg-fw-surface-1/85 text-[11px]">
                   <div className="flex items-center gap-1.5 min-w-0 overflow-hidden text-fw-accent-text">
@@ -850,7 +898,7 @@ export function Layout({ children }: { children: ReactNode }) {
 
             <nav
               data-fw-nav=""
-              className={isStudioRoute ? 'flex flex-col items-center gap-1 w-full' : 'space-y-0.5'}
+              className={isSlimRail ? 'flex flex-col items-center gap-1 w-full' : 'space-y-0.5'}
             >
               {navItems.map(
                 ({
@@ -868,7 +916,7 @@ export function Layout({ children }: { children: ReactNode }) {
                   to={to}
                   end={end}
                   title={
-                    isStudioRoute
+                    isSlimRail
                       ? [
                           label,
                           badge !== undefined ? `${badge} unread` : null,
@@ -881,7 +929,7 @@ export function Layout({ children }: { children: ReactNode }) {
                   aria-label={label}
                   onClick={(e) => scrollTopIfCurrent(e, to)}
                   className={({ isActive }) =>
-                    isStudioRoute
+                    isSlimRail
                       ? `relative w-full h-10 flex items-center justify-center transition-[background-color,color] duration-150 ${
                           isActive
                             ? 'bg-fw-surface-1 text-fw-accent-text border-l-2 border-l-fw-primary'
@@ -894,7 +942,7 @@ export function Layout({ children }: { children: ReactNode }) {
                         }`
                   }
                 >
-                  {isStudioRoute ? (
+                  {isSlimRail ? (
                     <>
                       <Icon className="w-[18px] h-[18px] shrink-0" />
                       {badge !== undefined && (
@@ -913,7 +961,7 @@ export function Layout({ children }: { children: ReactNode }) {
                       {secondaryBadge !== undefined && (
                         <span
                           title={secondaryBadgeTitle}
-                          className="absolute bottom-1 right-1.5 min-w-[14px] h-[14px] px-0.5 flex items-center justify-center text-[8px] font-bold tabular-nums leading-none bg-sky-500 text-black"
+                          className="absolute bottom-1 right-1.5 min-w-[14px] h-[14px] px-0.5 flex items-center justify-center text-[8px] font-bold tabular-nums leading-none bg-sky-600 dark:bg-sky-500 text-white dark:text-black"
                         >
                           {secondaryBadge}
                         </span>
@@ -931,7 +979,7 @@ export function Layout({ children }: { children: ReactNode }) {
                             <span
                               title={secondaryBadgeTitle}
                               data-testid="chat-firemail-unread-badge"
-                              className="px-1.5 py-0.5 text-[10px] font-bold tabular-nums leading-none bg-sky-500/20 text-sky-400"
+                              className="px-1.5 py-0.5 text-[10px] font-bold tabular-nums leading-none bg-sky-500/20 text-sky-800 dark:text-sky-400"
                             >
                               {secondaryBadge}
                             </span>
@@ -959,15 +1007,15 @@ export function Layout({ children }: { children: ReactNode }) {
                 href="https://arcade.firewisp.de/"
                 target="_blank"
                 rel="noopener noreferrer"
-                title={isStudioRoute ? 'Arcade (Beta)' : undefined}
+                title={isSlimRail ? 'Arcade (Beta)' : undefined}
                 aria-label="Arcade"
                 className={
-                  isStudioRoute
+                  isSlimRail
                     ? 'w-full h-10 flex items-center justify-center text-fw-verified-text hover:bg-fw-surface-2 hover:text-fw-text border-l-2 border-l-transparent transition'
                     : 'flex items-center justify-between gap-2 px-3 py-2 text-sm font-semibold bg-transparent text-fw-verified-text hover:bg-fw-surface-2 hover:text-fw-text border-l-2 border-l-transparent transition-[background-color,color] duration-200 ease-out'
                 }
               >
-                {isStudioRoute ? (
+                {isSlimRail ? (
                   <Gamepad2 className="w-[18px] h-[18px] shrink-0" />
                 ) : (
                   <span className="flex items-center gap-3 min-w-0">
@@ -981,7 +1029,7 @@ export function Layout({ children }: { children: ReactNode }) {
               </a>
             </nav>
 
-            {!isStudioRoute && (
+            {!isSlimRail && (
             <>
             <div className="mt-3 pt-3 border-t border-fw-outline-variant px-1">
               <button
@@ -1294,7 +1342,7 @@ export function Layout({ children }: { children: ReactNode }) {
             )}
           </div>
 
-          {isStudioRoute && (
+          {isSlimRail && (
             <div className="flex flex-col items-center gap-2">
               {pubkey ? (
                 <Link

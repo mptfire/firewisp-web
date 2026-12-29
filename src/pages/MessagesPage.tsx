@@ -1227,6 +1227,7 @@ export function MessagesPage() {
   const createCordnRoom = useCordnStore((s) => s.createRoom)
   const requestJoinCordnRoom = useCordnStore((s) => s.requestJoinRoom)
   const pollCordnWelcomes = useCordnStore((s) => s.pollWelcomes)
+  const syncCordnRoom = useCordnStore((s) => s.syncRoom)
 
   const groups = useGroupsStore((s) => s.groups)
   const groupMetadataByKey = useGroupsStore((s) => s.metadataByKey)
@@ -1342,6 +1343,64 @@ export function MessagesPage() {
       void initCordn()
     }
   }, [inboxProtoFilter, newProtocol, cordnStatus, pubkey, signer, initCordn])
+
+  // Auto-poll Cordn welcomes whenever the user has pending outbound join requests
+  // so they drop into the room as soon as an admin approves (no manual button hunt).
+  useEffect(() => {
+    if (cordnStatus !== 'ready' || cordnOutboundJoins.length === 0) return
+    let cancelled = false
+    const check = () => {
+      void pollCordnWelcomes()
+        .then((joined) => {
+          if (cancelled || joined.length === 0) return
+          const first = joined[0]
+          useNostrStore
+            .getState()
+            .setToast(
+              joined.length === 1
+                ? `Approved! Joined Cordn room "${first.name}"`
+                : `Approved! Joined ${joined.length} Cordn rooms`,
+            )
+          setActiveCordnGid((cur) => cur ?? first.gid)
+        })
+        .catch(() => {})
+    }
+    check()
+    if (inboxProtoFilter !== 'cordn') return () => {
+      cancelled = true
+    }
+    const timer = window.setInterval(check, 25_000)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+    }
+  }, [cordnStatus, cordnOutboundJoins.length, inboxProtoFilter, pollCordnWelcomes])
+
+  // Auto-sync admin Cordn rooms once per account session so pending join requests (+N)
+  // surface immediately in the Chat rail without opening the room first.
+  const cordnAdminSyncedRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (cordnStatus !== 'ready' || !pubkey) return
+    const adminRooms = cordnRooms.filter((r) => r.isAdmin)
+    if (adminRooms.length === 0) return
+    const key = `${pubkey}:${adminRooms.map((r) => r.gid).sort().join(',')}`
+    if (cordnAdminSyncedRef.current === key) return
+    cordnAdminSyncedRef.current = key
+    void (async () => {
+      for (const room of adminRooms) {
+        try {
+          await syncCordnRoom(room.gid)
+        } catch {
+          // non-fatal background check
+        }
+      }
+    })()
+  }, [cordnStatus, pubkey, cordnRooms, syncCordnRoom])
+
+  const cordnPendingRequestCount = useMemo(
+    () => cordnRooms.reduce((sum, r) => sum + (r.isAdmin ? r.pendingRequests.length : 0), 0),
+    [cordnRooms],
+  )
 
   const hasJoinedWelcomeCordn = useMemo(
     () => cordnRooms.some((r) => r.gid === WELCOME_FIREWISP_GID),
@@ -3043,9 +3102,19 @@ export function MessagesPage() {
                     <Shield className="w-3.5 h-3.5 text-violet-700 dark:text-violet-400 shrink-0" />
                     <span className="truncate">Cordn Rooms</span>
                   </span>
-                  {cordnRooms.length > 0 && (
-                    <span className="text-[10px] tabular-nums text-fw-muted">{cordnRooms.length}</span>
-                  )}
+                  <span className="inline-flex items-center gap-1 shrink-0">
+                    {cordnPendingRequestCount > 0 && (
+                      <span
+                        title={`${cordnPendingRequestCount} pending join ${cordnPendingRequestCount === 1 ? 'request' : 'requests'} awaiting approval`}
+                        className="px-1 py-0.5 bg-amber-500/20 text-amber-800 dark:text-amber-300 text-[9px] font-bold tabular-nums leading-none"
+                      >
+                        +{cordnPendingRequestCount}
+                      </span>
+                    )}
+                    {cordnRooms.length > 0 && (
+                      <span className="text-[10px] tabular-nums text-fw-muted">{cordnRooms.length}</span>
+                    )}
+                  </span>
                 </button>
               </>
             )}
@@ -3496,7 +3565,7 @@ export function MessagesPage() {
               [
                 { id: 'nip17' as const, label: 'NIP-17 E2E', activeCls: 'border-amber-600 dark:border-amber-400 text-amber-800 dark:text-amber-300' },
                 { id: 'marmot' as const, label: 'Marmot MLS', activeCls: 'border-emerald-600 dark:border-emerald-400 text-emerald-800 dark:text-emerald-300' },
-                { id: 'cordn' as const, label: 'Cordn Rooms', activeCls: 'border-violet-600 dark:border-violet-400 text-violet-800 dark:text-violet-300' },
+                { id: 'cordn' as const, label: cordnPendingRequestCount > 0 ? `Cordn (+${cordnPendingRequestCount})` : 'Cordn Rooms', activeCls: 'border-violet-600 dark:border-violet-400 text-violet-800 dark:text-violet-300' },
               ] satisfies Array<{ id: 'nip17' | 'marmot' | 'cordn'; label: string; activeCls: string }>
             ).map((f) => (
               <button
