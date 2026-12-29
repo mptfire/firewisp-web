@@ -92,7 +92,7 @@ export function MuteWordModal({ noteContent, onClose }: MuteWordModalProps) {
                     key={cand}
                     type="button"
                     onClick={() => setWord(cand)}
-                    className={`px-2.5 py-1 rounded-full border text-xs transition cursor-pointer ${
+                    className={`px-2.5 py-1 rounded-[2px] border text-xs transition cursor-pointer ${
                       selected
                         ? 'bg-fw-primary border-fw-primary text-fw-on-primary font-semibold'
                         : 'bg-fw-surface-2 border-fw-outline-variant text-fw-text-secondary hover:border-fw-primary/60'

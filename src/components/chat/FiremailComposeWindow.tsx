@@ -211,7 +211,7 @@ export function FiremailComposeWindow({
           <span className="text-xs font-bold text-fw-text truncate">
             {subject.trim() || 'New Firemail'}
           </span>
-          <span className="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-400 text-[10px] font-semibold">
+          <span className="px-1.5 py-0.5 rounded-[2px] bg-sky-500/15 text-sky-800 dark:text-sky-400 text-[10px] font-semibold">
             E2EE · kind:1301
           </span>
         </div>
@@ -260,7 +260,7 @@ export function FiremailComposeWindow({
           {pubkey && (
             <div className="px-3.5 py-1.5 border-b border-fw-outline-variant/40 flex items-center gap-2 bg-fw-surface-0/50">
               <span className="text-[11px] font-semibold text-fw-muted w-12 shrink-0">From</span>
-              <span className="text-[11px] font-mono text-sky-400 truncate">
+              <span className="text-[11px] font-mono text-sky-800 dark:text-sky-400 truncate">
                 {pubkeyToNostrMailAddress(pubkey, profiles[pubkey]?.nip05)}
               </span>
             </div>
@@ -286,7 +286,7 @@ export function FiremailComposeWindow({
                   setSelectedPubkey(null)
                   setToInput('')
                 }}
-                className="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-400 cursor-pointer"
+                className="text-[10px] px-1.5 py-0.5 rounded-[2px] bg-sky-500/15 text-sky-800 dark:text-sky-400 cursor-pointer"
               >
                 Verified ×
               </button>
@@ -343,7 +343,7 @@ export function FiremailComposeWindow({
                   key={`${att.filename}-${idx}`}
                   className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-fw-surface-2 text-[11px] text-fw-text"
                 >
-                  <Paperclip className="w-3 h-3 text-sky-400" />
+                  <Paperclip className="w-3 h-3 text-sky-700 dark:text-sky-400" />
                   <span className="truncate max-w-[160px]">{att.filename}</span>
                   <span className="text-fw-muted tabular-nums">
                     {(att.data.byteLength / 1024).toFixed(1)} KB
@@ -397,7 +397,7 @@ export function FiremailComposeWindow({
             <button
               type="submit"
               disabled={sending}
-              className="px-4 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-black text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition"
+              className="px-4 py-1.5 rounded-[2px] bg-sky-600 hover:bg-sky-700 dark:bg-sky-500 dark:hover:bg-sky-400 text-white dark:text-black text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition"
             >
               {sending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
               Send Firemail

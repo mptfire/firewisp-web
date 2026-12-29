@@ -200,7 +200,7 @@ export function MessageReactionPills({
             key={r.emoji}
             type="button"
             onClick={() => onReact(r.emoji, r.emojiUrl)}
-            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[11px] border transition cursor-pointer ${
+            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[3px] text-[11px] border transition cursor-pointer ${
               r.reactedByMe
                 ? 'bg-fw-primary/20 border-fw-primary text-fw-accent-text font-semibold'
                 : 'bg-fw-surface-1 hover:bg-fw-surface-2 border-fw-outline-variant text-fw-text-secondary'

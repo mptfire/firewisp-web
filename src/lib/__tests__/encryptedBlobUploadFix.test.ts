@@ -1,4 +1,4 @@
-import { generateSecretKey } from 'nostr-tools/pure'
+import { generateSecretKey, getPublicKey } from 'nostr-tools/pure'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   BLOSSOM_OCTET_STREAM_UNSUPPORTED_CODE,
@@ -9,6 +9,11 @@ import {
   sha256Hex,
   uploadToBlossom,
 } from '../nostr/blossom'
+import {
+  createGiftWrappedGroupDm,
+  parseNip17FileMeta,
+  unwrapGiftWrapPayload,
+} from '../nostr/nip17'
 import { DEFAULT_BLOSSOM_SERVERS } from '../constants'
 import { LocalKeySigner } from '../nostr/signer'
 
@@ -132,6 +137,81 @@ describe('encrypted (application/octet-stream) Blossom upload fix', () => {
       expect(isEncryptedBlobUploadUnsupportedError(new Error('x'))).toBe(false)
     } finally {
       signer.destroy()
+    }
+  })
+
+  it('parseNip17FileMeta parses AES-GCM decryption metadata from kind:14 top-level tags or imeta tags', () => {
+    const keyHex = '11'.repeat(32)
+    const nonceHex = '22'.repeat(12)
+    const url = `https://media.example.invalid/${'a'.repeat(64)}.`
+
+    const fromTopLevel = parseNip17FileMeta(`Check this out ${url}`, [
+      ['encryption-algorithm', 'aes-gcm'],
+      ['decryption-key', keyHex],
+      ['decryption-nonce', nonceHex],
+      ['file-type', 'image/webp'],
+    ])
+    expect(fromTopLevel).not.toBeNull()
+    expect(fromTopLevel?.url).toBe(url)
+    expect(fromTopLevel?.mimeType).toBe('image/webp')
+    expect(fromTopLevel?.decryptionKey).toBe(keyHex)
+    expect(fromTopLevel?.decryptionNonce).toBe(nonceHex)
+
+    const fromImeta = parseNip17FileMeta('Caption without URL', [
+      [
+        'imeta',
+        `url ${url}`,
+        'm image/jpeg',
+        'encryption-algorithm aes-gcm',
+        `decryption-key ${keyHex}`,
+        `decryption-nonce ${nonceHex}`,
+      ],
+    ])
+    expect(fromImeta).not.toBeNull()
+    expect(fromImeta?.url).toBe(url)
+    expect(fromImeta?.mimeType).toBe('image/jpeg')
+
+    // Missing decryption key must still fail closed
+    expect(
+      parseNip17FileMeta(url, [
+        ['encryption-algorithm', 'aes-gcm'],
+        ['decryption-nonce', nonceHex],
+      ]),
+    ).toBeNull()
+  })
+
+  it('unwrapGiftWrapPayload attaches encryptedFile when a kind:14 rumor includes AES-GCM imeta tags', async () => {
+    const aliceSk = generateSecretKey()
+    const bobSk = generateSecretKey()
+    const alice = new LocalKeySigner(aliceSk)
+    const bob = new LocalKeySigner(bobSk)
+    const keyHex = '33'.repeat(32)
+    const nonceHex = '44'.repeat(12)
+    const url = `https://media.example.invalid/${'b'.repeat(64)}.bin`
+    try {
+      const { recipientWraps } = await createGiftWrappedGroupDm(alice, [getPublicKey(bobSk)], url, {
+        extraTags: [
+          [
+            'imeta',
+            `url ${url}`,
+            'm image/png',
+            'encryption-algorithm aes-gcm',
+            `decryption-key ${keyHex}`,
+            `decryption-nonce ${nonceHex}`,
+          ],
+        ],
+      })
+      const unwrapped = await unwrapGiftWrapPayload(recipientWraps[0].wrap, bob)
+      expect(unwrapped?.type).toBe('dm')
+      if (unwrapped?.type === 'dm') {
+        expect(unwrapped.dm.kind).toBe(14)
+        expect(unwrapped.dm.encryptedFile?.url).toBe(url)
+        expect(unwrapped.dm.encryptedFile?.mimeType).toBe('image/png')
+        expect(unwrapped.dm.encryptedFile?.decryptionKey).toBe(keyHex)
+      }
+    } finally {
+      alice.destroy()
+      bob.destroy()
     }
   })
 })

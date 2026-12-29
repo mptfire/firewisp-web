@@ -7,6 +7,7 @@ import {
   FileText,
   Film,
   Loader2,
+  Lock,
   Music,
   RefreshCw,
   Search,
@@ -51,9 +52,34 @@ interface BlossomGalleryModalProps {
   onInsertBlob?: (blob: BlossomBlobItem) => void
 }
 
+function isEncryptedCiphertextBlob(blob: BlossomBlobItem): boolean {
+  const mime = (blob.mimeType || '').split(';')[0].trim().toLowerCase()
+  if (mime === 'application/octet-stream') return true
+  const path = blob.url.split(/[?#]/)[0].toLowerCase()
+  if (classifyBlossomBlobKind(blob) === 'other' && (path.endsWith('.bin') || path.endsWith('.'))) {
+    return true
+  }
+  return false
+}
+
 function BlobTilePreview({ blob }: { blob: BlossomBlobItem }) {
   const [imgFailed, setImgFailed] = useState(false)
   const kind = classifyBlossomBlobKind(blob)
+  const isEncryptedBin = isEncryptedCiphertextBlob(blob)
+
+  if (isEncryptedBin) {
+    return (
+      <div className="w-full h-full flex flex-col items-center justify-center gap-1 bg-fw-surface-1 text-fw-muted p-2 text-center">
+        <Lock className="w-5 h-5 text-amber-700 dark:text-amber-400" />
+        <span className="text-[10px] font-semibold uppercase tracking-wide text-fw-text-secondary">
+          Encrypted Blob
+        </span>
+        <span className="text-[9px] text-fw-muted leading-tight">
+          Needs original DM key
+        </span>
+      </div>
+    )
+  }
 
   if (kind === 'video') {
     return (
@@ -387,9 +413,9 @@ export function BlossomGalleryModal({
           </div>
         </div>
 
-        {/* Server selector pills */}
+        {/* Server selector underline tabs */}
         {servers.length > 0 && (
-          <div className="px-4 py-2 border-b border-fw-outline-variant bg-fw-surface-1/60 flex items-center gap-1.5 overflow-x-auto">
+          <div className="px-4 pt-2 border-b border-fw-outline-variant bg-fw-surface-1/60 flex items-center gap-4 overflow-x-auto">
             {servers.map((server) => {
               const active = server === selectedServer
               return (
@@ -397,10 +423,10 @@ export function BlossomGalleryModal({
                   key={server}
                   type="button"
                   onClick={() => setSelectedServer(server)}
-                  className={`px-2.5 py-1 rounded-full text-xs font-mono whitespace-nowrap transition cursor-pointer border ${
+                  className={`pb-2 text-xs font-mono whitespace-nowrap transition cursor-pointer border-b-2 -mb-px ${
                     active
-                      ? 'bg-fw-primary-container border-fw-primary text-fw-text font-semibold'
-                      : 'bg-fw-surface-0 border-fw-outline-variant text-fw-muted hover:text-fw-text hover:bg-fw-surface-3'
+                      ? 'border-fw-primary text-fw-accent-text font-semibold'
+                      : 'border-transparent text-fw-muted hover:text-fw-text'
                   }`}
                 >
                   {formatBlossomHost(server)}
@@ -451,7 +477,7 @@ export function BlossomGalleryModal({
                 ))}
               </select>
             </div>
-            <div className="flex items-center gap-1.5 overflow-x-auto">
+            <div className="flex items-center gap-4 overflow-x-auto pt-0.5">
               {FILTER_OPTIONS.map((opt) => {
                 const active = mediaFilter === opt.id
                 return (
@@ -462,10 +488,10 @@ export function BlossomGalleryModal({
                       setMediaFilter(opt.id)
                       setVisibleLimit(BLOSSOM_PAGE_SIZE)
                     }}
-                    className={`px-2.5 py-1 rounded-full text-[11px] font-medium whitespace-nowrap transition cursor-pointer border ${
+                    className={`pb-1.5 text-[11px] font-semibold whitespace-nowrap transition cursor-pointer border-b-2 ${
                       active
-                        ? 'bg-fw-primary-container border-fw-primary text-fw-text font-semibold'
-                        : 'bg-fw-surface-0 border-fw-outline-variant text-fw-muted hover:text-fw-text hover:bg-fw-surface-3'
+                        ? 'border-fw-primary text-fw-accent-text'
+                        : 'border-transparent text-fw-muted hover:text-fw-text'
                     }`}
                   >
                     {opt.label}
@@ -536,6 +562,8 @@ export function BlossomGalleryModal({
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                 {displayedBlobs.map((blob, idx) => {
                   const isCopied = copiedUrl === blob.url
+                  const isEncryptedBin = isEncryptedCiphertextBlob(blob)
+                  const canInsert = Boolean(onInsertBlob) && !isEncryptedBin
                   const label = formatBlossomBlobLabel(blob)
                   const stamp = formatUploadedStamp(blob.uploaded)
                   const metaParts = [
@@ -551,20 +579,27 @@ export function BlossomGalleryModal({
                     >
                       <button
                         type="button"
+                        disabled={Boolean(onInsertBlob) && isEncryptedBin}
                         onClick={() => {
-                          if (onInsertBlob) {
+                          if (canInsert && onInsertBlob) {
                             onInsertBlob(blob)
                             onClose()
-                          } else {
+                          } else if (!onInsertBlob) {
                             void copyBlobUrl(blob.url)
                           }
                         }}
                         title={
-                          onInsertBlob
-                            ? `Insert ${label} from ${formatBlossomHost(blob.server)}`
-                            : `Copy link (${blob.url})`
+                          onInsertBlob && isEncryptedBin
+                            ? 'Encrypted DM ciphertext blob — cannot be inserted into another note or message without its original AES-GCM decryption key'
+                            : onInsertBlob
+                              ? `Insert ${label} from ${formatBlossomHost(blob.server)}`
+                              : `Copy link (${blob.url})`
                         }
-                        className="relative aspect-square w-full overflow-hidden bg-fw-surface-1 hover:opacity-90 transition cursor-pointer"
+                        className={`relative aspect-square w-full overflow-hidden bg-fw-surface-1 transition ${
+                          onInsertBlob && isEncryptedBin
+                            ? 'opacity-75 cursor-not-allowed'
+                            : 'hover:opacity-90 cursor-pointer'
+                        }`}
                       >
                         <BlobTilePreview blob={blob} />
                         {blob.size > 0 && (
@@ -587,20 +622,29 @@ export function BlossomGalleryModal({
                         )}
                       </div>
                       <div className="px-2 py-1.5 flex items-center justify-between gap-1 border-t border-fw-outline-variant bg-fw-surface-1">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (onInsertBlob) {
-                              onInsertBlob(blob)
-                              onClose()
-                            } else {
-                              void copyBlobUrl(blob.url)
-                            }
-                          }}
-                          className="text-[11px] font-semibold text-fw-accent-text hover:underline truncate cursor-pointer"
-                        >
-                          {onInsertBlob ? 'Insert' : isCopied ? 'Copied!' : 'Copy link'}
-                        </button>
+                        {onInsertBlob && isEncryptedBin ? (
+                          <span
+                            className="text-[10px] font-medium text-fw-muted truncate"
+                            title="Encrypted DM ciphertext blobs cannot be reused as plain media links"
+                          >
+                            Encrypted DM blob
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (onInsertBlob) {
+                                onInsertBlob(blob)
+                                onClose()
+                              } else {
+                                void copyBlobUrl(blob.url)
+                              }
+                            }}
+                            className="text-[11px] font-semibold text-fw-accent-text hover:underline truncate cursor-pointer"
+                          >
+                            {onInsertBlob ? 'Insert' : isCopied ? 'Copied!' : 'Copy link'}
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => void copyBlobUrl(blob.url)}

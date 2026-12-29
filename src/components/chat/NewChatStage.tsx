@@ -214,11 +214,11 @@ export function NewChatStage({
   const tabs: Array<{ id: NewChatTab; label: string; toneClass?: string; lock?: boolean }> = [
     { id: 'dm', label: 'Direct 1:1' },
     { id: 'group', label: 'Group DM' },
-    { id: 'firemail', label: 'Firemail', toneClass: 'text-sky-400' },
+    { id: 'firemail', label: 'Firemail', toneClass: 'text-sky-800 dark:text-sky-400' },
     ...(experimentalProtocols
       ? [
-          { id: 'marmot' as const, label: 'Marmot', toneClass: 'text-emerald-400', lock: true },
-          { id: 'cordn' as const, label: 'Cordn', toneClass: 'text-violet-300' },
+          { id: 'marmot' as const, label: 'Marmot', toneClass: 'text-emerald-800 dark:text-emerald-400', lock: true },
+          { id: 'cordn' as const, label: 'Cordn', toneClass: 'text-violet-800 dark:text-violet-300' },
         ]
       : []),
   ]
@@ -228,7 +228,7 @@ export function NewChatStage({
   return (
     <div
       data-testid="new-chat-stage"
-      className="flex-1 flex flex-col min-w-0 min-h-0 bg-fw-surface-0 overflow-y-auto"
+      className="flex-1 flex flex-col min-w-0 min-h-0 bg-fw-surface-1 dark:bg-fw-surface-0 overflow-y-auto"
     >
       {/* Top spacious stage header — aligned cleanly with body width on ultrawide monitors */}
       <div className="border-b border-fw-outline-variant shrink-0">
@@ -296,7 +296,7 @@ export function NewChatStage({
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             {/* Join existing room */}
             <div className="bg-fw-surface-1 border border-fw-outline-variant p-5 space-y-3">
-              <div className="text-[10px] font-extrabold uppercase tracking-[0.09em] text-violet-300">
+              <div className="text-[10px] font-extrabold uppercase tracking-[0.09em] text-violet-800 dark:text-violet-300">
                 Join Cordn MLS Room
               </div>
               <p className="text-xs text-fw-muted leading-relaxed">
@@ -317,7 +317,7 @@ export function NewChatStage({
                     await onRequestJoinCordn(cordnInvite)
                     setCordnInvite('')
                   }}
-                  className="px-4 py-2 bg-violet-500/20 hover:bg-violet-500/30 disabled:opacity-40 text-violet-200 text-xs font-bold cursor-pointer transition"
+                  className="px-4 py-2 bg-violet-500/20 hover:bg-violet-500/30 disabled:opacity-40 text-violet-900 dark:text-violet-200 text-xs font-bold cursor-pointer transition"
                 >
                   {cordnBusy ? 'Sending…' : 'Request Join'}
                 </button>
@@ -345,7 +345,7 @@ export function NewChatStage({
               }}
               className="bg-fw-surface-1 border border-fw-outline-variant p-5 space-y-3"
             >
-              <div className="text-[10px] font-extrabold uppercase tracking-[0.09em] text-violet-300">
+              <div className="text-[10px] font-extrabold uppercase tracking-[0.09em] text-violet-800 dark:text-violet-300">
                 Create New Cordn Chat / Room
               </div>
               <p className="text-xs text-fw-muted leading-relaxed">
@@ -378,7 +378,7 @@ export function NewChatStage({
         ) : (
           <>
             {modeTab === 'marmot' && (
-              <div className="px-4 py-2.5 bg-emerald-500/10 border-l-2 border-l-emerald-400 text-xs text-emerald-300 flex items-center justify-between gap-3">
+              <div className="px-4 py-2.5 bg-emerald-500/12 border-l-2 border-l-emerald-600 dark:border-l-emerald-400 text-xs text-emerald-900 dark:text-emerald-300 flex items-center justify-between gap-3">
                 <span className="inline-flex items-center gap-2">
                   <Lock className="w-3.5 h-3.5 shrink-0" />
                   <span>
@@ -389,14 +389,14 @@ export function NewChatStage({
             )}
 
             {modeTab === 'firemail' && (
-              <div className="px-4 py-2.5 bg-sky-500/10 border-l-2 border-l-sky-400 text-xs text-sky-300 flex flex-wrap items-center justify-between gap-3">
+              <div className="px-4 py-2.5 bg-sky-500/12 border-l-2 border-l-sky-600 dark:border-l-sky-400 text-xs text-sky-900 dark:text-sky-300 flex flex-wrap items-center justify-between gap-3">
                 <span>
                   Pick any contact below to pre-fill an encrypted <strong>Firemail</strong>, or open a blank composer.
                 </span>
                 <button
                   type="button"
                   onClick={() => onComposeFiremail(null)}
-                  className="px-3 py-1 bg-sky-500 hover:bg-sky-400 text-black text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  className="px-3 py-1 bg-sky-600 hover:bg-sky-700 dark:bg-sky-500 dark:hover:bg-sky-400 text-white dark:text-black text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Mail className="w-3.5 h-3.5" />
                   <span>Blank Firemail</span>
@@ -551,7 +551,7 @@ export function NewChatStage({
                           </div>
                           <div
                             className={`text-[10px] mt-0.5 truncate ${
-                              isMls ? 'text-emerald-400' : 'text-fw-muted'
+                              isMls ? 'text-emerald-800 dark:text-emerald-400' : 'text-fw-muted'
                             }`}
                           >
                             {isMls ? '🔒 MLS + E2E' : 'E2E ready'}
@@ -681,7 +681,7 @@ export function NewChatStage({
                           onClick={(e) => e.stopPropagation()}
                         >
                           {isMls && (
-                            <span className="hidden sm:inline-flex items-center gap-1 px-2 py-1 bg-emerald-500/15 text-emerald-400 text-[10px] font-bold">
+                            <span className="hidden sm:inline-flex items-center gap-1 px-2 py-1 bg-emerald-500/15 text-emerald-800 dark:text-emerald-400 text-[10px] font-bold">
                               <Lock className="w-3 h-3" />
                               <span>Marmot Ready</span>
                             </span>
@@ -694,7 +694,7 @@ export function NewChatStage({
                                 title={`Send Firemail to ${label}`}
                                 className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 bg-fw-surface-2 hover:bg-fw-surface-3 text-fw-text-secondary hover:text-fw-text text-xs font-semibold cursor-pointer transition"
                               >
-                                <Mail className="w-3.5 h-3.5 text-sky-400" />
+                                <Mail className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400" />
                                 <span>Mail</span>
                               </button>
                               <button

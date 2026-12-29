@@ -145,7 +145,7 @@ export function CordnRoomPanel({ room, onBack, onLeftRoom }: CordnRoomPanelProps
   return (
     <div className="flex-1 flex flex-col min-h-0">
       {/* Colored protocol header bar */}
-      <div className="px-3.5 py-1 bg-violet-500/15 text-violet-300 text-[10px] font-bold uppercase tracking-wider flex items-center justify-between gap-2 shrink-0">
+      <div className="px-3.5 py-1 bg-violet-500/15 text-violet-800 dark:text-violet-300 text-[10px] font-bold uppercase tracking-wider flex items-center justify-between gap-2 shrink-0">
         <span>Cordn · Coordinator MLS · Epoch {room.epoch}</span>
         <span>{room.isAdmin ? 'Admin' : 'Member'}</span>
       </div>
@@ -174,7 +174,7 @@ export function CordnRoomPanel({ room, onBack, onLeftRoom }: CordnRoomPanelProps
             type="button"
             onClick={() => void handleCopyInvite()}
             title="Copy cordn1… invite link to share with others"
-            className="px-2 py-1 bg-violet-500/20 hover:bg-violet-500/30 text-violet-300 font-semibold inline-flex items-center gap-1 cursor-pointer"
+            className="px-2 py-1 bg-violet-500/20 hover:bg-violet-500/30 text-violet-800 dark:text-violet-300 font-semibold inline-flex items-center gap-1 cursor-pointer"
           >
             {copiedInvite ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
             <span>{copiedInvite ? 'Copied' : 'Invite'}</span>
@@ -192,7 +192,7 @@ export function CordnRoomPanel({ room, onBack, onLeftRoom }: CordnRoomPanelProps
             <Users className="w-3.5 h-3.5" />
             <span className="tabular-nums">{room.members.length}</span>
             {room.pendingRequests.length > 0 && (
-              <span className="px-1 bg-amber-500/25 text-amber-300 text-[10px] tabular-nums">
+              <span className="px-1 bg-amber-500/25 text-amber-800 dark:text-amber-300 text-[10px] tabular-nums">
                 +{room.pendingRequests.length}
               </span>
             )}
@@ -232,7 +232,7 @@ export function CordnRoomPanel({ room, onBack, onLeftRoom }: CordnRoomPanelProps
       {room.isAdmin && room.members.length <= 1 && !hideShareHint && (
         <div className="px-3.5 py-2.5 border-b border-fw-outline-variant bg-violet-500/10 text-xs space-y-2 shrink-0">
           <div className="flex items-center justify-between gap-2">
-            <span className="font-semibold text-violet-300">
+            <span className="font-semibold text-violet-800 dark:text-violet-300">
               Room created — share this invite link to start chatting
             </span>
             <button
@@ -250,7 +250,7 @@ export function CordnRoomPanel({ room, onBack, onLeftRoom }: CordnRoomPanelProps
             <button
               type="button"
               onClick={() => void handleCopyInvite()}
-              className="px-2.5 py-1 bg-violet-500 hover:bg-violet-400 text-black text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
+              className="px-2.5 py-1 bg-violet-600 hover:bg-violet-700 dark:bg-violet-500 dark:hover:bg-violet-400 text-white dark:text-black text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
             >
               {copiedInvite ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
               <span>{copiedInvite ? 'Copied' : 'Copy Invite'}</span>
@@ -268,7 +268,7 @@ export function CordnRoomPanel({ room, onBack, onLeftRoom }: CordnRoomPanelProps
           {room.isAdmin && (
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-300 inline-flex items-center gap-1">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300 inline-flex items-center gap-1">
                   <UserCheck className="w-3.5 h-3.5" />
                   <span>Pending Join Requests ({room.pendingRequests.length})</span>
                 </span>
@@ -306,7 +306,7 @@ export function CordnRoomPanel({ room, onBack, onLeftRoom }: CordnRoomPanelProps
                           type="button"
                           disabled={Boolean(busyAction)}
                           onClick={() => void handleApprove(req)}
-                          className="px-2.5 py-1 bg-emerald-500/20 hover:bg-emerald-500/30 disabled:opacity-50 text-emerald-300 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
+                          className="px-2.5 py-1 bg-emerald-500/20 hover:bg-emerald-500/30 disabled:opacity-50 text-emerald-800 dark:text-emerald-300 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
                         >
                           {busy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />}
                           <span>Approve</span>
@@ -345,7 +345,7 @@ export function CordnRoomPanel({ room, onBack, onLeftRoom }: CordnRoomPanelProps
                       </Link>
                       {isSelf && <span className="text-[10px] text-fw-muted">(you)</span>}
                       {memberIsAdmin && (
-                        <span className="px-1 py-0.5 bg-violet-500/20 text-violet-300 text-[9px] font-bold uppercase inline-flex items-center gap-0.5">
+                        <span className="px-1 py-0.5 bg-violet-500/20 text-violet-800 dark:text-violet-300 text-[9px] font-bold uppercase inline-flex items-center gap-0.5">
                           <Shield className="w-2.5 h-2.5" />
                           Admin
                         </span>
@@ -377,7 +377,7 @@ export function CordnRoomPanel({ room, onBack, onLeftRoom }: CordnRoomPanelProps
           <div className="h-full max-w-4xl mx-auto flex flex-col items-center justify-center text-center space-y-2 text-xs text-fw-muted">
             <p>End-to-end encrypted Cordn MLS room (Epoch {room.epoch}).</p>
             <p className="text-[11px]">
-              Copy the <span className="text-violet-300 font-semibold">Invite</span> link above to invite members.
+              Copy the <span className="text-violet-800 dark:text-violet-300 font-semibold">Invite</span> link above to invite members.
             </p>
           </div>
         ) : (
@@ -401,7 +401,7 @@ export function CordnRoomPanel({ room, onBack, onLeftRoom }: CordnRoomPanelProps
                   />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-baseline gap-2">
-                      <span className={`text-xs font-semibold ${isMine ? 'text-violet-300' : 'text-fw-text'}`}>
+                      <span className={`text-xs font-semibold ${isMine ? 'text-violet-800 dark:text-violet-300' : 'text-fw-text'}`}>
                         {label}
                       </span>
                       <span className="text-[10px] text-fw-muted tabular-nums">
@@ -461,7 +461,7 @@ export function CordnRoomPanel({ room, onBack, onLeftRoom }: CordnRoomPanelProps
           type="submit"
           disabled={!draft.trim() || sending}
           aria-label="Send Cordn message"
-          className="px-3.5 py-2 bg-violet-500 hover:bg-violet-400 disabled:opacity-40 text-black text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+          className="px-3.5 py-2 bg-violet-600 hover:bg-violet-700 dark:bg-violet-500 dark:hover:bg-violet-400 disabled:opacity-40 text-white dark:text-black text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
         >
           {sending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
           <span>Send</span>

@@ -1918,7 +1918,7 @@ export const NoteCard = memo(function NoteCard({
                       type="button"
                       onClick={() => void toggleLike(event, emoji, emojiUrls[emoji])}
                       title={`React with ${chipLabel}`}
-                      className={`px-2 py-0.5 rounded-full text-[11px] flex items-center gap-1 transition cursor-pointer ${
+                      className={`px-2 py-0.5 rounded-[3px] text-[11px] flex items-center gap-1 transition cursor-pointer ${
                         mine
                           ? 'bg-fw-primary-container text-fw-text'
                           : 'bg-fw-surface-2/60 hover:bg-fw-surface-2 text-fw-text-secondary'

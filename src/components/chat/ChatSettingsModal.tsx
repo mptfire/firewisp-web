@@ -150,7 +150,7 @@ export function ChatSettingsModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg max-h-[88vh] overflow-y-auto rounded-2xl bg-fw-surface-1 shadow-2xl shadow-black/60 p-5 space-y-5"
+        className="w-full max-w-lg max-h-[88vh] overflow-y-auto rounded-[2px] border border-fw-outline-variant bg-fw-surface-1 shadow-2xl shadow-black/40 p-5 space-y-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-2">
@@ -166,7 +166,7 @@ export function ChatSettingsModal({
             type="button"
             onClick={onClose}
             aria-label="Close chat settings"
-            className="p-1.5 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 text-fw-muted hover:text-fw-text cursor-pointer transition"
+            className="p-1.5 rounded-[2px] bg-fw-surface-2 hover:bg-fw-surface-3 text-fw-muted hover:text-fw-text cursor-pointer transition"
           >
             <X className="w-4 h-4" />
           </button>
@@ -178,14 +178,14 @@ export function ChatSettingsModal({
             <MessageSquare className="w-3.5 h-3.5 text-fw-accent-text" />
             Conversation Layout
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-5 border-b border-fw-outline-variant">
             <button
               type="button"
               onClick={() => onChangeChatLayout('stream')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition ${
+              className={`pb-2 text-xs font-semibold border-b-2 -mb-px cursor-pointer transition ${
                 chatLayout === 'stream'
-                  ? 'bg-fw-primary/15 text-fw-accent-text'
-                  : 'bg-fw-surface-2 text-fw-muted hover:text-fw-text'
+                  ? 'border-fw-primary text-fw-accent-text'
+                  : 'border-transparent text-fw-muted hover:text-fw-text'
               }`}
             >
               Flat Stream (default)
@@ -193,10 +193,10 @@ export function ChatSettingsModal({
             <button
               type="button"
               onClick={() => onChangeChatLayout('bubbles')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition ${
+              className={`pb-2 text-xs font-semibold border-b-2 -mb-px cursor-pointer transition ${
                 chatLayout === 'bubbles'
-                  ? 'bg-fw-primary/15 text-fw-accent-text'
-                  : 'bg-fw-surface-2 text-fw-muted hover:text-fw-text'
+                  ? 'border-fw-primary text-fw-accent-text'
+                  : 'border-transparent text-fw-muted hover:text-fw-text'
               }`}
             >
               Bubbles
@@ -208,14 +208,14 @@ export function ChatSettingsModal({
         <section className="space-y-2.5 pt-3 border-t border-fw-outline-variant/60">
           <div className="flex items-center justify-between gap-2">
             <div className="text-[11px] font-semibold uppercase tracking-wider text-fw-muted flex items-center gap-1.5">
-              <Shield className="w-3.5 h-3.5 text-amber-400" />
+              <Shield className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400" />
               DM &amp; Firemail Inbox Relays (kind:10050)
             </div>
             <button
               type="button"
               disabled={probing || draftRelays.length === 0}
               onClick={() => void handleCheckHealth()}
-              className="px-2.5 py-1 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 text-[11px] font-medium text-fw-text inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+              className="px-2.5 py-1 rounded-[2px] bg-fw-surface-2 hover:bg-fw-surface-3 text-[11px] font-medium text-fw-text inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
             >
               {probing ? <Loader2 className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3" />}
               Check health
@@ -223,7 +223,7 @@ export function ChatSettingsModal({
           </div>
 
           {draftRelays.length < 2 && (
-            <div className="rounded-xl bg-amber-500/10 px-3 py-2 text-[11px] text-amber-300 flex items-start gap-2">
+            <div className="rounded-[2px] border-l-2 border-l-amber-600 dark:border-l-amber-400 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-300 flex items-start gap-2">
               <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
               <span>
                 Recommend 2–3 NIP-42 AUTH DM relays so NIP-17 DMs and Firemail remain reachable if one relay goes down.
@@ -235,7 +235,7 @@ export function ChatSettingsModal({
             {draftRelays.map((url) => (
               <div
                 key={url}
-                className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-fw-surface-0"
+                className="flex items-center justify-between gap-2 px-3 py-2 rounded-[2px] border border-fw-outline-variant bg-fw-surface-0"
               >
                 <div className="min-w-0 flex-1 flex items-center gap-2 flex-wrap">
                   <span className="text-xs font-mono text-fw-text truncate">{url}</span>
@@ -253,7 +253,7 @@ export function ChatSettingsModal({
                   type="button"
                   onClick={() => setDraftRelays((prev) => prev.filter((r) => r !== url))}
                   aria-label={`Remove ${url}`}
-                  className="p-1 rounded-lg text-fw-muted hover:text-fw-error-text hover:bg-red-500/10 cursor-pointer"
+                  className="p-1 rounded-[2px] text-fw-muted hover:text-fw-error-text hover:bg-red-500/10 cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -279,11 +279,11 @@ export function ChatSettingsModal({
               value={newRelayInput}
               onChange={(e) => setNewRelayInput(e.target.value)}
               placeholder="wss://relay.example.com"
-              className="flex-1 px-3 py-1.5 rounded-xl bg-fw-surface-0 text-xs font-mono text-fw-text placeholder:text-fw-muted focus:outline-none"
+              className="flex-1 px-3 py-1.5 rounded-[2px] border border-fw-outline-variant bg-fw-surface-0 text-xs font-mono text-fw-text placeholder:text-fw-muted focus:outline-none focus:border-fw-primary"
             />
             <button
               type="submit"
-              className="px-3 py-1.5 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 text-xs font-medium text-fw-text inline-flex items-center gap-1 cursor-pointer"
+              className="px-3 py-1.5 rounded-[2px] bg-fw-surface-2 hover:bg-fw-surface-3 text-xs font-medium text-fw-text inline-flex items-center gap-1 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" /> Add
             </button>
@@ -293,7 +293,7 @@ export function ChatSettingsModal({
             type="button"
             disabled={publishing}
             onClick={() => void handlePublishDmRelays()}
-            className="w-full py-2 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+            className="w-full py-2 rounded-[2px] bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
           >
             {publishing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
             Publish kind:10050 DM Relays
@@ -303,7 +303,7 @@ export function ChatSettingsModal({
         {/* 3. Firemail Optional SMTP Bridge */}
         <section className="space-y-2 pt-3 border-t border-fw-outline-variant/60">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-fw-muted flex items-center gap-1.5">
-            <Mail className="w-3.5 h-3.5 text-sky-400" />
+            <Mail className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400" />
             Firemail Bridge (Optional · Off by Default)
           </div>
           <p className="text-[11px] text-fw-muted leading-relaxed">
@@ -316,12 +316,12 @@ export function ChatSettingsModal({
               value={bridgeDomain}
               onChange={(e) => setBridgeDomain(e.target.value)}
               placeholder="Leave blank for pure Nostr-to-Nostr"
-              className="flex-1 px-3 py-1.5 rounded-xl bg-fw-surface-0 text-xs font-mono text-fw-text placeholder:text-fw-muted focus:outline-none"
+              className="flex-1 px-3 py-1.5 rounded-[2px] border border-fw-outline-variant bg-fw-surface-0 text-xs font-mono text-fw-text placeholder:text-fw-muted focus:outline-none focus:border-fw-primary"
             />
             <button
               type="button"
               onClick={handleSaveBridge}
-              className="px-3 py-1.5 rounded-xl bg-fw-surface-2 hover:bg-fw-surface-3 text-xs font-medium text-fw-text cursor-pointer"
+              className="px-3 py-1.5 rounded-[2px] bg-fw-surface-2 hover:bg-fw-surface-3 text-xs font-medium text-fw-text cursor-pointer"
             >
               {bridgeSaved ? 'Saved ✓' : 'Save'}
             </button>
@@ -332,21 +332,35 @@ export function ChatSettingsModal({
         <section className="space-y-2 pt-3 border-t border-fw-outline-variant/60">
           <div className="flex items-center justify-between gap-2">
             <div className="text-[11px] font-semibold uppercase tracking-wider text-fw-muted flex items-center gap-1.5">
-              <Flame className="w-3.5 h-3.5 text-violet-400" />
+              <Flame className="w-3.5 h-3.5 text-violet-700 dark:text-violet-400" />
               Show Marmot &amp; Cordn in Chat
             </div>
-            <button
-              type="button"
-              aria-pressed={experimentalProtocols}
-              onClick={() => onToggleExperimentalProtocols(!experimentalProtocols)}
-              className={`px-2.5 py-1 text-[11px] font-semibold cursor-pointer transition ${
-                experimentalProtocols
-                  ? 'bg-violet-500/20 text-violet-300'
-                  : 'bg-fw-surface-2 text-fw-muted hover:text-fw-text'
-              }`}
-            >
-              {experimentalProtocols ? 'On' : 'Off'}
-            </button>
+            <div className="flex items-center gap-3 border-b border-fw-outline-variant">
+              <button
+                type="button"
+                aria-pressed={experimentalProtocols}
+                onClick={() => onToggleExperimentalProtocols(true)}
+                className={`pb-1 text-[11px] font-semibold border-b-2 -mb-px cursor-pointer transition ${
+                  experimentalProtocols
+                    ? 'border-violet-600 dark:border-violet-400 text-violet-800 dark:text-violet-300'
+                    : 'border-transparent text-fw-muted hover:text-fw-text'
+                }`}
+              >
+                On
+              </button>
+              <button
+                type="button"
+                aria-pressed={!experimentalProtocols}
+                onClick={() => onToggleExperimentalProtocols(false)}
+                className={`pb-1 text-[11px] font-semibold border-b-2 -mb-px cursor-pointer transition ${
+                  !experimentalProtocols
+                    ? 'border-fw-primary text-fw-accent-text'
+                    : 'border-transparent text-fw-muted hover:text-fw-text'
+                }`}
+              >
+                Off
+              </button>
+            </div>
           </div>
         </section>
 
@@ -363,7 +377,7 @@ export function ChatSettingsModal({
               type="button"
               disabled={wiping || !pubkey}
               onClick={() => void handleWipeCache()}
-              className="px-3 py-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/25 text-fw-error-text text-xs font-semibold cursor-pointer disabled:opacity-50"
+              className="px-3 py-1.5 rounded-[2px] bg-red-500/15 hover:bg-red-500/25 text-fw-error-text text-xs font-semibold cursor-pointer disabled:opacity-50"
             >
               {wiping ? 'Wiping…' : 'Wipe local cache'}
             </button>
@@ -372,7 +386,7 @@ export function ChatSettingsModal({
 
         {statusMsg && (
           <div
-            className={`rounded-xl px-3 py-2 text-xs ${
+            className={`rounded-[2px] px-3 py-2 text-xs ${
               statusMsg.ok ? 'bg-emerald-500/15 text-fw-success-text' : 'bg-red-500/15 text-fw-error-text'
             }`}
           >

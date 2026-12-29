@@ -245,18 +245,57 @@ function sanitizeEncryptedFileName(raw: string | undefined): string | undefined 
   return stripped ? stripped.slice(0, 120) : undefined
 }
 
+function parseImetaKeyValues(tags: readonly string[][] | undefined): Record<string, string> | null {
+  if (!Array.isArray(tags)) return null
+  for (const tag of tags) {
+    if (!Array.isArray(tag) || tag[0] !== 'imeta' || tag.length < 2) continue
+    const map: Record<string, string> = {}
+    for (let i = 1; i < tag.length; i++) {
+      const entry = typeof tag[i] === 'string' ? tag[i].trim() : ''
+      const sp = entry.indexOf(' ')
+      if (sp <= 0) continue
+      const k = entry.slice(0, sp).trim().toLowerCase()
+      const v = entry.slice(sp + 1).trim()
+      if (k && v && !map[k]) map[k] = v
+    }
+    if (map['encryption-algorithm'] || map['decryption-key'] || map['decryption-nonce']) {
+      return map
+    }
+  }
+  return null
+}
+
+function extractHttpsUrlFromText(raw: string): string | null {
+  const direct = sanitizePublicHttpsUrl((raw || '').trim())
+  if (direct) return direct
+  const match = (raw || '').match(/https:\/\/[^\s<>"'`]+/i)
+  if (!match) return null
+  return sanitizePublicHttpsUrl(match[0])
+}
+
 export function parseNip17FileMeta(
   content: string,
   tags: readonly string[][] | undefined,
 ): Nip17EncryptedFileMeta | null {
-  const url = sanitizePublicHttpsUrl((content || '').trim())
-  if (!url || !Array.isArray(tags)) return null
+  if (!Array.isArray(tags)) return null
+  const imeta = parseImetaKeyValues(tags)
 
-  const algo = extractFirstTagValue(tags, 'encryption-algorithm')?.toLowerCase()
+  const url =
+    sanitizePublicHttpsUrl(imeta?.url ?? '') ||
+    sanitizePublicHttpsUrl(extractFirstTagValue(tags, 'url') ?? '') ||
+    extractHttpsUrlFromText(content)
+  if (!url) return null
+
+  const algo = (
+    extractFirstTagValue(tags, 'encryption-algorithm') ||
+    imeta?.['encryption-algorithm']
+  )?.toLowerCase()
   if (algo !== 'aes-gcm') return null
 
-  const decryptionKey = extractFirstTagValue(tags, 'decryption-key')
-  const decryptionNonce = extractFirstTagValue(tags, 'decryption-nonce')
+  const decryptionKey =
+    extractFirstTagValue(tags, 'decryption-key') || imeta?.['decryption-key']
+  const decryptionNonce =
+    extractFirstTagValue(tags, 'decryption-nonce') || imeta?.['decryption-nonce']
   if (!decryptionKey || !decryptionNonce) return null
 
   const keyBytes = decodeKeyOrNonceBytes(decryptionKey)
@@ -264,21 +303,31 @@ export function parseNip17FileMeta(
   if (!keyBytes || (keyBytes.length !== 16 && keyBytes.length !== 32)) return null
   if (!nonceBytes || nonceBytes.length < 12 || nonceBytes.length > 16) return null
 
-  const rawMime = extractFirstTagValue(tags, 'file-type') || 'application/octet-stream'
+  const rawMime =
+    extractFirstTagValue(tags, 'file-type') ||
+    imeta?.['file-type'] ||
+    imeta?.m ||
+    'application/octet-stream'
   const mimeType = rawMime.split(';')[0].trim().toLowerCase().slice(0, 120) || 'application/octet-stream'
-  const encryptedSha256 = extractFirstValidHexTag(tags, 'x')
-  const originalSha256 = extractFirstValidHexTag(tags, 'ox')
+  const encryptedSha256 =
+    extractFirstValidHexTag(tags, 'x') ||
+    (imeta?.x && isValidHex64(imeta.x.toLowerCase()) ? imeta.x.toLowerCase() : undefined)
+  const originalSha256 =
+    extractFirstValidHexTag(tags, 'ox') ||
+    (imeta?.ox && isValidHex64(imeta.ox.toLowerCase()) ? imeta.ox.toLowerCase() : undefined)
 
-  const rawSize = extractFirstTagValue(tags, 'size')
+  const rawSize = extractFirstTagValue(tags, 'size') || imeta?.size
   let size: number | undefined
   if (rawSize && /^\d+$/.test(rawSize)) {
     const parsedSize = Number(rawSize)
     if (Number.isSafeInteger(parsedSize) && parsedSize > 0) size = parsedSize
   }
 
-  const rawDim = extractFirstTagValue(tags, 'dim')
+  const rawDim = extractFirstTagValue(tags, 'dim') || imeta?.dim
   const dim = rawDim && /^\d{1,5}x\d{1,5}$/.test(rawDim) ? rawDim : undefined
-  const fileName = sanitizeEncryptedFileName(extractFirstTagValue(tags, 'alt'))
+  const fileName = sanitizeEncryptedFileName(
+    extractFirstTagValue(tags, 'alt') || imeta?.alt,
+  )
 
   return {
     url,
@@ -578,6 +627,8 @@ export async function unwrapGiftWrapPayload(
     }
   }
 
+  const kind14EncryptedFile = parseNip17FileMeta(rumor.content || '', rumor.tags)
+
   return {
     type: 'dm',
     dm: {
@@ -590,6 +641,7 @@ export async function unwrapGiftWrapPayload(
       ...(isGroup ? { isGroupDm: true } : {}),
       ...(subject ? { subject } : {}),
       kind: KIND_DM_RUMOR,
+      ...(kind14EncryptedFile ? { encryptedFile: kind14EncryptedFile } : {}),
       content: (rumor.content || '').slice(0, MAX_DM_RUMOR_CONTENT_LEN),
       createdAt: rumor.created_at,
       ...(replyToId ? { replyToId } : {}),

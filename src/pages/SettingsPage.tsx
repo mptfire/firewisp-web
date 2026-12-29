@@ -1996,7 +1996,7 @@ export function SettingsPage() {
                 <div className="text-[11px] font-semibold uppercase tracking-wider text-fw-muted">
                   WoT v2 Graph Options
                 </div>
-                <span className="px-2 py-0.5 rounded-full bg-fw-surface-0 text-[10px] font-semibold text-fw-text-secondary">
+                <span className="px-2 py-0.5 rounded-[2px] border border-fw-outline-variant bg-fw-surface-0 text-[10px] font-semibold text-fw-text-secondary">
                   Sync: {wotCrawlMethod === 'negentropy' ? 'Negentropy' : 'REQ'}
                 </span>
               </div>
@@ -2944,7 +2944,7 @@ export function SettingsPage() {
                     key={tag}
                     type="button"
                     onClick={() => void unmuteHashtagGlobal(tag)}
-                    className="px-2.5 py-1 rounded-full bg-fw-surface-2 text-xs text-fw-text-secondary cursor-pointer"
+                    className="px-2.5 py-1 rounded-[2px] border border-fw-outline-variant bg-fw-surface-2 text-xs text-fw-text-secondary cursor-pointer"
                   >
                     #{tag} ×
                   </button>
@@ -3032,7 +3032,7 @@ export function SettingsPage() {
                           key={tag}
                           type="button"
                           onClick={() => void unmuteHashtagGlobal(tag)}
-                          className="px-2 py-0.5 rounded-full bg-fw-surface-2 text-[11px] text-fw-text-secondary cursor-pointer"
+                          className="px-2 py-0.5 rounded-[2px] border border-fw-outline-variant bg-fw-surface-2 text-[11px] text-fw-text-secondary cursor-pointer"
                         >
                           #{tag} ×
                         </button>
@@ -3051,7 +3051,7 @@ export function SettingsPage() {
                           key={word}
                           type="button"
                           onClick={() => void unmuteWordGlobal(word)}
-                          className="px-2 py-0.5 rounded-full bg-fw-surface-2 text-[11px] text-fw-text-secondary cursor-pointer"
+                          className="px-2 py-0.5 rounded-[2px] border border-fw-outline-variant bg-fw-surface-2 text-[11px] text-fw-text-secondary cursor-pointer"
                         >
                           {word} ×
                         </button>
@@ -3104,7 +3104,7 @@ export function SettingsPage() {
                   key={word}
                   type="button"
                   onClick={() => void unmuteWordGlobal(word)}
-                  className="px-2.5 py-1 rounded-full bg-fw-surface-2 text-xs text-fw-text-secondary cursor-pointer"
+                  className="px-2.5 py-1 rounded-[2px] border border-fw-outline-variant bg-fw-surface-2 text-xs text-fw-text-secondary cursor-pointer"
                 >
                   {word} ×
                 </button>

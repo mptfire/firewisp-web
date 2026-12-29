@@ -74,7 +74,7 @@ export function MarmotGroupPanel({
 
   return (
     <div className="flex-1 flex flex-col min-h-0">
-      <div className="px-3.5 py-1 bg-emerald-500/15 text-emerald-300 text-[10px] font-bold uppercase tracking-wider flex items-center justify-between gap-2 shrink-0">
+      <div className="px-3.5 py-1 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 text-[10px] font-bold uppercase tracking-wider flex items-center justify-between gap-2 shrink-0">
         <span>Marmot · RFC 9420 MLS Group · Epoch {group.epoch}</span>
         <span>{group.members.length} members</span>
       </div>
@@ -103,7 +103,7 @@ export function MarmotGroupPanel({
           aria-pressed={rosterOpen}
           className={`px-2 py-1 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer ${
             rosterOpen
-              ? 'bg-emerald-500/20 text-emerald-300'
+              ? 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-300'
               : 'bg-fw-surface-1 hover:bg-fw-surface-2 text-fw-text-secondary'
           }`}
         >
@@ -159,7 +159,7 @@ export function MarmotGroupPanel({
                   />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-baseline gap-2">
-                      <span className={`text-xs font-semibold ${isMine ? 'text-emerald-300' : 'text-fw-text'}`}>
+                      <span className={`text-xs font-semibold ${isMine ? 'text-emerald-800 dark:text-emerald-300' : 'text-fw-text'}`}>
                         {label}
                       </span>
                       <span className="text-[10px] text-fw-muted tabular-nums">
@@ -218,7 +218,7 @@ export function MarmotGroupPanel({
           type="submit"
           disabled={!draft.trim() || sending}
           aria-label="Send Marmot group message"
-          className="px-3.5 py-2 bg-emerald-500 hover:bg-emerald-400 disabled:opacity-40 text-black text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+          className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 dark:bg-emerald-500 dark:hover:bg-emerald-400 disabled:opacity-40 text-white dark:text-black text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
         >
           {sending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
           <span>Send</span>
