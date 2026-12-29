@@ -630,7 +630,7 @@ export function FeedPage() {
           const inactiveAccent = isInterestFeedKey(id)
             ? 'text-fw-warning-text'
             : isRelaySetFeedKey(id)
-              ? 'text-cyan-400'
+              ? 'text-cyan-800 dark:text-cyan-400'
               : isCustomTab
                 ? 'text-fw-verified-text'
                 : 'text-fw-muted'
@@ -692,7 +692,7 @@ export function FeedPage() {
                       title={`Include Fire Wisp Favorites (${favoritesMembers.size}) in For You`}
                       className={`inline-flex items-center gap-1 px-2 h-6 transition cursor-pointer ${
                         forYouIncludeFavorites
-                          ? 'bg-rose-500/20 text-rose-400'
+                          ? 'bg-rose-500/20 text-rose-700 dark:text-rose-400'
                           : 'bg-fw-surface-2/40 text-fw-muted hover:bg-fw-surface-2 hover:text-fw-text-secondary'
                       }`}
                     >
@@ -922,7 +922,7 @@ export function FeedPage() {
             </>
           ) : activeRelaySetDTag ? (
             <>
-              <Server className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+              <Server className="w-3.5 h-3.5 text-cyan-700 dark:text-cyan-400 shrink-0" />
               {activeRelaySet?.isPrivate && (
                 <Lock className="w-3 h-3 text-fw-success-text shrink-0" aria-label="Private set" />
               )}

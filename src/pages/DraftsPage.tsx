@@ -268,7 +268,7 @@ export function DraftsPage() {
                       {new Date(p.scheduledFor * 1000).toLocaleString()}
                     </span>
                     {p.attempts && p.attempts > 0 ? (
-                      <span className="px-1.5 py-0.5 bg-amber-500/20 text-amber-300 text-[10px] font-semibold">
+                      <span className="px-1.5 py-0.5 bg-amber-500/20 text-amber-800 dark:text-amber-300 text-[10px] font-semibold">
                         Retry {p.attempts}
                       </span>
                     ) : null}

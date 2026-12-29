@@ -17,6 +17,7 @@ import {
   Reply,
   Search,
   Send,
+  Shield,
   ShieldCheck,
   Star,
   Trash2,
@@ -52,12 +53,18 @@ export function FiremailPanel({
   onCompose,
   onSwitchSpace,
   dmUnreadCount = 0,
+  showMlsSpaces = false,
+  marmotUnreadCount = 0,
+  cordnPendingCount = 0,
   dmRelaySummary,
   initialSelectedId = null,
 }: {
   onCompose: (seed?: FiremailComposeSeed) => void
-  onSwitchSpace?: (space: 'dms' | 'forums' | 'groups') => void
+  onSwitchSpace?: (space: 'dms' | 'marmot' | 'cordn' | 'forums' | 'groups') => void
   dmUnreadCount?: number
+  showMlsSpaces?: boolean
+  marmotUnreadCount?: number
+  cordnPendingCount?: number
   dmRelaySummary?: string
   initialSelectedId?: string | null
 }) {
@@ -425,6 +432,40 @@ export function FiremailPanel({
                   </span>
                 )}
               </button>
+              {showMlsSpaces && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onSwitchSpace('marmot')}
+                    className="w-full px-2.5 py-1.5 text-left text-xs text-fw-text-secondary hover:bg-fw-surface-1 hover:text-fw-text flex items-center justify-between cursor-pointer transition"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <Lock className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
+                      <span>Marmot MLS</span>
+                    </span>
+                    {marmotUnreadCount > 0 && (
+                      <span className="px-1.5 py-0.5 bg-emerald-600 dark:bg-emerald-500 text-white dark:text-black text-[9px] font-bold tabular-nums leading-none">
+                        {marmotUnreadCount}
+                      </span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSwitchSpace('cordn')}
+                    className="w-full px-2.5 py-1.5 text-left text-xs text-fw-text-secondary hover:bg-fw-surface-1 hover:text-fw-text flex items-center justify-between cursor-pointer transition"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <Shield className="w-3.5 h-3.5 text-violet-700 dark:text-violet-400" />
+                      <span>Cordn Rooms</span>
+                    </span>
+                    {cordnPendingCount > 0 && (
+                      <span className="px-1 py-0.5 bg-amber-500/20 text-amber-800 dark:text-amber-300 text-[9px] font-bold tabular-nums leading-none">
+                        +{cordnPendingCount}
+                      </span>
+                    )}
+                  </button>
+                </>
+              )}
               <button
                 type="button"
                 onClick={() => onSwitchSpace('forums')}

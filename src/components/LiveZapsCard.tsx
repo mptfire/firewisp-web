@@ -444,7 +444,7 @@ export function LiveZapsCard({ compact = false }: { compact?: boolean }) {
                   {z.targetLiveNaddr ? (
                     <Link
                       to={`/live/${z.targetLiveNaddr}`}
-                      className="px-1.5 py-0.5 bg-red-600/20 hover:bg-red-600/35 text-[11px] font-semibold text-red-300 flex items-center gap-0.5 shrink-0"
+                      className="px-1.5 py-0.5 bg-red-600/20 hover:bg-red-600/35 text-[11px] font-semibold text-red-800 dark:text-red-300 flex items-center gap-0.5 shrink-0"
                     >
                       <Radio className="w-2.5 h-2.5" />
                       stream

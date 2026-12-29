@@ -239,7 +239,7 @@ export function SettingsContextInspector({
           <div className="flex flex-col gap-4">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[10px] font-extrabold uppercase tracking-[0.09em] text-fw-muted inline-flex items-center gap-1.5">
-                <Radio className="w-3.5 h-3.5 text-sky-400" />
+                <Radio className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400" />
                 <span>Relay Telemetry</span>
               </span>
               <span className="text-[11px] font-bold text-fw-success-text tabular-nums">
@@ -260,7 +260,7 @@ export function SettingsContextInspector({
                 <div className="text-[10px] font-extrabold uppercase tracking-[0.08em] text-fw-muted">
                   DM Inbox (10050)
                 </div>
-                <div className="text-xl font-extrabold text-sky-400 tabular-nums mt-0.5">
+                <div className="text-xl font-extrabold text-sky-800 dark:text-sky-400 tabular-nums mt-0.5">
                   {dmRelayCount}
                 </div>
               </div>
@@ -301,7 +301,7 @@ export function SettingsContextInspector({
           <div className="flex flex-col gap-4">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[10px] font-extrabold uppercase tracking-[0.09em] text-fw-muted inline-flex items-center gap-1.5">
-                <Cloud className="w-3.5 h-3.5 text-sky-400" />
+                <Cloud className="w-3.5 h-3.5 text-sky-700 dark:text-sky-400" />
                 <span>Media Upload Stack</span>
               </span>
               <span className="text-[11px] font-bold text-fw-accent-text tabular-nums">
@@ -559,10 +559,10 @@ export function SettingsContextInspector({
           <div className="flex flex-col gap-4">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[10px] font-extrabold uppercase tracking-[0.09em] text-fw-muted inline-flex items-center gap-1.5">
-                <Smartphone className="w-3.5 h-3.5 text-violet-400" />
+                <Smartphone className="w-3.5 h-3.5 text-violet-700 dark:text-violet-400" />
                 <span>Mobile Companion</span>
               </span>
-              <span className="text-[11px] font-bold text-violet-400">Android</span>
+              <span className="text-[11px] font-bold text-violet-800 dark:text-violet-400">Android</span>
             </div>
             <div className="bg-fw-surface-0 border border-fw-outline-variant rounded-[10px] p-4 space-y-2 text-xs text-fw-text-secondary leading-relaxed">
               <p>
@@ -578,7 +578,7 @@ export function SettingsContextInspector({
           <div className="flex flex-col gap-4">
             <div className="flex items-center justify-between gap-2">
               <span className="text-[10px] font-extrabold uppercase tracking-[0.09em] text-fw-muted inline-flex items-center gap-1.5">
-                <Info className="w-3.5 h-3.5 text-violet-400" />
+                <Info className="w-3.5 h-3.5 text-violet-700 dark:text-violet-400" />
                 <span>Sovereign Architecture</span>
               </span>
             </div>

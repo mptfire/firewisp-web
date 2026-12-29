@@ -1453,7 +1453,7 @@ export function LiveStreamPage() {
             className="px-3.5 py-2 bg-emerald-500/15 text-fw-text flex items-center justify-between gap-2.5"
           >
             <div className="flex items-center gap-2 min-w-0 text-xs">
-              <Radio className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <Radio className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />
               <span className="font-semibold truncate">
                 Incoming raid from {incomingRaidName}
               </span>
@@ -2256,7 +2256,7 @@ export function LiveStreamPage() {
                     aria-label={isHostMuted ? `Unblock ${hostName}` : `Block ${hostName}`}
                     className={`p-1.5 rounded-lg transition cursor-pointer ${
                       isHostMuted
-                        ? 'bg-red-600/30 text-red-200 hover:bg-red-600/40'
+                        ? 'bg-red-600/20 dark:bg-red-600/30 text-red-800 dark:text-red-200 hover:bg-red-600/30 dark:hover:bg-red-600/40'
                         : 'bg-red-500/10 text-fw-error-text hover:bg-red-500/25'
                     }`}
                   >

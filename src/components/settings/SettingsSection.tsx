@@ -24,7 +24,7 @@ const ACCENT_STYLES: Record<
   },
   network: {
     section: 'border-l-2 border-l-sky-500/70',
-    iconWrap: 'bg-sky-500/15 text-sky-400',
+    iconWrap: 'bg-sky-500/15 text-sky-800 dark:text-sky-400',
   },
   safety: {
     section: 'border-l-2 border-l-emerald-500/70',
@@ -32,7 +32,7 @@ const ACCENT_STYLES: Record<
   },
   apps: {
     section: 'border-l-2 border-l-violet-500/70',
-    iconWrap: 'bg-violet-500/15 text-violet-400',
+    iconWrap: 'bg-violet-500/15 text-violet-800 dark:text-violet-400',
   },
 }
 

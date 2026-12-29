@@ -490,7 +490,7 @@ export function TrendingSidebar() {
               selectedInterestDTag
                 ? 'text-fw-warning-text'
                 : selectedRelaySetDTag
-                  ? 'text-cyan-400'
+                  ? 'text-cyan-800 dark:text-cyan-400'
                   : selectedListDTag
                     ? 'text-fw-verified-text'
                     : 'text-fw-accent-text'

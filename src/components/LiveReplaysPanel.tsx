@@ -54,15 +54,15 @@ function healthBadgeStyle(health: ReplayVideoHealth | undefined): {
   if (health === 'healthy') {
     return {
       label: 'Playable',
-      dot: 'bg-emerald-400',
-      chip: 'bg-emerald-500/20 text-emerald-200',
+      dot: 'bg-emerald-500 dark:bg-emerald-400',
+      chip: 'bg-emerald-500/20 text-emerald-900 dark:text-emerald-200',
     }
   }
   if (health === 'unavailable') {
     return {
       label: 'Unavailable',
-      dot: 'bg-red-400',
-      chip: 'bg-red-500/20 text-red-200',
+      dot: 'bg-red-500 dark:bg-red-400',
+      chip: 'bg-red-500/20 text-red-900 dark:text-red-200',
     }
   }
   return {
@@ -442,7 +442,7 @@ export function LiveReplaysPanel({
                     >
                       {copiedId === item.aTag ? (
                         <>
-                          <Check className="w-2.5 h-2.5 text-emerald-400" />
+                          <Check className="w-2.5 h-2.5 text-emerald-700 dark:text-emerald-400" />
                           <span>naddr</span>
                         </>
                       ) : (

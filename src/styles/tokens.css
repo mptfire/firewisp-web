@@ -748,6 +748,27 @@
   --color-surface: var(--color-surface-1);
 }
 
+/* ============================================================================
+ * Optional Crisp White Surface Override (Light polarities only — clean neutral canvas + pure white cards)
+ * ========================================================================== */
+:root.light[data-fw-light-surface="crisp"] {
+  --color-surface-0: #f4f4f5;
+  --color-surface-1: #ffffff;
+  --color-surface-2: #ececef;
+  --color-surface-3: #e4e4e7;
+  --color-surface-4: #d4d4d8;
+  --color-surface-variant: #ededf0;
+  --color-text: #18181b;
+  --color-text-secondary: #3f3f46;
+  --color-muted: #52525b;
+  --color-outline: #71717a;
+  --color-outline-variant: #e4e4e7;
+  --color-scroll: #c4c4ca;
+  --color-scroll-hover: #9f9fa8;
+  --color-background: var(--color-surface-0);
+  --color-surface: var(--color-surface-1);
+}
+
 :root[data-fw-font-scale="compact"] {
   --fw-note-font-size: 13.5px;
   --fw-note-line-height: 1.55;

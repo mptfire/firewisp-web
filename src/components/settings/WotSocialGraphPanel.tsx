@@ -186,7 +186,7 @@ export function WotSocialGraphPanel({
             label: 'Favorites (2× weight)',
             countText: favorites.length.toLocaleString(),
             pubkeys: favSample,
-            accentClass: 'text-rose-400',
+            accentClass: 'text-rose-700 dark:text-rose-400',
           },
         ]
       : []),
@@ -465,7 +465,7 @@ export function WotSocialGraphPanel({
                           aria-label={isBlocked ? `Unblock ${label}` : `Block ${label}`}
                           className={`px-2 py-1 rounded-md text-[10px] font-bold inline-flex items-center gap-0.5 transition cursor-pointer disabled:opacity-50 ${
                             isBlocked
-                              ? 'bg-red-600/30 text-red-200 hover:bg-red-600/40'
+                              ? 'bg-red-600/20 dark:bg-red-600/30 text-red-800 dark:text-red-200 hover:bg-red-600/30 dark:hover:bg-red-600/40'
                               : 'bg-red-500/15 text-fw-error-text hover:bg-red-500/25'
                           }`}
                         >

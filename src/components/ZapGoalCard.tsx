@@ -147,7 +147,7 @@ export function ZapGoalCard({
             <Target className="w-3.5 h-3.5 text-fw-zap-text shrink-0" />
             <span className="text-xs font-semibold text-fw-text truncate">{goal.title}</span>
             {progress.isReached && (
-              <span className="px-1.5 py-0.5 bg-emerald-500/20 text-emerald-300 text-[9px] font-bold uppercase shrink-0">
+              <span className="px-1.5 py-0.5 bg-emerald-500/20 text-emerald-800 dark:text-emerald-300 text-[9px] font-bold uppercase shrink-0">
                 Reached
               </span>
             )}

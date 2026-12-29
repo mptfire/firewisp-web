@@ -456,7 +456,7 @@ export function SetDetailPage() {
         {setObj.kind === KIND_RELAY_SET && setObj.items.length > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-fw-muted">
             <span>
-              Feed queries cap at {MAX_RELAY_SET_ACTIVE_RELAYS} public <code className="text-cyan-300">wss://</code> relays ({activeRelayUrls.length} active).
+              Feed queries cap at {MAX_RELAY_SET_ACTIVE_RELAYS} public <code className="text-cyan-800 dark:text-cyan-300">wss://</code> relays ({activeRelayUrls.length} active).
             </span>
             <button
               type="button"
@@ -563,7 +563,7 @@ export function SetDetailPage() {
           </div>
           {setObj.items.length === 0 ? (
             <div className="p-8 rounded-2xl bg-fw-surface-1 border border-fw-outline-variant text-center text-xs text-fw-muted">
-              No relays in this set yet. Add any public <code className="text-cyan-300">wss://</code>{' '}
+              No relays in this set yet. Add any public <code className="text-cyan-800 dark:text-cyan-300">wss://</code>{' '}
               relay URL above.
             </div>
           ) : (

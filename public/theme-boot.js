@@ -74,7 +74,12 @@
           ? parsed.accent
           : 'ember'
       const oledBlack = parsed.oledBlack === true && themeId !== 'ink'
-      const lightSurface = parsed.lightSurface === 'warm' ? 'warm' : 'white'
+      const lightSurface =
+        parsed.lightSurface === 'warm'
+          ? 'warm'
+          : parsed.lightSurface === 'crisp'
+            ? 'crisp'
+            : 'white'
       const fontScale =
         parsed.fontScale === 'compact' || parsed.fontScale === 'large' || parsed.fontScale === 'largest'
           ? parsed.fontScale
@@ -107,8 +112,8 @@
       } else {
         root.removeAttribute('data-fw-oled')
       }
-      if (effectiveMode === 'light' && pref.lightSurface === 'warm') {
-        root.dataset.fwLightSurface = 'warm'
+      if (effectiveMode === 'light' && (pref.lightSurface === 'warm' || pref.lightSurface === 'crisp')) {
+        root.dataset.fwLightSurface = pref.lightSurface
       } else {
         root.removeAttribute('data-fw-light-surface')
       }
@@ -139,7 +144,9 @@
           ? '#000000'
           : effectiveMode === 'light' && pref.lightSurface === 'warm'
             ? '#e5dfd2'
-            : effectiveMode === 'light'
+            : effectiveMode === 'light' && pref.lightSurface === 'crisp'
+              ? '#f4f4f5'
+              : effectiveMode === 'light'
               ? cfg.light
               : cfg.dark
       meta.setAttribute('content', color)

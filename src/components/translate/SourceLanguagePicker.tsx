@@ -55,11 +55,11 @@ export const SourceLanguagePicker: React.FC<SourceLanguagePickerProps> = ({
         if (e.target === e.currentTarget) onCancel();
       }}
     >
-      <div className="w-full max-w-sm rounded-xl border border-neutral-700 bg-neutral-900 p-5 text-neutral-100 shadow-2xl">
+      <div className="w-full max-w-sm rounded-xl border border-fw-outline-variant bg-fw-surface-1 p-5 text-fw-text shadow-2xl">
         <h3 id="fw-translate-src-title" className="text-base font-semibold">
           {t('translate.picker_title')}
         </h3>
-        <p className="mt-1 text-xs text-neutral-400">
+        <p className="mt-1 text-xs text-fw-muted">
           {t('translate.picker_subtitle', [displayLanguageName(targetCode)])}
         </p>
 
@@ -69,10 +69,10 @@ export const SourceLanguagePicker: React.FC<SourceLanguagePickerProps> = ({
               key={code}
               type="button"
               onClick={() => onSelect(code)}
-              className="rounded-lg border border-neutral-800 bg-neutral-950/50 px-2.5 py-1.5 text-left text-xs text-neutral-200 hover:border-orange-500/60 hover:bg-neutral-800"
+              className="rounded-lg border border-fw-outline-variant bg-fw-surface-0 px-2.5 py-1.5 text-left text-xs text-fw-text hover:border-fw-primary hover:bg-fw-surface-2 cursor-pointer"
             >
               <span>{displayLanguageName(code)}</span>
-              <span className="ml-1 font-mono text-[10px] text-neutral-500">{code}</span>
+              <span className="ml-1 font-mono text-[10px] text-fw-muted">{code}</span>
             </button>
           ))}
         </div>
@@ -81,7 +81,7 @@ export const SourceLanguagePicker: React.FC<SourceLanguagePickerProps> = ({
           <button
             type="button"
             onClick={onCancel}
-            className="rounded-lg border border-neutral-700 px-3 py-1.5 text-xs text-neutral-300 hover:bg-neutral-800"
+            className="rounded-lg border border-fw-outline-variant bg-fw-surface-2 px-3 py-1.5 text-xs text-fw-text-secondary hover:bg-fw-surface-3 hover:text-fw-text cursor-pointer"
           >
             {t('btn.cancel')}
           </button>

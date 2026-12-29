@@ -2885,7 +2885,7 @@ export function SearchPage() {
                             aria-label={isMuted ? `Unblock ${name}` : `Block ${name}`}
                             className={`p-1.5 rounded-lg border transition cursor-pointer ${
                               isMuted
-                                ? 'bg-red-600/30 border-red-500/60 text-red-200 hover:bg-red-600/40'
+                                ? 'bg-red-600/20 dark:bg-red-600/30 border-red-500/60 text-red-800 dark:text-red-200 hover:bg-red-600/30 dark:hover:bg-red-600/40'
                                 : 'bg-red-500/10 border-red-500/25 text-fw-error-text hover:bg-red-500/25 hover:border-red-500/50 hover:text-fw-error-text'
                             }`}
                           >

@@ -143,7 +143,7 @@ export function AudioSpaceCard({ space, favoritePubkeys, followPubkeys }: AudioS
       className={cardClass}
     >
       {innerContent}
-      <ExternalLink className="w-3 h-3 text-violet-300 shrink-0" />
+      <ExternalLink className="w-3 h-3 text-violet-700 dark:text-violet-300 shrink-0" />
     </a>
   )
 }

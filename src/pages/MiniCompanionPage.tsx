@@ -515,9 +515,9 @@ export function MiniCompanionPage() {
                   ) : ev.kind === 9323 ? (
                     <Coins className="w-3.5 h-3.5 text-fw-accent-text shrink-0" />
                   ) : ev.kind === 7 ? (
-                    <Heart className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                    <Heart className="w-3.5 h-3.5 text-rose-700 dark:text-rose-400 shrink-0" />
                   ) : ev.kind === 6 || ev.kind === 16 ? (
-                    <Repeat2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                    <Repeat2 className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />
                   ) : (
                     <MessageCircle className="w-3.5 h-3.5 text-fw-accent-text shrink-0" />
                   )
@@ -761,7 +761,7 @@ export function MiniCompanionPage() {
               <>
                 {activeStreams.length > 0 && (
                   <div className="space-y-2">
-                    <div className="text-[11px] font-bold uppercase tracking-wider text-red-400 flex items-center gap-1.5">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-red-700 dark:text-red-400 flex items-center gap-1.5">
                       <Radio className="w-3.5 h-3.5 animate-pulse" />
                       <span>Live Streams ({activeStreams.length})</span>
                     </div>
@@ -822,7 +822,7 @@ export function MiniCompanionPage() {
 
                 {activeSpaces.length > 0 && (
                   <div className="space-y-1.5">
-                    <div className="text-[11px] font-bold uppercase tracking-wider text-violet-300 flex items-center gap-1.5">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-violet-800 dark:text-violet-300 flex items-center gap-1.5">
                       <Mic className="w-3.5 h-3.5" />
                       <span>Spaces ({activeSpaces.length})</span>
                     </div>
@@ -837,7 +837,7 @@ export function MiniCompanionPage() {
                             className="px-3 py-2 rounded-xl bg-violet-500/10 hover:bg-violet-500/20 border border-violet-500/35 flex items-center justify-between gap-2 text-xs transition"
                           >
                             <span className="font-medium text-fw-text truncate">{title}</span>
-                            <span className="text-[11px] text-violet-300 shrink-0">Open</span>
+                            <span className="text-[11px] text-violet-800 dark:text-violet-300 shrink-0">Open</span>
                           </Link>
                         )
                       }
@@ -850,7 +850,7 @@ export function MiniCompanionPage() {
                           className="px-3 py-2 rounded-xl bg-violet-500/10 hover:bg-violet-500/20 border border-violet-500/35 flex items-center justify-between gap-2 text-xs transition"
                         >
                           <span className="font-medium text-fw-text truncate">{title}</span>
-                          <ExternalLink className="w-3.5 h-3.5 text-violet-300 shrink-0" />
+                          <ExternalLink className="w-3.5 h-3.5 text-violet-800 dark:text-violet-300 shrink-0" />
                         </a>
                       )
                     })}
@@ -859,7 +859,7 @@ export function MiniCompanionPage() {
 
                 {activeListeners.length > 0 && (
                   <div className="space-y-1.5">
-                    <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-300 flex items-center gap-1.5">
                       <Music className="w-3.5 h-3.5" />
                       <span>Listening ({activeListeners.length})</span>
                     </div>
@@ -876,9 +876,9 @@ export function MiniCompanionPage() {
                         >
                           <div className="min-w-0">
                             <div className="font-semibold text-fw-text truncate">{name}</div>
-                            <div className="text-[11px] text-emerald-300 truncate">{entry.content}</div>
+                            <div className="text-[11px] text-emerald-800 dark:text-emerald-300 truncate">{entry.content}</div>
                           </div>
-                          <ExternalLink className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                          <ExternalLink className="w-3.5 h-3.5 text-emerald-800 dark:text-emerald-300 shrink-0" />
                         </a>
                       ) : (
                         <Link
@@ -887,7 +887,7 @@ export function MiniCompanionPage() {
                           className="px-3 py-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/35 block text-xs transition"
                         >
                           <div className="font-semibold text-fw-text truncate">{name}</div>
-                          <div className="text-[11px] text-emerald-300 truncate">{entry.content}</div>
+                          <div className="text-[11px] text-emerald-800 dark:text-emerald-300 truncate">{entry.content}</div>
                         </Link>
                       )
                     })}

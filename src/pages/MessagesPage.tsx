@@ -1690,10 +1690,37 @@ export function MessagesPage() {
     mutedThreadSet,
   ])
 
-  const totalUnreadCount =
-    bucketed.unreadByBucket.inbox +
-    bucketed.unreadByBucket.wot +
-    bucketed.unreadByBucket.requests
+  const totalUnreadCount = bucketed.unreadByBucket.inbox
+
+  const unreadFiremailCount = useMemo(() => {
+    if (!pubkey) return 0
+    const myPk = pubkey.toLowerCase()
+    const readSet = new Set(firemailMeta.readIds)
+    let count = 0
+    for (const m of visibleFiremails) {
+      if (m.senderPubkey.toLowerCase() === myPk) continue
+      if (mutedSet.has(m.senderPubkey.toLowerCase())) continue
+      if (readSet.has(m.id)) continue
+      count += 1
+    }
+    return count
+  }, [pubkey, visibleFiremails, firemailMeta.readIds, mutedSet])
+
+  const unreadMarmotCount = useMemo(() => {
+    if (!pubkey) return 0
+    const myPk = pubkey.toLowerCase()
+    let count = 0
+    for (const peerPk of marmotDirectPeers) {
+      if (mutedSet.has(peerPk) || mutedThreadSet.has(peerPk)) continue
+      const lastRead = chatMeta.lastReadByPeer[peerPk] ?? 0
+      for (const m of marmotMessagesByPeer[peerPk] ?? []) {
+        if (m.senderPubkey.toLowerCase() !== myPk && m.createdAt > lastRead) {
+          count += 1
+        }
+      }
+    }
+    return count
+  }, [pubkey, marmotDirectPeers, marmotMessagesByPeer, mutedSet, mutedThreadSet, chatMeta.lastReadByPeer])
 
   const lastContactByPeer = useMemo(() => {
     const map: Record<string, number> = {}
@@ -2951,60 +2978,34 @@ export function MessagesPage() {
             </button>
           </div>
 
-          {/* Direct Messages tree (strictly NIP-17 E2E DMs) */}
+          {/* Direct Messages section (header + selectable NIP-17 buckets) */}
           <div className="space-y-0.5">
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab('inbox')
-                setLastDmTab('inbox')
-                setInboxProtoFilter('nip17')
-                setNewChatOpen(false)
-                setJoinGroupOpen(false)
-                setDiscoverGroupsOpen(false)
-                setActiveGroupKey(null)
-                setActiveCordnGid(null)
-                setActiveMarmotGroupId(null)
-              }}
-              className={`w-full px-2.5 py-1.5 text-left text-xs font-bold flex items-center justify-between transition cursor-pointer ${
-                !isGroupsSection && !isFiremailSection && !isForumsSection && inboxProtoFilter === 'nip17'
-                  ? 'bg-fw-primary-container text-fw-accent-text'
-                  : 'text-fw-text-secondary hover:bg-fw-surface-2 hover:text-fw-text'
-              }`}
-            >
-              <span className="inline-flex items-center gap-2">
-                <MessageSquare className="w-3.5 h-3.5 shrink-0" />
-                <span>Direct Messages</span>
+            <div className="px-2.5 pb-1 flex items-center justify-between gap-2">
+              <span className="text-[10px] font-extrabold uppercase tracking-[0.09em] text-fw-muted">
+                Direct Messages
               </span>
-              {totalUnreadCount > 0 && (
-                <span className="px-1.5 py-0.5 bg-fw-primary text-fw-on-primary text-[9px] font-bold tabular-nums">
-                  {totalUnreadCount > 99 ? '99+' : totalUnreadCount}
-                </span>
-              )}
-            </button>
+            </div>
             {(
               [
                 {
                   id: 'inbox',
                   label: 'Inbox',
-                  badge: 'NIP-17',
-                  count: bucketed.unreadByBucket.inbox,
+                  unread: bucketed.unreadByBucket.inbox,
                 },
                 {
                   id: 'wot',
                   label: 'Web of Trust',
-                  count: bucketed.unreadByBucket.wot || bucketed.byBucket.wot.length,
+                  unread: 0,
                 },
                 {
                   id: 'requests',
                   label: 'Requests',
-                  count: bucketed.byBucket.requests.length,
+                  unread: 0,
                 },
               ] as Array<{
                 id: 'inbox' | 'wot' | 'requests'
                 label: string
-                count: number
-                badge?: string
+                unread: number
               }>
             ).map((sub) => {
               const active =
@@ -3017,6 +3018,7 @@ export function MessagesPage() {
                 <button
                   key={sub.id}
                   type="button"
+                  aria-current={active ? 'page' : undefined}
                   onClick={() => {
                     setActiveTab(sub.id)
                     setLastDmTab(sub.id)
@@ -3028,20 +3030,21 @@ export function MessagesPage() {
                     setActiveCordnGid(null)
                     setActiveMarmotGroupId(null)
                   }}
-                  className={`w-full pl-7 pr-2.5 py-1 text-left text-xs flex items-center justify-between transition cursor-pointer ${
+                  className={`w-full px-2.5 py-1.5 text-left text-xs flex items-center justify-between transition cursor-pointer border-l-2 ${
                     active
-                      ? 'text-fw-text font-semibold'
-                      : 'text-fw-muted hover:text-fw-text'
+                      ? 'bg-fw-primary-container text-fw-accent-text font-bold border-l-fw-primary'
+                      : 'border-l-transparent text-fw-text-secondary hover:bg-fw-surface-1 hover:text-fw-text'
                   }`}
                 >
-                  <span>{sub.label}</span>
-                  {sub.count > 0 ? (
-                    <span className="text-[10px] font-bold tabular-nums text-fw-accent-text">
-                      {sub.count > 99 ? '99+' : sub.count}
+                  <span className="inline-flex items-center gap-2 min-w-0">
+                    <MessageSquare className="w-3.5 h-3.5 shrink-0 opacity-80" />
+                    <span className="truncate">{sub.label}</span>
+                  </span>
+                  {sub.unread > 0 && (
+                    <span className="px-1.5 py-0.5 bg-fw-primary text-fw-on-primary text-[9px] font-bold tabular-nums leading-none shrink-0">
+                      {sub.unread > 99 ? '99+' : sub.unread}
                     </span>
-                  ) : sub.badge && active ? (
-                    <span className="text-[10px] font-bold text-amber-800 dark:text-amber-300">{sub.badge}</span>
-                  ) : null}
+                  )}
                 </button>
               )
             })}
@@ -3065,19 +3068,19 @@ export function MessagesPage() {
                     setActiveGroupKey(null)
                     setActiveCordnGid(null)
                   }}
-                  className={`w-full px-2.5 py-1.5 text-left text-xs flex items-center justify-between transition cursor-pointer ${
+                  className={`w-full px-2.5 py-1.5 text-left text-xs flex items-center justify-between transition cursor-pointer border-l-2 ${
                     !isGroupsSection && !isFiremailSection && !isForumsSection && inboxProtoFilter === 'marmot'
-                      ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 font-bold'
-                      : 'text-fw-text-secondary hover:bg-fw-surface-1 hover:text-fw-text'
+                      ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 font-bold border-l-emerald-600 dark:border-l-emerald-400'
+                      : 'border-l-transparent text-fw-text-secondary hover:bg-fw-surface-1 hover:text-fw-text'
                   }`}
                 >
                   <span className="inline-flex items-center gap-2 min-w-0">
                     <Lock className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />
                     <span className="truncate">Marmot MLS</span>
                   </span>
-                  {marmotDirectPeers.length + marmotMultiGroups.length > 0 && (
-                    <span className="text-[10px] tabular-nums text-fw-muted">
-                      {marmotDirectPeers.length + marmotMultiGroups.length}
+                  {unreadMarmotCount > 0 && (
+                    <span className="px-1.5 py-0.5 bg-emerald-600 dark:bg-emerald-500 text-white dark:text-black text-[9px] font-bold tabular-nums leading-none shrink-0">
+                      {unreadMarmotCount > 99 ? '99+' : unreadMarmotCount}
                     </span>
                   )}
                 </button>
@@ -3092,29 +3095,24 @@ export function MessagesPage() {
                     setActiveGroupKey(null)
                     setActiveMarmotGroupId(null)
                   }}
-                  className={`w-full px-2.5 py-1.5 text-left text-xs flex items-center justify-between transition cursor-pointer ${
+                  className={`w-full px-2.5 py-1.5 text-left text-xs flex items-center justify-between transition cursor-pointer border-l-2 ${
                     !isGroupsSection && !isFiremailSection && !isForumsSection && inboxProtoFilter === 'cordn'
-                      ? 'bg-violet-500/15 text-violet-800 dark:text-violet-300 font-bold'
-                      : 'text-fw-text-secondary hover:bg-fw-surface-1 hover:text-fw-text'
+                      ? 'bg-violet-500/15 text-violet-800 dark:text-violet-300 font-bold border-l-violet-600 dark:border-l-violet-400'
+                      : 'border-l-transparent text-fw-text-secondary hover:bg-fw-surface-1 hover:text-fw-text'
                   }`}
                 >
                   <span className="inline-flex items-center gap-2 min-w-0">
                     <Shield className="w-3.5 h-3.5 text-violet-700 dark:text-violet-400 shrink-0" />
                     <span className="truncate">Cordn Rooms</span>
                   </span>
-                  <span className="inline-flex items-center gap-1 shrink-0">
-                    {cordnPendingRequestCount > 0 && (
-                      <span
-                        title={`${cordnPendingRequestCount} pending join ${cordnPendingRequestCount === 1 ? 'request' : 'requests'} awaiting approval`}
-                        className="px-1 py-0.5 bg-amber-500/20 text-amber-800 dark:text-amber-300 text-[9px] font-bold tabular-nums leading-none"
-                      >
-                        +{cordnPendingRequestCount}
-                      </span>
-                    )}
-                    {cordnRooms.length > 0 && (
-                      <span className="text-[10px] tabular-nums text-fw-muted">{cordnRooms.length}</span>
-                    )}
-                  </span>
+                  {cordnPendingRequestCount > 0 && (
+                    <span
+                      title={`${cordnPendingRequestCount} pending join ${cordnPendingRequestCount === 1 ? 'request' : 'requests'} awaiting approval`}
+                      className="px-1 py-0.5 bg-amber-500/20 text-amber-800 dark:text-amber-300 text-[9px] font-bold tabular-nums leading-none shrink-0"
+                    >
+                      +{cordnPendingRequestCount}
+                    </span>
+                  )}
                 </button>
               </>
             )}
@@ -3127,18 +3125,20 @@ export function MessagesPage() {
                 setDiscoverGroupsOpen(false)
                 setActiveGroupKey(null)
               }}
-              className={`w-full px-2.5 py-1.5 text-left text-xs flex items-center justify-between transition cursor-pointer ${
+              className={`w-full px-2.5 py-1.5 text-left text-xs flex items-center justify-between transition cursor-pointer border-l-2 ${
                 isFiremailSection
-                  ? 'bg-sky-500/15 text-sky-800 dark:text-sky-400 font-bold'
-                  : 'text-fw-text-secondary hover:bg-fw-surface-1 hover:text-fw-text'
+                  ? 'bg-sky-500/15 text-sky-800 dark:text-sky-400 font-bold border-l-sky-600 dark:border-l-sky-400'
+                  : 'border-l-transparent text-fw-text-secondary hover:bg-fw-surface-1 hover:text-fw-text'
               }`}
             >
               <span className="inline-flex items-center gap-2">
                 <Mail className="w-3.5 h-3.5 shrink-0 text-sky-700 dark:text-sky-400" />
                 <span>Firemail</span>
               </span>
-              {visibleFiremails.length > 0 && (
-                <span className="text-[10px] tabular-nums text-fw-muted">{visibleFiremails.length}</span>
+              {unreadFiremailCount > 0 && (
+                <span className="px-1.5 py-0.5 bg-sky-600 dark:bg-sky-500 text-white dark:text-black text-[9px] font-bold tabular-nums leading-none shrink-0">
+                  {unreadFiremailCount > 99 ? '99+' : unreadFiremailCount}
+                </span>
               )}
             </button>
             <button
@@ -3150,10 +3150,10 @@ export function MessagesPage() {
                 setDiscoverGroupsOpen(false)
                 setActiveGroupKey(null)
               }}
-              className={`w-full px-2.5 py-1.5 text-left text-xs flex items-center justify-between transition cursor-pointer ${
+              className={`w-full px-2.5 py-1.5 text-left text-xs flex items-center justify-between transition cursor-pointer border-l-2 ${
                 isForumsSection
-                  ? 'bg-fw-primary-container text-fw-accent-text font-bold'
-                  : 'text-fw-text-secondary hover:bg-fw-surface-1 hover:text-fw-text'
+                  ? 'bg-fw-primary-container text-fw-accent-text font-bold border-l-fw-primary'
+                  : 'border-l-transparent text-fw-text-secondary hover:bg-fw-surface-1 hover:text-fw-text'
               }`}
             >
               <span className="inline-flex items-center gap-2">
@@ -3168,19 +3168,16 @@ export function MessagesPage() {
                 setNewChatOpen(false)
                 setContactsDrawerOpen(false)
               }}
-              className={`w-full px-2.5 py-1.5 text-left text-xs flex items-center justify-between transition cursor-pointer ${
+              className={`w-full px-2.5 py-1.5 text-left text-xs flex items-center justify-between transition cursor-pointer border-l-2 ${
                 isGroupsSection
-                  ? 'bg-fw-primary-container text-fw-accent-text font-bold'
-                  : 'text-fw-text-secondary hover:bg-fw-surface-1 hover:text-fw-text'
+                  ? 'bg-fw-primary-container text-fw-accent-text font-bold border-l-fw-primary'
+                  : 'border-l-transparent text-fw-text-secondary hover:bg-fw-surface-1 hover:text-fw-text'
               }`}
             >
               <span className="inline-flex items-center gap-2">
                 <Users className="w-3.5 h-3.5 shrink-0" />
                 <span>NIP-29 Groups</span>
               </span>
-              {groups.length > 0 && (
-                <span className="text-[10px] tabular-nums text-fw-muted">{groups.length}</span>
-              )}
             </button>
           </div>
 
@@ -3335,9 +3332,9 @@ export function MessagesPage() {
             >
               <Mail className="w-3.5 h-3.5 shrink-0" />
               <span>Mail</span>
-              {visibleFiremails.length > 0 && (
+              {unreadFiremailCount > 0 && (
                 <span className="px-1 text-[9px] tabular-nums bg-black/20">
-                  {visibleFiremails.length > 99 ? '99+' : visibleFiremails.length}
+                  {unreadFiremailCount > 99 ? '99+' : unreadFiremailCount}
                 </span>
               )}
             </button>
@@ -3512,12 +3509,12 @@ export function MessagesPage() {
                 {
                   id: 'wot',
                   label: 'WoT',
-                  count: bucketed.unreadByBucket.wot || bucketed.byBucket.wot.length,
+                  count: 0,
                 },
                 {
                   id: 'requests',
                   label: 'Requests',
-                  count: bucketed.byBucket.requests.length,
+                  count: 0,
                 },
               ] as const
             ).map((t) => (
@@ -4549,11 +4546,24 @@ export function MessagesPage() {
                 setJoinGroupOpen(false)
                 setDiscoverGroupsOpen(false)
                 setActiveGroupKey(null)
-                if (space === 'dms') setActiveTab(lastDmTab)
-                else if (space === 'forums') setActiveTab('forums')
+                if (space === 'dms') {
+                  setActiveTab(lastDmTab)
+                  setInboxProtoFilter('nip17')
+                } else if (space === 'marmot') {
+                  setActiveTab(lastDmTab)
+                  setInboxProtoFilter('marmot')
+                  setActiveCordnGid(null)
+                } else if (space === 'cordn') {
+                  setActiveTab(lastDmTab)
+                  setInboxProtoFilter('cordn')
+                  setActiveMarmotGroupId(null)
+                } else if (space === 'forums') setActiveTab('forums')
                 else if (space === 'groups') setActiveTab('groups')
               }}
               dmUnreadCount={totalUnreadCount}
+              showMlsSpaces={experimentalProtocols}
+              marmotUnreadCount={unreadMarmotCount}
+              cordnPendingCount={cordnPendingRequestCount}
               dmRelaySummary={
                 userDmRelays.length > 0
                   ? `${liveDmRelayCount}/${userDmRelays.length} DM relays live`

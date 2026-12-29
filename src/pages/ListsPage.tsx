@@ -561,7 +561,7 @@ export function ListsPage() {
                             setObj.items.slice(0, 3).map((url) => (
                               <span
                                 key={url}
-                                className="px-1.5 py-0.5 rounded bg-cyan-500/10 text-[10px] font-mono text-cyan-300"
+                                className="px-1.5 py-0.5 rounded bg-cyan-500/10 text-[10px] font-mono text-cyan-800 dark:text-cyan-300"
                               >
                                 {url.replace(/^wss:\/\//i, '')}
                               </span>

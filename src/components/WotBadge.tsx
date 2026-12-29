@@ -106,7 +106,7 @@ export const WotBadge = memo(function WotBadge({
     if (status.isFavorite) {
       if (!showFollowing && status.nip85Rank === undefined) return null
       return (
-        <span className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-md bg-rose-500/15 border border-rose-500/35 text-rose-400 shrink-0">
+        <span className="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded-md bg-rose-500/15 border border-rose-500/35 text-rose-700 dark:text-rose-400 shrink-0">
           <Heart className="w-2.5 h-2.5 shrink-0 fill-current" />
           {showFollowing ? 'Favorite' : `WoT ${status.nip85Rank}`}
         </span>

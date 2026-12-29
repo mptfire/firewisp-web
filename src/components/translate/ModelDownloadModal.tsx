@@ -45,18 +45,18 @@ export const ModelDownloadModal: React.FC<ModelDownloadModalProps> = ({
         if (e.target === e.currentTarget) onCancel();
       }}
     >
-      <div className="w-full max-w-md rounded-xl border border-neutral-700 bg-neutral-900 p-5 text-neutral-100 shadow-2xl">
+      <div className="w-full max-w-md rounded-xl border border-fw-outline-variant bg-fw-surface-1 p-5 text-fw-text shadow-2xl">
         <h3 id="fw-translate-dl-title" className="text-base font-semibold">
           {t('translate.modal_title')}
         </h3>
-        <p className="mt-2 text-sm text-neutral-300">
+        <p className="mt-2 text-sm text-fw-text-secondary">
           {t('translate.modal_body', [sourceLanguage, targetLanguage])}
         </p>
 
-        <div className="mt-3 rounded-lg border border-neutral-800 bg-neutral-950/60 p-3 text-xs text-neutral-300">
+        <div className="mt-3 rounded-lg border border-fw-outline-variant bg-fw-surface-0 p-3 text-xs text-fw-text-secondary">
           <div className="flex justify-between">
             <span>{t('translate.modal_download_size')}</span>
-            <span className="font-mono font-semibold text-neutral-100">
+            <span className="font-mono font-semibold text-fw-text">
               {formatBytes(downloadSizeBytes)}
             </span>
           </div>
@@ -66,9 +66,9 @@ export const ModelDownloadModal: React.FC<ModelDownloadModalProps> = ({
                 ? t('translate.modal_model_pivot')
                 : t('translate.modal_model_single')}
             </span>
-            <span className="font-mono text-neutral-200">{requiredPairs.join(' + ')}</span>
+            <span className="font-mono text-fw-text">{requiredPairs.join(' + ')}</span>
           </div>
-          <p className="mt-2 text-[11px] text-neutral-400">
+          <p className="mt-2 text-[11px] text-fw-muted">
             {t('translate.modal_privacy_note')}
           </p>
         </div>
@@ -77,14 +77,14 @@ export const ModelDownloadModal: React.FC<ModelDownloadModalProps> = ({
           <button
             type="button"
             onClick={onCancel}
-            className="rounded-lg border border-neutral-700 px-3 py-1.5 text-sm text-neutral-300 hover:bg-neutral-800"
+            className="rounded-lg border border-fw-outline-variant bg-fw-surface-2 px-3 py-1.5 text-sm text-fw-text-secondary hover:bg-fw-surface-3 hover:text-fw-text cursor-pointer"
           >
             {t('btn.cancel')}
           </button>
           <button
             type="button"
             onClick={onConfirm}
-            className="rounded-lg bg-orange-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-orange-500"
+            className="rounded-lg bg-fw-primary px-3 py-1.5 text-sm font-medium text-fw-on-primary hover:bg-fw-primary-hover cursor-pointer"
           >
             {t('translate.modal_confirm_size', [formatBytes(downloadSizeBytes)])}
           </button>

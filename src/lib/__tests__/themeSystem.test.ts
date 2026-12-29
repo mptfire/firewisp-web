@@ -1,5 +1,5 @@
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join, relative, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   ACCENT_DEFINITIONS,
@@ -545,27 +545,32 @@ describe('Step 7 Stage A: Canonical Theme System, Pre-Paint Boot & WCAG Contrast
           }
         }
       }
-      // Also audit Reading Paper (:root.light[data-fw-light-surface="warm"]) on top of ember-light
+      // Also audit Reading Paper (:root.light[data-fw-light-surface="warm"]) and Crisp White (:root.light[data-fw-light-surface="crisp"]) on top of ember-light
       if (tb.name === 'ember-light') {
-        const warmBlock = blocks.find((b) =>
-          b.selector.includes(':root.light[data-fw-light-surface="warm"]'),
-        )
-        expect(warmBlock, 'Missing warm light surface block').toBeTruthy()
-        const warmVars = { ...vars, ...warmBlock!.vars }
-        for (const sKey of surfaces) {
-          const bg = resolveColorVar(sKey, warmVars)!
-          for (const fgKey of textTokens) {
-            const fg = resolveColorVar(fgKey, warmVars)!
-            const ratio = contrastRatio(fg, bg)
-            if (ratio < 4.5) {
-              errors.push(`reading-paper: ${fgKey} (${fg}) on ${sKey} (${bg}) = ${ratio.toFixed(2)} < 4.5`)
+        for (const variant of [
+          { attr: 'warm', label: 'reading-paper' },
+          { attr: 'crisp', label: 'crisp-white' },
+        ] as const) {
+          const variantBlock = blocks.find((b) =>
+            b.selector.includes(`:root.light[data-fw-light-surface="${variant.attr}"]`),
+          )
+          expect(variantBlock, `Missing ${variant.label} light surface block`).toBeTruthy()
+          const variantVars = { ...vars, ...variantBlock!.vars }
+          for (const sKey of surfaces) {
+            const bg = resolveColorVar(sKey, variantVars)!
+            for (const fgKey of textTokens) {
+              const fg = resolveColorVar(fgKey, variantVars)!
+              const ratio = contrastRatio(fg, bg)
+              if (ratio < 4.5) {
+                errors.push(`${variant.label}: ${fgKey} (${fg}) on ${sKey} (${bg}) = ${ratio.toFixed(2)} < 4.5`)
+              }
             }
-          }
-          for (const uiKey of uiTokens) {
-            const fg = resolveColorVar(uiKey, warmVars)!
-            const ratio = contrastRatio(fg, bg)
-            if (ratio < 3.0) {
-              errors.push(`reading-paper: ${uiKey} (${fg}) on ${sKey} (${bg}) = ${ratio.toFixed(2)} < 3.0`)
+            for (const uiKey of uiTokens) {
+              const fg = resolveColorVar(uiKey, variantVars)!
+              const ratio = contrastRatio(fg, bg)
+              if (ratio < 3.0) {
+                errors.push(`${variant.label}: ${uiKey} (${fg}) on ${sKey} (${bg}) = ${ratio.toFixed(2)} < 3.0`)
+              }
             }
           }
         }
@@ -573,6 +578,65 @@ describe('Step 7 Stage A: Canonical Theme System, Pre-Paint Boot & WCAG Contrast
     }
 
     expect(errors).toEqual([])
+  })
+
+  it('guards non-media TSX files against unpaired dark-only Tailwind pastel or light-gray text', () => {
+    const DARK_MEDIA_OVERLAY_FILES = new Set([
+      'src/components/VideoControlBar.tsx',
+      'src/components/YouTubeCard.tsx',
+      'src/components/HlsVideoPlayer.tsx',
+      'src/components/FireWispVideoPlayer.tsx',
+      'src/components/FloatingStreamPlayer.tsx',
+      'src/components/SidebarAudioDeck.tsx',
+      'src/components/MediaLightbox.tsx',
+      'src/components/BlockClock.tsx',
+    ])
+    const pastelRe =
+      /(?<![:\w-])text-(amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|orange|red)-(200|300|400)\b/g
+    const lightGrayRe = /(?<![:\w-])text-(zinc|slate|gray|neutral)-(100|200|300|400)\b/g
+
+    const walk = (dir: string, out: string[] = []): string[] => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const full = join(dir, entry.name)
+        if (entry.isDirectory()) {
+          if (!entry.name.startsWith('__') && entry.name !== 'dist') walk(full, out)
+        } else if (
+          /\.(tsx|ts)$/.test(entry.name) &&
+          !entry.name.endsWith('.test.ts') &&
+          !entry.name.endsWith('.test.tsx')
+        ) {
+          out.push(full)
+        }
+      }
+      return out
+    }
+
+    const violations: string[] = []
+    for (const fullPath of walk(resolve(ROOT_DIR, 'src'))) {
+      const rel = relative(ROOT_DIR, fullPath).replace(/\\/g, '/')
+      if (DARK_MEDIA_OVERLAY_FILES.has(rel)) continue
+      const lines = readFileSync(fullPath, 'utf8').split('\n')
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i]
+        if (/^\s*(\/\/|\*)/.test(line)) continue
+        if (/\bdark:text-/.test(line)) continue
+        // Allow dark-framed overlays on explicit bg-black/* chips (e.g. image/video thumbnail badges)
+        if (/\bbg-black\//.test(line)) continue
+        const prevContext = lines.slice(Math.max(0, i - 6), i).join(' ')
+        if (/\bbg-black\/(6\d|7\d|8\d|9\d)\b/.test(prevContext) && /Check className=/.test(line)) {
+          continue
+        }
+        const hits = [
+          ...[...line.matchAll(pastelRe)].map((m) => m[0]),
+          ...[...line.matchAll(lightGrayRe)].map((m) => m[0]),
+        ]
+        if (hits.length > 0) {
+          violations.push(`${rel}:${i + 1}: ${hits.join(', ')}`)
+        }
+      }
+    }
+
+    expect(violations).toEqual([])
   })
 
   it('normalizes and persists avatarStyle, layoutMode, and feedDensity cleanly', () => {

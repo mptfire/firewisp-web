@@ -676,17 +676,17 @@ export function ForumsPanel() {
 
         <div className="flex items-center gap-1.5">
           {admissionState === 'admin' && (
-            <span className="px-2 py-0.5 bg-amber-500/15 text-amber-300 text-[10px] font-semibold inline-flex items-center gap-1">
+            <span className="px-2 py-0.5 bg-amber-500/15 text-amber-800 dark:text-amber-300 text-[10px] font-semibold inline-flex items-center gap-1">
               <ShieldCheck className="w-3 h-3" /> Admin
             </span>
           )}
           {admissionState === 'whitelisted' && (
-            <span className="px-2 py-0.5 bg-emerald-500/15 text-emerald-400 text-[10px] font-semibold inline-flex items-center gap-1">
+            <span className="px-2 py-0.5 bg-emerald-500/15 text-emerald-800 dark:text-emerald-400 text-[10px] font-semibold inline-flex items-center gap-1">
               <Check className="w-3 h-3" /> Whitelisted
             </span>
           )}
           {admissionState === 'verified' && (
-            <span className="px-2 py-0.5 bg-emerald-500/15 text-emerald-400 text-[10px] font-semibold inline-flex items-center gap-1">
+            <span className="px-2 py-0.5 bg-emerald-500/15 text-emerald-800 dark:text-emerald-400 text-[10px] font-semibold inline-flex items-center gap-1">
               <Check className="w-3 h-3" /> NIP-42 Verified
             </span>
           )}
@@ -891,8 +891,8 @@ export function ForumsPanel() {
                         onClick={() => void handleReact(selectedTopic)}
                         className={`px-1.5 py-1 inline-flex items-center gap-1 transition cursor-pointer ${
                           rx?.mine
-                            ? 'bg-rose-500/20 text-rose-400'
-                            : 'hover:bg-fw-surface-2 text-fw-muted hover:text-rose-400'
+                            ? 'bg-rose-500/20 text-rose-700 dark:text-rose-400'
+                            : 'hover:bg-fw-surface-2 text-fw-muted hover:text-rose-700 dark:hover:text-rose-400'
                         }`}
                         title={rx?.mine ? 'Liked' : 'Like topic'}
                         aria-label="Like topic"
@@ -948,8 +948,8 @@ export function ForumsPanel() {
                           onClick={() => void handleReact(rep)}
                           className={`px-1.5 py-0.5 inline-flex items-center gap-1 transition cursor-pointer ${
                             rx?.mine
-                              ? 'bg-rose-500/20 text-rose-400'
-                              : 'hover:bg-fw-surface-2 text-fw-muted hover:text-rose-400'
+                              ? 'bg-rose-500/20 text-rose-700 dark:text-rose-400'
+                              : 'hover:bg-fw-surface-2 text-fw-muted hover:text-rose-700 dark:hover:text-rose-400'
                           }`}
                           title={rx?.mine ? 'Liked' : 'Like reply'}
                           aria-label="Like reply"

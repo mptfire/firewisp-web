@@ -85,7 +85,9 @@ export function AppearanceSection({ isOpen, onToggle, embedded = false }: Appear
         : 'Deep Obsidian'
       : themeLightSurface === 'warm'
         ? 'Reading Paper'
-        : 'Warm Stone'
+        : themeLightSurface === 'crisp'
+          ? 'Crisp White'
+          : 'Warm Stone'
   const accentLabel = ACCENT_DEFINITIONS.find((a) => a.id === themeAccent)?.label ?? 'Ember'
   const badgeText = `${surfaceBadge} · ${accentLabel}`
 
@@ -158,7 +160,9 @@ export function AppearanceSection({ isOpen, onToggle, embedded = false }: Appear
             {effectiveMode === 'dark' ? 'Dark surface' : 'Light surface'}
           </span>
           <span className="text-[11px] text-fw-muted">
-            {effectiveMode === 'dark' ? 'Deep Obsidian or true pitch-black OLED' : 'Warm Stone daylight or low-glare Reading Paper'}
+            {effectiveMode === 'dark'
+              ? 'Deep Obsidian or true pitch-black OLED'
+              : 'Warm Stone, Reading Paper, or Crisp White'}
           </span>
         </div>
 
@@ -192,7 +196,7 @@ export function AppearanceSection({ isOpen, onToggle, embedded = false }: Appear
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-3 gap-2.5">
             <button
               type="button"
               aria-pressed={themeLightSurface === 'white'}
@@ -218,6 +222,19 @@ export function AppearanceSection({ isOpen, onToggle, embedded = false }: Appear
               />
               <span className="text-xs font-semibold">Reading Paper</span>
               <span className="text-[10px] text-fw-muted">Low-glare paper · #E5DFD2</span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={themeLightSurface === 'crisp'}
+              onClick={() => setThemeLightSurface('crisp')}
+              className={cardClass(themeLightSurface === 'crisp')}
+            >
+              <span
+                aria-hidden="true"
+                className="w-5 h-5 rounded-md bg-[#ffffff] border border-[#d4d4d8]"
+              />
+              <span className="text-xs font-semibold">Crisp White</span>
+              <span className="text-[10px] text-fw-muted">Clean white cards · #FFFFFF</span>
             </button>
           </div>
         )}

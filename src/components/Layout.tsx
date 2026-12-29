@@ -47,6 +47,7 @@ import {
 import { isIosDevice } from '../lib/mediaAudio'
 import { useT } from '../lib/i18n'
 import {
+  classifyDmConversation,
   countUnreadMessages,
   groupDmConversations,
   loadChatMeta,
@@ -600,13 +601,25 @@ export function Layout({ children }: { children: ReactNode }) {
     void chatMetaTick
     const myPk = pubkey.toLowerCase()
     const muted = new Set([...mutedPubkeys, ...privateMutedPubkeys].map((p) => p.toLowerCase()))
+    const favSet = new Set(favoriteMembers.map((p) => p.toLowerCase()))
     const meta = loadChatMeta(pubkey)
     const prefs = loadChatPrefs(pubkey)
+    const acceptedSet = new Set(meta.acceptedPeers.map((p) => p.toLowerCase()))
     const mutedThreads = new Set(prefs.mutedThreads)
     const convs = groupDmConversations(dms, muted, meta.hiddenBeforeByPeer)
     let total = 0
     for (const c of convs) {
       if (mutedThreads.has(c.peerPubkey)) continue
+      const bucket = classifyDmConversation({
+        conv: c,
+        myPubkey: pubkey,
+        favoritesSet: favSet,
+        followsSet: followSet,
+        acceptedPeers: acceptedSet,
+        wotEntries: {},
+        wotMinVouches: 2,
+      })
+      if (bucket !== 'inbox') continue
       total += countUnreadMessages(c, pubkey, meta.lastReadByPeer[c.peerPubkey] ?? 0)
     }
     for (const [rawPeer, list] of Object.entries(marmotMessagesByPeer)) {
@@ -620,7 +633,7 @@ export function Layout({ children }: { children: ReactNode }) {
       }
     }
     return total
-  }, [pubkey, dms, marmotMessagesByPeer, mutedPubkeys, privateMutedPubkeys, chatMetaTick])
+  }, [pubkey, dms, marmotMessagesByPeer, mutedPubkeys, privateMutedPubkeys, favoriteMembers, followSet, chatMetaTick])
 
   const unreadFiremailCount = useMemo(() => {
     if (!pubkey || firemails.length === 0) return 0

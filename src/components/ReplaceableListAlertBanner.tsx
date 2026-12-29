@@ -46,8 +46,8 @@ function ListDiffGroup({
   const sign = isAdded ? '+' : '−'
   const badgeClass = isAdded
     ? 'bg-emerald-500/15 text-fw-success-text'
-    : 'bg-amber-500/15 text-amber-400'
-  const itemTextClass = isAdded ? 'text-fw-success-text' : 'text-amber-400'
+    : 'bg-amber-500/15 text-amber-800 dark:text-amber-400'
+  const itemTextClass = isAdded ? 'text-fw-success-text' : 'text-amber-800 dark:text-amber-400'
   const visible = expanded ? items : items.slice(0, DEFAULT_VISIBLE_ITEMS)
   const hiddenCount = items.length - visible.length
 
@@ -180,7 +180,7 @@ export function ReplaceableListAlertBanner() {
           >
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 flex-wrap">
-                <RefreshCw className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                <RefreshCw className="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 shrink-0" />
                 <span className="font-semibold text-fw-text">{alert.summary}</span>
                 <span className="text-[11px] text-fw-muted">
                   Changed in another app · {formatRelativeTime(alert.createdAt)}

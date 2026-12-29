@@ -111,8 +111,8 @@ const GROUP_HEADER_BARS: Record<
   },
   network: {
     title: 'Network, Media & Zaps',
-    barClass: 'bg-sky-400',
-    textClass: 'text-sky-400',
+    barClass: 'bg-sky-500 dark:bg-sky-400',
+    textClass: 'text-sky-800 dark:text-sky-400',
   },
   safety: {
     title: 'Trust, Safety & Data',
@@ -121,8 +121,8 @@ const GROUP_HEADER_BARS: Record<
   },
   apps: {
     title: 'Apps & Info',
-    barClass: 'bg-violet-400',
-    textClass: 'text-violet-400',
+    barClass: 'bg-violet-500 dark:bg-violet-400',
+    textClass: 'text-violet-800 dark:text-violet-400',
   },
 }
 

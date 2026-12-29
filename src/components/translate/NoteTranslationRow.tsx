@@ -52,7 +52,7 @@ export const NoteTranslationRow: React.FC<NoteTranslationRowProps> = ({ eventId,
 
   return (
     <div
-      className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-neutral-400"
+      className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fw-muted"
       data-testid={`note-translation-row-${eventId}`}
     >
       {state.status === 'IDLE' && (
@@ -62,7 +62,7 @@ export const NoteTranslationRow: React.FC<NoteTranslationRowProps> = ({ eventId,
             e.stopPropagation();
             void translate(eventId, content, true);
           }}
-          className="text-neutral-400 underline-offset-2 hover:text-orange-400 hover:underline"
+          className="text-fw-muted underline-offset-2 hover:text-fw-accent-text hover:underline cursor-pointer"
         >
           {t('translate.translate')}
         </button>
@@ -84,7 +84,7 @@ export const NoteTranslationRow: React.FC<NoteTranslationRowProps> = ({ eventId,
               e.stopPropagation();
               cancelDownloadPrompt(eventId);
             }}
-            className="text-neutral-300 underline hover:text-white"
+            className="text-fw-text-secondary underline hover:text-fw-text cursor-pointer"
           >
             {t('btn.cancel')}
           </button>
@@ -100,7 +100,7 @@ export const NoteTranslationRow: React.FC<NoteTranslationRowProps> = ({ eventId,
               e.stopPropagation();
               cancelTranslation(eventId);
             }}
-            className="text-neutral-300 underline hover:text-white"
+            className="text-fw-text-secondary underline hover:text-fw-text cursor-pointer"
           >
             {t('btn.cancel')}
           </button>
@@ -120,7 +120,7 @@ export const NoteTranslationRow: React.FC<NoteTranslationRowProps> = ({ eventId,
               e.stopPropagation();
               toggleShowOriginal(eventId);
             }}
-            className="text-orange-400 underline-offset-2 hover:underline"
+            className="text-fw-accent-text underline-offset-2 hover:underline cursor-pointer"
           >
             {state.showingOriginal ? t('translate.show_translation') : t('translate.show_original')}
           </button>
@@ -130,7 +130,7 @@ export const NoteTranslationRow: React.FC<NoteTranslationRowProps> = ({ eventId,
               e.stopPropagation();
               requestSourceLanguageSelection(eventId);
             }}
-            className="text-neutral-500 hover:text-neutral-300"
+            className="text-fw-muted hover:text-fw-text cursor-pointer"
           >
             {t('translate.wrong_language_short')}
           </button>
@@ -146,7 +146,7 @@ export const NoteTranslationRow: React.FC<NoteTranslationRowProps> = ({ eventId,
               e.stopPropagation();
               requestSourceLanguageSelection(eventId);
             }}
-            className="text-neutral-500 hover:text-neutral-300"
+            className="text-fw-muted hover:text-fw-text cursor-pointer"
           >
             {t('translate.choose_language')}
           </button>
@@ -155,7 +155,7 @@ export const NoteTranslationRow: React.FC<NoteTranslationRowProps> = ({ eventId,
 
       {state.status === 'ERROR' && (
         <>
-          <span className="text-red-400">{state.errorMessage || t('translate.failed')}</span>
+          <span className="text-fw-error-text">{state.errorMessage || t('translate.failed')}</span>
           <button
             type="button"
             onClick={(e) => {
@@ -163,7 +163,7 @@ export const NoteTranslationRow: React.FC<NoteTranslationRowProps> = ({ eventId,
               cancelDownloadPrompt(eventId);
               void translate(eventId, content, true);
             }}
-            className="text-orange-400 hover:underline"
+            className="text-fw-accent-text hover:underline cursor-pointer"
           >
             {t('btn.retry')}
           </button>

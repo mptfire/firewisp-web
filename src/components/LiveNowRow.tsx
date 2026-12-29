@@ -338,9 +338,9 @@ const ListeningPillCard = memo(function ListeningPillCard({
       <Avatar src={prof?.picture} pubkey={pubkey} name={name} size="sm" />
       <div className="min-w-0 flex-1 leading-tight">
         <div className="font-semibold text-fw-text truncate">{name}</div>
-        <div className="text-[11px] text-emerald-300 truncate">{entry.content}</div>
+        <div className="text-[11px] text-emerald-800 dark:text-emerald-300 truncate">{entry.content}</div>
       </div>
-      {entry.url && <ExternalLink className="w-3 h-3 text-emerald-300 shrink-0" />}
+      {entry.url && <ExternalLink className="w-3 h-3 text-emerald-800 dark:text-emerald-300 shrink-0" />}
     </>
   )
 
@@ -565,8 +565,8 @@ export function LiveNowRow({
         aria-expanded={spacesOpen}
         className={`px-2 py-1 text-[11px] font-semibold flex items-center gap-1 shrink-0 transition cursor-pointer ${
           spacesOpen
-            ? 'bg-violet-500/25 text-violet-200'
-            : 'bg-violet-500/12 hover:bg-violet-500/22 text-violet-300'
+            ? 'bg-violet-500/25 text-violet-900 dark:text-violet-200'
+            : 'bg-violet-500/12 hover:bg-violet-500/22 text-violet-800 dark:text-violet-300'
         }`}
         title="Toggle live Audio Spaces"
       >
@@ -589,8 +589,8 @@ export function LiveNowRow({
         aria-expanded={listeningOpen}
         className={`px-2 py-1 text-[11px] font-semibold flex items-center gap-1 shrink-0 transition cursor-pointer ${
           listeningOpen
-            ? 'bg-emerald-500/25 text-emerald-200'
-            : 'bg-emerald-500/12 hover:bg-emerald-500/22 text-emerald-300'
+            ? 'bg-emerald-500/25 text-emerald-900 dark:text-emerald-200'
+            : 'bg-emerald-500/12 hover:bg-emerald-500/22 text-emerald-800 dark:text-emerald-300'
         }`}
         title="Toggle Listening Now (NIP-38 music statuses)"
       >

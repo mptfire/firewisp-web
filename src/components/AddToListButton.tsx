@@ -80,8 +80,8 @@ export function AddToListButton({
       : 'bg-purple-500/10 hover:bg-purple-500/25 text-fw-verified-text hover:text-fw-verified-text'
 
   const favStyle = isFavorite
-    ? 'bg-rose-500/25 hover:bg-rose-500/35 text-rose-400'
-    : 'bg-rose-500/10 hover:bg-rose-500/20 text-fw-muted hover:text-rose-400'
+    ? 'bg-rose-500/25 hover:bg-rose-500/35 text-rose-700 dark:text-rose-400'
+    : 'bg-rose-500/10 hover:bg-rose-500/20 text-fw-muted hover:text-rose-700 dark:hover:text-rose-400'
 
   const sizeClass =
     variant === 'profile'

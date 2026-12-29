@@ -245,7 +245,7 @@ export function QuickSearchBar() {
                     {hit.tier === 'favorite' && (
                       <span
                         title="Favorite"
-                        className="px-1.5 py-0.5 rounded-md bg-rose-500/15 border border-rose-500/35 text-[11px] font-semibold text-rose-400 inline-flex items-center gap-0.5 shrink-0"
+                        className="px-1.5 py-0.5 rounded-md bg-rose-500/15 border border-rose-500/35 text-[11px] font-semibold text-rose-700 dark:text-rose-400 inline-flex items-center gap-0.5 shrink-0"
                       >
                         <Heart className="w-2.5 h-2.5 fill-current" />
                         Fav

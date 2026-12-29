@@ -26,7 +26,7 @@ export type FontScale = 'compact' | 'default' | 'large' | 'largest'
 export type AvatarStyle = 'circle' | 'square'
 export type LayoutMode = 'two-column' | 'single-column'
 export type FeedDensity = 'full' | 'detailed' | 'compact'
-export type LightSurface = 'white' | 'warm'
+export type LightSurface = 'white' | 'warm' | 'crisp'
 
 export interface ThemePreference {
   theme: ThemeId
@@ -234,7 +234,11 @@ export function normalizeThemePreference(raw: unknown): ThemePreference {
     : 'ember'
   const oledBlack = obj.oledBlack === true && def.id !== 'ink'
   const lightSurface: LightSurface | undefined =
-    obj.lightSurface === 'warm' ? 'warm' : undefined
+    obj.lightSurface === 'warm'
+      ? 'warm'
+      : obj.lightSurface === 'crisp'
+        ? 'crisp'
+        : undefined
   const rawScale = typeof obj.fontScale === 'string' ? obj.fontScale.trim() : ''
   const fontScale: FontScale | undefined =
     rawScale === 'compact' || rawScale === 'large' || rawScale === 'largest'
@@ -271,6 +275,9 @@ export function resolveThemeColor(pref: ThemePreference): string {
   }
   if (effectiveMode === 'light' && normalized.lightSurface === 'warm') {
     return '#e5dfd2'
+  }
+  if (effectiveMode === 'light' && normalized.lightSurface === 'crisp') {
+    return '#f4f4f5'
   }
   return effectiveMode === 'light' ? def.themeColor.light : def.themeColor.dark
 }
@@ -332,8 +339,11 @@ export function applyThemeToDocument(
     } else {
       root.removeAttribute('data-fw-oled')
     }
-    if (effectiveMode === 'light' && normalized.lightSurface === 'warm') {
-      root.dataset.fwLightSurface = 'warm'
+    if (
+      effectiveMode === 'light' &&
+      (normalized.lightSurface === 'warm' || normalized.lightSurface === 'crisp')
+    ) {
+      root.dataset.fwLightSurface = normalized.lightSurface
     } else {
       root.removeAttribute('data-fw-light-surface')
     }

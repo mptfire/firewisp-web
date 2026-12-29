@@ -1858,7 +1858,7 @@ export function ProfilePage() {
                   }
                   className={`p-1.5 rounded-lg transition cursor-pointer ${
                     isMuted
-                      ? 'bg-red-600/30 text-red-200 hover:bg-red-600/40'
+                      ? 'bg-red-600/20 dark:bg-red-600/30 text-red-800 dark:text-red-200 hover:bg-red-600/30 dark:hover:bg-red-600/40'
                       : 'bg-red-500/10 text-fw-error-text hover:bg-red-500/25'
                   }`}
                   title={isMuted ? `Unblock ${displayName}` : `Block & mute ${displayName}`}
@@ -2508,9 +2508,9 @@ export function ProfilePage() {
                           ) : (
                             <div className="w-24 h-14 bg-fw-surface-1 flex items-center justify-center shrink-0">
                               {isPlanned ? (
-                                <Calendar className="w-5 h-5 text-amber-300" />
+                                <Calendar className="w-5 h-5 text-amber-700 dark:text-amber-300" />
                               ) : isVod ? (
-                                <Play className="w-5 h-5 text-purple-300" />
+                                <Play className="w-5 h-5 text-purple-700 dark:text-purple-300" />
                               ) : (
                                 <Radio className="w-5 h-5 text-fw-accent-text" />
                               )}
@@ -2523,16 +2523,16 @@ export function ProfilePage() {
                                   isLiveNow
                                     ? 'bg-red-500/20 text-fw-error-text'
                                     : isPlanned
-                                      ? 'bg-amber-500/20 text-amber-300'
+                                      ? 'bg-amber-500/20 text-amber-800 dark:text-amber-300'
                                       : isVod
-                                        ? 'bg-purple-500/20 text-purple-300'
+                                        ? 'bg-purple-500/20 text-purple-800 dark:text-purple-300'
                                         : 'bg-fw-surface-2 text-fw-muted'
                                 }`}
                               >
                                 {statusLabel}
                               </span>
                               {isLiveNow && act.recordingUrl && (
-                                <span className="px-1.5 py-0.5 bg-purple-500/20 text-purple-300 text-[10px] font-semibold uppercase">
+                                <span className="px-1.5 py-0.5 bg-purple-500/20 text-purple-800 dark:text-purple-300 text-[10px] font-semibold uppercase">
                                   VOD
                                 </span>
                               )}
@@ -2548,7 +2548,7 @@ export function ProfilePage() {
                             </div>
                             <div className="text-[11px] text-fw-muted mt-0.5 flex items-center gap-1.5">
                               {scheduledDate ? (
-                                <span className="inline-flex items-center gap-1 text-amber-300">
+                                <span className="inline-flex items-center gap-1 text-amber-800 dark:text-amber-300">
                                   <Calendar className="w-3 h-3" />
                                   {scheduledDate}
                                 </span>
