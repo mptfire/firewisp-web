@@ -112,30 +112,41 @@ describe('inline relay health classification & local probe', () => {
     expect(stillDown.tier).toBe('down')
     expect(stillDown.label).toBe('Down')
     // A single-day blip or brief maintenance window must NOT trigger the persistent 5-day warning
-    expect(isRelayPersistentlyUnhealthy(stillDown)).toBe(false)
+    expect(isRelayPersistentlyUnhealthy(stillDown, now + 60_000)).toBe(false)
 
-    // Failing across a full 5-day span with zero successes triggers the persistent warning
+    // 4 days offline (96h) is NOT yet 5 full days — must NOT trigger warning
     const dayMs = 86_400_000
     const longTracker = new RelayHealthTracker()
     longTracker.recordFailure('wss://longdead.example.com', now - 4 * dayMs, 'timeout')
     longTracker.recordFailure('wss://longdead.example.com', now, 'timeout')
-    const longDeadRating = classifyRelayHealth(
+    const fourDayRating = classifyRelayHealth(
       'wss://longdead.example.com',
       'disconnected',
       longTracker.getSnapshot('wss://longdead.example.com', now),
       now,
     )
-    expect(isRelayPersistentlyUnhealthy(longDeadRating)).toBe(true)
+    expect(isRelayPersistentlyUnhealthy(fourDayRating, now)).toBe(false)
 
-    // A single success anywhere in the 5-day window clears the persistent warning
-    longTracker.recordSuccess('wss://longdead.example.com', 140, now - 2 * dayMs)
+    // 5 full 24-hour days (120h) continuously offline with zero successes triggers the warning
+    const fiveDayNow = now + dayMs
+    longTracker.recordFailure('wss://longdead.example.com', fiveDayNow, 'timeout')
+    const fiveDayRating = classifyRelayHealth(
+      'wss://longdead.example.com',
+      'disconnected',
+      longTracker.getSnapshot('wss://longdead.example.com', fiveDayNow),
+      fiveDayNow,
+    )
+    expect(isRelayPersistentlyUnhealthy(fiveDayRating, fiveDayNow)).toBe(true)
+
+    // A single success resets the offline timer immediately
+    longTracker.recordSuccess('wss://longdead.example.com', 140, fiveDayNow + 1_000)
     const recoveredRating = classifyRelayHealth(
       'wss://longdead.example.com',
       'disconnected',
-      longTracker.getSnapshot('wss://longdead.example.com', now),
-      now,
+      longTracker.getSnapshot('wss://longdead.example.com', fiveDayNow + 2_000),
+      fiveDayNow + 2_000,
     )
-    expect(isRelayPersistentlyUnhealthy(recoveredRating)).toBe(false)
+    expect(isRelayPersistentlyUnhealthy(recoveredRating, fiveDayNow + 2_000)).toBe(false)
   })
 
   it('formats latency consistently', () => {

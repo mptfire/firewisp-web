@@ -102,6 +102,15 @@ export function FeedPage() {
   const closeNewPost = useComposerUiStore((s) => s.closeNewPost)
   const [scheduledPosts, setScheduledPosts] = useState<ScheduledPost[]>([])
   const [savedDrafts, setSavedDrafts] = useState<SavedDraft[]>([])
+  const [feedPulseActive, setFeedPulseActive] = useState(false)
+  const triggerFeedPulse = () => {
+    setFeedPulseActive(true)
+  }
+  useEffect(() => {
+    if (!feedPulseActive) return
+    const timer = setTimeout(() => setFeedPulseActive(false), 700)
+    return () => clearTimeout(timer)
+  }, [feedPulseActive])
   useEffect(() => {
     if (newPostOpen) {
       setScheduledPosts(listScheduledPosts(pubkey))
@@ -610,8 +619,12 @@ export function FeedPage() {
 
   return (
     <div>
-      {/* Sticky Feed Tabs — iconless flat underline tabs (T29) */}
-      <div data-fw-feed-tabs="" className="sticky top-[calc(52px+env(safe-area-inset-top,0px))] md:top-0 z-20 bg-fw-surface-0/95 backdrop-blur-md border-b border-fw-outline-variant flex overflow-x-auto text-xs sm:text-sm font-medium">
+      {/* Sticky Feed Tabs — iconless flat underline tabs (T29) with crisp 2px live activity hairline */}
+      <div
+        data-fw-feed-tabs=""
+        className="sticky top-[calc(52px+env(safe-area-inset-top,0px))] md:top-0 z-20 bg-fw-surface-0/95 backdrop-blur-md border-b border-fw-outline-variant"
+      >
+        <div className="flex overflow-x-auto text-xs sm:text-sm font-medium">
         {visibleTabs.map(([id, label]) => {
           const isCustomTab = isAnyCustomFeedKey(id)
           const inactiveAccent = isInterestFeedKey(id)
@@ -625,14 +638,16 @@ export function FeedPage() {
             <button
               key={id}
               onClick={() => {
+                triggerFeedPulse()
                 if (tab === id) {
+                  bumpFeedRefresh()
                   window.scrollTo({ top: 0, behavior: 'smooth' })
                 } else {
                   setTab(id)
                   window.scrollTo({ top: 0, behavior: 'smooth' })
                 }
               }}
-              className={`flex-1 min-w-[74px] px-3 py-3 flex items-center justify-center border-b-2 transition whitespace-nowrap cursor-pointer ${
+              className={`flex-1 min-w-[74px] px-3 py-3 flex items-center justify-center border-b-2 transition active:scale-[0.98] whitespace-nowrap cursor-pointer ${
                 tab === id
                   ? 'border-fw-primary text-fw-text font-semibold'
                   : `border-transparent ${inactiveAccent} hover:text-fw-text hover:bg-fw-surface-1/60`
@@ -642,6 +657,10 @@ export function FeedPage() {
             </button>
           )
         })}
+        </div>
+        {(loadingFeed || feedPulseActive) && (
+          <div data-testid="feed-live-progress" className="fw-live-progress" aria-hidden="true" />
+        )}
       </div>
 
       {tab === 'conversations' ? (
@@ -1090,11 +1109,18 @@ export function FeedPage() {
             </Link>
           )}
           <button
-            onClick={handleRefresh}
-            className="text-[11px] text-fw-text-secondary hover:text-fw-text flex items-center gap-1 cursor-pointer"
+            onClick={() => {
+              triggerFeedPulse()
+              handleRefresh()
+            }}
+            className="text-[11px] text-fw-text-secondary hover:text-fw-text active:scale-[0.97] flex items-center gap-1 cursor-pointer transition"
             title="Refresh feed from relays"
           >
-            <RefreshCw className={`w-3 h-3 ${loadingFeed ? 'animate-spin text-fw-accent-text' : ''}`} />
+            <RefreshCw
+              className={`w-3 h-3 ${
+                loadingFeed || feedPulseActive ? 'animate-spin text-fw-accent-text' : ''
+              }`}
+            />
             Refresh
           </button>
         </div>

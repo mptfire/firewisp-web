@@ -14,7 +14,9 @@ const COOLDOWN_SCHEDULE_MS = [
 const EWMA_ALPHA = 0.3
 const RATE_LIMIT_PENALTY_WINDOW_MS = 5 * 60_000
 const RELAY_HISTORY_STORAGE_KEY = 'firewisp_relay_health_history_v1'
+const RELAY_OFFLINE_SINCE_STORAGE_KEY = 'firewisp_relay_offline_since_v1'
 const RELAY_HISTORY_DAYS = 5
+const PERSISTENT_OFFLINE_MS = 5 * 86_400_000 // 5 full 24-hour days (120h)
 const MAX_STORED_RELAY_HISTORIES = 64
 
 export interface RelayDayBucket {
@@ -231,6 +233,8 @@ export interface RelayHealthSnapshot {
   inCooldown: boolean
   weight: number
   trend5d: RelayDayTrendPoint[]
+  /** Timestamp (ms) when the current uninterrupted offline streak began, or null if reachable. */
+  offlineSince: number | null
 }
 
 export type RelayHealthTier =
@@ -249,6 +253,7 @@ export interface RelayHealthRating {
   latencyLabel: string | null
   flags: string[]
   trend5d: RelayDayTrendPoint[]
+  offlineSince: number | null
   tooltip: string
 }
 
@@ -403,23 +408,27 @@ export function classifyRelayHealth(
     latencyLabel: displayLatency,
     flags,
     trend5d,
+    offlineSince: snapshot?.offlineSince ?? null,
     tooltip: parts.join(' · '),
   }
 }
 
 /**
- * Returns true only when a relay has been persistently unreachable across the full 5-day
- * local history window (failing at the start of the 5-day window AND still down today with
- * zero successful connections across all 5 days). Prevents brief maintenance/update blips
- * from triggering sidebar or settings "unhealthy relay" warnings.
+ * Returns true only when a relay has been continuously unreachable for 5 full 24-hour days
+ * (120 hours) with zero successful connections, preventing brief maintenance/update windows
+ * from firing sidebar or settings warnings.
  */
-export function isRelayPersistentlyUnhealthy(rating: RelayHealthRating): boolean {
+export function isRelayPersistentlyUnhealthy(
+  rating: RelayHealthRating,
+  now = Date.now(),
+): boolean {
   if (rating.tier !== 'down') return false
-  if (rating.trend5d.length < RELAY_HISTORY_DAYS) return false
   if (rating.trend5d.some((d) => d.ok > 0)) return false
-  const oldest = rating.trend5d[0]
-  const badDays = rating.trend5d.filter((d) => d.fail > 0 && d.ok === 0)
-  return Boolean(oldest && oldest.fail > 0 && oldest.ok === 0 && badDays.length >= 2)
+  if (rating.offlineSince !== null) {
+    return now - rating.offlineSince >= PERSISTENT_OFFLINE_MS
+  }
+  if (rating.trend5d.length < RELAY_HISTORY_DAYS) return false
+  return rating.trend5d.every((d) => d.fail > 0 && d.ok === 0)
 }
 
 /**
@@ -428,6 +437,7 @@ export function isRelayPersistentlyUnhealthy(rating: RelayHealthRating): boolean
 export class RelayHealthTracker {
   private readonly entries = new Map<string, RelayHealthEntry>()
   private readonly history = new Map<string, RelayDayBucket[]>()
+  private readonly offlineSince = new Map<string, number>()
   private readonly listeners = new Set<() => void>()
   private readonly persistHistory: boolean
 
@@ -435,6 +445,42 @@ export class RelayHealthTracker {
     this.persistHistory = options?.persistHistory ?? false
     if (this.persistHistory) {
       this.loadHistoryFromStorage()
+      this.loadOfflineSinceFromStorage()
+    }
+  }
+
+  private loadOfflineSinceFromStorage(): void {
+    if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return
+    try {
+      const raw = window.localStorage.getItem(RELAY_OFFLINE_SINCE_STORAGE_KEY)
+      if (!raw) return
+      const parsed = JSON.parse(raw) as Record<string, unknown>
+      if (!parsed || typeof parsed !== 'object') return
+      for (const [rawUrl, ts] of Object.entries(parsed)) {
+        const key = sanitizeOutboxRelayUrl(rawUrl)
+        if (key && typeof ts === 'number' && Number.isFinite(ts) && ts > 0) {
+          this.offlineSince.set(key, ts)
+        }
+      }
+    } catch {
+      // ignore corrupt storage
+    }
+  }
+
+  private saveOfflineSinceToStorage(): void {
+    if (!this.persistHistory) return
+    if (typeof window === 'undefined' || typeof window.localStorage === 'undefined') return
+    try {
+      const out: Record<string, number> = {}
+      let count = 0
+      for (const [key, ts] of this.offlineSince) {
+        if (count >= MAX_STORED_RELAY_HISTORIES) break
+        out[key] = ts
+        count++
+      }
+      window.localStorage.setItem(RELAY_OFFLINE_SINCE_STORAGE_KEY, JSON.stringify(out))
+    } catch {
+      // ignore quota errors
     }
   }
 
@@ -589,6 +635,9 @@ export class RelayHealthTracker {
           ? eoseLatencyMs
           : entry.ewmaLatencyMs * (1 - EWMA_ALPHA) + eoseLatencyMs * EWMA_ALPHA
     }
+    if (this.offlineSince.delete(key)) {
+      this.saveOfflineSinceToStorage()
+    }
     this.recordHistorySample(key, true, eoseLatencyMs, now)
     this.emit()
   }
@@ -602,6 +651,11 @@ export class RelayHealthTracker {
     if (reason) entry.lastError = reason.slice(0, 80)
     const idx = Math.min(entry.consecutiveFailures - 1, COOLDOWN_SCHEDULE_MS.length - 1)
     entry.cooldownUntil = now + COOLDOWN_SCHEDULE_MS[idx]
+    const prevOffline = this.offlineSince.get(key)
+    if (prevOffline === undefined || now < prevOffline) {
+      this.offlineSince.set(key, now)
+      this.saveOfflineSinceToStorage()
+    }
     this.recordHistorySample(key, false, undefined, now)
     this.emit()
   }
@@ -686,11 +740,13 @@ export class RelayHealthTracker {
       inCooldown: Boolean(entry && entry.cooldownUntil > now),
       weight: this.getHealthWeight(key, now),
       trend5d,
+      offlineSince: this.offlineSince.get(key) ?? null,
     }
   }
 
   clear(): void {
     this.entries.clear()
+    this.offlineSince.clear()
     this.emit()
   }
 }

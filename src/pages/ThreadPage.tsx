@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import type { Event } from 'nostr-tools/pure'
-import { ArrowLeft, ExternalLink, Loader2, MessageSquare, Radio, Search, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, ExternalLink, Loader2, Maximize2, MessageSquare, Radio, Search, ShieldCheck, X } from 'lucide-react'
 import { useT } from '../lib/i18n'
 import { PROFILE_INDEXER_RELAYS } from '../lib/constants'
 import { nostrPool } from '../lib/nostr/pool'
@@ -26,19 +26,28 @@ import { useWotStore } from '../lib/store/useWotStore'
 import { NoteCard } from '../components/NoteCard'
 import { Composer } from '../components/Composer'
 
-export function ThreadPage() {
+export interface ThreadViewProps {
+  rawEventId?: string
+  hintRelays?: string[]
+  hintAuthors?: string[]
+  variant?: 'page' | 'pane'
+  onClose?: () => void
+  onOpenFullPage?: () => void
+}
+
+export function ThreadView({
+  rawEventId,
+  hintRelays: navHintRelays,
+  hintAuthors: navHintAuthors,
+  variant = 'page',
+  onClose,
+  onOpenFullPage,
+}: ThreadViewProps) {
   const t = useT()
-  const { eventId: rawEventId } = useParams<{ eventId: string }>()
   const navigate = useNavigate()
-  const location = useLocation()
+  const isPane = variant === 'pane'
   const parsedParam = useMemo(() => parseThreadRouteParam(rawEventId), [rawEventId])
   const eventId = parsedParam.eventId
-  const navState = (location.state ?? null) as {
-    hintRelays?: string[]
-    hintAuthors?: string[]
-  } | null
-  const navHintRelays = navState?.hintRelays
-  const navHintAuthors = navState?.hintAuthors
   const focusEvent = useNostrStore((s) => (eventId ? s.events[eventId] : undefined))
   // Live-stream chat messages (NIP-53 kind:1311) are not notes and have no note-thread history —
   // their conversation lives in the live stream chat. Detect the stream `a` tag so we can point there.
@@ -125,6 +134,7 @@ export function ThreadPage() {
   }, [eventId])
 
   useEffect(() => {
+    if (isPane) return
     if (!focusEvent || !(rootEvent || parentEvent) || userScrolledRef.current) return
     if (typeof requestAnimationFrame !== 'function') {
       focusNoteRef.current?.scrollIntoView({ behavior: 'auto', block: 'start' })
@@ -136,7 +146,7 @@ export function ThreadPage() {
       }
     })
     return () => cancelAnimationFrame(rafId)
-  }, [eventId, focusEvent, rootEvent, parentEvent])
+  }, [isPane, eventId, focusEvent, rootEvent, parentEvent])
 
   useEffect(() => {
     if (!eventId) return
@@ -577,16 +587,60 @@ export function ThreadPage() {
   )
 
   return (
-    <div>
-      <div className="sticky top-[calc(52px+env(safe-area-inset-top,0px))] md:top-0 z-20 bg-fw-surface-0/90 backdrop-blur-md border-b border-fw-outline-variant px-4 py-3 flex items-center gap-3">
-        <button
-          onClick={() => navigate(-1)}
-          className="p-1.5 rounded-lg hover:bg-fw-surface-3 text-fw-text-secondary cursor-pointer"
-          aria-label={t('btn.back')}
-        >
-          <ArrowLeft className="w-5 h-5" />
-        </button>
-        <h1 className="font-bold text-base">Thread</h1>
+    <div data-testid={isPane ? 'pane3-thread-view' : undefined}>
+      <div
+        className={`sticky ${
+          isPane ? 'top-0' : 'top-[calc(52px+env(safe-area-inset-top,0px))] md:top-0'
+        } z-20 bg-fw-surface-0/95 backdrop-blur-md border-b border-fw-outline-variant`}
+      >
+        <div className="px-4 py-3 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            {!isPane && (
+              <button
+                onClick={() => navigate(-1)}
+                className="p-1.5 rounded-lg hover:bg-fw-surface-3 text-fw-text-secondary cursor-pointer"
+                aria-label={t('btn.back')}
+              >
+                <ArrowLeft className="w-5 h-5" />
+              </button>
+            )}
+            <h1 className="font-bold text-sm sm:text-base truncate">Thread</h1>
+            {(loading || fallbackProbing) && (
+              <span className="text-[10px] font-semibold text-fw-accent-text uppercase tracking-wider">
+                Syncing
+              </span>
+            )}
+          </div>
+          {isPane && (
+            <div className="flex items-center gap-1 shrink-0">
+              {onOpenFullPage && (
+                <button
+                  type="button"
+                  onClick={onOpenFullPage}
+                  title="Open full thread page"
+                  aria-label="Open full thread page"
+                  className="px-2 py-1 text-[11px] font-semibold text-fw-text-secondary hover:text-fw-text hover:bg-fw-surface-2 inline-flex items-center gap-1 transition cursor-pointer"
+                >
+                  <Maximize2 className="w-3 h-3" />
+                  <span>Full</span>
+                </button>
+              )}
+              {onClose && (
+                <button
+                  type="button"
+                  onClick={onClose}
+                  title="Close thread and return to Trending (Esc)"
+                  aria-label="Close thread pane"
+                  data-testid="pane3-close-thread"
+                  className="p-1.5 text-fw-muted hover:text-fw-text hover:bg-fw-surface-2 transition cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+        {(loading || fallbackProbing) && <div className="fw-live-progress" aria-hidden="true" />}
       </div>
 
       {focusLiveChatNaddr && (
@@ -807,5 +861,22 @@ export function ThreadPage() {
         </div>
       )}
     </div>
+  )
+}
+
+export function ThreadPage() {
+  const { eventId } = useParams<{ eventId: string }>()
+  const location = useLocation()
+  const navState = (location.state ?? null) as {
+    hintRelays?: string[]
+    hintAuthors?: string[]
+  } | null
+  return (
+    <ThreadView
+      rawEventId={eventId}
+      hintRelays={navState?.hintRelays}
+      hintAuthors={navState?.hintAuthors}
+      variant="page"
+    />
   )
 }

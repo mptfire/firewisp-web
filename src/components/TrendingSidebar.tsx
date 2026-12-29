@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { formatCompactCount, formatRelativeTime } from '../lib/format'
 import {
   Flame,
@@ -36,6 +36,7 @@ import {
   type SidebarFeedMode,
 } from '../lib/store/useSettingsStore'
 import { Avatar } from './Avatar'
+import { useThreadPaneStore } from '../lib/store/useThreadPaneStore'
 
 const SIDEBAR_FEED_OPTIONS: Array<{ value: BuiltinSidebarFeedMode; label: string }> = [
   { value: 'trending', label: 'Trending Posts' },
@@ -57,6 +58,8 @@ function stripPreviewText(raw: string): string {
 
 const TrendingPostCard = memo(function TrendingPostCard({ eventId }: { eventId: string }) {
   const navigate = useNavigate()
+  const location = useLocation()
+  const openThreadInPane = useThreadPaneStore((s) => s.openThreadInPane)
   const ev = useNostrStore((s) => s.events[eventId])
   const isEventMuted = useNostrStore((s) => s.isEventMuted)
   const isEventDeleted = useNostrStore((s) => s.isEventDeleted)
@@ -104,6 +107,14 @@ const TrendingPostCard = memo(function TrendingPostCard({ eventId }: { eventId: 
   const snippet = stripPreviewText(ev.content)
   const hasStats = likes > 0 || reposts > 0 || replies > 0 || zapSats > 0
 
+  const openNoteTarget = () => {
+    if (location.pathname === '/') {
+      openThreadInPane(ev.id, { hintAuthors: [ev.pubkey] })
+      return
+    }
+    navigate(`/e/${ev.id}`)
+  }
+
   return (
     <div
       role="link"
@@ -111,12 +122,12 @@ const TrendingPostCard = memo(function TrendingPostCard({ eventId }: { eventId: 
       onClick={(e) => {
         if ((e.target as HTMLElement).closest('a, button')) return
         if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
-        navigate(`/e/${ev.id}`)
+        openNoteTarget()
       }}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault()
-          navigate(`/e/${ev.id}`)
+          openNoteTarget()
         }
       }}
       className="block py-3 px-1.5 -mx-1.5 rounded-lg hover:bg-fw-surface-1/65 transition group cursor-pointer"

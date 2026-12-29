@@ -62,6 +62,7 @@ import { useMarmotStore } from '../lib/store/useMarmotStore'
 import { parseZapReceiptInfo, useNostrStore } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { STATUS_SUB_MAX_AUTHORS, useStatusStore } from '../lib/store/useStatusStore'
+import { useThreadPaneStore } from '../lib/store/useThreadPaneStore'
 import { Avatar } from './Avatar'
 import { AccountSwitcher } from './AccountSwitcher'
 import { EmoteContextMenu } from './emotes/EmoteContextMenu'
@@ -86,6 +87,9 @@ const ProfileSidebar = lazy(() =>
 const SidebarAudioDeck = lazy(() =>
   import('./SidebarAudioDeck').then((m) => ({ default: m.SidebarAudioDeck })),
 )
+const ThreadView = lazy(() =>
+  import('../pages/ThreadPage').then((m) => ({ default: m.ThreadView })),
+)
 
 export function Layout({ children }: { children: ReactNode }) {
   const t = useT()
@@ -93,6 +97,29 @@ export function Layout({ children }: { children: ReactNode }) {
   const navigate = useNavigate()
   const isMiniRoute = location.pathname === '/mini' || location.pathname.startsWith('/mini/')
   const isFeedPage = location.pathname === '/'
+  const paneThreadEventId = useThreadPaneStore((s) => s.selectedEventId)
+  const paneThreadHintRelays = useThreadPaneStore((s) => s.hintRelays)
+  const paneThreadHintAuthors = useThreadPaneStore((s) => s.hintAuthors)
+  const closeThreadPane = useThreadPaneStore((s) => s.closeThreadPane)
+
+  useEffect(() => {
+    if (!isFeedPage && paneThreadEventId) {
+      closeThreadPane()
+    }
+  }, [isFeedPage, paneThreadEventId, closeThreadPane])
+
+  useEffect(() => {
+    if (!isFeedPage || !paneThreadEventId || typeof window === 'undefined') return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        const tag = (e.target as HTMLElement | null)?.tagName
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
+        closeThreadPane()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [isFeedPage, paneThreadEventId, closeThreadPane])
   const newPostOpen = useComposerUiStore((st) => st.newPostOpen)
   const draftText = useComposerUiStore((st) => st.draftText)
   const draftPubkey = useComposerUiStore((st) => st.draftPubkey)
@@ -269,7 +296,9 @@ export function Layout({ children }: { children: ReactNode }) {
   const liveShellMaxWidth = isStudioRoute
     ? 'max-w-none'
     : !isTheaterMode
-      ? 'max-w-[1440px]'
+      ? isFeedPage && !hideRightSidebar
+        ? 'max-w-[1560px]'
+        : 'max-w-[1440px]'
       : liveVideoSize === 's'
         ? 'max-w-[1680px]'
         : 'max-w-none'
@@ -1407,49 +1436,84 @@ export function Layout({ children }: { children: ReactNode }) {
           )}
         </main>
 
-        {/* Right Info Sidebar (large desktop only — unmounted on mobile/tablet so zero hidden trending queries run) */}
+        {/* Right Pane 3 (Master-Detail Thread Drawer on Home when a post is selected, Trending by default) */}
         {!hideRightSidebar && isDesktopLg && (
-          <aside className="hidden lg:flex flex-col w-[340px] shrink-0 px-4 py-4 gap-3.5 sticky top-0 h-dvh overflow-y-auto fw-no-scrollbar">
-            <QuickSearchBar />
-            {location.pathname === '/' && showLiveNowBar && liveBarPlacement === 'sidebar' && (
-              <LiveNowRow variant="sidebar" />
-            )}
-            {sidebarProfilePubkey ? (
+          <aside
+            data-testid="right-pane-3"
+            className={`hidden lg:flex flex-col shrink-0 sticky top-0 h-dvh overflow-y-auto fw-no-scrollbar transition-[width] duration-200 ease-out ${
+              isFeedPage && paneThreadEventId
+                ? 'w-[420px] xl:w-[460px] bg-fw-surface-0'
+                : isFeedPage
+                  ? 'w-[380px] xl:w-[420px] px-4 py-4 gap-3.5'
+                  : 'w-[340px] px-4 py-4 gap-3.5'
+            }`}
+          >
+            {isFeedPage && paneThreadEventId ? (
               <Suspense
                 fallback={
-                  <div className="h-40 rounded-2xl bg-fw-surface-1 border border-fw-outline-variant animate-pulse" />
+                  <div className="p-4 space-y-3">
+                    <div className="fw-live-progress" />
+                    <div className="h-24 bg-fw-surface-1 border border-fw-outline-variant animate-pulse" />
+                  </div>
                 }
               >
-                <ProfileSidebar pubkey={sidebarProfilePubkey} />
+                <ThreadView
+                  rawEventId={paneThreadEventId}
+                  hintRelays={paneThreadHintRelays}
+                  hintAuthors={paneThreadHintAuthors}
+                  variant="pane"
+                  onClose={closeThreadPane}
+                  onOpenFullPage={() => {
+                    const targetId = paneThreadEventId
+                    closeThreadPane()
+                    navigate(`/e/${targetId}`)
+                  }}
+                />
               </Suspense>
             ) : (
-              <TrendingSidebar />
-            )}
+              <>
+                <QuickSearchBar />
+                {location.pathname === '/' && showLiveNowBar && liveBarPlacement === 'sidebar' && (
+                  <LiveNowRow variant="sidebar" />
+                )}
+                {sidebarProfilePubkey ? (
+                  <Suspense
+                    fallback={
+                      <div className="h-40 rounded-2xl bg-fw-surface-1 border border-fw-outline-variant animate-pulse" />
+                    }
+                  >
+                    <ProfileSidebar pubkey={sidebarProfilePubkey} />
+                  </Suspense>
+                ) : (
+                  <TrendingSidebar />
+                )}
 
-            <footer className="text-[11px] text-fw-muted px-1 space-y-1">
-              <div>Zero analytics · Zero trackers · Zero Google Sign-In</div>
-              <div>
-                Relay: <span className="font-mono">{FIREWISP_RELAY.replace('wss://', '')}</span>
-              </div>
-              <div className="flex flex-wrap gap-x-3 gap-y-0.5">
-                <a
-                  href="https://scrapper.firewisp.de"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="hover:text-fw-accent-text"
-                >
-                  Scrapper Wallet
-                </a>
-                <a
-                  href="https://scruplewalletconnect.firewisp.de"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="hover:text-fw-accent-text"
-                >
-                  SWC Protocol
-                </a>
-              </div>
-            </footer>
+                <footer className="text-[11px] text-fw-muted px-1 space-y-1">
+                  <div>Zero analytics · Zero trackers · Zero Google Sign-In</div>
+                  <div>
+                    Relay: <span className="font-mono">{FIREWISP_RELAY.replace('wss://', '')}</span>
+                  </div>
+                  <div className="flex flex-wrap gap-x-3 gap-y-0.5">
+                    <a
+                      href="https://scrapper.firewisp.de"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="hover:text-fw-accent-text"
+                    >
+                      Scrapper Wallet
+                    </a>
+                    <a
+                      href="https://scruplewalletconnect.firewisp.de"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="hover:text-fw-accent-text"
+                    >
+                      SWC Protocol
+                    </a>
+                  </div>
+                </footer>
+              </>
+            )}
           </aside>
         )}
       </div>

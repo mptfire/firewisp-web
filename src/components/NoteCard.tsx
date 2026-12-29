@@ -1,6 +1,6 @@
 import { Suspense, lazy, memo, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import * as nip19 from 'nostr-tools/nip19'
 import type { Event } from 'nostr-tools/pure'
 import {
@@ -63,6 +63,7 @@ import { buildEmojiMapFromRecord, extractNip30EmojiMap } from '../lib/emotes/nip
 import { EmoteText } from './emotes/EmoteText'
 import { NoteTranslationRow, useDisplayedNoteContent } from './translate/NoteTranslationRow'
 import { useT } from '../lib/i18n'
+import { useThreadPaneStore } from '../lib/store/useThreadPaneStore'
 import { buildLiveATag, encodeLiveNaddr, isLiveStreamFresh } from '../lib/nostr/nip53'
 import { nostrPool } from '../lib/nostr/pool'
 import { verifyEventPow } from '../lib/crypto/nip13'
@@ -926,6 +927,16 @@ export const NoteCard = memo(function NoteCard({
   })
   const inlineMediaPlayback = useSettingsStore((s) => s.inlineMediaPlayback)
   const mobileDataSaving = useSettingsStore((s) => s.mobileDataSaving)
+  const themeLayoutMode = useSettingsStore((s) => s.themeLayoutMode)
+  const feedViewMode = useSettingsStore((s) => s.feedViewMode)
+  const location = useLocation()
+  const paneSelectedEventId = useThreadPaneStore((s) => s.selectedEventId)
+  const openThreadInPane = useThreadPaneStore((s) => s.openThreadInPane)
+  const isHomeThreeCol =
+    location.pathname === '/' &&
+    themeLayoutMode !== 'single-column' &&
+    feedViewMode === 'list'
+  const isSelectedInPane = isHomeThreeCol && paneSelectedEventId === event.id
   const defaultEmotePack = useSettingsStore((s) => s.defaultEmotePack)
   const emotePackStandardEnabled = useSettingsStore((s) => s.emotePackStandardEnabled)
   const emotePackFireWispEnabled = useSettingsStore((s) => s.emotePackFireWispEnabled)
@@ -1167,7 +1178,7 @@ export const NoteCard = memo(function NoteCard({
     })
   }, [parsed.quotes, parsed.segments])
 
-  // Click anywhere on card body opens the thread (ignoring interactive controls and text selection)
+  // Click anywhere on card body opens the thread (in Pane 3 on desktop 3-column Home, or full page otherwise)
   const handleCardClick = (e: React.MouseEvent<HTMLElement>) => {
     if (e.defaultPrevented) return
     const sel = window.getSelection()?.toString()
@@ -1180,13 +1191,24 @@ export const NoteCard = memo(function NoteCard({
     ) {
       return
     }
+    const hasModifier = e.metaKey || e.ctrlKey || e.shiftKey || e.altKey
+    const isDesktopLg =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(min-width: 1024px)').matches
+    if (!hasModifier && isHomeThreeCol && isDesktopLg) {
+      openThreadInPane(event.id, { hintAuthors: [event.pubkey] })
+      return
+    }
     navigate(`/e/${event.id}`)
   }
 
   return (
     <article
       onClick={handleCardClick}
-      className="border-b border-fw-outline-variant px-4 py-[var(--fw-note-py,0.875rem)] hover:bg-fw-surface-2/60 transition cursor-pointer"
+      className={`border-b border-fw-outline-variant px-4 py-[var(--fw-note-py,0.875rem)] hover:bg-fw-surface-2/60 transition cursor-pointer ${
+        isSelectedInPane ? 'bg-fw-surface-1/80 border-l-2 border-l-fw-primary' : ''
+      }`}
     >
       {repostedByPubkey && (
         <div className="flex items-center gap-1.5 text-xs text-fw-muted mb-2 pl-12">
