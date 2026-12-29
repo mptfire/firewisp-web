@@ -1,7 +1,9 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools/pure'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FIREWISP_EMOTES, searchEmotes, UNICODE_EMOTES } from '../emotes/catalog'
+import { buildProfileReactionEntries } from '../nostr/profileView'
 import {
   appendBuiltinNip30EmojiTags,
   buildBuiltinEmojiMapFromText,
@@ -360,5 +362,72 @@ describe('Fire Wisp Wave 3 — Unicode-Only Universal Emoticons & Inbound NIP-30
     expect(anchoredSrc).toContain('z-[70]')
     expect(pickerSrc).toContain('<AnchoredPopover')
     expect(noteCardSrc).toContain('<AnchoredPopover')
+  })
+
+  it('resolves first-party :fw_*: shortcodes locally even without NIP-30 emoji tags while leaving non-fw shortcodes plain', () => {
+    expect(tokenizeTextWithEmotes('nice note :fw_like: :FW_ROCKET:', new Map())).toEqual([
+      { type: 'text', value: 'nice note ' },
+      { type: 'emoji', shortcode: 'fw_like', url: '/emotes/webp/like.webp' },
+      { type: 'text', value: ' ' },
+      { type: 'emoji', shortcode: 'FW_ROCKET', url: '/emotes/webp/rocket.webp' },
+    ])
+
+    // Non-fw shortcodes without explicit NIP-30 tags stay plain text (no hijacking)
+    expect(tokenizeTextWithEmotes('clap :peepoclap: :fw_unknown:', new Map())).toEqual([
+      { type: 'text', value: 'clap :peepoclap: :fw_unknown:' },
+    ])
+  })
+
+  it('buildProfileReactionEntries preserves long NIP-30 shortcodes and resolves emojiUrl for built-in and remote reactions', () => {
+    const sk = generateSecretKey()
+    const pk = getPublicKey(sk)
+    const targetId = 'a'.repeat(64)
+    const now = Math.floor(Date.now() / 1000)
+
+    const builtinReaction = finalizeEvent(
+      {
+        kind: 7,
+        created_at: now,
+        tags: [['e', targetId]],
+        content: ':fw_bigredheart:',
+      },
+      sk,
+    )
+    const remoteReaction = finalizeEvent(
+      {
+        kind: 7,
+        created_at: now - 10,
+        tags: [
+          ['e', targetId],
+          ['emoji', 'very_long_custom_emote_code', 'https://cdn.example.com/custom.webp'],
+        ],
+        content: ':very_long_custom_emote_code:',
+      },
+      sk,
+    )
+    const unsafeReaction = finalizeEvent(
+      {
+        kind: 7,
+        created_at: now - 20,
+        tags: [
+          ['e', targetId],
+          ['emoji', 'evil_emote', 'javascript:alert(1)'],
+        ],
+        content: ':evil_emote:',
+      },
+      sk,
+    )
+
+    const rows = buildProfileReactionEntries([builtinReaction, remoteReaction, unsafeReaction], pk, 10)
+    expect(rows).toHaveLength(3)
+    expect(rows[0].emoji).toBe(':fw_bigredheart:')
+    expect(rows[0].emojiUrl).toBe('/emotes/webp/bigredheart.webp')
+    expect(rows[0].emojiLabel).toBe('Big red heart')
+
+    expect(rows[1].emoji).toBe(':very_long_custom_emote_code:')
+    expect(rows[1].emojiUrl).toBe('https://cdn.example.com/custom.webp')
+
+    expect(rows[2].emoji).toBe(':evil_emote:')
+    expect(rows[2].emojiUrl).toBeUndefined()
   })
 })

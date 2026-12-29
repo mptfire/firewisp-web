@@ -86,6 +86,7 @@ import { Avatar } from '../components/Avatar'
 import { GatedMedia } from '../components/GatedMedia'
 import { MediaLightbox } from '../components/MediaLightbox'
 import { Nip05Badge } from '../components/Nip05Badge'
+import { ReactionEmote } from '../components/ReactionEmote'
 import { WotBadge } from '../components/WotBadge'
 import { NoteCard } from '../components/NoteCard'
 import { ZapGoalCard } from '../components/ZapGoalCard'
@@ -2636,7 +2637,16 @@ export function ProfilePage() {
                   <div key={`like-${r.id}`}>
                     <div className="px-4 pt-2 -mb-2 flex items-center justify-between gap-2 text-[11px] text-fw-muted">
                       <span className="inline-flex items-center gap-1.5">
-                        <span>{r.emoji}</span>
+                        {r.emojiUrl ? (
+                          <ReactionEmote
+                            src={r.emojiUrl}
+                            alt={r.emojiLabel || r.emoji}
+                            fallback={r.emoji}
+                            className="w-4 h-4 object-contain shrink-0"
+                          />
+                        ) : (
+                          <span>{r.emoji}</span>
+                        )}
                         <span>Liked by {displayName}</span>
                       </span>
                       <span className="tabular-nums text-fw-muted">
@@ -2655,7 +2665,16 @@ export function ProfilePage() {
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <span className="w-7 h-7 rounded-lg bg-fw-surface-1 border border-fw-outline-variant flex items-center justify-center text-sm shrink-0">
-                      {r.emoji}
+                      {r.emojiUrl ? (
+                        <ReactionEmote
+                          src={r.emojiUrl}
+                          alt={r.emojiLabel || r.emoji}
+                          fallback={r.emoji}
+                          className="w-5 h-5 object-contain shrink-0"
+                        />
+                      ) : (
+                        r.emoji
+                      )}
                     </span>
                     <span className="text-fw-text-secondary truncate">
                       Open reacted note {r.targetEventId.slice(0, 12)}…
@@ -2823,7 +2842,16 @@ export function ProfilePage() {
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <span className="w-7 h-7 rounded-lg bg-fw-surface-1 border border-fw-outline-variant flex items-center justify-center text-sm shrink-0">
-                          {r.emoji}
+                          {r.emojiUrl ? (
+                            <ReactionEmote
+                              src={r.emojiUrl}
+                              alt={r.emojiLabel || r.emoji}
+                              fallback={r.emoji}
+                              className="w-5 h-5 object-contain shrink-0"
+                            />
+                          ) : (
+                            r.emoji
+                          )}
                         </span>
                         <div className="min-w-0 truncate">
                           <span className="font-semibold text-fw-text">{displayName}</span>

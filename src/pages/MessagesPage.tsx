@@ -1213,6 +1213,7 @@ export function MessagesPage() {
   const marmotPeerKpStatus = useMarmotStore((s) => s.peerKeyPackageStatus)
   const initMarmot = useMarmotStore((s) => s.initMarmot)
   const publishMarmotKeyPackage = useMarmotStore((s) => s.publishKeyPackage)
+  const refreshMarmotOwner = useMarmotStore((s) => s.refreshKeyPackageOwner)
   const checkPeerMarmotKeyPackage = useMarmotStore((s) => s.checkPeerKeyPackage)
   const sendMarmotDirect = useMarmotStore((s) => s.sendDirectMessage)
 
@@ -1308,6 +1309,12 @@ export function MessagesPage() {
       void initMarmot()
     }
   }, [inboxProtoFilter, marmotStatus, pubkey, signer, initMarmot])
+
+  // Passive 15-minute cached check when returning to /chat with Marmot already active
+  useEffect(() => {
+    if (marmotStatus !== 'ready' || !pubkey) return
+    void refreshMarmotOwner()
+  }, [marmotStatus, pubkey, refreshMarmotOwner])
 
   useEffect(() => {
     if (cordnStatus !== 'idle' || !pubkey || !signer?.canSign) return
@@ -1765,12 +1772,16 @@ export function MessagesPage() {
     })
   }, [pubkey, activePeer])
 
-  // Mark active DM thread read when viewing or receiving new messages
+  // Mark active DM thread read when viewing or receiving new messages (NIP-17 and 1:1 Marmot)
   useEffect(() => {
-    if (!pubkey || !activePeer || !activeConversation) return
-    const latestAt = Math.max(activeConversation.latestAt, Math.floor(Date.now() / 1000))
+    if (!pubkey || !activePeer) return
+    const marmotPeerMsgs = !isActiveGroupDm ? marmotMessagesByPeer[activePeer.toLowerCase()] : undefined
+    const latestMarmotAt = marmotPeerMsgs?.[marmotPeerMsgs.length - 1]?.createdAt ?? 0
+    const latestThreadAt = Math.max(activeConversation?.latestAt ?? 0, latestMarmotAt)
+    if (latestThreadAt === 0) return
     const prevRead = chatMeta.lastReadByPeer[activePeer] ?? 0
-    if (prevRead >= activeConversation.latestAt) return
+    if (prevRead >= latestThreadAt) return
+    const latestAt = Math.max(latestThreadAt, Math.floor(Date.now() / 1000))
     const nextMeta: ChatMetaState = {
       ...chatMeta,
       lastReadByPeer: {
@@ -1780,7 +1791,7 @@ export function MessagesPage() {
     }
     setChatMeta(nextMeta)
     saveChatMeta(pubkey, nextMeta)
-  }, [pubkey, activePeer, activeConversation, chatMeta])
+  }, [pubkey, activePeer, isActiveGroupDm, activeConversation, marmotMessagesByPeer, chatMeta])
 
   const currentThreadKey = activeGroupKey
     ? `group:${activeGroupKey}`
@@ -3891,6 +3902,9 @@ export function MessagesPage() {
                     Another device holds your newest KeyPackage — new invites will route there until you click <strong>Make Active</strong>.
                   </div>
                 )}
+                <p className="text-[10px] text-fw-muted leading-snug">
+                  Single-device MLS — use E2E for multi-device sync.
+                </p>
               </div>
               {marmotDirectPeers.length === 0 && marmotMultiGroups.length === 0 ? (
                 <div className="p-8 text-center space-y-2">
@@ -3929,7 +3943,10 @@ export function MessagesPage() {
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-baseline justify-between gap-2">
-                            <span className="text-sm font-semibold text-fw-text truncate">{g.name}</span>
+                            <span className="inline-flex items-center gap-1 min-w-0 text-sm font-semibold text-fw-text">
+                              <Lock className="w-3 h-3 text-emerald-400 shrink-0" />
+                              <span className="truncate">{g.name}</span>
+                            </span>
                             {last && (
                               <span className="text-[10px] text-fw-muted shrink-0">
                                 {formatRelativeTime(last.createdAt, { underMinuteLabel: 'now' })}
@@ -3948,6 +3965,11 @@ export function MessagesPage() {
                     const last = msgs[msgs.length - 1]
                     const peerProfile = profiles[peerPk]
                     const peerName = formatPeerLabel(peerPk, peerProfile)
+                    const lastRead = chatMeta.lastReadByPeer[peerPk] ?? 0
+                    const unreadCount = msgs.filter(
+                      (m) => m.senderPubkey.toLowerCase() !== pubkey.toLowerCase() && m.createdAt > lastRead,
+                    ).length
+                    const isSelected = activePeer === peerPk
                     return (
                       <button
                         key={`marmot:${peerPk}`}
@@ -3959,7 +3981,11 @@ export function MessagesPage() {
                           setActiveMarmotGroupId(null)
                           navigate(`/chat/${encodeURIComponent(peerPk)}`)
                         }}
-                        className="relative w-full px-3.5 pt-4 pb-3 flex items-center gap-2.5 text-left hover:bg-fw-surface-2/60 transition cursor-pointer"
+                        className={`relative w-full px-3.5 pt-4 pb-3 flex items-center gap-2.5 text-left transition cursor-pointer ${
+                          isSelected
+                            ? 'bg-emerald-500/15 border-l-2 border-l-emerald-400'
+                            : 'hover:bg-fw-surface-2/60'
+                        }`}
                       >
                         <span className="absolute top-0 right-0 px-1.5 py-0.5 bg-emerald-500/20 text-emerald-300 text-[9px] font-bold uppercase tracking-wider leading-none pointer-events-none">
                           Marmot
@@ -3967,15 +3993,27 @@ export function MessagesPage() {
                         <Avatar src={peerProfile?.picture} pubkey={peerPk} name={peerName} size="md" disableHoverPreview />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-baseline justify-between gap-2">
-                            <span className="text-sm font-semibold text-fw-text truncate">{peerName}</span>
-                            {last && (
-                              <span className="text-[10px] text-fw-muted shrink-0">
-                                {formatRelativeTime(last.createdAt, { underMinuteLabel: 'now' })}
-                              </span>
-                            )}
+                            <span className="inline-flex items-center gap-1 min-w-0 text-sm font-semibold text-fw-text">
+                              <Lock className="w-3 h-3 text-emerald-400 shrink-0" />
+                              <span className="truncate">{peerName}</span>
+                            </span>
+                            <div className="flex items-center gap-1 shrink-0">
+                              {unreadCount > 0 && (
+                                <span className="px-1.5 py-0.5 bg-fw-primary text-fw-on-primary text-[10px] font-bold tabular-nums">
+                                  {unreadCount}
+                                </span>
+                              )}
+                              {last && (
+                                <span className="text-[10px] text-fw-muted">
+                                  {formatRelativeTime(last.createdAt, { underMinuteLabel: 'now' })}
+                                </span>
+                              )}
+                            </div>
                           </div>
                           <p className="text-xs text-fw-muted truncate mt-0.5">
-                            {last ? last.content : 'MLS direct session ready'}
+                            {last
+                              ? `${last.senderPubkey.toLowerCase() === pubkey.toLowerCase() ? 'You: ' : ''}${last.content}`
+                              : 'MLS direct session ready'}
                           </p>
                         </div>
                       </button>
@@ -4029,7 +4067,7 @@ export function MessagesPage() {
                 )
               })
             )
-          ) : filteredConvs.length === 0 && (inboxProtoFilter !== 'all' || (firemails.length === 0 && cordnRooms.length === 0 && marmotMultiGroups.length === 0)) ? (
+          ) : filteredConvs.length === 0 && (inboxProtoFilter !== 'all' || (firemails.length === 0 && cordnRooms.length === 0 && marmotMultiGroups.length === 0 && marmotDirectPeers.length === 0)) ? (
             <div className="p-8 text-center space-y-2">
               <MessageSquare className="w-7 h-7 mx-auto text-fw-muted" />
               <p className="text-xs text-fw-muted">
@@ -4085,7 +4123,10 @@ export function MessagesPage() {
                         </div>
                         <div className="min-w-0 flex-1">
                           <div className="flex items-baseline justify-between gap-2">
-                            <span className="text-sm font-semibold text-fw-text truncate">{g.name}</span>
+                            <span className="inline-flex items-center gap-1 min-w-0 text-sm font-semibold text-fw-text">
+                              <Lock className="w-3 h-3 text-emerald-400 shrink-0" />
+                              <span className="truncate">{g.name}</span>
+                            </span>
                             {last && (
                               <span className="text-[10px] text-fw-muted shrink-0">
                                 {formatRelativeTime(last.createdAt, { underMinuteLabel: 'now' })}
@@ -4094,6 +4135,101 @@ export function MessagesPage() {
                           </div>
                           <p className="text-xs text-fw-muted truncate mt-0.5">
                             {g.members.length} members{last ? ` · ${last.content}` : ''}
+                          </p>
+                        </div>
+                      </button>
+                    )
+                  })}
+              {inboxProtoFilter === 'all' &&
+                activeTab === 'inbox' &&
+                marmotDirectPeers
+                  .filter((peerPk) => {
+                    if (mutedSet.has(peerPk)) return false
+                    if (filteredConvs.some((item) => item.conv.peerPubkey.toLowerCase() === peerPk)) {
+                      return false
+                    }
+                    const q = listFilterQuery.trim().toLowerCase()
+                    if (!q) return true
+                    const peerName = formatPeerLabel(peerPk, profiles[peerPk]).toLowerCase()
+                    const lastContent = (
+                      marmotMessagesByPeer[peerPk]?.[marmotMessagesByPeer[peerPk].length - 1]
+                        ?.content ?? ''
+                    ).toLowerCase()
+                    return peerName.includes(q) || peerPk.includes(q) || lastContent.includes(q)
+                  })
+                  .map((peerPk) => {
+                    const msgs = marmotMessagesByPeer[peerPk] ?? []
+                    const last = msgs[msgs.length - 1]
+                    const peerProfile = profiles[peerPk]
+                    const peerName = formatPeerLabel(peerPk, peerProfile)
+                    const lastRead = chatMeta.lastReadByPeer[peerPk] ?? 0
+                    const unreadCount = msgs.filter(
+                      (m) => m.senderPubkey.toLowerCase() !== pubkey.toLowerCase() && m.createdAt > lastRead,
+                    ).length
+                    const isSelected = activePeer === peerPk
+                    const isMuted = mutedThreadSet.has(peerPk)
+                    return (
+                      <button
+                        key={`all-marmot-dm:${peerPk}`}
+                        type="button"
+                        onClick={() => {
+                          setSendProtocol('marmot')
+                          setActiveGroupKey(null)
+                          setActiveCordnGid(null)
+                          setActiveMarmotGroupId(null)
+                          navigate(`/chat/${encodeURIComponent(peerPk)}`)
+                        }}
+                        className={`relative w-full px-3.5 pt-4 pb-3 flex items-center gap-2.5 text-left transition cursor-pointer ${
+                          isSelected
+                            ? 'bg-emerald-500/15 border-l-2 border-l-emerald-400'
+                            : 'hover:bg-fw-surface-2/60'
+                        }`}
+                      >
+                        <span className="absolute top-0 right-0 px-1.5 py-0.5 bg-emerald-500/20 text-emerald-300 text-[9px] font-bold uppercase tracking-wider leading-none pointer-events-none">
+                          Marmot
+                        </span>
+                        <Avatar
+                          src={peerProfile?.picture}
+                          pubkey={peerPk}
+                          name={peerName}
+                          size="md"
+                          disableHoverPreview
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-baseline justify-between gap-2">
+                            <span className="inline-flex items-center gap-1 min-w-0 text-sm font-semibold text-fw-text">
+                              <Lock className="w-3 h-3 text-emerald-400 shrink-0" />
+                              <span className="truncate">
+                                <EmoteText
+                                  text={peerName}
+                                  emojiMap={buildEmojiMapFromRecord(peerProfile?.emojis)}
+                                />
+                              </span>
+                            </span>
+                            <div className="flex items-center gap-1 shrink-0">
+                              {isMuted && <BellOff className="w-3 h-3 text-fw-muted" />}
+                              {unreadCount > 0 && (
+                                <span
+                                  className={`px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
+                                    isMuted
+                                      ? 'bg-fw-surface-3 text-fw-muted'
+                                      : 'bg-fw-primary text-fw-on-primary'
+                                  }`}
+                                >
+                                  {unreadCount}
+                                </span>
+                              )}
+                              {last && (
+                                <span className="text-[10px] text-fw-muted">
+                                  {formatRelativeTime(last.createdAt, { underMinuteLabel: 'now' })}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                          <p className="text-xs text-fw-muted truncate mt-0.5">
+                            {last
+                              ? `${last.senderPubkey.toLowerCase() === pubkey.toLowerCase() ? 'You: ' : ''}${last.content}`
+                              : 'MLS direct session ready'}
                           </p>
                         </div>
                       </button>
@@ -4210,13 +4346,34 @@ export function MessagesPage() {
               const isSelected = activePeer === conv.peerPubkey
               const isPinned = pinnedThreadSet.has(conv.peerPubkey)
               const isMuted = mutedThreadSet.has(conv.peerPubkey)
-              const prefix =
-                conv.lastMessage.senderPubkey === pubkey.toLowerCase()
+              const peerMarmotList = !isGroupConv
+                ? marmotMessagesByPeer[conv.peerPubkey.toLowerCase()]
+                : undefined
+              const lastMarmotMsg = peerMarmotList?.[peerMarmotList.length - 1]
+              const isMarmotLatest = Boolean(lastMarmotMsg && lastMarmotMsg.createdAt >= conv.latestAt)
+              const lastReadCutoff = chatMeta.lastReadByPeer[conv.peerPubkey] ?? 0
+              const marmotUnread = peerMarmotList
+                ? peerMarmotList.filter(
+                    (m) =>
+                      m.senderPubkey.toLowerCase() !== pubkey.toLowerCase() &&
+                      m.createdAt > lastReadCutoff,
+                  ).length
+                : 0
+              const totalUnread = unread + marmotUnread
+              const displayLatestAt = isMarmotLatest && lastMarmotMsg ? lastMarmotMsg.createdAt : conv.latestAt
+              const prefix = isMarmotLatest && lastMarmotMsg
+                ? lastMarmotMsg.senderPubkey.toLowerCase() === pubkey.toLowerCase()
+                  ? 'You: '
+                  : ''
+                : conv.lastMessage.senderPubkey === pubkey.toLowerCase()
                   ? 'You: '
                   : isGroupConv
                     ? `${formatPeerLabel(conv.lastMessage.senderPubkey, profiles[conv.lastMessage.senderPubkey]).split(' ')[0]}: `
                     : ''
-              const lastPreview = formatDmLastMessagePreview(conv.lastMessage)
+              const lastPreview =
+                isMarmotLatest && lastMarmotMsg
+                  ? lastMarmotMsg.content
+                  : formatDmLastMessagePreview(conv.lastMessage)
               return (
                 <div
                   key={conv.peerPubkey}
@@ -4285,23 +4442,19 @@ export function MessagesPage() {
                       : 'hover:bg-fw-surface-2/60'
                   }`}
                 >
-                  {(() => {
-                    const mList = marmotMessagesByPeer[conv.peerPubkey.toLowerCase()]
-                    const lastMarmot = mList?.[mList.length - 1]
-                    const isMarmotLatest = Boolean(lastMarmot && lastMarmot.createdAt >= conv.latestAt)
-                    return isMarmotLatest ? (
-                      <span className="absolute top-0 right-0 z-10 px-1.5 py-0.5 bg-emerald-500/20 text-emerald-300 text-[9px] font-bold uppercase tracking-wider leading-none pointer-events-none">
-                        Marmot
-                      </span>
-                    ) : (
-                      <span className="absolute top-0 right-0 z-10 px-1.5 py-0.5 bg-amber-500/20 text-amber-300 text-[9px] font-bold uppercase tracking-wider leading-none pointer-events-none">
-                        E2E
-                      </span>
-                    )
-                  })()}
+                  {isMarmotLatest ? (
+                    <span className="absolute top-0 right-0 z-10 px-1.5 py-0.5 bg-emerald-500/20 text-emerald-300 text-[9px] font-bold uppercase tracking-wider leading-none pointer-events-none">
+                      Marmot
+                    </span>
+                  ) : (
+                    <span className="absolute top-0 right-0 z-10 px-1.5 py-0.5 bg-amber-500/20 text-amber-300 text-[9px] font-bold uppercase tracking-wider leading-none pointer-events-none">
+                      E2E
+                    </span>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
+                      if (isMarmotLatest) setSendProtocol('marmot')
                       setActiveGroupKey(null)
                       navigate(`/chat/${encodeURIComponent(conv.peerPubkey)}`)
                     }}
@@ -4340,9 +4493,11 @@ export function MessagesPage() {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-baseline justify-between gap-2">
                         <div className="flex items-center gap-1 min-w-0">
-                          {isGroupConv && (
+                          {isGroupConv ? (
                             <Users className="w-3 h-3 text-fw-accent-text shrink-0" />
-                          )}
+                          ) : isMarmotLatest ? (
+                            <Lock className="w-3 h-3 text-emerald-400 shrink-0" />
+                          ) : null}
                           <span className="text-sm font-semibold text-fw-text truncate">
                             <EmoteText
                               text={peerName}
@@ -4353,7 +4508,7 @@ export function MessagesPage() {
                         <div className="flex items-center gap-1 shrink-0">
                           {isPinned && <Pin className="w-3 h-3 text-fw-accent-text" />}
                           {isMuted && <BellOff className="w-3 h-3 text-fw-muted" />}
-                          {unread > 0 && (
+                          {totalUnread > 0 && (
                             <span
                               className={`px-1.5 py-0.5 text-[10px] font-bold tabular-nums ${
                                 isMuted
@@ -4361,11 +4516,11 @@ export function MessagesPage() {
                                   : 'bg-fw-primary text-fw-on-primary'
                               }`}
                             >
-                              {unread}
+                              {totalUnread}
                             </span>
                           )}
                           <span className="text-[10px] text-fw-muted">
-                            {formatRelativeTime(conv.latestAt, { underMinuteLabel: 'now' })}
+                            {formatRelativeTime(displayLatestAt, { underMinuteLabel: 'now' })}
                           </span>
                         </div>
                       </div>
@@ -5210,7 +5365,8 @@ export function MessagesPage() {
                         ? 'KeyPackage ready ✓'
                         : marmotPeerKpStatus[activePeer.toLowerCase()] === 'checking'
                           ? 'Checking KeyPackage…'
-                          : 'No KeyPackage found'}
+                          : 'No KeyPackage found'}{' '}
+                      · Single-device MLS
                     </span>
                   )}
                 </span>

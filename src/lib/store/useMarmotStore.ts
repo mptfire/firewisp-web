@@ -48,6 +48,7 @@ interface MarmotState {
 
   initMarmot: () => Promise<boolean>
   publishKeyPackage: () => Promise<void>
+  refreshKeyPackageOwner: (force?: boolean) => Promise<LatestKeyPackageOwner>
   checkPeerKeyPackage: (peerPubkey: string) => Promise<boolean>
   receiveWelcomeRumor: (rumor: MarmotWelcomeRumor) => void
   sendDirectMessage: (peerPubkey: string, content: string) => Promise<MarmotMessageRecord>
@@ -209,6 +210,17 @@ export const useMarmotStore = create<MarmotState>((set, get) => ({
       keyPackageRelayListPublished: relayListPublished || get().keyPackageRelayListPublished,
       keyPackageOwner,
     })
+  },
+
+  refreshKeyPackageOwner: async (force = false) => {
+    if (!runtimeInstance || get().status !== 'ready') {
+      return get().keyPackageOwner
+    }
+    const owner = await runtimeInstance.checkLatestKeyPackageOwner(undefined, force)
+    if (owner !== get().keyPackageOwner) {
+      set({ keyPackageOwner: owner })
+    }
+    return owner
   },
 
   checkPeerKeyPackage: async (peerPubkey) => {

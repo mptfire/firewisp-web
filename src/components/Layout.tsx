@@ -58,6 +58,7 @@ import { isTopLevelNote, evaluateNoteSpam } from '../lib/nostr/spamFilter'
 import { useAuthStore } from '../lib/store/useAuthStore'
 import { useListsStore } from '../lib/store/useListsStore'
 import { useLiveStore } from '../lib/store/useLiveStore'
+import { useMarmotStore } from '../lib/store/useMarmotStore'
 import { parseZapReceiptInfo, useNostrStore } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { STATUS_SUB_MAX_AUTHORS, useStatusStore } from '../lib/store/useStatusStore'
@@ -516,9 +517,11 @@ export function Layout({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('fw-chat-meta-updated', onChatMeta)
   }, [])
 
+  const marmotMessagesByPeer = useMarmotStore((s) => s.messagesByPeer)
   const unreadDmCount = useMemo(() => {
     if (!pubkey) return 0
     void chatMetaTick
+    const myPk = pubkey.toLowerCase()
     const muted = new Set([...mutedPubkeys, ...privateMutedPubkeys].map((p) => p.toLowerCase()))
     const meta = loadChatMeta(pubkey)
     const prefs = loadChatPrefs(pubkey)
@@ -529,8 +532,18 @@ export function Layout({ children }: { children: ReactNode }) {
       if (mutedThreads.has(c.peerPubkey)) continue
       total += countUnreadMessages(c, pubkey, meta.lastReadByPeer[c.peerPubkey] ?? 0)
     }
+    for (const [rawPeer, list] of Object.entries(marmotMessagesByPeer)) {
+      const peerPk = rawPeer.toLowerCase()
+      if (muted.has(peerPk) || mutedThreads.has(peerPk)) continue
+      const lastRead = meta.lastReadByPeer[peerPk] ?? 0
+      for (const m of list) {
+        if (m.senderPubkey.toLowerCase() !== myPk && m.createdAt > lastRead) {
+          total += 1
+        }
+      }
+    }
     return total
-  }, [pubkey, dms, mutedPubkeys, privateMutedPubkeys, chatMetaTick])
+  }, [pubkey, dms, marmotMessagesByPeer, mutedPubkeys, privateMutedPubkeys, chatMetaTick])
 
   const [draftsTick, setDraftsTick] = useState(0)
   useEffect(() => {

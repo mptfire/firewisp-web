@@ -29,6 +29,7 @@ import { useProfileViewStore } from '../lib/store/useProfileViewStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { Avatar } from './Avatar'
 import { EmoteText } from './emotes/EmoteText'
+import { ReactionEmote } from './ReactionEmote'
 
 interface ProfileSidebarProps {
   pubkey: string
@@ -586,7 +587,16 @@ export function ProfileSidebar({ pubkey: rawPubkey }: ProfileSidebarProps) {
                   className="flex items-start gap-2 py-2 px-1 hover:bg-fw-surface-2/40 transition"
                 >
                   <span className="w-6 h-6 rounded-lg bg-fw-surface-2/70 flex items-center justify-center text-xs shrink-0">
-                    {r.emoji}
+                    {r.emojiUrl ? (
+                      <ReactionEmote
+                        src={r.emojiUrl}
+                        alt={r.emojiLabel || r.emoji}
+                        fallback={r.emoji}
+                        className="w-4 h-4 object-contain shrink-0"
+                      />
+                    ) : (
+                      r.emoji
+                    )}
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-1.5">

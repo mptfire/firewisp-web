@@ -429,6 +429,7 @@ function createPoolNetworkAdapter(params: {
 }
 
 export class FireWispMarmotRuntime {
+  private static readonly OWNER_CHECK_TTL_MS = 15 * 60_000
   readonly pubkey: string
   readonly client: MarmotClient
   readonly clientId: string
@@ -440,6 +441,7 @@ export class FireWispMarmotRuntime {
   private readonly onGroupsChanged: (groups: MarmotGroupSummary[]) => void
   private attachedGroups = new Set<string>()
   private handledWelcomeIds = new Set<string>()
+  private lastOwnerCheck: { owner: LatestKeyPackageOwner; checkedAt: number } | null = null
   private disposed = false
 
   constructor(params: {
@@ -597,7 +599,17 @@ export class FireWispMarmotRuntime {
    * that device's KeyPackage and this browser will not be able to decrypt new Welcomes until
    * it republishes a fresh KeyPackage.
    */
-  async checkLatestKeyPackageOwner(relays?: readonly string[]): Promise<LatestKeyPackageOwner> {
+  async checkLatestKeyPackageOwner(
+    relays?: readonly string[],
+    force = false,
+  ): Promise<LatestKeyPackageOwner> {
+    if (
+      !force &&
+      this.lastOwnerCheck &&
+      Date.now() - this.lastOwnerCheck.checkedAt < FireWispMarmotRuntime.OWNER_CHECK_TTL_MS
+    ) {
+      return this.lastOwnerCheck.owner
+    }
     const searchRelays = normalizeRelays([
       FIREWISP_RELAY,
       ...(relays ?? this.relays),
@@ -612,11 +624,16 @@ export class FireWispMarmotRuntime {
       const current = selectCurrentKeyPackages(
         evs as unknown as Parameters<typeof selectCurrentKeyPackages>[0],
       )
-      if (current.length === 0) return 'none'
-      const newestSlot = getKeyPackageIdentifier(current[0])
-      return newestSlot === this.clientId ? 'this_device' : 'other_device'
+      const owner: LatestKeyPackageOwner =
+        current.length === 0
+          ? 'none'
+          : getKeyPackageIdentifier(current[0]) === this.clientId
+            ? 'this_device'
+            : 'other_device'
+      this.lastOwnerCheck = { owner, checkedAt: Date.now() }
+      return owner
     } catch {
-      return 'unknown'
+      return this.lastOwnerCheck?.owner ?? 'unknown'
     }
   }
 
@@ -739,6 +756,7 @@ export class FireWispMarmotRuntime {
       client: MARMOT_CLIENT_NAME,
     })
     const relayListPublished = await this.publishKeyPackageRelayList(kpRelayPlan)
+    this.lastOwnerCheck = { owner: 'this_device', checkedAt: Date.now() }
     return { relayListPublished, keyPackageOwner: 'this_device' }
   }
 

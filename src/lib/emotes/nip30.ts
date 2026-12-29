@@ -79,8 +79,13 @@ export function tokenizeTextWithEmotes(
 ): EmoteToken[] {
   // Runtime hardening: a non-Map (e.g. a plain object produced by a bad merge)
   // has no .get/.size — degrade to text-only instead of crashing the render tree.
-  if (!text || !(eventEmojiMap instanceof Map) || eventEmojiMap.size === 0) {
+  if (!text || !(eventEmojiMap instanceof Map)) {
     return text ? [{ type: 'text', value: text }] : []
+  }
+
+  const hasBuiltinFwToken = /:fw_/i.test(text)
+  if (eventEmojiMap.size === 0 && !hasBuiltinFwToken) {
+    return [{ type: 'text', value: text }]
   }
 
   // Case-insensitive fallback map so mixed-case typed shortcodes (e.g. :PepeLaugh:)
@@ -98,7 +103,14 @@ export function tokenizeTextWithEmotes(
   let match: RegExpExecArray | null
   while ((match = SHORTCODE_SCAN_RE.exec(text)) !== null) {
     const shortcode = match[1]
-    const resolvedUrl = eventEmojiMap.get(shortcode) ?? lowerMap.get(shortcode.toLowerCase())
+    const lower = shortcode.toLowerCase()
+    let resolvedUrl = eventEmojiMap.get(shortcode) ?? lowerMap.get(lower)
+    // Allow first-party built-in :fw_*: shortcodes to render from local /emotes/ assets even
+    // when an inbound client omitted explicit NIP-30 emoji tags (zero third-party fetch).
+    if (!resolvedUrl && lower.startsWith('fw_')) {
+      const builtin = getBuiltinEmoteByShortcode(lower)
+      if (builtin) resolvedUrl = builtin.localSrc
+    }
     if (!resolvedUrl) {
       // Backtrack by 1 char so `:not_an_emote:real_emote:` still matches `:real_emote:`
       SHORTCODE_SCAN_RE.lastIndex = match.index + match[0].length - 1

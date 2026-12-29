@@ -3,6 +3,7 @@ import { verifyEvent, type Event } from 'nostr-tools/pure'
 import { extractEventBlockHeight, extractZapReceiptBlockHeight } from '../blockClock'
 import { isValidHex64, sanitizeHttpUrl } from '../sanitize'
 import { parseNoteContent, type MediaAttachment } from './content'
+import { getBuiltinEmoteByKey, resolveReactionEmoteSrc } from './customEmotes'
 import {
   buildLiveATag,
   isLiveStreamFresh,
@@ -433,6 +434,8 @@ export interface ProfileReactionEntry {
   id: string
   createdAt: number
   emoji: string
+  emojiUrl?: string
+  emojiLabel?: string
   targetEventId: string
   targetPubkey?: string
   blockHeight?: number | null
@@ -683,18 +686,29 @@ export function buildProfileReactionEntries(
     if (!targetEventId) continue
 
     const rawContent = (ev.content || '').trim()
+    const isShortcode =
+      rawContent.startsWith(':') &&
+      rawContent.endsWith(':') &&
+      rawContent.length >= 3 &&
+      rawContent.length <= 66
     const emoji =
       rawContent === '' || rawContent === '+'
         ? '❤️'
         : rawContent === '-'
           ? '👎'
-          : rawContent.slice(0, 16)
+          : isShortcode
+            ? rawContent
+            : rawContent.slice(0, 16)
 
+    const emojiUrl = resolveReactionEmoteSrc(emoji, ev.tags) ?? undefined
+    const emojiLabel = getBuiltinEmoteByKey(emoji)?.label
     const blockHeight = extractEventBlockHeight(ev)
     entries.push({
       id: ev.id,
       createdAt: ev.created_at,
       emoji,
+      ...(emojiUrl ? { emojiUrl } : {}),
+      ...(emojiLabel ? { emojiLabel } : {}),
       targetEventId,
       targetPubkey,
       ...(blockHeight !== null ? { blockHeight } : {}),
