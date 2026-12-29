@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react'
 import { tokenizeTextWithEmotes } from '../../lib/emotes/nip30'
 import { useSettingsStore } from '../../lib/store/useSettingsStore'
+import { openEmoteContextMenu } from './EmoteContextMenu'
 
 interface Nip30ImgProps {
   shortcode: string
@@ -19,12 +20,17 @@ const Nip30EmojiImg: React.FC<Nip30ImgProps> = ({ shortcode, url, sizeClass }) =
     <img
       src={url}
       alt={`:${shortcode}:`}
-      title={`:${shortcode}:`}
+      title={`:${shortcode}: (right-click to save)`}
       loading="lazy"
       decoding="async"
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
-      className={`inline-block align-[-0.2em] object-contain ${sizeClass}`}
+      onContextMenu={(e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        openEmoteContextMenu({ x: e.clientX, y: e.clientY, shortcode, url })
+      }}
+      className={`inline-block align-[-0.2em] object-contain cursor-context-menu ${sizeClass}`}
     />
   )
 }

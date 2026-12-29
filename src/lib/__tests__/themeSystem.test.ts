@@ -398,11 +398,23 @@ describe('Step 7 Stage A: Canonical Theme System, Pre-Paint Boot & WCAG Contrast
     ])
     expect(ACCENT_DEFINITIONS.map((a) => a.id)).toEqual([
       'ember',
+      'red',
       'bitcoin',
-      'royal',
-      'purple',
+      'amber',
+      'yellow',
+      'lime',
+      'green',
+      'emerald',
       'teal',
+      'cyan',
+      'sky',
+      'royal',
+      'indigo',
+      'violet',
+      'purple',
+      'fuchsia',
       'magenta',
+      'rose',
     ])
   })
 
@@ -515,5 +527,39 @@ describe('Step 7 Stage A: Canonical Theme System, Pre-Paint Boot & WCAG Contrast
     }
 
     expect(errors).toEqual([])
+  })
+
+  it('normalizes and persists avatarStyle, layoutMode, and feedDensity cleanly', () => {
+    const pref = normalizeThemePreference({
+      theme: 'ember',
+      mode: 'dark',
+      accent: 'emerald',
+      avatarStyle: 'square',
+      layoutMode: 'single-column',
+      feedDensity: 'compact',
+    })
+    expect(pref).toMatchObject({
+      theme: 'ember',
+      mode: 'dark',
+      accent: 'emerald',
+      avatarStyle: 'square',
+      layoutMode: 'single-column',
+      feedDensity: 'compact',
+    })
+
+    const fakeAttrs = new Map<string, string>()
+    const fakeRoot = {
+      dataset: {} as Record<string, string>,
+      classList: { remove: () => {}, add: () => {} },
+      style: { colorScheme: '' },
+      removeAttribute: (name: string) => fakeAttrs.delete(name),
+    }
+    applyThemeToDocument(pref, {
+      documentElement: fakeRoot as unknown as HTMLElement,
+      querySelector: () => null,
+    })
+    expect(fakeRoot.dataset.accent).toBe('emerald')
+    expect(fakeRoot.dataset.fwAvatar).toBe('square')
+    expect(fakeRoot.dataset.fwFeedDensity).toBe('compact')
   })
 })

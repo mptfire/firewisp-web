@@ -8,7 +8,26 @@
     retro: { modes: ['dark'], def: 'dark', dark: '#100e29', light: '#100e29' },
     telemetry: { modes: ['dark'], def: 'dark', dark: '#141414', light: '#141414' },
   }
-  const ACCENTS = { ember: 1, bitcoin: 1, royal: 1, purple: 1, teal: 1, magenta: 1 }
+  const ACCENTS = {
+    ember: 1,
+    red: 1,
+    bitcoin: 1,
+    amber: 1,
+    yellow: 1,
+    lime: 1,
+    green: 1,
+    emerald: 1,
+    teal: 1,
+    cyan: 1,
+    sky: 1,
+    royal: 1,
+    indigo: 1,
+    violet: 1,
+    purple: 1,
+    fuchsia: 1,
+    magenta: 1,
+    rose: 1,
+  }
 
   function getSystemPolarity() {
     try {
@@ -59,7 +78,12 @@
         parsed.fontScale === 'compact' || parsed.fontScale === 'large' || parsed.fontScale === 'largest'
           ? parsed.fontScale
           : 'default'
-      return { theme: themeId, mode, accent, oledBlack, fontScale }
+      const avatarStyle = parsed.avatarStyle === 'square' ? 'square' : 'circle'
+      const feedDensity =
+        parsed.feedDensity === 'detailed' || parsed.feedDensity === 'compact'
+          ? parsed.feedDensity
+          : 'full'
+      return { theme: themeId, mode, accent, oledBlack, fontScale, avatarStyle, feedDensity }
     } catch {
       return fallback
     }
@@ -86,6 +110,16 @@
         root.dataset.fwFontScale = pref.fontScale
       } else {
         root.removeAttribute('data-fw-font-scale')
+      }
+      if (pref.avatarStyle === 'square') {
+        root.dataset.fwAvatar = 'square'
+      } else {
+        root.removeAttribute('data-fw-avatar')
+      }
+      if (pref.feedDensity === 'detailed' || pref.feedDensity === 'compact') {
+        root.dataset.fwFeedDensity = pref.feedDensity
+      } else {
+        root.removeAttribute('data-fw-feed-density')
       }
       root.classList.remove('dark', 'light')
       root.classList.add(effectiveMode)

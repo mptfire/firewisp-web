@@ -74,6 +74,9 @@
   --fw-radius-xl: 1.75rem;
   --fw-radius-full: 624.938rem;
   --fw-card-radius: var(--fw-radius-lg);
+  --fw-avatar-radius: 9999px;
+  --fw-note-py: 0.875rem;
+  --fw-note-media-max-h: 620px;
 
   --fw-display-large: 400 var(--fw-size-57) / var(--fw-body-leading) var(--fw-font);
   --fw-display-medium: 400 var(--fw-size-45) / var(--fw-body-leading) var(--fw-font);
@@ -741,6 +744,20 @@
   --fw-quoted-line-height: 1.6;
 }
 
+:root[data-fw-avatar="square"] {
+  --fw-avatar-radius: 0.25rem;
+}
+
+:root[data-fw-feed-density="detailed"] {
+  --fw-note-py: 0.625rem;
+  --fw-note-media-max-h: 440px;
+}
+
+:root[data-fw-feed-density="compact"] {
+  --fw-note-py: 0.45rem;
+  --fw-note-media-max-h: 280px;
+}
+
 /* ============================================================================
  * Paired Accent Overrides (Dark Modes) — specificity beats theme blocks
  * Note: accent="ember" (or unset) preserves each theme's default signature accent.
@@ -805,6 +822,150 @@
   --color-on-primary-container: var(--color-text);
 }
 
+:root[data-fw-theme][data-accent="red"],
+:root[data-accent="red"] {
+  --color-primary: #f87171;
+  --color-primary-hover: #fca5a5;
+  --color-on-primary: #090807;
+  --color-on-primary-hover: #090807;
+  --color-accent-text: #fda4af;
+  --color-focus: var(--color-accent-text);
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-on-primary-container: var(--color-text);
+}
+
+:root[data-fw-theme][data-accent="amber"],
+:root[data-accent="amber"] {
+  --color-primary: #fbbf24;
+  --color-primary-hover: #fcd34d;
+  --color-on-primary: #090807;
+  --color-on-primary-hover: #090807;
+  --color-accent-text: #fcd34d;
+  --color-focus: var(--color-accent-text);
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-on-primary-container: var(--color-text);
+}
+
+:root[data-fw-theme][data-accent="yellow"],
+:root[data-accent="yellow"] {
+  --color-primary: #facc15;
+  --color-primary-hover: #fde047;
+  --color-on-primary: #090807;
+  --color-on-primary-hover: #090807;
+  --color-accent-text: #fde047;
+  --color-focus: var(--color-accent-text);
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-on-primary-container: var(--color-text);
+}
+
+:root[data-fw-theme][data-accent="lime"],
+:root[data-accent="lime"] {
+  --color-primary: #a3e635;
+  --color-primary-hover: #bef264;
+  --color-on-primary: #090807;
+  --color-on-primary-hover: #090807;
+  --color-accent-text: #bef264;
+  --color-focus: var(--color-accent-text);
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-on-primary-container: var(--color-text);
+}
+
+:root[data-fw-theme][data-accent="green"],
+:root[data-accent="green"] {
+  --color-primary: #4ade80;
+  --color-primary-hover: #86efac;
+  --color-on-primary: #090807;
+  --color-on-primary-hover: #090807;
+  --color-accent-text: #86efac;
+  --color-focus: var(--color-accent-text);
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-on-primary-container: var(--color-text);
+}
+
+:root[data-fw-theme][data-accent="emerald"],
+:root[data-accent="emerald"] {
+  --color-primary: #34d399;
+  --color-primary-hover: #6ee7b7;
+  --color-on-primary: #090807;
+  --color-on-primary-hover: #090807;
+  --color-accent-text: #6ee7b7;
+  --color-focus: var(--color-accent-text);
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-on-primary-container: var(--color-text);
+}
+
+:root[data-fw-theme][data-accent="cyan"],
+:root[data-accent="cyan"] {
+  --color-primary: #22d3ee;
+  --color-primary-hover: #67e8f9;
+  --color-on-primary: #090807;
+  --color-on-primary-hover: #090807;
+  --color-accent-text: #67e8f9;
+  --color-focus: var(--color-accent-text);
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-on-primary-container: var(--color-text);
+}
+
+:root[data-fw-theme][data-accent="sky"],
+:root[data-accent="sky"] {
+  --color-primary: #38bdf8;
+  --color-primary-hover: #7dd3fc;
+  --color-on-primary: #090807;
+  --color-on-primary-hover: #090807;
+  --color-accent-text: #7dd3fc;
+  --color-focus: var(--color-accent-text);
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-on-primary-container: var(--color-text);
+}
+
+:root[data-fw-theme][data-accent="indigo"],
+:root[data-accent="indigo"] {
+  --color-primary: #818cf8;
+  --color-primary-hover: #a5b4fc;
+  --color-on-primary: #090807;
+  --color-on-primary-hover: #090807;
+  --color-accent-text: #c7d2fe;
+  --color-focus: var(--color-accent-text);
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-on-primary-container: var(--color-text);
+}
+
+:root[data-fw-theme][data-accent="violet"],
+:root[data-accent="violet"] {
+  --color-primary: #a78bfa;
+  --color-primary-hover: #c4b5fd;
+  --color-on-primary: #090807;
+  --color-on-primary-hover: #090807;
+  --color-accent-text: #ddd6fe;
+  --color-focus: var(--color-accent-text);
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-on-primary-container: var(--color-text);
+}
+
+:root[data-fw-theme][data-accent="fuchsia"],
+:root[data-accent="fuchsia"] {
+  --color-primary: #e879f9;
+  --color-primary-hover: #f0abfc;
+  --color-on-primary: #090807;
+  --color-on-primary-hover: #090807;
+  --color-accent-text: #f5d0fe;
+  --color-focus: var(--color-accent-text);
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-on-primary-container: var(--color-text);
+}
+
+:root[data-fw-theme][data-accent="rose"],
+:root[data-accent="rose"] {
+  --color-primary: #fb7185;
+  --color-primary-hover: #fda4af;
+  --color-on-primary: #090807;
+  --color-on-primary-hover: #090807;
+  --color-accent-text: #fecdd3;
+  --color-focus: var(--color-accent-text);
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-on-primary-container: var(--color-text);
+}
+
 /* ============================================================================
  * Paired Accent Overrides (Light Modes: Ember Light & Japanese Ink)
  * ========================================================================== */
@@ -863,6 +1024,150 @@
   --color-on-primary: #fff9db;
   --color-on-primary-hover: #fff9db;
   --color-accent-text: #850d40;
+  --color-focus: var(--color-accent-text);
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-on-primary-container: var(--color-text);
+}
+
+:root.light[data-fw-theme][data-accent="red"],
+:root.light[data-accent="red"] {
+  --color-primary: #c62828;
+  --color-primary-hover: #a11b1b;
+  --color-on-primary: #fff9db;
+  --color-on-primary-hover: #fff9db;
+  --color-accent-text: #991b1b;
+  --color-focus: var(--color-accent-text);
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-on-primary-container: var(--color-text);
+}
+
+:root.light[data-fw-theme][data-accent="amber"],
+:root.light[data-accent="amber"] {
+  --color-primary: #b45309;
+  --color-primary-hover: #92400e;
+  --color-on-primary: #fff9db;
+  --color-on-primary-hover: #fff9db;
+  --color-accent-text: #78350f;
+  --color-focus: var(--color-accent-text);
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-on-primary-container: var(--color-text);
+}
+
+:root.light[data-fw-theme][data-accent="yellow"],
+:root.light[data-accent="yellow"] {
+  --color-primary: #854d0e;
+  --color-primary-hover: #713f12;
+  --color-on-primary: #fff9db;
+  --color-on-primary-hover: #fff9db;
+  --color-accent-text: #713f12;
+  --color-focus: var(--color-accent-text);
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-on-primary-container: var(--color-text);
+}
+
+:root.light[data-fw-theme][data-accent="lime"],
+:root.light[data-accent="lime"] {
+  --color-primary: #4d7c0f;
+  --color-primary-hover: #3f6212;
+  --color-on-primary: #fff9db;
+  --color-on-primary-hover: #fff9db;
+  --color-accent-text: #365314;
+  --color-focus: var(--color-accent-text);
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-on-primary-container: var(--color-text);
+}
+
+:root.light[data-fw-theme][data-accent="green"],
+:root.light[data-accent="green"] {
+  --color-primary: #15803d;
+  --color-primary-hover: #166534;
+  --color-on-primary: #fff9db;
+  --color-on-primary-hover: #fff9db;
+  --color-accent-text: #14532d;
+  --color-focus: var(--color-accent-text);
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-on-primary-container: var(--color-text);
+}
+
+:root.light[data-fw-theme][data-accent="emerald"],
+:root.light[data-accent="emerald"] {
+  --color-primary: #047857;
+  --color-primary-hover: #065f46;
+  --color-on-primary: #fff9db;
+  --color-on-primary-hover: #fff9db;
+  --color-accent-text: #064e3b;
+  --color-focus: var(--color-accent-text);
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-on-primary-container: var(--color-text);
+}
+
+:root.light[data-fw-theme][data-accent="cyan"],
+:root.light[data-accent="cyan"] {
+  --color-primary: #0e7490;
+  --color-primary-hover: #155e75;
+  --color-on-primary: #fff9db;
+  --color-on-primary-hover: #fff9db;
+  --color-accent-text: #164e63;
+  --color-focus: var(--color-accent-text);
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-on-primary-container: var(--color-text);
+}
+
+:root.light[data-fw-theme][data-accent="sky"],
+:root.light[data-accent="sky"] {
+  --color-primary: #0369a1;
+  --color-primary-hover: #075985;
+  --color-on-primary: #fff9db;
+  --color-on-primary-hover: #fff9db;
+  --color-accent-text: #0c4a6e;
+  --color-focus: var(--color-accent-text);
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-on-primary-container: var(--color-text);
+}
+
+:root.light[data-fw-theme][data-accent="indigo"],
+:root.light[data-accent="indigo"] {
+  --color-primary: #4338ca;
+  --color-primary-hover: #3730a3;
+  --color-on-primary: #fff9db;
+  --color-on-primary-hover: #fff9db;
+  --color-accent-text: #312e81;
+  --color-focus: var(--color-accent-text);
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-on-primary-container: var(--color-text);
+}
+
+:root.light[data-fw-theme][data-accent="violet"],
+:root.light[data-accent="violet"] {
+  --color-primary: #6d28d9;
+  --color-primary-hover: #5b21b6;
+  --color-on-primary: #fff9db;
+  --color-on-primary-hover: #fff9db;
+  --color-accent-text: #4c1d95;
+  --color-focus: var(--color-accent-text);
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-on-primary-container: var(--color-text);
+}
+
+:root.light[data-fw-theme][data-accent="fuchsia"],
+:root.light[data-accent="fuchsia"] {
+  --color-primary: #a21caf;
+  --color-primary-hover: #86198f;
+  --color-on-primary: #fff9db;
+  --color-on-primary-hover: #fff9db;
+  --color-accent-text: #701a75;
+  --color-focus: var(--color-accent-text);
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-on-primary-container: var(--color-text);
+}
+
+:root.light[data-fw-theme][data-accent="rose"],
+:root.light[data-accent="rose"] {
+  --color-primary: #be123c;
+  --color-primary-hover: #9f1239;
+  --color-on-primary: #fff9db;
+  --color-on-primary-hover: #fff9db;
+  --color-accent-text: #881337;
   --color-focus: var(--color-accent-text);
   --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
   --color-on-primary-container: var(--color-text);

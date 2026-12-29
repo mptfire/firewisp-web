@@ -1186,7 +1186,7 @@ export const NoteCard = memo(function NoteCard({
   return (
     <article
       onClick={handleCardClick}
-      className="border-b border-fw-outline-variant px-4 py-3.5 hover:bg-fw-surface-2/60 transition cursor-pointer"
+      className="border-b border-fw-outline-variant px-4 py-[var(--fw-note-py,0.875rem)] hover:bg-fw-surface-2/60 transition cursor-pointer"
     >
       {repostedByPubkey && (
         <div className="flex items-center gap-1.5 text-xs text-fw-muted mb-2 pl-12">
@@ -1669,7 +1669,7 @@ export const NoteCard = memo(function NoteCard({
                         onClick={() => setLightboxMedia(m)}
                         className={`${
                           parsed.media.length === 1
-                            ? 'max-h-[620px] max-w-full w-auto h-auto'
+                            ? 'max-h-[var(--fw-note-media-max-h,620px)] max-w-full w-auto h-auto'
                             : 'max-h-80 w-full'
                         } object-contain cursor-zoom-in`}
                       />

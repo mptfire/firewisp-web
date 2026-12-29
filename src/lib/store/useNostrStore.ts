@@ -79,6 +79,7 @@ import {
   getBuiltinEmoteByKey,
 } from '../nostr/customEmotes'
 import {
+  buildUpdatedUserEmojiListTags,
   buildUserNip30EmojiLookup,
   KIND_EMOJI_SET,
   KIND_USER_EMOJI_LIST,
@@ -426,6 +427,8 @@ export interface NostrState {
   toggleRepost: (target: Event) => Promise<void>
   deleteOwnNote: (target: Event, reason?: string) => Promise<boolean>
   loadUserEmojiPacks: (pubkey?: string) => Promise<void>
+  saveEmojiToUserList: (shortcode: string, rawUrl: string) => Promise<boolean>
+  removeEmojiFromUserList: (shortcode: string) => Promise<boolean>
   toggleFollow: (targetPubkey: string) => Promise<void>
   followMany: (targetPubkeys: readonly string[]) => Promise<number>
   toggleBookmark: (eventId: string) => Promise<void>
@@ -5858,6 +5861,198 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       if (isSameAccount()) {
         set({ userEmojiPacksLoading: false })
       }
+    }
+  },
+
+  saveEmojiToUserList: async (shortcode, rawUrl) => {
+    const auth = useAuthStore.getState()
+    const signer = auth.signer
+    const targetPubkey = auth.pubkey?.toLowerCase()
+    if (!signer?.canSign || !targetPubkey) {
+      set({ toastMessage: 'Sign in with a signing key to save custom emotes' })
+      return false
+    }
+
+    const writeRelays = normalizeRelayUrls(
+      [...get().userWriteRelays, ...useSettingsStore.getState().getWriteRelays(), FIREWISP_RELAY],
+      10,
+    )
+    const readRelays = normalizeRelayUrls(
+      [...get().userReadRelays, ...writeRelays, ...useSettingsStore.getState().getReadRelays()],
+      10,
+    )
+
+    try {
+      const existingEvents = await nostrPool.queryFast(
+        readRelays,
+        [{ kinds: [KIND_USER_EMOJI_LIST], authors: [targetPubkey], limit: 4 }],
+        { maxWaitMs: 2500, eoseGraceMs: 300, minEoseRelays: 1 },
+      )
+      const latestList = pickLatestReplaceable(existingEvents as Event[])
+      let baseTags: string[][] = latestList ? latestList.tags.map((t) => [...t]) : []
+
+      // If relays returned no existing kind:10030 event, seed from currently cached packs so we never wipe local state.
+      if (!latestList) {
+        const cachedPacks = get().userEmojiPacks
+        const personal = cachedPacks.find((p) => p.id === `list:${targetPubkey}`)
+        if (personal) {
+          for (const em of personal.emojis) {
+            baseTags.push(['emoji', em.shortcode, em.url])
+          }
+        }
+        for (const p of cachedPacks) {
+          if (p.id.startsWith('30030:')) {
+            baseTags.push(['a', p.id])
+          }
+        }
+      }
+
+      const updated = buildUpdatedUserEmojiListTags(baseTags, {
+        action: 'add',
+        shortcode,
+        url: rawUrl,
+      })
+      if (updated.error) {
+        set({ toastMessage: updated.error })
+        return false
+      }
+      if (!updated.changed) {
+        set({ toastMessage: `:${shortcode.replace(/^:+|:+$/g, '')}: is already in My Emotes` })
+        return true
+      }
+
+      const created_at = computeNextReplaceableCreatedAt(latestList)
+      const signed = await signer.signEvent({
+        kind: KIND_USER_EMOJI_LIST,
+        created_at,
+        tags: updated.tags,
+        content: latestList?.content ?? '',
+      })
+      const results = await nostrPool.publish(writeRelays, signed)
+      const okCount = results.filter((r) => r.ok).length
+      if (okCount === 0) {
+        set({ toastMessage: 'Failed to publish updated My Emotes list to relays' })
+        return false
+      }
+
+      const parsed = parseUserEmojiListEvent(signed)
+      const listPackId = `list:${targetPubkey}`
+      const otherPacks = get().userEmojiPacks.filter((p) => p.id !== listPackId)
+      const nextPacks: UserNip30Pack[] =
+        parsed.inlineEmojis.length > 0
+          ? [
+              {
+                id: listPackId,
+                title: 'Personal Emojis',
+                authorPubkey: targetPubkey,
+                emojis: parsed.inlineEmojis,
+              },
+              ...otherPacks,
+            ]
+          : otherPacks
+      set({
+        userEmojiPacks: nextPacks,
+        userEmojiLookup: buildUserNip30EmojiLookup(nextPacks),
+        toastMessage: `Added :${shortcode.replace(/^:+|:+$/g, '')}: to My Emotes`,
+      })
+      return true
+    } catch (err) {
+      set({
+        toastMessage: err instanceof Error ? err.message : 'Failed to save emote to My Emotes',
+      })
+      return false
+    }
+  },
+
+  removeEmojiFromUserList: async (shortcode) => {
+    const auth = useAuthStore.getState()
+    const signer = auth.signer
+    const targetPubkey = auth.pubkey?.toLowerCase()
+    if (!signer?.canSign || !targetPubkey) {
+      set({ toastMessage: 'Sign in with a signing key to update My Emotes' })
+      return false
+    }
+
+    const writeRelays = normalizeRelayUrls(
+      [...get().userWriteRelays, ...useSettingsStore.getState().getWriteRelays(), FIREWISP_RELAY],
+      10,
+    )
+    const readRelays = normalizeRelayUrls(
+      [...get().userReadRelays, ...writeRelays, ...useSettingsStore.getState().getReadRelays()],
+      10,
+    )
+
+    try {
+      const existingEvents = await nostrPool.queryFast(
+        readRelays,
+        [{ kinds: [KIND_USER_EMOJI_LIST], authors: [targetPubkey], limit: 4 }],
+        { maxWaitMs: 2500, eoseGraceMs: 300, minEoseRelays: 1 },
+      )
+      const latestList = pickLatestReplaceable(existingEvents as Event[])
+      let baseTags: string[][] = latestList ? latestList.tags.map((t) => [...t]) : []
+      if (!latestList) {
+        const cachedPacks = get().userEmojiPacks
+        const personal = cachedPacks.find((p) => p.id === `list:${targetPubkey}`)
+        if (personal) {
+          for (const em of personal.emojis) {
+            baseTags.push(['emoji', em.shortcode, em.url])
+          }
+        }
+        for (const p of cachedPacks) {
+          if (p.id.startsWith('30030:')) {
+            baseTags.push(['a', p.id])
+          }
+        }
+      }
+
+      const updated = buildUpdatedUserEmojiListTags(baseTags, {
+        action: 'remove',
+        shortcode,
+      })
+      if (!updated.changed) {
+        return false
+      }
+
+      const created_at = computeNextReplaceableCreatedAt(latestList)
+      const signed = await signer.signEvent({
+        kind: KIND_USER_EMOJI_LIST,
+        created_at,
+        tags: updated.tags,
+        content: latestList?.content ?? '',
+      })
+      const results = await nostrPool.publish(writeRelays, signed)
+      const okCount = results.filter((r) => r.ok).length
+      if (okCount === 0) {
+        set({ toastMessage: 'Failed to publish updated My Emotes list to relays' })
+        return false
+      }
+
+      const parsed = parseUserEmojiListEvent(signed)
+      const listPackId = `list:${targetPubkey}`
+      const otherPacks = get().userEmojiPacks.filter((p) => p.id !== listPackId)
+      const nextPacks: UserNip30Pack[] =
+        parsed.inlineEmojis.length > 0
+          ? [
+              {
+                id: listPackId,
+                title: 'Personal Emojis',
+                authorPubkey: targetPubkey,
+                emojis: parsed.inlineEmojis,
+              },
+              ...otherPacks,
+            ]
+          : otherPacks
+      set({
+        userEmojiPacks: nextPacks,
+        userEmojiLookup: buildUserNip30EmojiLookup(nextPacks),
+        toastMessage: `Removed :${shortcode.replace(/^:+|:+$/g, '')}: from My Emotes`,
+      })
+      return true
+    } catch (err) {
+      set({
+        toastMessage: err instanceof Error ? err.message : 'Failed to remove emote from My Emotes',
+      })
+      return false
     }
   },
 

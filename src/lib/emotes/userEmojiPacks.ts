@@ -150,3 +150,87 @@ export function buildUserNip30EmojiLookup(
   }
   return lookup
 }
+
+const LOCAL_FIRST_PARTY_EMOTE_PATH_RE = /^\/emotes\/[a-zA-Z0-9/_-]+\.(?:webp|png|gif|svg)$/
+
+/**
+ * Converts a rendered emote src (either public HTTPS or first-party `/emotes/...` asset)
+ * into a canonical public HTTPS URL safe to publish in a NIP-30 `kind: 10030` event.
+ */
+export function normalizeEmojiPublicUrl(rawUrl: string | undefined): string | null {
+  if (typeof rawUrl !== 'string') return null
+  const trimmed = rawUrl.trim()
+  if (!trimmed) return null
+  if (!trimmed.includes('..') && LOCAL_FIRST_PARTY_EMOTE_PATH_RE.test(trimmed)) {
+    return `https://firewisp.de${trimmed}`
+  }
+  return sanitizePublicHttpsUrl(trimmed)
+}
+
+/**
+ * Produces updated NIP-51 / NIP-30 `kind: 10030` tags while preserving all existing
+ * `kind: 30030` pack references (`a` tags), unrelated tags, and other inline `emoji` tags.
+ */
+export function buildUpdatedUserEmojiListTags(
+  existingTags: readonly string[][] | undefined,
+  op:
+    | { action: 'add'; shortcode: string; url: string }
+    | { action: 'remove'; shortcode: string },
+): { tags: string[][]; changed: boolean; error?: string } {
+  const cleanCode = normalizeShortcode(op.shortcode)
+  if (!cleanCode) {
+    return { tags: [], changed: false, error: 'Invalid emote shortcode' }
+  }
+  const targetLower = cleanCode.toLowerCase()
+  const baseTags: string[][] = Array.isArray(existingTags)
+    ? existingTags.map((t) => [...t])
+    : []
+
+  if (op.action === 'remove') {
+    let removed = false
+    const next = baseTags.filter((tag) => {
+      if (tag[0] === 'emoji') {
+        const code = normalizeShortcode(tag[1])
+        if (code && code.toLowerCase() === targetLower) {
+          removed = true
+          return false
+        }
+      }
+      return true
+    })
+    return { tags: next, changed: removed }
+  }
+
+  const safeUrl = normalizeEmojiPublicUrl(op.url)
+  if (!safeUrl) {
+    return { tags: baseTags, changed: false, error: 'Emote URL is not a safe public HTTPS image' }
+  }
+
+  let emojiCount = 0
+  let exists = false
+  for (const tag of baseTags) {
+    if (tag[0] !== 'emoji') continue
+    const code = normalizeShortcode(tag[1])
+    if (!code) continue
+    emojiCount++
+    if (code.toLowerCase() === targetLower) {
+      exists = true
+    }
+  }
+
+  if (exists) {
+    return { tags: baseTags, changed: false }
+  }
+  if (emojiCount >= MAX_EMOJIS_PER_PACK) {
+    return {
+      tags: baseTags,
+      changed: false,
+      error: `Personal Emotes list is full (max ${MAX_EMOJIS_PER_PACK})`,
+    }
+  }
+
+  return {
+    tags: [...baseTags, ['emoji', cleanCode, safeUrl]],
+    changed: true,
+  }
+}

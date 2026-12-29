@@ -64,6 +64,7 @@ import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { STATUS_SUB_MAX_AUTHORS, useStatusStore } from '../lib/store/useStatusStore'
 import { Avatar } from './Avatar'
 import { AccountSwitcher } from './AccountSwitcher'
+import { EmoteContextMenu } from './emotes/EmoteContextMenu'
 import { BlockClock } from './BlockClock'
 import { LiveNowRow } from './LiveNowRow'
 import { LiveZapsCard } from './LiveZapsCard'
@@ -161,6 +162,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const showLiveNowBar = useSettingsStore((s) => s.showLiveNowBar)
   const liveBarPlacement = useSettingsStore((s) => s.liveBarPlacement)
   const feedViewMode = useSettingsStore((s) => s.feedViewMode)
+  const themeLayoutMode = useSettingsStore((s) => s.themeLayoutMode)
   const isGalleryWideMode =
     location.pathname === '/' && (feedViewMode === 'grid' || feedViewMode === 'masonry')
   const isChatRoute =
@@ -168,7 +170,8 @@ export function Layout({ children }: { children: ReactNode }) {
     location.pathname.startsWith('/chat/') ||
     location.pathname === '/messages' ||
     location.pathname.startsWith('/messages/')
-  const hideRightSidebar = isTheaterMode || isGalleryWideMode || isChatRoute
+  const hideRightSidebar =
+    isTheaterMode || isGalleryWideMode || isChatRoute || themeLayoutMode === 'single-column'
   const showBlockClock = useSettingsStore((s) => s.showBlockClock)
   const showGlobalAudio = useSettingsStore((s) => s.showGlobalAudio)
   const hideRepliesInExplore = useSettingsStore((s) => s.hideRepliesInExplore)
@@ -259,11 +262,13 @@ export function Layout({ children }: { children: ReactNode }) {
   const hasMiniPlayer = useLiveStore((s) => s.miniPlayers.length > 0)
   const liveVideoSize = useLiveStore((s) => s.liveVideoSize)
   const collapseLeftForLive = isTheaterMode && liveVideoSize === 'xl'
-  const liveShellMaxWidth = !isTheaterMode
-    ? 'max-w-[1440px]'
-    : liveVideoSize === 's'
-      ? 'max-w-[1680px]'
-      : 'max-w-none'
+  const liveShellMaxWidth = isChatRoute
+    ? 'max-w-none'
+    : !isTheaterMode
+      ? 'max-w-[1440px]'
+      : liveVideoSize === 's'
+        ? 'max-w-[1680px]'
+        : 'max-w-none'
   const liveShellStyle =
     isTheaterMode && liveVideoSize === 'm'
       ? { maxWidth: 'clamp(1680px, calc(756px + 55vw), 2180px)' }
@@ -652,6 +657,7 @@ export function Layout({ children }: { children: ReactNode }) {
             <AuthModal />
           </Suspense>
         )}
+        <EmoteContextMenu />
       </div>
     )
   }
@@ -659,7 +665,96 @@ export function Layout({ children }: { children: ReactNode }) {
   return (
     <div data-fw-shell="" className="min-h-dvh bg-fw-surface-0 text-fw-text flex justify-center">
       <div className={`w-full ${liveShellMaxWidth} flex min-h-dvh`} style={liveShellStyle}>
-        {/* Left Sidebar (desktop — collapses on /live/:naddr in L / XL expanded video modes) */}
+        {/* Left Sidebar (desktop — collapses to 58px slim icon rail on /chat, hidden on /live/:naddr XL) */}
+        {isChatRoute ? (
+          <aside
+            data-testid="chat-slim-app-rail"
+            className="hidden md:flex flex-col items-center justify-between w-[58px] shrink-0 border-r border-fw-outline-variant bg-fw-surface-0 py-3.5 sticky top-0 h-dvh"
+          >
+            <div className="flex flex-col items-center gap-1.5 w-full">
+              <Link
+                to="/"
+                onClick={(e) => scrollTopIfCurrent(e, '/')}
+                aria-label="Fire Wisp Home"
+                title="Fire Wisp Home"
+                className="mb-2 shrink-0"
+              >
+                <ThemeBrandLogo className="w-8 h-8 rounded-lg" />
+              </Link>
+              <nav data-fw-nav="" className="flex flex-col items-center gap-1 w-full">
+                {navItems.map(({ to, label, icon: Icon, end, badge, badgeTone }) => (
+                  <NavLink
+                    key={to}
+                    to={to}
+                    end={end}
+                    title={badge !== undefined ? `${label} (${badge})` : label}
+                    aria-label={label}
+                    onClick={(e) => scrollTopIfCurrent(e, to)}
+                    className={({ isActive }) =>
+                      `relative w-full h-10 flex items-center justify-center transition-[background-color,color] duration-150 ${
+                        isActive
+                          ? 'bg-fw-primary-container text-fw-accent-text border-l-2 border-l-fw-primary'
+                          : 'text-fw-muted hover:bg-fw-surface-2 hover:text-fw-text border-l-2 border-l-transparent'
+                      }`
+                    }
+                  >
+                    <Icon className="w-[18px] h-[18px] shrink-0" />
+                    {badge !== undefined && (
+                      <span
+                        className={`absolute top-1.5 right-1.5 min-w-[14px] h-[14px] px-0.5 flex items-center justify-center text-[8px] font-bold tabular-nums leading-none ${
+                          badgeTone === 'green'
+                            ? 'bg-emerald-500 text-black'
+                            : badgeTone === 'orange'
+                              ? 'bg-fw-primary text-fw-on-primary'
+                              : 'bg-red-600 text-white'
+                        }`}
+                      >
+                        {typeof badge === 'number' && badge > 99 ? '99+' : badge}
+                      </span>
+                    )}
+                  </NavLink>
+                ))}
+                <a
+                  href="https://arcade.firewisp.de/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="Arcade (Beta)"
+                  aria-label="Arcade"
+                  className="w-full h-10 flex items-center justify-center text-[#c084fc] hover:bg-fw-surface-2 hover:text-[#e9d5ff] border-l-2 border-l-transparent transition"
+                >
+                  <Gamepad2 className="w-[18px] h-[18px] shrink-0" />
+                </a>
+              </nav>
+            </div>
+            <div className="flex flex-col items-center gap-2">
+              {pubkey ? (
+                <Link
+                  to={`/p/${pubkey}`}
+                  title={profile?.display_name || profile?.name || 'My Profile'}
+                  aria-label="My Profile"
+                >
+                  <Avatar
+                    src={profile?.picture}
+                    pubkey={pubkey}
+                    name={profile?.display_name || profile?.name}
+                    size="sm"
+                    disableHoverPreview
+                  />
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  onClick={openAuthModal}
+                  title="Sign In"
+                  aria-label="Sign In"
+                  className="w-9 h-9 bg-fw-primary text-fw-on-primary flex items-center justify-center cursor-pointer"
+                >
+                  <LogIn className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+          </aside>
+        ) : (
         <aside
           className={`${
             collapseLeftForLive ? 'hidden' : 'hidden md:flex'
@@ -1081,6 +1176,7 @@ export function Layout({ children }: { children: ReactNode }) {
             ) : null}
           </div>
         </aside>
+        )}
 
         {/* Main Center Column */}
         <main
@@ -1724,6 +1820,7 @@ export function Layout({ children }: { children: ReactNode }) {
           screenGoldSats > 100 ? 'fw-screen-gold-active' : ''
         } ${screenGoldSats >= 1000 ? 'fw-screen-gold-mega' : ''}`}
       />
+      <EmoteContextMenu />
     </div>
   )
 }

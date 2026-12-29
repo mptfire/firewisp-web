@@ -68,7 +68,7 @@ export function Avatar({ src, pubkey, name, size = 'md', disableHoverPreview = f
         onError={() => setFailed(true)}
         onMouseEnter={handleMouseEnter}
         onMouseLeave={handleMouseLeave}
-        className={`${SIZES[size]} rounded-full object-cover bg-fw-surface-2 ring-1 ring-white/10 shrink-0`}
+        className={`${SIZES[size]} rounded-[var(--fw-avatar-radius,9999px)] object-cover bg-fw-surface-2 ring-1 ring-white/10 shrink-0`}
       />
     )
   }
@@ -77,7 +77,7 @@ export function Avatar({ src, pubkey, name, size = 'md', disableHoverPreview = f
     <div
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
-      className={`${SIZES[size]} rounded-full flex items-center justify-center font-semibold text-white shrink-0 ring-1 ring-white/10`}
+      className={`${SIZES[size]} rounded-[var(--fw-avatar-radius,9999px)] flex items-center justify-center font-semibold text-white shrink-0 ring-1 ring-white/10`}
       style={{
         background: `linear-gradient(135deg, hsl(${hue}, 65%, 42%), hsl(${(hue + 35) % 360}, 70%, 30%))`,
       }}

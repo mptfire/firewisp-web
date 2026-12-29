@@ -5,6 +5,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FIREWISP_EMOTES, searchEmotes, UNICODE_EMOTES } from '../emotes/catalog'
 import { buildProfileReactionEntries } from '../nostr/profileView'
 import {
+  buildUpdatedUserEmojiListTags,
+  normalizeEmojiPublicUrl,
+} from '../emotes/userEmojiPacks'
+import {
   appendBuiltinNip30EmojiTags,
   buildBuiltinEmojiMapFromText,
   CUSTOM_REACTION_EMOTES,
@@ -429,5 +433,55 @@ describe('Fire Wisp Wave 3 — Unicode-Only Universal Emoticons & Inbound NIP-30
 
     expect(rows[2].emoji).toBe(':evil_emote:')
     expect(rows[2].emojiUrl).toBeUndefined()
+  })
+
+  it('buildUpdatedUserEmojiListTags safely adds/removes kind:10030 emotes while preserving 30030 packs', () => {
+    expect(normalizeEmojiPublicUrl('/emotes/webp/rocket.webp')).toBe(
+      'https://firewisp.de/emotes/webp/rocket.webp',
+    )
+    expect(normalizeEmojiPublicUrl('javascript:alert(1)')).toBeNull()
+
+    const setAuthor = 'b'.repeat(64)
+    const existing: string[][] = [
+      ['a', `30030:${setAuthor}:bitcoin-pack`, 'wss://relay.example.com'],
+      ['emoji', 'pepe', 'https://cdn.example.com/pepe.webp'],
+    ]
+
+    const added = buildUpdatedUserEmojiListTags(existing, {
+      action: 'add',
+      shortcode: ':fw_rocket:',
+      url: '/emotes/webp/rocket.webp',
+    })
+    expect(added.changed).toBe(true)
+    expect(added.tags).toEqual([
+      ['a', `30030:${setAuthor}:bitcoin-pack`, 'wss://relay.example.com'],
+      ['emoji', 'pepe', 'https://cdn.example.com/pepe.webp'],
+      ['emoji', 'fw_rocket', 'https://firewisp.de/emotes/webp/rocket.webp'],
+    ])
+
+    // Duplicate (case-insensitive) is a no-op
+    const dup = buildUpdatedUserEmojiListTags(added.tags, {
+      action: 'add',
+      shortcode: 'FW_ROCKET',
+      url: 'https://firewisp.de/emotes/webp/rocket.webp',
+    })
+    expect(dup.changed).toBe(false)
+
+    // Remove deletes only matching emoji tag and preserves pack refs & other emotes
+    const removed = buildUpdatedUserEmojiListTags(added.tags, {
+      action: 'remove',
+      shortcode: 'fw_rocket',
+    })
+    expect(removed.changed).toBe(true)
+    expect(removed.tags).toEqual(existing)
+
+    // Unsafe URL rejected
+    const bad = buildUpdatedUserEmojiListTags(existing, {
+      action: 'add',
+      shortcode: 'evil',
+      url: 'javascript:alert(1)',
+    })
+    expect(bad.changed).toBe(false)
+    expect(bad.error).toBeTruthy()
   })
 })

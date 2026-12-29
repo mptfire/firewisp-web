@@ -41,7 +41,10 @@ import {
   readStoredThemePreference,
   writeStoredThemePreference,
   type AccentId,
+  type AvatarStyle,
+  type FeedDensity,
   type FontScale,
+  type LayoutMode,
   type ThemeId,
   type ThemeMode,
   type ThemePreference,
@@ -573,12 +576,18 @@ export interface SettingsState {
   themeAccent: AccentId
   themeOledBlack: boolean
   themeFontScale: FontScale
+  themeAvatarStyle: AvatarStyle
+  themeLayoutMode: LayoutMode
+  themeFeedDensity: FeedDensity
 
   setThemeId: (theme: ThemeId) => void
   setThemeMode: (mode: ThemeMode) => void
   setThemeAccent: (accent: AccentId) => void
   setThemeOledBlack: (oledBlack: boolean) => void
   setThemeFontScale: (fontScale: FontScale) => void
+  setThemeAvatarStyle: (avatarStyle: AvatarStyle) => void
+  setThemeLayoutMode: (layoutMode: LayoutMode) => void
+  setThemeFeedDensity: (feedDensity: FeedDensity) => void
   resetAppearance: () => void
   syncAppearanceFromStorage: (pref: ThemePreference) => void
 
@@ -1360,136 +1369,187 @@ const initial = {
   themeAccent: initialAppearance.accent,
   themeOledBlack: Boolean(initialAppearance.oledBlack),
   themeFontScale: initialAppearance.fontScale ?? 'default',
+  themeAvatarStyle: initialAppearance.avatarStyle ?? 'circle',
+  themeLayoutMode: initialAppearance.layoutMode ?? 'two-column',
+  themeFeedDensity: initialAppearance.feedDensity ?? 'full',
+}
+
+function buildAppearancePatch(next: ThemePreference) {
+  return {
+    themeId: next.theme,
+    themeMode: next.mode,
+    themeAccent: next.accent,
+    themeOledBlack: Boolean(next.oledBlack),
+    themeFontScale: next.fontScale ?? ('default' as FontScale),
+    themeAvatarStyle: next.avatarStyle ?? ('circle' as AvatarStyle),
+    themeLayoutMode: next.layoutMode ?? ('two-column' as LayoutMode),
+    themeFeedDensity: next.feedDensity ?? ('full' as FeedDensity),
+  }
 }
 
 export const useSettingsStore = create<SettingsState>((set, get) => ({
   ...initial,
 
   setThemeId: (theme) => {
+    const cur = get()
     const next = applyThemeToDocument(
       writeStoredThemePreference(
         normalizeThemePreference({
           theme,
-          mode: get().themeMode,
-          accent: get().themeAccent,
-          oledBlack: get().themeOledBlack,
-          fontScale: get().themeFontScale,
+          mode: cur.themeMode,
+          accent: cur.themeAccent,
+          oledBlack: cur.themeOledBlack,
+          fontScale: cur.themeFontScale,
+          avatarStyle: cur.themeAvatarStyle,
+          layoutMode: cur.themeLayoutMode,
+          feedDensity: cur.themeFeedDensity,
         }),
       ),
     )
-    set({
-      themeId: next.theme,
-      themeMode: next.mode,
-      themeAccent: next.accent,
-      themeOledBlack: Boolean(next.oledBlack),
-      themeFontScale: next.fontScale ?? 'default',
-    })
+    set(buildAppearancePatch(next))
   },
 
   setThemeMode: (mode) => {
+    const cur = get()
     const next = applyThemeToDocument(
       writeStoredThemePreference(
         normalizeThemePreference({
-          theme: get().themeId,
+          theme: cur.themeId,
           mode,
-          accent: get().themeAccent,
-          oledBlack: get().themeOledBlack,
-          fontScale: get().themeFontScale,
+          accent: cur.themeAccent,
+          oledBlack: cur.themeOledBlack,
+          fontScale: cur.themeFontScale,
+          avatarStyle: cur.themeAvatarStyle,
+          layoutMode: cur.themeLayoutMode,
+          feedDensity: cur.themeFeedDensity,
         }),
       ),
     )
-    set({
-      themeId: next.theme,
-      themeMode: next.mode,
-      themeAccent: next.accent,
-      themeOledBlack: Boolean(next.oledBlack),
-      themeFontScale: next.fontScale ?? 'default',
-    })
+    set(buildAppearancePatch(next))
   },
 
   setThemeAccent: (accent) => {
+    const cur = get()
     const next = applyThemeToDocument(
       writeStoredThemePreference(
         normalizeThemePreference({
-          theme: get().themeId,
-          mode: get().themeMode,
+          theme: cur.themeId,
+          mode: cur.themeMode,
           accent,
-          oledBlack: get().themeOledBlack,
-          fontScale: get().themeFontScale,
+          oledBlack: cur.themeOledBlack,
+          fontScale: cur.themeFontScale,
+          avatarStyle: cur.themeAvatarStyle,
+          layoutMode: cur.themeLayoutMode,
+          feedDensity: cur.themeFeedDensity,
         }),
       ),
     )
-    set({
-      themeId: next.theme,
-      themeMode: next.mode,
-      themeAccent: next.accent,
-      themeOledBlack: Boolean(next.oledBlack),
-      themeFontScale: next.fontScale ?? 'default',
-    })
+    set(buildAppearancePatch(next))
   },
 
   setThemeOledBlack: (oledBlack) => {
+    const cur = get()
     const next = applyThemeToDocument(
       writeStoredThemePreference(
         normalizeThemePreference({
-          theme: get().themeId,
-          mode: get().themeMode,
-          accent: get().themeAccent,
+          theme: cur.themeId,
+          mode: cur.themeMode,
+          accent: cur.themeAccent,
           oledBlack,
-          fontScale: get().themeFontScale,
+          fontScale: cur.themeFontScale,
+          avatarStyle: cur.themeAvatarStyle,
+          layoutMode: cur.themeLayoutMode,
+          feedDensity: cur.themeFeedDensity,
         }),
       ),
     )
-    set({
-      themeId: next.theme,
-      themeMode: next.mode,
-      themeAccent: next.accent,
-      themeOledBlack: Boolean(next.oledBlack),
-      themeFontScale: next.fontScale ?? 'default',
-    })
+    set(buildAppearancePatch(next))
   },
 
   setThemeFontScale: (fontScale) => {
+    const cur = get()
     const next = applyThemeToDocument(
       writeStoredThemePreference(
         normalizeThemePreference({
-          theme: get().themeId,
-          mode: get().themeMode,
-          accent: get().themeAccent,
-          oledBlack: get().themeOledBlack,
+          theme: cur.themeId,
+          mode: cur.themeMode,
+          accent: cur.themeAccent,
+          oledBlack: cur.themeOledBlack,
           fontScale,
+          avatarStyle: cur.themeAvatarStyle,
+          layoutMode: cur.themeLayoutMode,
+          feedDensity: cur.themeFeedDensity,
         }),
       ),
     )
-    set({
-      themeId: next.theme,
-      themeMode: next.mode,
-      themeAccent: next.accent,
-      themeOledBlack: Boolean(next.oledBlack),
-      themeFontScale: next.fontScale ?? 'default',
-    })
+    set(buildAppearancePatch(next))
+  },
+
+  setThemeAvatarStyle: (avatarStyle) => {
+    const cur = get()
+    const next = applyThemeToDocument(
+      writeStoredThemePreference(
+        normalizeThemePreference({
+          theme: cur.themeId,
+          mode: cur.themeMode,
+          accent: cur.themeAccent,
+          oledBlack: cur.themeOledBlack,
+          fontScale: cur.themeFontScale,
+          avatarStyle,
+          layoutMode: cur.themeLayoutMode,
+          feedDensity: cur.themeFeedDensity,
+        }),
+      ),
+    )
+    set(buildAppearancePatch(next))
+  },
+
+  setThemeLayoutMode: (layoutMode) => {
+    const cur = get()
+    const next = applyThemeToDocument(
+      writeStoredThemePreference(
+        normalizeThemePreference({
+          theme: cur.themeId,
+          mode: cur.themeMode,
+          accent: cur.themeAccent,
+          oledBlack: cur.themeOledBlack,
+          fontScale: cur.themeFontScale,
+          avatarStyle: cur.themeAvatarStyle,
+          layoutMode,
+          feedDensity: cur.themeFeedDensity,
+        }),
+      ),
+    )
+    set(buildAppearancePatch(next))
+  },
+
+  setThemeFeedDensity: (feedDensity) => {
+    const cur = get()
+    const next = applyThemeToDocument(
+      writeStoredThemePreference(
+        normalizeThemePreference({
+          theme: cur.themeId,
+          mode: cur.themeMode,
+          accent: cur.themeAccent,
+          oledBlack: cur.themeOledBlack,
+          fontScale: cur.themeFontScale,
+          avatarStyle: cur.themeAvatarStyle,
+          layoutMode: cur.themeLayoutMode,
+          feedDensity,
+        }),
+      ),
+    )
+    set(buildAppearancePatch(next))
   },
 
   resetAppearance: () => {
     const next = applyThemeToDocument(writeStoredThemePreference(DEFAULT_THEME_PREF))
-    set({
-      themeId: next.theme,
-      themeMode: next.mode,
-      themeAccent: next.accent,
-      themeOledBlack: false,
-      themeFontScale: 'default',
-    })
+    set(buildAppearancePatch(next))
   },
 
   syncAppearanceFromStorage: (pref) => {
     const normalized = normalizeThemePreference(pref)
-    set({
-      themeId: normalized.theme,
-      themeMode: normalized.mode,
-      themeAccent: normalized.accent,
-      themeOledBlack: Boolean(normalized.oledBlack),
-      themeFontScale: normalized.fontScale ?? 'default',
-    })
+    set(buildAppearancePatch(normalized))
   },
 
   switchSettingsAccount: (nextPubkey) => {

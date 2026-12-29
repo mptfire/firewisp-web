@@ -27,7 +27,6 @@ import {
   Mail,
   Maximize2,
   MessageSquare,
-  MessageSquarePlus,
   Minimize2,
   PanelRightClose,
   PanelRightOpen,
@@ -71,7 +70,6 @@ import {
   loadChatMeta,
   loadChatPrefs,
   parseDmConversationRoute,
-  parseDmPeerInput,
   saveChatMeta,
   saveChatPrefs,
   sortChatContacts,
@@ -84,7 +82,6 @@ import { FAVORITES_LIST_DTAG } from '../lib/nostr/followSets'
 import {
   KIND_DM_FILE,
   makeDmRoomKey,
-  MAX_DM_GROUP_PARTICIPANTS,
   parseDmRoomKey,
   type DecryptedDm,
   type Nip17EncryptedFileMeta,
@@ -99,7 +96,7 @@ import {
   type Nip29GroupMessage,
 } from '../lib/nostr/nip29'
 import { containsNsecSecret, NSEC_BLOCK_MESSAGE } from '../lib/nostr/nsecGuard'
-import { matchProfilesLocally } from '../lib/nostr/profileSearch'
+import { NewChatStage, type NewChatTab } from '../components/chat/NewChatStage'
 import {
   formatBlossomHost,
   formatBlossomUploadToast,
@@ -1183,6 +1180,7 @@ export function MessagesPage() {
   const follows = useNostrStore((s) => s.follows)
   const statuses = useStatusStore((s) => s.statuses)
   const userDmRelays = useNostrStore((s) => s.userDmRelays)
+  const relayStatuses = useNostrStore((s) => s.relayStatuses)
   const dmReactions = useNostrStore((s) => s.dmReactions)
   const subscribeDms = useNostrStore((s) => s.subscribeDms)
   const refreshDms = useNostrStore((s) => s.refreshDms)
@@ -1378,14 +1376,11 @@ export function MessagesPage() {
   const [activeGroupKey, setActiveGroupKey] = useState<string | null>(null)
   const [listFilterQuery, setListFilterQuery] = useState('')
   const [newChatOpen, setNewChatOpen] = useState(false)
-  const [newChatMode, setNewChatMode] = useState<'dm' | 'group'>('dm')
-  const [selectedGroupPeers, setSelectedGroupPeers] = useState<string[]>([])
-  const [groupDmSubjectDraft, setGroupDmSubjectDraft] = useState('')
+  const [newChatInitialTab, setNewChatInitialTab] = useState<NewChatTab>('dm')
   const [pendingSubjectByRoom, setPendingSubjectByRoom] = useState<Record<string, string>>({})
   const [editingRoomSubject, setEditingRoomSubject] = useState(false)
   const [roomSubjectInput, setRoomSubjectInput] = useState('')
   const [showGroupParticipants, setShowGroupParticipants] = useState(false)
-  const [peerQuery, setPeerQuery] = useState('')
   const [joinGroupOpen, setJoinGroupOpen] = useState(false)
   const [groupInput, setGroupInput] = useState('')
   const [groupError, setGroupError] = useState<string | null>(null)
@@ -1478,8 +1473,6 @@ export function MessagesPage() {
     setThreadSearchOpen(false)
     setThreadSearchQuery('')
     setThreadSearchIdx(0)
-    setSelectedGroupPeers([])
-    setGroupDmSubjectDraft('')
     setPendingSubjectByRoom({})
     setEditingRoomSubject(false)
     setShowGroupParticipants(false)
@@ -1878,47 +1871,6 @@ export function MessagesPage() {
     return firstUnread?.id ?? null
   }, [pubkey, activePeer, entryReadCutoff, activeMessages])
 
-  const directParsedPeer = useMemo(() => parseDmPeerInput(peerQuery), [peerQuery])
-
-  const pickerCandidates = useMemo(() => {
-    if (!newChatOpen) return []
-    const q = peerQuery.trim()
-    if (!q) {
-      return follows
-        .slice(0, 12)
-        .map((pk) => pk.toLowerCase())
-        .filter((pk) => !mutedSet.has(pk))
-        .map((pk) => ({
-          pubkey: pk,
-          name: profiles[pk]?.name,
-          display_name: profiles[pk]?.display_name,
-          picture: profiles[pk]?.picture,
-          nip05: profiles[pk]?.nip05,
-        }))
-    }
-    const localHits = matchProfilesLocally(q, profiles)
-      .filter((hit) => !mutedSet.has(hit.pubkey.toLowerCase()))
-      .sort((a, b) => {
-        const fa = followSet.has(a.pubkey) ? 1 : 0
-        const fb = followSet.has(b.pubkey) ? 1 : 0
-        return fb - fa
-      })
-    if (directParsedPeer && !localHits.some((h) => h.pubkey === directParsedPeer)) {
-      const p = profiles[directParsedPeer]
-      return [
-        {
-          pubkey: directParsedPeer,
-          name: p?.name,
-          display_name: p?.display_name,
-          picture: p?.picture,
-          nip05: p?.nip05,
-        },
-        ...localHits,
-      ]
-    }
-    return localHits.slice(0, 12)
-  }, [newChatOpen, peerQuery, follows, profiles, mutedSet, followSet, directParsedPeer])
-
   const filteredConvs = useMemo(() => {
     if (activeTab === 'groups' || activeTab === 'firemail' || activeTab === 'forums') return []
     const list = bucketed.byBucket[activeTab]
@@ -2127,7 +2079,13 @@ export function MessagesPage() {
       : formatPeerLabel(activePeer, activeProfile)
     : ''
   const isThreadSelected = Boolean(
-    activePeer || activeGroup || activeCordnRoom || activeMarmotGroup || discoverGroupsOpen || isSpecialRightSection,
+    newChatOpen ||
+      activePeer ||
+      activeGroup ||
+      activeCordnRoom ||
+      activeMarmotGroup ||
+      discoverGroupsOpen ||
+      isSpecialRightSection,
   )
   const scopedReplyTarget =
     replyTarget && currentThreadKey && replyTarget.threadKey === currentThreadKey
@@ -2741,15 +2699,438 @@ export function MessagesPage() {
     </>
   )
 
+  const liveDmRelayCount = userDmRelays.filter(
+    (u) => relayStatuses[u] === 'connected' || relayStatuses[u.replace(/\/+$/, '')] === 'connected',
+  ).length
+  const wotPubkeysList = useMemo(
+    () =>
+      Object.entries(wotEntries)
+        .filter(([pk, entry]) => !mutedSet.has(pk.toLowerCase()) && entry.vouches >= wotMinVouches)
+        .sort((a, b) => b[1].vouches - a[1].vouches)
+        .slice(0, 60)
+        .map(([pk]) => pk.toLowerCase()),
+    [wotEntries, mutedSet, wotMinVouches],
+  )
+
+  const openWideNewChat = (tab: NewChatTab = 'dm') => {
+    setNewChatInitialTab(tab)
+    if (isFiremailSection || isForumsSection || isGroupsSection) {
+      setActiveTab(lastDmTab)
+    }
+    setActiveGroupKey(null)
+    setActiveCordnGid(null)
+    setActiveMarmotGroupId(null)
+    setDiscoverGroupsOpen(false)
+    setNewChatOpen(true)
+  }
+
+  const newChatStageEl = (
+    <NewChatStage
+      pubkey={pubkey}
+      initialTab={newChatInitialTab}
+      experimentalProtocols={experimentalProtocols}
+      profiles={profiles}
+      sortedContacts={sortedContacts}
+      favoritePubkeys={lists[FAVORITES_LIST_DTAG]?.members ?? []}
+      followSet={followSet}
+      mutedSet={mutedSet}
+      wotPubkeys={wotPubkeysList}
+      marmotPeerKpStatus={marmotPeerKpStatus}
+      marmotDirectPeers={marmotDirectPeers}
+      hasJoinedWelcomeCordn={hasJoinedWelcomeCordn}
+      hasPendingWelcomeCordn={hasPendingWelcomeCordn}
+      welcomeRoomName={WELCOME_FIREWISP_ROOM_NAME}
+      welcomeInviteCode={WELCOME_FIREWISP_INVITE_CODE}
+      cordnBusy={cordnBusy}
+      onSelectProtocol={(proto) => {
+        setNewProtocol(proto)
+        if (proto === 'nip17' || proto === 'marmot') setSendProtocol(proto)
+      }}
+      onStartDirectChat={(peerPk, proto) => {
+        setSendProtocol(proto)
+        setNewChatOpen(false)
+        setActiveGroupKey(null)
+        setActiveCordnGid(null)
+        setActiveMarmotGroupId(null)
+        navigate(`/chat/${encodeURIComponent(peerPk)}`)
+      }}
+      onStartGroupDm={(peerPks, subject) => {
+        const roomKey = makeDmRoomKey(peerPks, pubkey)
+        if (!roomKey) return
+        const cleanSubj = subject.replace(/\s+/g, ' ').trim().slice(0, 120)
+        if (cleanSubj) {
+          setPendingSubjectByRoom((prev) => ({ ...prev, [roomKey]: cleanSubj }))
+        }
+        setSendProtocol('nip17')
+        setNewChatOpen(false)
+        setActiveGroupKey(null)
+        setActiveCordnGid(null)
+        setActiveMarmotGroupId(null)
+        navigate(`/chat/${encodeURIComponent(roomKey)}`)
+      }}
+      onComposeFiremail={(seed) => {
+        setNewChatOpen(false)
+        setFiremailCompose({ open: true, seed })
+      }}
+      onRequestJoinCordn={async (inviteOrId) => {
+        setCordnBusy(true)
+        try {
+          await requestJoinCordnRoom(inviteOrId)
+          setNewChatOpen(false)
+          setInboxProtoFilter('cordn')
+          useNostrStore
+            .getState()
+            .setToast('Join request sent to Cordn room — waiting for admin approval')
+        } catch (err) {
+          useNostrStore
+            .getState()
+            .setToast(err instanceof Error ? err.message : 'Failed to request Cordn join')
+        } finally {
+          setCordnBusy(false)
+        }
+      }}
+      onCreateCordnRoom={async (name, description) => {
+        setCordnBusy(true)
+        try {
+          const room = await createCordnRoom({ name, description })
+          setNewChatOpen(false)
+          setInboxProtoFilter('cordn')
+          setActiveGroupKey(null)
+          setActiveMarmotGroupId(null)
+          navigate('/chat')
+          setActiveCordnGid(room.gid)
+          useNostrStore
+            .getState()
+            .setToast(`Created "${room.name}" — copy & share the cordn1… invite link`)
+        } catch (err) {
+          useNostrStore
+            .getState()
+            .setToast(err instanceof Error ? err.message : 'Failed to create room')
+        } finally {
+          setCordnBusy(false)
+        }
+      }}
+      onClose={() => setNewChatOpen(false)}
+      showCloseButton={newChatOpen}
+    />
+  )
+
   return (
     <div className="h-[calc(100dvh-52px-5rem-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px))] md:h-dvh flex overflow-hidden">
-      {/* Left pane: Trust Inbox / WoT / Requests / Groups */}
+      {/* Nested Chat Navigation Rail (desktop lg+) */}
+      <aside
+        data-testid="chat-nav-rail"
+        className="hidden lg:flex flex-col justify-between w-52 shrink-0 border-r border-fw-outline-variant bg-fw-surface-0 px-3 py-4 min-h-0"
+      >
+        <div className="flex-1 overflow-y-auto fw-no-scrollbar space-y-4">
+          <div className="px-2 flex items-baseline justify-between gap-2">
+            <h1 className="font-extrabold text-lg tracking-tight text-fw-text">Chat</h1>
+            <button
+              type="button"
+              onClick={() => setChatSettingsOpen(true)}
+              title="Manage DM inbox relays (kind: 10050) & chat settings"
+              className={`text-[10px] font-bold cursor-pointer hover:underline ${
+                userDmRelays.length > 0 ? 'text-fw-success-text' : 'text-fw-warning-text'
+              }`}
+            >
+              {userDmRelays.length > 0
+                ? `${liveDmRelayCount}/${userDmRelays.length} live`
+                : 'No DM relays'}
+            </button>
+          </div>
+
+          {/* Direct Messages tree */}
+          <div className="space-y-0.5">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('inbox')
+                setLastDmTab('inbox')
+                setInboxProtoFilter('all')
+                setNewChatOpen(false)
+                setJoinGroupOpen(false)
+                setDiscoverGroupsOpen(false)
+                setActiveGroupKey(null)
+              }}
+              className={`w-full px-2.5 py-1.5 text-left text-xs font-bold flex items-center justify-between transition cursor-pointer ${
+                !isGroupsSection && !isFiremailSection && !isForumsSection
+                  ? 'bg-fw-primary-container text-fw-accent-text'
+                  : 'text-fw-text-secondary hover:bg-fw-surface-2 hover:text-fw-text'
+              }`}
+            >
+              <span className="inline-flex items-center gap-2">
+                <MessageSquare className="w-3.5 h-3.5 shrink-0" />
+                <span>Direct Messages</span>
+              </span>
+              {totalUnreadCount > 0 && (
+                <span className="px-1.5 py-0.5 bg-fw-primary text-fw-on-primary text-[9px] font-bold tabular-nums">
+                  {totalUnreadCount > 99 ? '99+' : totalUnreadCount}
+                </span>
+              )}
+            </button>
+            {(
+              [
+                {
+                  id: 'inbox',
+                  label: 'Inbox',
+                  badge: inboxProtoFilter === 'all' ? 'All' : undefined,
+                  count: bucketed.unreadByBucket.inbox,
+                },
+                {
+                  id: 'wot',
+                  label: 'Web of Trust',
+                  count: bucketed.unreadByBucket.wot || bucketed.byBucket.wot.length,
+                },
+                {
+                  id: 'requests',
+                  label: 'Requests',
+                  count: bucketed.byBucket.requests.length,
+                },
+              ] as Array<{
+                id: 'inbox' | 'wot' | 'requests'
+                label: string
+                count: number
+                badge?: string
+              }>
+            ).map((sub) => {
+              const active =
+                !isGroupsSection &&
+                !isFiremailSection &&
+                !isForumsSection &&
+                activeTab === sub.id &&
+                inboxProtoFilter === 'all'
+              return (
+                <button
+                  key={sub.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveTab(sub.id)
+                    setLastDmTab(sub.id)
+                    setInboxProtoFilter('all')
+                    setNewChatOpen(false)
+                    setJoinGroupOpen(false)
+                    setDiscoverGroupsOpen(false)
+                    setActiveGroupKey(null)
+                  }}
+                  className={`w-full pl-7 pr-2.5 py-1 text-left text-xs flex items-center justify-between transition cursor-pointer ${
+                    active
+                      ? 'text-fw-text font-semibold'
+                      : 'text-fw-muted hover:text-fw-text'
+                  }`}
+                >
+                  <span>{sub.label}</span>
+                  {sub.count > 0 ? (
+                    <span className="text-[10px] font-bold tabular-nums text-fw-accent-text">
+                      {sub.count > 99 ? '99+' : sub.count}
+                    </span>
+                  ) : sub.badge && active ? (
+                    <span className="text-[10px] font-bold text-fw-accent-text">{sub.badge}</span>
+                  ) : null}
+                </button>
+              )
+            })}
+          </div>
+
+          {/* Protocols filter */}
+          <div className="space-y-0.5">
+            <div className="px-2.5 pb-1 text-[10px] font-extrabold uppercase tracking-[0.09em] text-fw-muted">
+              Protocols
+            </div>
+            {(
+              [
+                {
+                  id: 'nip17' as const,
+                  label: 'E2E (NIP-17)',
+                  dot: 'bg-amber-400',
+                  count: conversations.length,
+                },
+                ...(experimentalProtocols
+                  ? [
+                      {
+                        id: 'marmot' as const,
+                        label: 'Marmot MLS',
+                        dot: 'bg-emerald-400',
+                        lock: true,
+                        count: marmotDirectPeers.length + marmotMultiGroups.length,
+                      },
+                      {
+                        id: 'cordn' as const,
+                        label: 'Cordn Rooms',
+                        dot: 'bg-violet-400',
+                        count: cordnRooms.length,
+                      },
+                    ]
+                  : []),
+              ] as Array<{
+                id: TransportProtocol
+                label: string
+                dot: string
+                lock?: boolean
+                count: number
+              }>
+            ).map((p) => {
+              const active =
+                !isGroupsSection &&
+                !isFiremailSection &&
+                !isForumsSection &&
+                inboxProtoFilter === p.id
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveTab(lastDmTab)
+                    setInboxProtoFilter(p.id)
+                    setNewChatOpen(false)
+                    setJoinGroupOpen(false)
+                    setDiscoverGroupsOpen(false)
+                    setActiveGroupKey(null)
+                  }}
+                  className={`w-full px-2.5 py-1 text-left text-xs flex items-center justify-between transition cursor-pointer ${
+                    active
+                      ? 'bg-fw-surface-2 text-fw-text font-semibold'
+                      : 'text-fw-muted hover:text-fw-text hover:bg-fw-surface-1'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-2 min-w-0">
+                    <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${p.dot}`} />
+                    <span className="truncate">{p.label}</span>
+                    {p.lock && <Lock className="w-3 h-3 text-emerald-400 shrink-0" />}
+                  </span>
+                  {p.count > 0 && (
+                    <span className="text-[10px] tabular-nums text-fw-muted">{p.count}</span>
+                  )}
+                </button>
+              )
+            })}
+          </div>
+
+          {/* Spaces: Firemail, Forums, NIP-29 Groups */}
+          <div className="space-y-0.5">
+            <div className="px-2.5 pb-1 text-[10px] font-extrabold uppercase tracking-[0.09em] text-fw-muted">
+              Spaces
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('firemail')
+                setNewChatOpen(false)
+                setJoinGroupOpen(false)
+                setDiscoverGroupsOpen(false)
+                setActiveGroupKey(null)
+              }}
+              className={`w-full px-2.5 py-1.5 text-left text-xs flex items-center justify-between transition cursor-pointer ${
+                isFiremailSection
+                  ? 'bg-sky-500/15 text-sky-400 font-bold'
+                  : 'text-fw-text-secondary hover:bg-fw-surface-1 hover:text-fw-text'
+              }`}
+            >
+              <span className="inline-flex items-center gap-2">
+                <Mail className="w-3.5 h-3.5 shrink-0" />
+                <span>Firemail</span>
+              </span>
+              {firemails.length > 0 && (
+                <span className="text-[10px] tabular-nums text-fw-muted">{firemails.length}</span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('forums')
+                setNewChatOpen(false)
+                setJoinGroupOpen(false)
+                setDiscoverGroupsOpen(false)
+                setActiveGroupKey(null)
+              }}
+              className={`w-full px-2.5 py-1.5 text-left text-xs flex items-center justify-between transition cursor-pointer ${
+                isForumsSection
+                  ? 'bg-fw-primary-container text-fw-accent-text font-bold'
+                  : 'text-fw-text-secondary hover:bg-fw-surface-1 hover:text-fw-text'
+              }`}
+            >
+              <span className="inline-flex items-center gap-2">
+                <Landmark className="w-3.5 h-3.5 shrink-0" />
+                <span>Forums</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('groups')
+                setNewChatOpen(false)
+                setContactsDrawerOpen(false)
+              }}
+              className={`w-full px-2.5 py-1.5 text-left text-xs flex items-center justify-between transition cursor-pointer ${
+                isGroupsSection
+                  ? 'bg-fw-primary-container text-fw-accent-text font-bold'
+                  : 'text-fw-text-secondary hover:bg-fw-surface-1 hover:text-fw-text'
+              }`}
+            >
+              <span className="inline-flex items-center gap-2">
+                <Users className="w-3.5 h-3.5 shrink-0" />
+                <span>NIP-29 Groups</span>
+              </span>
+              {groups.length > 0 && (
+                <span className="text-[10px] tabular-nums text-fw-muted">{groups.length}</span>
+              )}
+            </button>
+          </div>
+
+          {/* Relay Inbox quick status */}
+          <div className="space-y-0.5 pt-1 border-t border-fw-outline-variant/60">
+            <div className="px-2.5 pt-2 pb-1 text-[10px] font-extrabold uppercase tracking-[0.09em] text-fw-muted">
+              Relay Inbox
+            </div>
+            {userDmRelays.slice(0, 3).map((r) => {
+              const up =
+                relayStatuses[r] === 'connected' ||
+                relayStatuses[r.replace(/\/+$/, '')] === 'connected'
+              return (
+                <div
+                  key={r}
+                  className="px-2.5 py-0.5 text-[11px] text-fw-muted flex items-center justify-between gap-1.5"
+                >
+                  <span className="truncate font-mono">{r.replace(/^wss?:\/\//, '')}</span>
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                      up ? 'bg-emerald-400' : 'bg-amber-400'
+                    }`}
+                  />
+                </div>
+              )
+            })}
+            <button
+              type="button"
+              onClick={() => setChatSettingsOpen(true)}
+              className="w-full px-2.5 py-1 text-left text-[11px] text-fw-muted hover:text-fw-accent-text transition cursor-pointer flex items-center justify-between"
+            >
+              <span>Manage DM relays →</span>
+              <Settings className="w-3 h-3 shrink-0" />
+            </button>
+          </div>
+        </div>
+
+        {/* Bottom-left prominent New Chat CTA */}
+        <div className="pt-3 border-t border-fw-outline-variant space-y-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => openWideNewChat(inboxProtoFilter === 'marmot' ? 'marmot' : inboxProtoFilter === 'cordn' ? 'cordn' : 'dm')}
+            data-testid="rail-new-chat-btn"
+            className="w-full py-2.5 px-3 bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-xs font-extrabold tracking-wide inline-flex items-center justify-center gap-1.5 transition cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>New Chat</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Middle pane: Clean Thread Column (ultra-clean on lg+, compact switcher on < lg) */}
       <section
         className={`${
           isThreadSelected ? 'hidden md:flex' : 'flex'
-        } flex-col w-full md:w-72 lg:w-80 shrink-0 border-r border-fw-outline-variant bg-fw-surface-0 min-h-0`}
+        } flex-col w-full md:w-80 lg:w-[340px] shrink-0 border-r border-fw-outline-variant bg-fw-surface-0 min-h-0`}
       >
-        <div className="border-b border-fw-outline-variant shrink-0">
+        <div className="lg:hidden border-b border-fw-outline-variant shrink-0">
           <div className="px-3.5 pt-3 pb-2 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <h1 className="font-bold text-base truncate">Chat</h1>
@@ -2791,18 +3172,11 @@ export function MessagesPage() {
               ) : (
                 <button
                   type="button"
-                  onClick={() => {
-                    setNewChatOpen((o) => !o)
-                    setPeerQuery('')
-                  }}
-                  className={`px-2.5 py-1 text-xs font-semibold inline-flex items-center gap-1 transition cursor-pointer ${
-                    newChatOpen
-                      ? 'bg-fw-primary/20 text-fw-accent-text'
-                      : 'bg-fw-surface-1 hover:bg-fw-surface-2 text-fw-text'
-                  }`}
+                  onClick={() => openWideNewChat()}
+                  className="px-2.5 py-1 bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-xs font-bold inline-flex items-center gap-1 transition cursor-pointer"
                 >
-                  {newChatOpen ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
-                  <span>{newChatOpen ? 'Close' : 'New'}</span>
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>New</span>
                 </button>
               )}
             </div>
@@ -3011,12 +3385,12 @@ export function MessagesPage() {
           </div>
         </div>
 
-        {/* DM Trust Tabs (Chats section only): Inbox | WoT | Requests (square, borderless) */}
+        {/* DM Trust Tabs (mobile/tablet < lg; desktop lg+ uses the Nested Chat Rail) */}
         {!isGroupsSection && !isSpecialRightSection && (
           <div
             role="tablist"
             aria-label="Chat categories"
-            className="px-2 py-1.5 border-b border-fw-outline-variant bg-fw-surface-1 grid grid-cols-3 gap-0.5 shrink-0 text-[11px]"
+            className="lg:hidden px-2 py-1.5 border-b border-fw-outline-variant bg-fw-surface-1 grid grid-cols-3 gap-0.5 shrink-0 text-[11px]"
           >
             {(
               [
@@ -3070,12 +3444,12 @@ export function MessagesPage() {
           </div>
         )}
 
-        {/* Square borderless protocol filter: All | E2E | Mail | Marmot | Cordn */}
+        {/* Protocol filter (mobile/tablet < lg; desktop lg+ uses the Nested Chat Rail) */}
         {!isGroupsSection && !isSpecialRightSection && (
           <div
             role="group"
             aria-label="Filter inbox by protocol"
-            className="px-2 py-1.5 border-b border-fw-outline-variant bg-fw-surface-0 grid grid-cols-5 gap-0.5 shrink-0 text-[10px]"
+            className="lg:hidden px-2 py-1.5 border-b border-fw-outline-variant bg-fw-surface-0 grid grid-cols-5 gap-0.5 shrink-0 text-[10px]"
           >
             {(
               [
@@ -3107,17 +3481,25 @@ export function MessagesPage() {
           </div>
         )}
 
-        {/* Search conversations / groups */}
+        {/* Search conversations / groups + quiet desktop refresh/actions */}
         {!isSpecialRightSection && (
-          <div className="px-2.5 py-2 border-b border-fw-outline-variant shrink-0">
-            <div className="relative">
+          <div className="px-3 py-2.5 border-b border-fw-outline-variant shrink-0 flex items-center gap-1.5">
+            <div className="relative flex-1 min-w-0">
               <Search className="w-3.5 h-3.5 text-fw-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={listFilterQuery}
                 onChange={(e) => setListFilterQuery(e.target.value)}
-                placeholder={activeTab === 'groups' ? 'Search groups…' : 'Search conversations…'}
-                className="w-full pl-8 pr-7 py-1.5 bg-fw-surface-1 text-xs text-fw-text focus:outline-none"
+                placeholder={
+                  activeTab === 'groups'
+                    ? 'Search groups…'
+                    : inboxProtoFilter === 'marmot'
+                      ? 'Search Marmot MLS…'
+                      : inboxProtoFilter === 'cordn'
+                        ? 'Search Cordn rooms…'
+                        : 'Search Inbox…'
+                }
+                className="w-full pl-8 pr-7 py-1.5 bg-fw-surface-1 border border-fw-outline-variant/60 focus:border-fw-primary text-xs text-fw-text focus:outline-none"
               />
               {listFilterQuery && (
                 <button
@@ -3130,6 +3512,53 @@ export function MessagesPage() {
                 </button>
               )}
             </div>
+            {isGroupsSection ? (
+              <div className="hidden lg:flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => (discoverGroupsOpen ? setDiscoverGroupsOpen(false) : openGroupDiscovery())}
+                  title="Discover public NIP-29 groups"
+                  className="p-1.5 bg-fw-surface-1 hover:bg-fw-surface-2 text-fw-accent-text cursor-pointer transition"
+                >
+                  <Compass className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setJoinGroupOpen((o) => !o)
+                    setGroupError(null)
+                  }}
+                  title="Join NIP-29 group by ID"
+                  className="p-1.5 bg-fw-surface-1 hover:bg-fw-surface-2 text-fw-text cursor-pointer transition"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ) : (
+              <div className="hidden lg:flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => void handleRefreshDms()}
+                  disabled={refreshingDms}
+                  title="Refresh inbox from relays"
+                  aria-label="Refresh chat inbox"
+                  className="p-1.5 bg-fw-surface-1 hover:bg-fw-surface-2 disabled:opacity-50 text-fw-text-secondary hover:text-fw-text cursor-pointer transition"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${refreshingDms ? 'animate-spin' : ''}`} />
+                </button>
+                {totalUnreadCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleMarkAllRead}
+                    title="Mark all read"
+                    aria-label="Mark all conversations read"
+                    className="p-1.5 bg-fw-surface-1 hover:bg-fw-surface-2 text-fw-success-text cursor-pointer transition"
+                  >
+                    <CheckCheck className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         )}
 
@@ -3162,289 +3591,6 @@ export function MessagesPage() {
             >
               {publishingDmRelays ? 'Publishing…' : 'Publish DM Relays'}
             </button>
-          </div>
-        )}
-
-        {newChatOpen && activeTab !== 'groups' && (
-          <div className="border-b border-fw-outline-variant bg-fw-surface-1 p-2.5 space-y-2 shrink-0">
-            {/* Square borderless Protocol Picker: E2E | Mail | Marmot | Cordn */}
-            <div className="grid grid-cols-4 gap-0.5 text-[10px]">
-              {(['nip17', 'firemail', ...(experimentalProtocols ? (['marmot', 'cordn'] as const) : [])] as TransportProtocol[]).map(
-                (proto) => {
-                  const meta = PROTOCOL_META[proto]
-                  const label =
-                    proto === 'nip17'
-                      ? 'E2E'
-                      : proto === 'firemail'
-                        ? 'Mail'
-                        : proto === 'marmot'
-                          ? 'Marmot'
-                          : 'Cordn'
-                  const active = newProtocol === proto
-                  return (
-                    <button
-                      key={proto}
-                      type="button"
-                      onClick={() => {
-                        setNewProtocol(proto)
-                        if (proto === 'firemail') {
-                          setNewChatOpen(false)
-                          setFiremailCompose({ open: true, seed: null })
-                        } else if (proto === 'nip17' || proto === 'marmot') {
-                          setSendProtocol(proto)
-                        }
-                      }}
-                      className={`py-1.5 px-1 font-semibold inline-flex items-center justify-center gap-1 transition cursor-pointer ${
-                        active
-                          ? meta.badgeClass
-                          : 'bg-fw-surface-0 text-fw-muted hover:text-fw-text'
-                      }`}
-                    >
-                      <span className={`w-1.5 h-1.5 rounded-full ${meta.dotClass}`} />
-                      <span>{label}</span>
-                    </button>
-                  )
-                },
-              )}
-            </div>
-
-            {newProtocol === 'cordn' ? (
-              <div className="bg-fw-surface-0 p-2 space-y-2 text-[11px]">
-                <input
-                  type="text"
-                  value={cordnInviteInput}
-                  onChange={(e) => setCordnInviteInput(e.target.value)}
-                  placeholder="Paste cordn1… invite link or room ID"
-                  className="w-full px-2.5 py-1.5 bg-fw-surface-1 text-xs font-mono text-fw-text placeholder:text-fw-muted focus:outline-none"
-                />
-                <div className="flex gap-1.5">
-                  <button
-                    type="button"
-                    disabled={!cordnInviteInput.trim() || cordnBusy}
-                    onClick={async () => {
-                      setCordnBusy(true)
-                      try {
-                        await requestJoinCordnRoom(cordnInviteInput)
-                        setCordnInviteInput('')
-                        setNewChatOpen(false)
-                        setInboxProtoFilter('cordn')
-                        useNostrStore
-                          .getState()
-                          .setToast('Join request sent to Cordn room — waiting for admin approval')
-                      } catch (err) {
-                        useNostrStore
-                          .getState()
-                          .setToast(err instanceof Error ? err.message : 'Failed to request Cordn join')
-                      } finally {
-                        setCordnBusy(false)
-                      }
-                    }}
-                    className="flex-1 py-1.5 bg-violet-500/20 hover:bg-violet-500/30 disabled:opacity-40 text-violet-300 text-xs font-semibold cursor-pointer"
-                  >
-                    {cordnBusy ? 'Sending…' : 'Request Join'}
-                  </button>
-                  {!hasJoinedWelcomeCordn && !hasPendingWelcomeCordn && (
-                    <button
-                      type="button"
-                      disabled={cordnBusy}
-                      onClick={async () => {
-                        setCordnBusy(true)
-                        try {
-                          await requestJoinCordnRoom(WELCOME_FIREWISP_INVITE_CODE)
-                          setNewChatOpen(false)
-                          setInboxProtoFilter('cordn')
-                          useNostrStore
-                            .getState()
-                            .setToast(
-                              `Join request sent to "${WELCOME_FIREWISP_ROOM_NAME}" — awaiting admin approval`,
-                            )
-                        } catch (err) {
-                          useNostrStore
-                            .getState()
-                            .setToast(err instanceof Error ? err.message : 'Failed to request join')
-                        } finally {
-                          setCordnBusy(false)
-                        }
-                      }}
-                      className="px-2.5 py-1.5 bg-fw-surface-1 hover:bg-fw-surface-2 disabled:opacity-40 text-fw-text text-xs font-semibold cursor-pointer"
-                    >
-                      Join Welcome Room
-                    </button>
-                  )}
-                </div>
-              </div>
-            ) : (
-            <>
-            <div className="grid grid-cols-2 gap-0.5 bg-fw-surface-0 text-[11px]">
-              <button
-                type="button"
-                onClick={() => setNewChatMode('dm')}
-                className={`py-1 font-semibold transition cursor-pointer ${
-                  newChatMode === 'dm'
-                    ? 'bg-fw-primary text-fw-on-primary'
-                    : 'text-fw-muted hover:text-fw-text'
-                }`}
-              >
-                Direct (1:1)
-              </button>
-              <button
-                type="button"
-                onClick={() => setNewChatMode('group')}
-                className={`py-1 font-semibold transition cursor-pointer ${
-                  newChatMode === 'group'
-                    ? 'bg-fw-primary text-fw-on-primary'
-                    : 'text-fw-muted hover:text-fw-text'
-                }`}
-              >
-                Group DM
-              </button>
-            </div>
-
-            {newChatMode === 'group' && (
-              <div className="space-y-1.5">
-                <input
-                  type="text"
-                  value={groupDmSubjectDraft}
-                  onChange={(e) => setGroupDmSubjectDraft(e.target.value)}
-                  maxLength={120}
-                  placeholder="Room title (optional)…"
-                  aria-label="Encrypted group DM title"
-                  className="w-full px-2.5 py-1.5 rounded-lg bg-fw-surface-0 border border-fw-outline-variant focus:border-fw-primary text-xs text-fw-text focus:outline-none"
-                />
-                {selectedGroupPeers.length > 0 && (
-                  <div className="flex flex-wrap gap-1">
-                    {selectedGroupPeers.map((pk) => {
-                      const label = formatPeerLabel(pk, profiles[pk])
-                      return (
-                        <span
-                          key={pk}
-                          className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-full bg-fw-primary/15 border border-fw-primary/35 text-[10px] font-medium text-fw-accent-text"
-                        >
-                          <span className="max-w-[95px] truncate">{label}</span>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setSelectedGroupPeers((prev) => prev.filter((p) => p !== pk))
-                            }
-                            aria-label={`Remove ${label}`}
-                            className="p-0.5 rounded-full hover:bg-fw-primary/25 cursor-pointer"
-                          >
-                            <X className="w-2.5 h-2.5" />
-                          </button>
-                        </span>
-                      )
-                    })}
-                  </div>
-                )}
-              </div>
-            )}
-
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 text-fw-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                value={peerQuery}
-                onChange={(e) => setPeerQuery(e.target.value)}
-                autoComplete="off"
-                spellCheck={false}
-                placeholder={
-                  newChatMode === 'group'
-                    ? 'Add 2+ members (search or paste npub/hex)…'
-                    : 'Search follow or paste npub / hex…'
-                }
-                className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-fw-surface-0 border border-fw-outline-variant focus:border-fw-primary text-xs text-fw-text focus:outline-none"
-                autoFocus
-              />
-            </div>
-
-            <div className="max-h-52 overflow-y-auto divide-y divide-fw-outline-variant rounded-lg border border-fw-outline-variant bg-fw-surface-0">
-              {pickerCandidates.length === 0 ? (
-                <div className="p-3 text-[11px] text-fw-muted text-center">
-                  Paste a valid <span className="font-mono">npub1…</span>,{' '}
-                  <span className="font-mono">nprofile1…</span>, or 64-hex pubkey to{' '}
-                  {newChatMode === 'group' ? 'add a member.' : 'start a chat.'}
-                </div>
-              ) : (
-                pickerCandidates.map((hit) => {
-                  const label = hit.display_name || hit.name || `${hit.pubkey.slice(0, 12)}…`
-                  const cleanPk = hit.pubkey.toLowerCase()
-                  const isPicked = selectedGroupPeers.includes(cleanPk)
-                  return (
-                    <button
-                      key={hit.pubkey}
-                      type="button"
-                      onClick={() => {
-                        if (newChatMode === 'group') {
-                          if (cleanPk === pubkey.toLowerCase()) return
-                          setSelectedGroupPeers((prev) => {
-                            if (prev.includes(cleanPk)) {
-                              return prev.filter((p) => p !== cleanPk)
-                            }
-                            if (prev.length >= MAX_DM_GROUP_PARTICIPANTS) return prev
-                            return [...prev, cleanPk]
-                          })
-                          return
-                        }
-                        setNewChatOpen(false)
-                        setPeerQuery('')
-                        setActiveGroupKey(null)
-                        navigate(`/chat/${encodeURIComponent(cleanPk)}`)
-                      }}
-                      className={`w-full px-2.5 py-2 flex items-center gap-2 text-left transition cursor-pointer ${
-                        newChatMode === 'group' && isPicked
-                          ? 'bg-fw-primary/15'
-                          : 'hover:bg-fw-surface-2/60'
-                      }`}
-                    >
-                      <Avatar
-                        src={hit.picture}
-                        pubkey={hit.pubkey}
-                        name={label}
-                        size="sm"
-                        disableHoverPreview
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="text-xs font-medium text-fw-text truncate">{label}</div>
-                        {hit.nip05 && (
-                          <div className="text-[10px] text-fw-muted truncate">
-                            {hit.nip05.replace(/^_@/, '')}
-                          </div>
-                        )}
-                      </div>
-                      {newChatMode === 'group' && isPicked && (
-                        <Check className="w-3.5 h-3.5 text-fw-accent-text shrink-0" />
-                      )}
-                    </button>
-                  )
-                })
-              )}
-            </div>
-
-            {newChatMode === 'group' && (
-              <button
-                type="button"
-                disabled={selectedGroupPeers.length < 2}
-                onClick={() => {
-                  const roomKey = makeDmRoomKey(selectedGroupPeers, pubkey)
-                  if (!roomKey) return
-                  const cleanSubj = groupDmSubjectDraft.replace(/\s+/g, ' ').trim().slice(0, 120)
-                  if (cleanSubj) {
-                    setPendingSubjectByRoom((prev) => ({ ...prev, [roomKey]: cleanSubj }))
-                  }
-                  setNewChatOpen(false)
-                  setPeerQuery('')
-                  setSelectedGroupPeers([])
-                  setGroupDmSubjectDraft('')
-                  setActiveGroupKey(null)
-                  navigate(`/chat/${encodeURIComponent(roomKey)}`)
-                }}
-                className="w-full py-1.5 rounded-lg bg-fw-primary hover:bg-fw-primary-hover disabled:opacity-45 text-fw-on-primary text-xs font-semibold cursor-pointer"
-              >
-                Start encrypted group ({selectedGroupPeers.length})
-              </button>
-            )}
-            </>
-            )}
           </div>
         )}
 
@@ -3806,6 +3952,7 @@ export function MessagesPage() {
                       key={`cordn:${room.gid}`}
                       type="button"
                       onClick={() => {
+                        setNewChatOpen(false)
                         setActiveGroupKey(null)
                         navigate('/chat')
                         setActiveCordnGid(room.gid)
@@ -3924,6 +4071,7 @@ export function MessagesPage() {
                         key={`marmot-grp:${g.id}`}
                         type="button"
                         onClick={() => {
+                          setNewChatOpen(false)
                           setActiveGroupKey(null)
                           setActiveCordnGid(null)
                           navigate('/chat')
@@ -3976,6 +4124,7 @@ export function MessagesPage() {
                         type="button"
                         onClick={() => {
                           setSendProtocol('marmot')
+                          setNewChatOpen(false)
                           setActiveGroupKey(null)
                           setActiveCordnGid(null)
                           setActiveMarmotGroupId(null)
@@ -4104,6 +4253,7 @@ export function MessagesPage() {
                         key={`all-marmot:${g.id}`}
                         type="button"
                         onClick={() => {
+                          setNewChatOpen(false)
                           setActiveGroupKey(null)
                           setActiveCordnGid(null)
                           navigate('/chat')
@@ -4174,6 +4324,7 @@ export function MessagesPage() {
                         type="button"
                         onClick={() => {
                           setSendProtocol('marmot')
+                          setNewChatOpen(false)
                           setActiveGroupKey(null)
                           setActiveCordnGid(null)
                           setActiveMarmotGroupId(null)
@@ -4250,6 +4401,7 @@ export function MessagesPage() {
                       key={`all-cordn:${room.gid}`}
                       type="button"
                       onClick={() => {
+                        setNewChatOpen(false)
                         setActiveGroupKey(null)
                         navigate('/chat')
                         setActiveCordnGid(room.gid)
@@ -4455,6 +4607,7 @@ export function MessagesPage() {
                     type="button"
                     onClick={() => {
                       if (isMarmotLatest) setSendProtocol('marmot')
+                      setNewChatOpen(false)
                       setActiveGroupKey(null)
                       navigate(`/chat/${encodeURIComponent(conv.peerPubkey)}`)
                     }}
@@ -4574,13 +4727,15 @@ export function MessagesPage() {
         </div>
       </section>
 
-      {/* Right pane: Firemail, Forums, active DM thread, or NIP-29 group chat */}
+      {/* Right pane: Wide New Chat Stage, Firemail, Forums, active DM thread, or NIP-29 group chat */}
       <section
         className={`${
           isThreadSelected ? 'flex' : 'hidden md:flex'
         } flex-col flex-1 min-w-0 bg-fw-surface-0 min-h-0`}
       >
-        {isFiremailSection ? (
+        {newChatOpen ? (
+          newChatStageEl
+        ) : isFiremailSection ? (
           <div className="flex-1 flex flex-col min-h-0">
             <div className="md:hidden px-3 py-2 border-b border-fw-outline-variant bg-fw-surface-0 flex items-center gap-2 shrink-0">
               <button
@@ -5327,27 +5482,7 @@ export function MessagesPage() {
               </div>
             </div>
           ) : (
-            <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-4">
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab('inbox')
-                  setLastDmTab('inbox')
-                  setNewChatOpen(true)
-                }}
-                aria-label="Start new encrypted conversation"
-                className="w-24 h-24 rounded-full bg-red-600 hover:bg-red-500 active:scale-95 text-white shadow-lg shadow-red-600/30 ring-4 ring-red-500/20 flex flex-col items-center justify-center gap-1 transition hover:scale-105 cursor-pointer"
-              >
-                <MessageSquarePlus className="w-8 h-8" />
-                <span className="text-xs font-extrabold uppercase tracking-wider">New</span>
-              </button>
-              <div className="space-y-1">
-                <p className="text-sm font-semibold text-fw-text">Select a conversation</p>
-                <p className="text-xs text-fw-muted max-w-xs mx-auto">
-                  Tap <strong>New</strong> or pick a contact to start a NIP-17 / NIP-44 encrypted chat.
-                </p>
-              </div>
-            </div>
+            newChatStageEl
           )
         ) : (
           <>

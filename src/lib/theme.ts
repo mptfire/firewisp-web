@@ -3,8 +3,29 @@ export const THEME_STORAGE_KEY = 'firewisp.web.theme.v1'
 export type ThemeId = 'ember' | 'ink' | 'cyberpunk' | 'retro' | 'telemetry'
 export type ThemeMode = 'dark' | 'light' | 'system'
 export type ResolvedThemeMode = 'dark' | 'light'
-export type AccentId = 'ember' | 'bitcoin' | 'royal' | 'purple' | 'teal' | 'magenta'
+export type AccentId =
+  | 'ember'
+  | 'red'
+  | 'bitcoin'
+  | 'amber'
+  | 'yellow'
+  | 'lime'
+  | 'green'
+  | 'emerald'
+  | 'teal'
+  | 'cyan'
+  | 'sky'
+  | 'royal'
+  | 'indigo'
+  | 'violet'
+  | 'purple'
+  | 'fuchsia'
+  | 'magenta'
+  | 'rose'
 export type FontScale = 'compact' | 'default' | 'large' | 'largest'
+export type AvatarStyle = 'circle' | 'square'
+export type LayoutMode = 'two-column' | 'single-column'
+export type FeedDensity = 'full' | 'detailed' | 'compact'
 
 export interface ThemePreference {
   theme: ThemeId
@@ -12,6 +33,9 @@ export interface ThemePreference {
   accent: AccentId
   oledBlack?: boolean
   fontScale?: FontScale
+  avatarStyle?: AvatarStyle
+  layoutMode?: LayoutMode
+  feedDensity?: FeedDensity
 }
 
 export interface ThemeDefinition {
@@ -100,12 +124,24 @@ export const THEME_DEFINITIONS: readonly ThemeDefinition[] = [
 ] as const
 
 export const ACCENT_DEFINITIONS: readonly AccentDefinition[] = [
-  { id: 'ember', label: 'Theme Default', swatchDark: '#e8590c', swatchLight: '#e65100' },
-  { id: 'bitcoin', label: 'Bitcoin Orange', swatchDark: '#f7931a', swatchLight: '#b66605' },
-  { id: 'royal', label: 'Royal Blue', swatchDark: '#82b1ff', swatchLight: '#4169e1' },
-  { id: 'purple', label: 'Purple', swatchDark: '#9a82db', swatchLight: '#6200ee' },
+  { id: 'ember', label: 'Default', swatchDark: '#e8590c', swatchLight: '#e65100' },
+  { id: 'red', label: 'Red', swatchDark: '#f87171', swatchLight: '#dc2626' },
+  { id: 'bitcoin', label: 'Orange', swatchDark: '#f7931a', swatchLight: '#b66605' },
+  { id: 'amber', label: 'Amber', swatchDark: '#fbbf24', swatchLight: '#b45309' },
+  { id: 'yellow', label: 'Yellow', swatchDark: '#facc15', swatchLight: '#a16207' },
+  { id: 'lime', label: 'Lime', swatchDark: '#a3e635', swatchLight: '#4d7c0f' },
+  { id: 'green', label: 'Green', swatchDark: '#4ade80', swatchLight: '#15803d' },
+  { id: 'emerald', label: 'Emerald', swatchDark: '#34d399', swatchLight: '#047857' },
   { id: 'teal', label: 'Teal', swatchDark: '#80cbc4', swatchLight: '#00796b' },
-  { id: 'magenta', label: 'Magenta', swatchDark: '#f48fb1', swatchLight: '#ad1457' },
+  { id: 'cyan', label: 'Cyan', swatchDark: '#22d3ee', swatchLight: '#0e7490' },
+  { id: 'sky', label: 'Sky', swatchDark: '#38bdf8', swatchLight: '#0369a1' },
+  { id: 'royal', label: 'Blue', swatchDark: '#82b1ff', swatchLight: '#4169e1' },
+  { id: 'indigo', label: 'Indigo', swatchDark: '#818cf8', swatchLight: '#4338ca' },
+  { id: 'violet', label: 'Violet', swatchDark: '#a78bfa', swatchLight: '#6d28d9' },
+  { id: 'purple', label: 'Purple', swatchDark: '#9a82db', swatchLight: '#6200ee' },
+  { id: 'fuchsia', label: 'Fuchsia', swatchDark: '#e879f9', swatchLight: '#a21caf' },
+  { id: 'magenta', label: 'Pink', swatchDark: '#f48fb1', swatchLight: '#ad1457' },
+  { id: 'rose', label: 'Rose', swatchDark: '#fb7185', swatchLight: '#be123c' },
 ] as const
 
 const THEME_MAP = new Map<ThemeId, ThemeDefinition>(THEME_DEFINITIONS.map((t) => [t.id, t]))
@@ -200,6 +236,14 @@ export function normalizeThemePreference(raw: unknown): ThemePreference {
     rawScale === 'compact' || rawScale === 'large' || rawScale === 'largest'
       ? rawScale
       : undefined
+  const avatarStyle: AvatarStyle | undefined =
+    obj.avatarStyle === 'square' ? 'square' : undefined
+  const layoutMode: LayoutMode | undefined =
+    obj.layoutMode === 'single-column' ? 'single-column' : undefined
+  const feedDensity: FeedDensity | undefined =
+    obj.feedDensity === 'detailed' || obj.feedDensity === 'compact'
+      ? obj.feedDensity
+      : undefined
 
   return {
     theme: def.id,
@@ -207,6 +251,9 @@ export function normalizeThemePreference(raw: unknown): ThemePreference {
     accent,
     ...(oledBlack ? { oledBlack: true } : {}),
     ...(fontScale ? { fontScale } : {}),
+    ...(avatarStyle ? { avatarStyle } : {}),
+    ...(layoutMode ? { layoutMode } : {}),
+    ...(feedDensity ? { feedDensity } : {}),
   }
 }
 
@@ -285,6 +332,16 @@ export function applyThemeToDocument(
       root.dataset.fwFontScale = normalized.fontScale
     } else {
       root.removeAttribute('data-fw-font-scale')
+    }
+    if (normalized.avatarStyle === 'square') {
+      root.dataset.fwAvatar = 'square'
+    } else {
+      root.removeAttribute('data-fw-avatar')
+    }
+    if (normalized.feedDensity === 'detailed' || normalized.feedDensity === 'compact') {
+      root.dataset.fwFeedDensity = normalized.feedDensity
+    } else {
+      root.removeAttribute('data-fw-feed-density')
     }
     root.classList.remove('dark', 'light')
     root.classList.add(effectiveMode)
