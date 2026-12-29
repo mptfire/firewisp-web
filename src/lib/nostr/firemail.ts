@@ -477,3 +477,51 @@ export function saveFiremailBridgeDomain(pubkey: string, domain: string): void {
     // ignore quota errors
   }
 }
+
+export const FIREMAIL_META_UPDATED_EVENT = 'fw-firemail-meta-updated'
+
+export interface FiremailLocalMeta {
+  readIds: string[]
+  starredIds: string[]
+  archivedIds: string[]
+  deletedIds: string[]
+}
+
+export function loadFiremailMeta(pubkey: string): FiremailLocalMeta {
+  if (!pubkey || typeof localStorage === 'undefined') {
+    return { readIds: [], starredIds: [], archivedIds: [], deletedIds: [] }
+  }
+  try {
+    const raw = localStorage.getItem(`fw_firemail_meta_v1:${pubkey.toLowerCase()}`)
+    if (!raw) return { readIds: [], starredIds: [], archivedIds: [], deletedIds: [] }
+    const parsed = JSON.parse(raw) as Partial<FiremailLocalMeta>
+    return {
+      readIds: Array.isArray(parsed.readIds) ? parsed.readIds.filter((x) => typeof x === 'string') : [],
+      starredIds: Array.isArray(parsed.starredIds) ? parsed.starredIds.filter((x) => typeof x === 'string') : [],
+      archivedIds: Array.isArray(parsed.archivedIds) ? parsed.archivedIds.filter((x) => typeof x === 'string') : [],
+      deletedIds: Array.isArray(parsed.deletedIds) ? parsed.deletedIds.filter((x) => typeof x === 'string') : [],
+    }
+  } catch {
+    return { readIds: [], starredIds: [], archivedIds: [], deletedIds: [] }
+  }
+}
+
+export function saveFiremailMeta(pubkey: string, meta: FiremailLocalMeta): void {
+  if (!pubkey || typeof localStorage === 'undefined') return
+  try {
+    localStorage.setItem(
+      `fw_firemail_meta_v1:${pubkey.toLowerCase()}`,
+      JSON.stringify({
+        readIds: meta.readIds.slice(-400),
+        starredIds: meta.starredIds.slice(-400),
+        archivedIds: meta.archivedIds.slice(-400),
+        deletedIds: meta.deletedIds.slice(-400),
+      }),
+    )
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event(FIREMAIL_META_UPDATED_EVENT))
+    }
+  } catch {
+    // ignore quota errors
+  }
+}

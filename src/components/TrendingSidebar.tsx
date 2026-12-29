@@ -158,7 +158,14 @@ const TrendingPostCard = memo(function TrendingPostCard({ eventId }: { eventId: 
         </div>
         <Link
           to={`/e/${ev.id}`}
-          onClick={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation()
+            const hasModifier = e.metaKey || e.ctrlKey || e.shiftKey || e.altKey
+            if (!hasModifier && location.pathname === '/') {
+              e.preventDefault()
+              openThreadInPane(ev.id, { hintAuthors: [ev.pubkey] })
+            }
+          }}
           className="text-[11px] text-fw-muted hover:text-fw-text shrink-0 self-start pt-0.5"
         >
           {formatRelativeTime(ev.created_at, { includeWeeks: false })}

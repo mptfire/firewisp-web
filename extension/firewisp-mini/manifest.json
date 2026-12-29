@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "name": "Fire Wisp Mini (Beta)",
+  "short_name": "Fire Wisp Mini",
+  "version": "0.1.0",
+  "description": "Compact Sovereign Nostr companion sidebar & popup — Feeds, Alerts, Quick Post, DMs & Live Streams.",
+  "icons": {
+    "128": "icon.png"
+  },
+  "action": {
+    "default_title": "Fire Wisp Mini (Beta)",
+    "default_icon": {
+      "128": "icon.png"
+    },
+    "default_popup": "index.html"
+  },
+  "side_panel": {
+    "default_path": "index.html"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": [
+    "sidePanel",
+    "storage"
+  ],
+  "content_security_policy": {
+    "extension_pages": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' https: data: blob:; connect-src 'self' wss: https:; object-src 'none'; base-uri 'self'"
+  }
+}

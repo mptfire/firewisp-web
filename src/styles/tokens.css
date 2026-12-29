@@ -265,7 +265,7 @@
   --color-on-background: var(--color-text);
   --color-on-surface: var(--color-text);
   --color-on-surface-variant: var(--color-text-secondary);
-  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
   --color-on-secondary-container: var(--color-text);
   --color-on-tertiary-container: var(--color-text);
@@ -298,8 +298,8 @@
   --color-scroll: #b5afa3;
   --color-scroll-hover: #8f887b;
 
-  --color-primary: #c84b0f;
-  --color-primary-hover: #a53a08;
+  --color-primary: #d0440c;
+  --color-primary-hover: #b83b0a;
   --color-on-primary: #ffffff;
   --color-on-primary-hover: #fff9db;
   --color-accent-text: #842b06;
@@ -348,7 +348,7 @@
   --color-on-background: var(--color-text);
   --color-on-surface: var(--color-text);
   --color-on-surface-variant: var(--color-text-secondary);
-  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
   --color-on-secondary-container: var(--color-text);
   --color-on-tertiary-container: var(--color-text);
@@ -430,7 +430,7 @@
   --color-on-background: var(--color-text);
   --color-on-surface: var(--color-text);
   --color-on-surface-variant: var(--color-text-secondary);
-  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
   --color-on-secondary-container: var(--color-text);
   --color-on-tertiary-container: var(--color-text);
@@ -519,7 +519,7 @@
   --color-on-background: var(--color-text);
   --color-on-surface: var(--color-text);
   --color-on-surface-variant: var(--color-text-secondary);
-  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
   --color-on-secondary-container: var(--color-text);
   --color-on-tertiary-container: var(--color-text);
@@ -605,7 +605,7 @@
   --color-on-background: var(--color-text);
   --color-on-surface: var(--color-text);
   --color-on-surface-variant: var(--color-text-secondary);
-  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
   --color-on-secondary-container: var(--color-text);
   --color-on-tertiary-container: var(--color-text);
@@ -693,7 +693,7 @@
   --color-on-background: var(--color-text);
   --color-on-surface: var(--color-text);
   --color-on-surface-variant: var(--color-text-secondary);
-  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
   --color-on-secondary-container: var(--color-text);
   --color-on-tertiary-container: var(--color-text);
@@ -724,7 +724,7 @@
   --color-outline-variant: #24242e;
   --color-background: var(--color-surface-0);
   --color-surface: var(--color-surface-1);
-  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
 }
 
 /* ============================================================================
@@ -795,7 +795,7 @@
   --color-on-primary-hover: #090807;
   --color-accent-text: #ffc06e;
   --color-focus: var(--color-accent-text);
-  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
@@ -807,7 +807,7 @@
   --color-on-primary-hover: #090807;
   --color-accent-text: #b3d5ff;
   --color-focus: var(--color-accent-text);
-  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
@@ -819,7 +819,7 @@
   --color-on-primary-hover: #090807;
   --color-accent-text: #d8c7ff;
   --color-focus: var(--color-accent-text);
-  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
@@ -831,7 +831,7 @@
   --color-on-primary-hover: #090807;
   --color-accent-text: #9eece4;
   --color-focus: var(--color-accent-text);
-  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
@@ -843,7 +843,7 @@
   --color-on-primary-hover: #090807;
   --color-accent-text: #ffb8d2;
   --color-focus: var(--color-accent-text);
-  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
@@ -855,7 +855,7 @@
   --color-on-primary-hover: #090807;
   --color-accent-text: #fda4af;
   --color-focus: var(--color-accent-text);
-  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
@@ -867,7 +867,7 @@
   --color-on-primary-hover: #090807;
   --color-accent-text: #fcd34d;
   --color-focus: var(--color-accent-text);
-  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
@@ -879,7 +879,7 @@
   --color-on-primary-hover: #090807;
   --color-accent-text: #fde047;
   --color-focus: var(--color-accent-text);
-  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
@@ -891,7 +891,7 @@
   --color-on-primary-hover: #090807;
   --color-accent-text: #bef264;
   --color-focus: var(--color-accent-text);
-  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
@@ -903,7 +903,7 @@
   --color-on-primary-hover: #090807;
   --color-accent-text: #86efac;
   --color-focus: var(--color-accent-text);
-  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
@@ -915,7 +915,7 @@
   --color-on-primary-hover: #090807;
   --color-accent-text: #6ee7b7;
   --color-focus: var(--color-accent-text);
-  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
@@ -927,7 +927,7 @@
   --color-on-primary-hover: #090807;
   --color-accent-text: #67e8f9;
   --color-focus: var(--color-accent-text);
-  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
@@ -939,7 +939,7 @@
   --color-on-primary-hover: #090807;
   --color-accent-text: #7dd3fc;
   --color-focus: var(--color-accent-text);
-  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
@@ -951,7 +951,7 @@
   --color-on-primary-hover: #090807;
   --color-accent-text: #c7d2fe;
   --color-focus: var(--color-accent-text);
-  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
@@ -963,7 +963,7 @@
   --color-on-primary-hover: #090807;
   --color-accent-text: #ddd6fe;
   --color-focus: var(--color-accent-text);
-  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
@@ -975,7 +975,7 @@
   --color-on-primary-hover: #090807;
   --color-accent-text: #f5d0fe;
   --color-focus: var(--color-accent-text);
-  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
@@ -987,7 +987,7 @@
   --color-on-primary-hover: #090807;
   --color-accent-text: #fecdd3;
   --color-focus: var(--color-accent-text);
-  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
@@ -1002,7 +1002,7 @@
   --color-on-primary-hover: #fff9db;
   --color-accent-text: #733900;
   --color-focus: var(--color-accent-text);
-  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
@@ -1014,7 +1014,7 @@
   --color-on-primary-hover: #fff9db;
   --color-accent-text: #1e3e9e;
   --color-focus: var(--color-accent-text);
-  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
@@ -1026,7 +1026,7 @@
   --color-on-primary-hover: #fff9db;
   --color-accent-text: #4f1fa1;
   --color-focus: var(--color-accent-text);
-  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
@@ -1038,7 +1038,7 @@
   --color-on-primary-hover: #fff9db;
   --color-accent-text: #005249;
   --color-focus: var(--color-accent-text);
-  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
@@ -1050,7 +1050,7 @@
   --color-on-primary-hover: #fff9db;
   --color-accent-text: #850d40;
   --color-focus: var(--color-accent-text);
-  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
@@ -1062,7 +1062,7 @@
   --color-on-primary-hover: #fff9db;
   --color-accent-text: #991b1b;
   --color-focus: var(--color-accent-text);
-  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
@@ -1074,7 +1074,7 @@
   --color-on-primary-hover: #fff9db;
   --color-accent-text: #78350f;
   --color-focus: var(--color-accent-text);
-  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
@@ -1086,7 +1086,7 @@
   --color-on-primary-hover: #fff9db;
   --color-accent-text: #713f12;
   --color-focus: var(--color-accent-text);
-  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
@@ -1098,7 +1098,7 @@
   --color-on-primary-hover: #fff9db;
   --color-accent-text: #365314;
   --color-focus: var(--color-accent-text);
-  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
@@ -1110,7 +1110,7 @@
   --color-on-primary-hover: #fff9db;
   --color-accent-text: #14532d;
   --color-focus: var(--color-accent-text);
-  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
@@ -1122,7 +1122,7 @@
   --color-on-primary-hover: #fff9db;
   --color-accent-text: #064e3b;
   --color-focus: var(--color-accent-text);
-  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
@@ -1134,7 +1134,7 @@
   --color-on-primary-hover: #fff9db;
   --color-accent-text: #164e63;
   --color-focus: var(--color-accent-text);
-  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
@@ -1146,7 +1146,7 @@
   --color-on-primary-hover: #fff9db;
   --color-accent-text: #0c4a6e;
   --color-focus: var(--color-accent-text);
-  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
@@ -1158,7 +1158,7 @@
   --color-on-primary-hover: #fff9db;
   --color-accent-text: #312e81;
   --color-focus: var(--color-accent-text);
-  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
@@ -1170,7 +1170,7 @@
   --color-on-primary-hover: #fff9db;
   --color-accent-text: #4c1d95;
   --color-focus: var(--color-accent-text);
-  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
@@ -1182,7 +1182,7 @@
   --color-on-primary-hover: #fff9db;
   --color-accent-text: #701a75;
   --color-focus: var(--color-accent-text);
-  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
@@ -1194,6 +1194,6 @@
   --color-on-primary-hover: #fff9db;
   --color-accent-text: #881337;
   --color-focus: var(--color-accent-text);
-  --color-primary-container: color-mix(in srgb, var(--color-primary) 14%, var(--color-surface));
+  --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }

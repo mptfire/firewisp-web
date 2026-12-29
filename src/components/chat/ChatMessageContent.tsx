@@ -1,6 +1,6 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Eye } from 'lucide-react'
+import { ExternalLink, Eye, FileWarning } from 'lucide-react'
 import { extractNip30EmojiMap, mergeEmojiMaps } from '../../lib/emotes/nip30'
 import { buildEmojiMapFromText } from '../../lib/nostr/customEmotes'
 import {
@@ -44,6 +44,7 @@ export function ChatMessageContent({
   onOpenLightbox,
   mediaGateLabel = 'external',
 }: ChatMessageContentProps) {
+  const [failedImageUrls, setFailedImageUrls] = useState<Record<string, true>>({})
   // NIP-30 event tags win over text-derived lookups (same precedence the
   // object spread intended) — but merged as real Maps, never via {...spread}.
   const emojiMap = useMemo(
@@ -167,6 +168,23 @@ export function ChatMessageContent({
               )
             }
             if (m.kind === 'image') {
+              if (failedImageUrls[safeUrl]) {
+                return (
+                  <a
+                    key={safeUrl}
+                    href={safeUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full px-2.5 py-2 rounded-xl bg-fw-surface-0 hover:bg-fw-surface-2 border border-fw-outline-variant flex items-center gap-2 text-xs text-fw-text-secondary hover:text-fw-text transition"
+                  >
+                    <FileWarning className="w-3.5 h-3.5 text-fw-warning-text shrink-0" />
+                    <span className="truncate flex-1">
+                      Media could not be previewed ({getHostname(safeUrl)} — encrypted or binary blob)
+                    </span>
+                    <ExternalLink className="w-3 h-3 text-fw-accent-text shrink-0" />
+                  </a>
+                )
+              }
               return (
                 <button
                   key={safeUrl}
@@ -179,6 +197,9 @@ export function ChatMessageContent({
                     alt={m.alt || 'Chat media'}
                     loading="lazy"
                     referrerPolicy="no-referrer"
+                    onError={() =>
+                      setFailedImageUrls((prev) => (prev[safeUrl] ? prev : { ...prev, [safeUrl]: true }))
+                    }
                     className="max-h-56 max-w-full object-contain"
                   />
                 </button>

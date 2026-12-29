@@ -140,6 +140,14 @@
   contain-intrinsic-size: auto 260px;
 }
 
+:root.light .fw-note-card {
+  background-color: var(--color-surface-1);
+}
+
+:root.light .fw-note-card:hover {
+  background-color: var(--color-surface-2);
+}
+
 .ember-gradient {
   background: var(--fw-gradient);
 }

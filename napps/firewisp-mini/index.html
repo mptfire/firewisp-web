@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en" data-theme="obsidian">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Fire Wisp Mini</title>
+  <link rel="stylesheet" href="assets/style.css" />
+</head>
+<body>
+  <div id="app" class="app">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="brand">
+        <img class="brand-logo" src="icon.png" alt="" width="24" height="24" />
+        <span class="brand-name">Fire Wisp</span>
+        <span class="brand-tag">MINI</span>
+      </div>
+      <div class="top-actions">
+        <button id="btn-theme" class="btn-subtle" type="button" title="Cycle theme (Obsidian / Warm Stone)">◐</button>
+        <button id="btn-compose" class="btn-primary" type="button" title="Quick Post">+ Post</button>
+        <button id="btn-full" class="btn-subtle" type="button" title="Open full Fire Wisp web app">Full ↗</button>
+      </div>
+    </header>
+
+    <!-- Primary Flat Underline Tabs -->
+    <nav class="tabs" role="tablist" aria-label="Fire Wisp Mini sections">
+      <button class="tab active" data-tab="feed" role="tab" aria-selected="true" type="button">
+        <span>Feed</span>
+      </button>
+      <button class="tab" data-tab="alerts" role="tab" aria-selected="false" type="button">
+        <span>Alerts</span>
+        <span id="badge-alerts" class="tab-badge hidden">0</span>
+      </button>
+      <button class="tab" data-tab="chat" role="tab" aria-selected="false" type="button">
+        <span>Chat</span>
+        <span id="badge-chat" class="tab-badge hidden">0</span>
+      </button>
+      <button class="tab" data-tab="live" role="tab" aria-selected="false" type="button">
+        <span>Live</span>
+        <span id="badge-live" class="tab-badge tab-badge-live hidden">0</span>
+      </button>
+      <div id="sync-progress" class="live-progress hidden" aria-hidden="true"></div>
+    </nav>
+
+    <!-- Status Strip -->
+    <div class="status-strip">
+      <div class="status-left">
+        <span id="conn-dot" class="conn-sq"></span>
+        <span id="conn-label" class="status-text">Connecting…</span>
+      </div>
+      <div class="status-right">
+        <span id="runtime-pill" class="runtime-tag">Relay direct</span>
+        <button id="btn-refresh" class="btn-link" type="button" title="Refresh active view">↻ Refresh</button>
+      </div>
+    </div>
+
+    <!-- Collapsible Quick Composer -->
+    <section id="compose-drawer" class="compose-drawer hidden" aria-label="Quick Post">
+      <div class="compose-head">
+        <span id="compose-title" class="compose-label">Quick Note (kind:1)</span>
+        <button id="btn-compose-close" class="btn-link" type="button">✕</button>
+      </div>
+      <textarea id="compose-input" class="compose-input" rows="3" maxlength="2000" placeholder="Broadcast to Nostr… (Ctrl+Enter to post)"></textarea>
+      <div id="compose-error" class="inline-error hidden"></div>
+      <div class="compose-foot">
+        <span id="compose-identity" class="status-text">Read-only preview</span>
+        <button id="btn-compose-send" class="btn-primary" type="button">Publish</button>
+      </div>
+    </section>
+
+    <!-- Main Scroll Area -->
+    <main class="viewport">
+      <!-- FEED VIEW -->
+      <section id="view-feed" class="view">
+        <div class="subtabs" role="tablist" aria-label="Feed source">
+          <button class="subtab active" data-feed="firewisp" type="button">Fire Wisp</button>
+          <button class="subtab" data-feed="follows" type="button">Follows</button>
+          <button class="subtab" data-feed="global" type="button">Global</button>
+          <span class="spacer"></span>
+          <span id="feed-count" class="status-text">0 notes</span>
+        </div>
+        <div id="feed-list" class="list"></div>
+      </section>
+
+      <!-- ALERTS VIEW -->
+      <section id="view-alerts" class="view hidden">
+        <div class="subtabs">
+          <span class="subhead-label">Recent Replies, Reactions &amp; Zaps</span>
+          <span class="spacer"></span>
+          <span id="alerts-identity" class="status-text"></span>
+        </div>
+        <div id="alerts-list" class="list"></div>
+      </section>
+
+      <!-- CHAT VIEW -->
+      <section id="view-chat" class="view hidden">
+        <div class="subtabs">
+          <span class="subhead-label">Encrypted Direct Messages</span>
+          <span class="spacer"></span>
+          <button id="btn-open-chat-web" class="btn-link" type="button">Full Chat / Firemail ↗</button>
+        </div>
+        <div id="chat-list" class="list"></div>
+      </section>
+
+      <!-- LIVE VIEW -->
+      <section id="view-live" class="view hidden">
+        <div class="subtabs">
+          <span class="subhead-label">Active NIP-53 Streams</span>
+          <span class="spacer"></span>
+          <span id="live-count" class="status-text">0 live</span>
+        </div>
+        <div id="live-list" class="list"></div>
+      </section>
+
+      <!-- THREAD DRAWER OVERLAY -->
+      <section id="view-thread" class="thread-overlay hidden" aria-label="Thread view">
+        <div class="thread-head">
+          <button id="btn-thread-back" class="btn-subtle" type="button">← Back</button>
+          <span class="thread-title">Thread</span>
+          <span class="spacer"></span>
+          <button id="btn-thread-open" class="btn-link" type="button">Open ↗</button>
+        </div>
+        <div id="thread-root" class="thread-root"></div>
+        <div class="thread-reply-box">
+          <textarea id="reply-input" class="compose-input" rows="2" maxlength="2000" placeholder="Write a reply… (Ctrl+Enter)"></textarea>
+          <div id="reply-error" class="inline-error hidden"></div>
+          <div class="compose-foot">
+            <span id="reply-status" class="status-text"></span>
+            <button id="btn-reply-send" class="btn-primary" type="button">Reply</button>
+          </div>
+        </div>
+        <div id="thread-replies" class="list"></div>
+      </section>
+    </main>
+  </div>
+
+  <script src="assets/app.js"></script>
+</body>
+</html>

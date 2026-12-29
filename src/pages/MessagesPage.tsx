@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import * as nip19 from 'nostr-tools/nip19'
 import {
   AlertTriangle,
+  Archive,
   ArrowDown,
   ArrowLeft,
   Ban,
@@ -138,6 +139,12 @@ import {
   type FiremailComposeSeed,
 } from '../components/chat/FiremailComposeWindow'
 import { FiremailPanel } from '../components/chat/FiremailPanel'
+import {
+  FIREMAIL_META_UPDATED_EVENT,
+  loadFiremailMeta,
+  saveFiremailMeta,
+  type FiremailLocalMeta,
+} from '../lib/nostr/firemail'
 import { ForumsPanel } from '../components/chat/ForumsPanel'
 import { PROTOCOL_META, type TransportProtocol } from '../messaging/api/transport'
 import {
@@ -1283,6 +1290,42 @@ export function MessagesPage() {
     open: boolean
     seed?: FiremailComposeSeed | null
   }>({ open: false, seed: null })
+  const [selectedFiremailId, setSelectedFiremailId] = useState<string | null>(null)
+  const [firemailMeta, setFiremailMeta] = useState<FiremailLocalMeta>(() =>
+    loadFiremailMeta(pubkey ?? ''),
+  )
+  useEffect(() => {
+    setFiremailMeta(loadFiremailMeta(pubkey ?? ''))
+  }, [pubkey])
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const sync = () => setFiremailMeta(loadFiremailMeta(pubkey ?? ''))
+    window.addEventListener(FIREMAIL_META_UPDATED_EVENT, sync)
+    return () => window.removeEventListener(FIREMAIL_META_UPDATED_EVENT, sync)
+  }, [pubkey])
+  const visibleFiremails = useMemo(() => {
+    const hidden = new Set([...firemailMeta.archivedIds, ...firemailMeta.deletedIds])
+    return firemails.filter((m) => !hidden.has(m.id))
+  }, [firemails, firemailMeta.archivedIds, firemailMeta.deletedIds])
+  const archiveInboxFiremail = (mailId: string) => {
+    if (!pubkey) return
+    const cur = loadFiremailMeta(pubkey)
+    if (cur.archivedIds.includes(mailId)) return
+    saveFiremailMeta(pubkey, { ...cur, archivedIds: [...cur.archivedIds, mailId] })
+    useNostrStore.getState().setToast('Archived Firemail')
+  }
+  const deleteInboxFiremail = (mailId: string) => {
+    if (!pubkey) return
+    const cur = loadFiremailMeta(pubkey)
+    if (cur.deletedIds.includes(mailId)) return
+    saveFiremailMeta(pubkey, {
+      ...cur,
+      deletedIds: [...cur.deletedIds, mailId],
+      archivedIds: cur.archivedIds.filter((x) => x !== mailId),
+      starredIds: cur.starredIds.filter((x) => x !== mailId),
+    })
+    useNostrStore.getState().setToast('Firemail deleted from inbox')
+  }
   const [newProtocol, setNewProtocol] = useState<TransportProtocol>('nip17')
   const [sendProtocol, setSendProtocol] = useState<'nip17' | 'marmot'>('nip17')
   const [inboxProtoFilter, setInboxProtoFilter] = useState<'all' | TransportProtocol>('all')
@@ -3045,8 +3088,8 @@ export function MessagesPage() {
                 <Mail className="w-3.5 h-3.5 shrink-0" />
                 <span>Firemail</span>
               </span>
-              {firemails.length > 0 && (
-                <span className="text-[10px] tabular-nums text-fw-muted">{firemails.length}</span>
+              {visibleFiremails.length > 0 && (
+                <span className="text-[10px] tabular-nums text-fw-muted">{visibleFiremails.length}</span>
               )}
             </button>
             <button
@@ -3243,9 +3286,9 @@ export function MessagesPage() {
             >
               <Mail className="w-3.5 h-3.5 shrink-0" />
               <span>Mail</span>
-              {firemails.length > 0 && (
+              {visibleFiremails.length > 0 && (
                 <span className="px-1 text-[9px] tabular-nums bg-black/20">
-                  {firemails.length > 99 ? '99+' : firemails.length}
+                  {visibleFiremails.length > 99 ? '99+' : visibleFiremails.length}
                 </span>
               )}
             </button>
@@ -4190,10 +4233,10 @@ export function MessagesPage() {
               )}
             </div>
           ) : inboxProtoFilter === 'firemail' ? (
-            firemails.length === 0 ? (
+            visibleFiremails.length === 0 ? (
               <div className="p-8 text-center space-y-2">
                 <Mail className="w-7 h-7 mx-auto text-sky-400/70" />
-                <p className="text-xs text-fw-muted">No Firemail messages yet.</p>
+                <p className="text-xs text-fw-muted">No Firemail messages in inbox.</p>
                 <button
                   type="button"
                   onClick={() => setFiremailCompose({ open: true, seed: null })}
@@ -4203,38 +4246,63 @@ export function MessagesPage() {
                 </button>
               </div>
             ) : (
-              firemails.map((mail) => {
+              visibleFiremails.map((mail) => {
                 const peerPk = mail.senderPubkey === pubkey.toLowerCase() ? mail.recipientPubkey : mail.senderPubkey
                 const peerProfile = profiles[peerPk]
                 const peerName = formatPeerLabel(peerPk, peerProfile)
                 return (
-                  <button
+                  <div
                     key={`fm:${mail.id}`}
-                    type="button"
-                    onClick={() => {
-                      setActiveTab('firemail')
-                      setActiveGroupKey(null)
-                    }}
-                    className="relative w-full px-3.5 pt-4 pb-3 flex items-center gap-2.5 text-left hover:bg-fw-surface-2/60 transition cursor-pointer"
+                    className="group relative flex items-center hover:bg-fw-surface-2/60 transition"
                   >
-                    <span className="absolute top-0 right-0 px-1.5 py-0.5 bg-sky-500/20 text-sky-400 text-[9px] font-bold uppercase tracking-wider leading-none pointer-events-none">
-                      Mail
-                    </span>
-                    <Avatar src={peerProfile?.picture} pubkey={peerPk} name={peerName} size="md" disableHoverPreview />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-baseline justify-between gap-2">
-                        <span className="text-sm font-semibold text-fw-text truncate">{peerName}</span>
-                        <span className="text-[10px] text-fw-muted shrink-0">
-                          {formatRelativeTime(mail.createdAt, { underMinuteLabel: 'now' })}
-                        </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedFiremailId(mail.id)
+                        setActiveTab('firemail')
+                        setActiveGroupKey(null)
+                      }}
+                      className="flex-1 min-w-0 px-3.5 pt-4 pb-3 flex items-center gap-2.5 text-left cursor-pointer"
+                    >
+                      <span className="absolute top-0 right-0 px-1.5 py-0.5 bg-sky-500/20 text-sky-400 text-[9px] font-bold uppercase tracking-wider leading-none pointer-events-none">
+                        Mail
+                      </span>
+                      <Avatar src={peerProfile?.picture} pubkey={peerPk} name={peerName} size="md" disableHoverPreview />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-baseline justify-between gap-2">
+                          <span className="text-sm font-semibold text-fw-text truncate">{peerName}</span>
+                          <span className="text-[10px] text-fw-muted shrink-0">
+                            {formatRelativeTime(mail.createdAt, { underMinuteLabel: 'now' })}
+                          </span>
+                        </div>
+                        <p className="text-xs text-fw-muted truncate mt-0.5">{mail.subject}</p>
                       </div>
-                      <p className="text-xs text-fw-muted truncate mt-0.5">{mail.subject}</p>
+                    </button>
+                    <div className="hidden group-hover:flex items-center gap-0.5 pr-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => archiveInboxFiremail(mail.id)}
+                        title="Archive Firemail"
+                        aria-label="Archive Firemail"
+                        className="p-1.5 text-fw-muted hover:text-fw-text hover:bg-fw-surface-3 cursor-pointer"
+                      >
+                        <Archive className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteInboxFiremail(mail.id)}
+                        title="Delete Firemail"
+                        aria-label="Delete Firemail"
+                        className="p-1.5 text-fw-muted hover:text-fw-error-text hover:bg-fw-error/15 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
-                  </button>
+                  </div>
                 )
               })
             )
-          ) : filteredConvs.length === 0 && (inboxProtoFilter !== 'all' || (firemails.length === 0 && cordnRooms.length === 0 && marmotMultiGroups.length === 0 && marmotDirectPeers.length === 0)) ? (
+          ) : filteredConvs.length === 0 && (inboxProtoFilter !== 'all' || (visibleFiremails.length === 0 && cordnRooms.length === 0 && marmotMultiGroups.length === 0 && marmotDirectPeers.length === 0)) ? (
             <div className="p-8 text-center space-y-2">
               <MessageSquare className="w-7 h-7 mx-auto text-fw-muted" />
               <p className="text-xs text-fw-muted">
@@ -4456,7 +4524,7 @@ export function MessagesPage() {
                     </button>
                   ))}
               {inboxProtoFilter === 'all' &&
-                firemails
+                visibleFiremails
                   .filter((mail) => {
                     const q = listFilterQuery.trim().toLowerCase()
                     if (!q) return true
@@ -4476,40 +4544,65 @@ export function MessagesPage() {
                     const peerName = formatPeerLabel(peerPk, peerProfile)
                     const trustTag = getInboxTrustTag(peerPk)
                     return (
-                      <button
+                      <div
                         key={`all-fm:${mail.id}`}
-                        type="button"
-                        onClick={() => {
-                          setActiveTab('firemail')
-                          setActiveGroupKey(null)
-                        }}
-                        className="relative w-full px-3.5 pt-4 pb-3 flex items-center gap-2.5 text-left hover:bg-fw-surface-2/60 transition cursor-pointer"
+                        className="group relative flex items-center hover:bg-fw-surface-2/60 transition"
                       >
-                        <span className="absolute top-0 right-0 px-1.5 py-0.5 bg-sky-500/20 text-sky-400 text-[9px] font-bold uppercase tracking-wider leading-none pointer-events-none">
-                          Mail
-                        </span>
-                        <Avatar
-                          src={peerProfile?.picture}
-                          pubkey={peerPk}
-                          name={peerName}
-                          size="md"
-                          disableHoverPreview
-                        />
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-baseline justify-between gap-2">
-                            <span className="inline-flex items-center gap-1 min-w-0 text-sm font-semibold text-fw-text">
-                              <span className="truncate">{peerName}</span>
-                              <span className={`px-1 py-0.5 text-[9px] font-bold leading-none shrink-0 ${trustTag.cls}`}>
-                                {trustTag.label}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedFiremailId(mail.id)
+                            setActiveTab('firemail')
+                            setActiveGroupKey(null)
+                          }}
+                          className="flex-1 min-w-0 px-3.5 pt-4 pb-3 flex items-center gap-2.5 text-left cursor-pointer"
+                        >
+                          <span className="absolute top-0 right-0 px-1.5 py-0.5 bg-sky-500/20 text-sky-400 text-[9px] font-bold uppercase tracking-wider leading-none pointer-events-none">
+                            Mail
+                          </span>
+                          <Avatar
+                            src={peerProfile?.picture}
+                            pubkey={peerPk}
+                            name={peerName}
+                            size="md"
+                            disableHoverPreview
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-baseline justify-between gap-2">
+                              <span className="inline-flex items-center gap-1 min-w-0 text-sm font-semibold text-fw-text">
+                                <span className="truncate">{peerName}</span>
+                                <span className={`px-1 py-0.5 text-[9px] font-bold leading-none shrink-0 ${trustTag.cls}`}>
+                                  {trustTag.label}
+                                </span>
                               </span>
-                            </span>
-                            <span className="text-[10px] text-fw-muted shrink-0">
-                              {formatRelativeTime(mail.createdAt, { underMinuteLabel: 'now' })}
-                            </span>
+                              <span className="text-[10px] text-fw-muted shrink-0">
+                                {formatRelativeTime(mail.createdAt, { underMinuteLabel: 'now' })}
+                              </span>
+                            </div>
+                            <p className="text-xs text-fw-muted truncate mt-0.5">{mail.subject}</p>
                           </div>
-                          <p className="text-xs text-fw-muted truncate mt-0.5">{mail.subject}</p>
+                        </button>
+                        <div className="hidden group-hover:flex items-center gap-0.5 pr-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => archiveInboxFiremail(mail.id)}
+                            title="Archive Firemail"
+                            aria-label="Archive Firemail"
+                            className="p-1.5 text-fw-muted hover:text-fw-text hover:bg-fw-surface-3 cursor-pointer"
+                          >
+                            <Archive className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => deleteInboxFiremail(mail.id)}
+                            title="Delete Firemail"
+                            aria-label="Delete Firemail"
+                            className="p-1.5 text-fw-muted hover:text-fw-error-text hover:bg-fw-error/15 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
                         </div>
-                      </button>
+                      </div>
                     )
                   })}
               {filteredConvs.map(({ conv, unread }) => {
@@ -4782,6 +4875,7 @@ export function MessagesPage() {
               <span className="text-xs font-semibold text-fw-text">Firemail</span>
             </div>
             <FiremailPanel
+              initialSelectedId={selectedFiremailId}
               onCompose={(seed) => setFiremailCompose({ open: true, seed: seed ?? null })}
               onSwitchSpace={(space) => {
                 setNewChatOpen(false)

@@ -569,6 +569,26 @@ const QuotedNoteCard = memo(function QuotedNoteCard({
                 hintAuthors: hints.author ? [hints.author] : [],
               }
             : undefined
+        const hasModifier = e.metaKey || e.ctrlKey || e.shiftKey || e.altKey
+        const isDesktopLg =
+          typeof window !== 'undefined' &&
+          typeof window.matchMedia === 'function' &&
+          window.matchMedia('(min-width: 1024px)').matches
+        const st = useSettingsStore.getState()
+        const canOpenInPane =
+          !hasModifier &&
+          isDesktopLg &&
+          typeof window !== 'undefined' &&
+          window.location.pathname === '/' &&
+          st.themeLayoutMode !== 'single-column' &&
+          st.feedViewMode === 'list'
+        if (canOpenInPane) {
+          useThreadPaneStore.getState().openThreadInPane(eventId, {
+            hintRelays: hints.relays,
+            hintAuthors: hints.author ? [hints.author] : quoted ? [quoted.pubkey] : [],
+          })
+          return
+        }
         navigate(`/e/${eventId}`, navState ? { state: navState } : undefined)
       }}
       className="block my-2 pl-3 py-1.5 border-l-2 border-l-fw-outline hover:border-l-fw-primary/70 hover:bg-fw-surface-1/50 transition text-sm cursor-pointer"
@@ -768,7 +788,29 @@ const ReplyContextLine = memo(function ReplyContextLine({
         <Link
           to={`/e/${replyTargetId}`}
           state={replyHintState}
-          onClick={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation()
+            const hasModifier = e.metaKey || e.ctrlKey || e.shiftKey || e.altKey
+            const isDesktopLg =
+              typeof window !== 'undefined' &&
+              typeof window.matchMedia === 'function' &&
+              window.matchMedia('(min-width: 1024px)').matches
+            const st = useSettingsStore.getState()
+            if (
+              !hasModifier &&
+              isDesktopLg &&
+              typeof window !== 'undefined' &&
+              window.location.pathname === '/' &&
+              st.themeLayoutMode !== 'single-column' &&
+              st.feedViewMode === 'list'
+            ) {
+              e.preventDefault()
+              useThreadPaneStore.getState().openThreadInPane(replyTargetId, {
+                hintRelays: replyHintState?.hintRelays,
+                hintAuthors: replyHintState?.hintAuthors,
+              })
+            }
+          }}
           className="text-fw-accent-text/90 hover:underline truncate max-w-[220px]"
         >
           @{label}
@@ -793,6 +835,26 @@ const ReplyContextLine = memo(function ReplyContextLine({
         e.stopPropagation()
         const target = e.target as HTMLElement | null
         if (target?.closest('a, button, img, video, audio, iframe, input')) return
+        const hasModifier = e.metaKey || e.ctrlKey || e.shiftKey || e.altKey
+        const isDesktopLg =
+          typeof window !== 'undefined' &&
+          typeof window.matchMedia === 'function' &&
+          window.matchMedia('(min-width: 1024px)').matches
+        const st = useSettingsStore.getState()
+        if (
+          !hasModifier &&
+          isDesktopLg &&
+          typeof window !== 'undefined' &&
+          window.location.pathname === '/' &&
+          st.themeLayoutMode !== 'single-column' &&
+          st.feedViewMode === 'list'
+        ) {
+          useThreadPaneStore.getState().openThreadInPane(replyTargetId, {
+            hintRelays: replyHintState?.hintRelays,
+            hintAuthors: replyHintState?.hintAuthors ?? (parentEvent ? [parentEvent.pubkey] : []),
+          })
+          return
+        }
         navigate(`/e/${replyTargetId}`, replyHintState ? { state: replyHintState } : undefined)
       }}
       className="block mt-1.5 mb-2 pl-3 py-1 border-l-2 border-l-fw-primary/70 hover:border-l-fw-primary hover:bg-fw-surface-1/50 transition group cursor-pointer"
@@ -1206,7 +1268,7 @@ export const NoteCard = memo(function NoteCard({
   return (
     <article
       onClick={handleCardClick}
-      className={`border-b border-fw-outline-variant px-4 py-[var(--fw-note-py,0.875rem)] hover:bg-fw-surface-2/60 transition cursor-pointer ${
+      className={`fw-note-card border-b border-fw-outline-variant px-4 py-[var(--fw-note-py,0.875rem)] hover:bg-fw-surface-2/60 transition cursor-pointer ${
         isSelectedInPane ? 'bg-fw-surface-1/80 border-l-2 border-l-fw-primary' : ''
       }`}
     >
@@ -1267,6 +1329,18 @@ export const NoteCard = memo(function NoteCard({
               <Link
                 to={`/e/${event.id}`}
                 onPointerDown={() => prefetchThreadOnIntent(event.id)}
+                onClick={(e) => {
+                  const hasModifier = e.metaKey || e.ctrlKey || e.shiftKey || e.altKey
+                  const isDesktopLg =
+                    typeof window !== 'undefined' &&
+                    typeof window.matchMedia === 'function' &&
+                    window.matchMedia('(min-width: 1024px)').matches
+                  if (!hasModifier && isHomeThreeCol && isDesktopLg) {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    openThreadInPane(event.id, { hintAuthors: [event.pubkey] })
+                  }
+                }}
                 className="text-xs text-fw-muted hover:underline"
                 title={new Date(event.created_at * 1000).toLocaleString()}
               >
@@ -1873,6 +1947,18 @@ export const NoteCard = memo(function NoteCard({
             <Link
               to={`/e/${event.id}`}
               onPointerDown={() => prefetchThreadOnIntent(event.id)}
+              onClick={(e) => {
+                const hasModifier = e.metaKey || e.ctrlKey || e.shiftKey || e.altKey
+                const isDesktopLg =
+                  typeof window !== 'undefined' &&
+                  typeof window.matchMedia === 'function' &&
+                  window.matchMedia('(min-width: 1024px)').matches
+                if (!hasModifier && isHomeThreeCol && isDesktopLg) {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  openThreadInPane(event.id, { hintAuthors: [event.pubkey] })
+                }
+              }}
               className="flex items-center gap-1.5 text-xs hover:text-fw-accent-text transition p-1.5 -ml-1.5 rounded-lg"
               title={t('note.reply')}
               aria-label={`${t('note.reply')}${replyCount > 0 ? ` (${replyCount})` : ''}`}

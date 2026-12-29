@@ -594,15 +594,21 @@ export function Layout({ children }: { children: ReactNode }) {
     const muted = new Set([...mutedPubkeys, ...privateMutedPubkeys].map((p) => p.toLowerCase()))
     let readIds = new Set<string>()
     let archivedIds = new Set<string>()
+    let deletedIds = new Set<string>()
     try {
       const raw =
         typeof localStorage !== 'undefined'
           ? localStorage.getItem(`fw_firemail_meta_v1:${myPk}`)
           : null
       if (raw) {
-        const parsed = JSON.parse(raw) as { readIds?: string[]; archivedIds?: string[] }
+        const parsed = JSON.parse(raw) as {
+          readIds?: string[]
+          archivedIds?: string[]
+          deletedIds?: string[]
+        }
         if (Array.isArray(parsed.readIds)) readIds = new Set(parsed.readIds)
         if (Array.isArray(parsed.archivedIds)) archivedIds = new Set(parsed.archivedIds)
+        if (Array.isArray(parsed.deletedIds)) deletedIds = new Set(parsed.deletedIds)
       }
     } catch {
       // ignore storage errors
@@ -611,7 +617,7 @@ export function Layout({ children }: { children: ReactNode }) {
     for (const mail of firemails) {
       if (mail.senderPubkey.toLowerCase() === myPk) continue
       if (muted.has(mail.senderPubkey.toLowerCase())) continue
-      if (readIds.has(mail.id) || archivedIds.has(mail.id)) continue
+      if (readIds.has(mail.id) || archivedIds.has(mail.id) || deletedIds.has(mail.id)) continue
       count += 1
     }
     return count
@@ -1449,27 +1455,34 @@ export function Layout({ children }: { children: ReactNode }) {
             }`}
           >
             {isFeedPage && paneThreadEventId ? (
-              <Suspense
-                fallback={
-                  <div className="p-4 space-y-3">
-                    <div className="fw-live-progress" />
-                    <div className="h-24 bg-fw-surface-1 border border-fw-outline-variant animate-pulse" />
-                  </div>
-                }
-              >
-                <ThreadView
-                  rawEventId={paneThreadEventId}
-                  hintRelays={paneThreadHintRelays}
-                  hintAuthors={paneThreadHintAuthors}
-                  variant="pane"
-                  onClose={closeThreadPane}
-                  onOpenFullPage={() => {
-                    const targetId = paneThreadEventId
-                    closeThreadPane()
-                    navigate(`/e/${targetId}`)
-                  }}
-                />
-              </Suspense>
+              <div className="flex flex-col min-h-full">
+                <div className="px-4 pt-3 pb-2.5 border-b border-fw-outline-variant bg-fw-surface-0 shrink-0">
+                  <QuickSearchBar />
+                </div>
+                <div className="flex-1 min-h-0">
+                  <Suspense
+                    fallback={
+                      <div className="p-4 space-y-3">
+                        <div className="fw-live-progress" />
+                        <div className="h-24 bg-fw-surface-1 border border-fw-outline-variant animate-pulse" />
+                      </div>
+                    }
+                  >
+                    <ThreadView
+                      rawEventId={paneThreadEventId}
+                      hintRelays={paneThreadHintRelays}
+                      hintAuthors={paneThreadHintAuthors}
+                      variant="pane"
+                      onClose={closeThreadPane}
+                      onOpenFullPage={() => {
+                        const targetId = paneThreadEventId
+                        closeThreadPane()
+                        navigate(`/e/${targetId}`)
+                      }}
+                    />
+                  </Suspense>
+                </div>
+              </div>
             ) : (
               <>
                 <QuickSearchBar />

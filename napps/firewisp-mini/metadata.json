@@ -1,0 +1,11 @@
+{
+  "id": "firewisp-mini-napp",
+  "title": "Fire Wisp Mini",
+  "icon": "/icon.png",
+  "description": "Compact Fire Wisp Nostr companion — Feeds, Alerts, Quick Post, DMs & Live Streams.",
+  "actions": ["view:1", "compose"],
+  "initial_size": {
+    "width": 440,
+    "height": 760
+  }
+}

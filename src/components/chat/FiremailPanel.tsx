@@ -19,15 +19,20 @@ import {
   Send,
   ShieldCheck,
   Star,
+  Trash2,
   Users,
   X,
 } from 'lucide-react'
 import { formatRelativeTime } from '../../lib/format'
 import {
+  FIREMAIL_META_UPDATED_EVENT,
   decryptFiremailMimeFromBlossom,
+  loadFiremailMeta,
   parseRfc2822Email,
   pubkeyToNostrMailAddress,
+  saveFiremailMeta,
   triggerAttachmentDownload,
+  type FiremailLocalMeta,
   type FiremailMessage,
 } from '../../lib/nostr/firemail'
 import { FAVORITES_LIST_DTAG } from '../../lib/nostr/followSets'
@@ -43,59 +48,18 @@ import { FiremailLogo, type FiremailComposeSeed } from './FiremailComposeWindow'
 type MailFolder = 'inbox' | 'starred' | 'sent' | 'archive'
 type MailFilter = 'all' | 'unread' | 'attachments'
 
-interface FiremailLocalMeta {
-  readIds: string[]
-  starredIds: string[]
-  archivedIds: string[]
-}
-
-function loadFiremailMeta(pubkey: string): FiremailLocalMeta {
-  if (!pubkey || typeof localStorage === 'undefined') {
-    return { readIds: [], starredIds: [], archivedIds: [] }
-  }
-  try {
-    const raw = localStorage.getItem(`fw_firemail_meta_v1:${pubkey.toLowerCase()}`)
-    if (!raw) return { readIds: [], starredIds: [], archivedIds: [] }
-    const parsed = JSON.parse(raw) as Partial<FiremailLocalMeta>
-    return {
-      readIds: Array.isArray(parsed.readIds) ? parsed.readIds.filter((x) => typeof x === 'string') : [],
-      starredIds: Array.isArray(parsed.starredIds) ? parsed.starredIds.filter((x) => typeof x === 'string') : [],
-      archivedIds: Array.isArray(parsed.archivedIds) ? parsed.archivedIds.filter((x) => typeof x === 'string') : [],
-    }
-  } catch {
-    return { readIds: [], starredIds: [], archivedIds: [] }
-  }
-}
-
-function saveFiremailMeta(pubkey: string, meta: FiremailLocalMeta): void {
-  if (!pubkey || typeof localStorage === 'undefined') return
-  try {
-    localStorage.setItem(
-      `fw_firemail_meta_v1:${pubkey.toLowerCase()}`,
-      JSON.stringify({
-        readIds: meta.readIds.slice(-400),
-        starredIds: meta.starredIds.slice(-400),
-        archivedIds: meta.archivedIds.slice(-400),
-      }),
-    )
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new Event('fw-firemail-meta-updated'))
-    }
-  } catch {
-    // ignore quota errors
-  }
-}
-
 export function FiremailPanel({
   onCompose,
   onSwitchSpace,
   dmUnreadCount = 0,
   dmRelaySummary,
+  initialSelectedId = null,
 }: {
   onCompose: (seed?: FiremailComposeSeed) => void
   onSwitchSpace?: (space: 'dms' | 'forums' | 'groups') => void
   dmUnreadCount?: number
   dmRelaySummary?: string
+  initialSelectedId?: string | null
 }) {
   const pubkey = useAuthStore((s) => s.pubkey)
   const firemails = useNostrStore((s) => s.firemails)
@@ -112,7 +76,7 @@ export function FiremailPanel({
   const [folder, setFolder] = useState<MailFolder>('inbox')
   const [listFilter, setListFilter] = useState<MailFilter>('all')
   const [searchQuery, setSearchQuery] = useState('')
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(initialSelectedId)
   const [decryptingId, setDecryptingId] = useState<string | null>(null)
   const [decryptError, setDecryptError] = useState<string | null>(null)
   const [copiedAddr, setCopiedAddr] = useState(false)
@@ -125,9 +89,21 @@ export function FiremailPanel({
     setMeta(loadFiremailMeta(myPk))
   }, [myPk])
 
+  useEffect(() => {
+    if (initialSelectedId) setSelectedId(initialSelectedId)
+  }, [initialSelectedId])
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const sync = () => setMeta(loadFiremailMeta(myPk))
+    window.addEventListener(FIREMAIL_META_UPDATED_EVENT, sync)
+    return () => window.removeEventListener(FIREMAIL_META_UPDATED_EVENT, sync)
+  }, [myPk])
+
   const readSet = useMemo(() => new Set(meta.readIds), [meta.readIds])
   const starredSet = useMemo(() => new Set(meta.starredIds), [meta.starredIds])
   const archivedSet = useMemo(() => new Set(meta.archivedIds), [meta.archivedIds])
+  const deletedSet = useMemo(() => new Set(meta.deletedIds), [meta.deletedIds])
   const favSet = useMemo(
     () => new Set((lists[FAVORITES_LIST_DTAG]?.members ?? []).map((p) => p.toLowerCase())),
     [lists],
@@ -161,7 +137,20 @@ export function FiremailPanel({
       ? meta.archivedIds.filter((x) => x !== id)
       : [...meta.archivedIds, id]
     updateMeta({ ...meta, archivedIds: next })
+    if (!isArch && selectedId === id) setSelectedId(null)
     useNostrStore.getState().setToast(isArch ? 'Moved back to Inbox' : 'Archived Firemail')
+  }
+
+  const deleteMail = (id: string) => {
+    if (deletedSet.has(id)) return
+    updateMeta({
+      ...meta,
+      deletedIds: [...meta.deletedIds, id],
+      starredIds: meta.starredIds.filter((x) => x !== id),
+      archivedIds: meta.archivedIds.filter((x) => x !== id),
+    })
+    if (selectedId === id) setSelectedId(null)
+    useNostrStore.getState().setToast('Firemail deleted from inbox')
   }
 
   const trustBadgeForPeer = (peerPk: string): { label: string; cls: string } | null => {
@@ -181,6 +170,7 @@ export function FiremailPanel({
     let sent = 0
     let archive = 0
     for (const m of firemails) {
+      if (deletedSet.has(m.id)) continue
       const isMine = m.senderPubkey === myPk
       const isSelf = isMine && m.recipientPubkey === myPk
       const isArch = archivedSet.has(m.id)
@@ -197,11 +187,12 @@ export function FiremailPanel({
       }
     }
     return { inbox, inboxUnread, starred, sent, archive }
-  }, [firemails, myPk, archivedSet, starredSet, readSet])
+  }, [firemails, myPk, archivedSet, starredSet, readSet, deletedSet])
 
   const filtered = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
     const list = firemails.filter((m) => {
+      if (deletedSet.has(m.id)) return false
       const isMine = m.senderPubkey === myPk
       const isSelf = isMine && m.recipientPubkey === myPk
       const isArch = archivedSet.has(m.id)
@@ -229,14 +220,14 @@ export function FiremailPanel({
       return true
     })
     return [...list].sort((a, b) => b.createdAt - a.createdAt)
-  }, [firemails, folder, listFilter, searchQuery, myPk, archivedSet, starredSet, readSet, profiles])
+  }, [firemails, folder, listFilter, searchQuery, myPk, archivedSet, starredSet, readSet, deletedSet, profiles])
 
   const selected: FiremailMessage | null = useMemo(() => {
-    if (selectedId) {
+    if (selectedId && !deletedSet.has(selectedId)) {
       return firemails.find((m) => m.id === selectedId) ?? null
     }
     return filtered[0] ?? null
-  }, [firemails, selectedId, filtered])
+  }, [firemails, selectedId, filtered, deletedSet])
 
   useEffect(() => {
     setQuickReply('')
@@ -750,6 +741,15 @@ export function FiremailPanel({
                 >
                   <Archive className="w-3.5 h-3.5" />
                   <span>{archivedSet.has(selected.id) ? 'Unarchive' : 'Archive'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => deleteMail(selected.id)}
+                  title="Delete email from Firemail"
+                  className="px-2.5 py-1.5 bg-fw-surface-2 hover:bg-fw-error/15 text-fw-text-secondary hover:text-fw-error-text text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Delete</span>
                 </button>
               </div>
               <div className="flex items-center gap-2">
