@@ -199,9 +199,15 @@ export function Layout({ children }: { children: ReactNode }) {
     location.pathname.startsWith('/messages/')
   const isSettingsRoute =
     location.pathname === '/settings' || location.pathname.startsWith('/settings/')
+  const isThreadRoute =
+    location.pathname === '/e' || location.pathname.startsWith('/e/')
   const isStudioRoute = isChatRoute || isSettingsRoute
   const hideRightSidebar =
-    isTheaterMode || isGalleryWideMode || isStudioRoute || themeLayoutMode === 'single-column'
+    isTheaterMode ||
+    isGalleryWideMode ||
+    isStudioRoute ||
+    isThreadRoute ||
+    themeLayoutMode === 'single-column'
   const showBlockClock = useSettingsStore((s) => s.showBlockClock)
   const showGlobalAudio = useSettingsStore((s) => s.showGlobalAudio)
   const hideRepliesInExplore = useSettingsStore((s) => s.hideRepliesInExplore)
@@ -296,7 +302,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const liveShellMaxWidth = isStudioRoute
     ? 'max-w-none'
     : !isTheaterMode
-      ? isFeedPage && !hideRightSidebar
+      ? (isFeedPage && !hideRightSidebar) || isThreadRoute
         ? 'max-w-[1560px]'
         : 'max-w-[1440px]'
       : liveVideoSize === 's'

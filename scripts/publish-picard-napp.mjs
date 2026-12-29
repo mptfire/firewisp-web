@@ -23,8 +23,17 @@ const MIME_BY_EXT = {
   '.jpeg': 'image/jpeg',
 }
 
-const DEFAULT_SERVERS = ['https://blossom.mypathtofire.de', 'https://nostr.download']
-const DEFAULT_RELAYS = ['wss://relay.firewisp.de', 'wss://nos.lol', 'wss://relay.primal.net']
+const DEFAULT_SERVERS = [
+  'https://relay.nostrapps.com',
+  'https://nostr.download',
+  'https://blossom.mypathtofire.de',
+]
+const DEFAULT_RELAYS = [
+  'wss://relay.nostrapps.com',
+  'wss://relay.firewisp.de',
+  'wss://relay.primal.net',
+  'wss://nos.lol',
+]
 
 function parseKeyBytes(raw) {
   const clean = String(raw || '').trim()
