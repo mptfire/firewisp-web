@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import type { Event } from 'nostr-tools/pure'
-import { ArrowLeft, ExternalLink, Loader2, Maximize2, MessageSquare, Radio, Search, ShieldCheck, X } from 'lucide-react'
+import { ArrowLeft, ExternalLink, Loader2, Maximize2, MessageSquare, Minimize2, Radio, Search, ShieldCheck, X } from 'lucide-react'
 import { useT } from '../lib/i18n'
 import { PROFILE_INDEXER_RELAYS } from '../lib/constants'
 import { nostrPool } from '../lib/nostr/pool'
@@ -25,12 +25,14 @@ import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { useWotStore } from '../lib/store/useWotStore'
 import { NoteCard } from '../components/NoteCard'
 import { Composer } from '../components/Composer'
+import { QuickSearchBar } from '../components/QuickSearchBar'
 
 export interface ThreadViewProps {
   rawEventId?: string
   hintRelays?: string[]
   hintAuthors?: string[]
   variant?: 'page' | 'pane'
+  expanded?: boolean
   onClose?: () => void
   onOpenFullPage?: () => void
 }
@@ -40,6 +42,7 @@ export function ThreadView({
   hintRelays: navHintRelays,
   hintAuthors: navHintAuthors,
   variant = 'page',
+  expanded = false,
   onClose,
   onOpenFullPage,
 }: ThreadViewProps) {
@@ -611,18 +614,19 @@ export function ThreadView({
               </span>
             )}
           </div>
-          {isPane && (
+          {isPane ? (
             <div className="flex items-center gap-1 shrink-0">
               {onOpenFullPage && (
                 <button
                   type="button"
                   onClick={onOpenFullPage}
-                  title="Open full thread page"
-                  aria-label="Open full thread page"
+                  data-testid="pane3-toggle-full"
+                  title={expanded ? 'Return to 3-pane split view' : 'Expand thread across panes 2 & 3'}
+                  aria-label={expanded ? 'Return to split view' : 'Expand to full thread view'}
                   className="px-2 py-1 text-[11px] font-semibold text-fw-text-secondary hover:text-fw-text hover:bg-fw-surface-2 inline-flex items-center gap-1 transition cursor-pointer"
                 >
-                  <Maximize2 className="w-3 h-3" />
-                  <span>Full</span>
+                  {expanded ? <Minimize2 className="w-3 h-3" /> : <Maximize2 className="w-3 h-3" />}
+                  <span>{expanded ? 'Split' : 'Full'}</span>
                 </button>
               )}
               {onClose && (
@@ -637,6 +641,10 @@ export function ThreadView({
                   <X className="w-4 h-4" />
                 </button>
               )}
+            </div>
+          ) : (
+            <div className="hidden md:block w-[320px] xl:w-[360px] shrink-0">
+              <QuickSearchBar />
             </div>
           )}
         </div>

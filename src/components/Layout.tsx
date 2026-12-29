@@ -98,8 +98,11 @@ export function Layout({ children }: { children: ReactNode }) {
   const isMiniRoute = location.pathname === '/mini' || location.pathname.startsWith('/mini/')
   const isFeedPage = location.pathname === '/'
   const paneThreadEventId = useThreadPaneStore((s) => s.selectedEventId)
+  const paneThreadExpanded = useThreadPaneStore((s) => s.expanded)
   const paneThreadHintRelays = useThreadPaneStore((s) => s.hintRelays)
   const paneThreadHintAuthors = useThreadPaneStore((s) => s.hintAuthors)
+  const toggleExpandThreadPane = useThreadPaneStore((s) => s.toggleExpandThreadPane)
+  const setExpandedThreadPane = useThreadPaneStore((s) => s.setExpandedThreadPane)
   const closeThreadPane = useThreadPaneStore((s) => s.closeThreadPane)
 
   useEffect(() => {
@@ -114,12 +117,16 @@ export function Layout({ children }: { children: ReactNode }) {
       if (e.key === 'Escape') {
         const tag = (e.target as HTMLElement | null)?.tagName
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
-        closeThreadPane()
+        if (paneThreadExpanded) {
+          setExpandedThreadPane(false)
+        } else {
+          closeThreadPane()
+        }
       }
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [isFeedPage, paneThreadEventId, closeThreadPane])
+  }, [isFeedPage, paneThreadEventId, paneThreadExpanded, setExpandedThreadPane, closeThreadPane])
   const newPostOpen = useComposerUiStore((st) => st.newPostOpen)
   const draftText = useComposerUiStore((st) => st.draftText)
   const draftPubkey = useComposerUiStore((st) => st.draftPubkey)
@@ -1318,10 +1325,13 @@ export function Layout({ children }: { children: ReactNode }) {
           )}
         </aside>
 
-        {/* Main Center Column */}
+        {/* Main Center Column (glides smoothly to 0 when Pane 3 Thread is expanded to Full, preserving Feed scroll) */}
         <main
-          className={`flex-1 min-w-0 ${
-            hideRightSidebar ? '' : 'border-r border-fw-outline-variant'
+          aria-hidden={isFeedPage && Boolean(paneThreadEventId) && paneThreadExpanded && isDesktopLg && !hideRightSidebar}
+          className={`min-w-0 transition-[flex-grow,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            isFeedPage && paneThreadEventId && paneThreadExpanded && isDesktopLg && !hideRightSidebar
+              ? 'grow-0 shrink basis-0 overflow-hidden opacity-0 pointer-events-none max-h-dvh'
+              : `grow shrink basis-0 opacity-100 ${hideRightSidebar ? '' : 'border-r border-fw-outline-variant'}`
           } pb-[calc(5rem+env(safe-area-inset-bottom,0px))] ${isChatRoute ? 'md:pb-0' : 'md:pb-6'}`}
         >
           {/* Mobile top bar */}
@@ -1448,22 +1458,30 @@ export function Layout({ children }: { children: ReactNode }) {
           )}
         </main>
 
-        {/* Right Pane 3 (Master-Detail Thread Drawer on Home when a post is selected, Trending by default) */}
+        {/* Right Pane 3 (Master-Detail Thread Drawer on Home when a post is selected, Trending by default; glides smoothly across Panes 2+3 on Full) */}
         {!hideRightSidebar && isDesktopLg && (
           <aside
             data-testid="right-pane-3"
-            className={`hidden lg:flex flex-col shrink-0 sticky top-0 h-dvh overflow-y-auto fw-no-scrollbar transition-[width] duration-200 ease-out ${
+            className={`hidden lg:flex flex-col sticky top-0 h-dvh overflow-y-auto fw-no-scrollbar transition-[flex-grow,flex-basis,width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
               isFeedPage && paneThreadEventId
-                ? 'w-[420px] xl:w-[460px] bg-fw-surface-0'
+                ? paneThreadExpanded
+                  ? 'grow basis-[420px] xl:basis-[460px] min-w-0 bg-fw-surface-0'
+                  : 'grow-0 shrink-0 basis-[420px] xl:basis-[460px] bg-fw-surface-0'
                 : isFeedPage
-                  ? 'w-[380px] xl:w-[420px] px-4 py-4 gap-3.5'
-                  : 'w-[340px] px-4 py-4 gap-3.5'
+                  ? 'grow-0 shrink-0 basis-[380px] xl:basis-[420px] px-4 py-4 gap-3.5'
+                  : 'grow-0 shrink-0 basis-[340px] px-4 py-4 gap-3.5'
             }`}
           >
             {isFeedPage && paneThreadEventId ? (
               <div className="flex flex-col min-h-full">
-                <div className="px-4 pt-3 pb-2.5 border-b border-fw-outline-variant bg-fw-surface-0 shrink-0">
-                  <QuickSearchBar />
+                <div className="px-4 pt-3 pb-2.5 border-b border-fw-outline-variant bg-fw-surface-0 shrink-0 flex items-center justify-end">
+                  <div
+                    className={`w-full transition-[max-width] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                      paneThreadExpanded ? 'max-w-[380px]' : 'max-w-none'
+                    }`}
+                  >
+                    <QuickSearchBar />
+                  </div>
                 </div>
                 <div className="flex-1 min-h-0">
                   <Suspense
@@ -1479,12 +1497,9 @@ export function Layout({ children }: { children: ReactNode }) {
                       hintRelays={paneThreadHintRelays}
                       hintAuthors={paneThreadHintAuthors}
                       variant="pane"
+                      expanded={paneThreadExpanded}
                       onClose={closeThreadPane}
-                      onOpenFullPage={() => {
-                        const targetId = paneThreadEventId
-                        closeThreadPane()
-                        navigate(`/e/${targetId}`)
-                      }}
+                      onOpenFullPage={toggleExpandThreadPane}
                     />
                   </Suspense>
                 </div>
