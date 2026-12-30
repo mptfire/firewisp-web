@@ -3334,12 +3334,17 @@ export const useNostrStore = create<NostrState>((set, get) => ({
             : mergedFollowingRelays.slice(0, 6)
         let authorPool: string[] = []
         if (tab === 'foryou' && myPubkey) {
-          const { forYouIncludeFollows, forYouIncludeExtended } = useSettingsStore.getState()
+          const { forYouIncludeFollows, forYouIncludeExtended, forYouIncludeFavorites } =
+            useSettingsStore.getState()
+          const favMembers = forYouIncludeFavorites
+            ? (useListsStore.getState().lists[FAVORITES_LIST_DTAG]?.members ?? [])
+            : []
           authorPool = [
             ...new Set([
               ...(forYouIncludeFollows
                 ? [myPubkey.toLowerCase(), ...s.follows.map((p) => p.toLowerCase())]
                 : []),
+              ...favMembers.map((p) => p.toLowerCase()),
               ...(forYouIncludeExtended
                 ? s.extendedAuthors.slice(0, 150).map((p) => p.toLowerCase())
                 : []),
@@ -5590,26 +5595,31 @@ export const useNostrStore = create<NostrState>((set, get) => ({
       }
     }
 
-    const signed = await signer.signEvent({
-      kind: unsigned.kind,
-      created_at: unsigned.created_at,
-      tags: unsigned.tags,
-      content: unsigned.content,
-    })
-    get().ingestEvent(signed)
-    const writeRelays = [...new Set([...settings.getWriteRelays(), ...get().userWriteRelays])]
-    if (settings.outboxRoutingEnabled) {
-      await publishWithOutboxFanout({
-        event: signed,
-        ownPubkey: signer.pubkey,
-        userWriteRelays: writeRelays,
-        relayLists: get().relayLists,
-        replyTargetPubkey: target.pubkey,
-        pool: nostrPool,
-        health: relayHealth,
+    try {
+      const signed = await signer.signEvent({
+        kind: unsigned.kind,
+        created_at: unsigned.created_at,
+        tags: unsigned.tags,
+        content: unsigned.content,
       })
-    } else {
-      await nostrPool.publish(writeRelays, signed)
+      get().ingestEvent(signed)
+      const writeRelays = [...new Set([...settings.getWriteRelays(), ...get().userWriteRelays])]
+      if (settings.outboxRoutingEnabled) {
+        await publishWithOutboxFanout({
+          event: signed,
+          ownPubkey: signer.pubkey,
+          userWriteRelays: writeRelays,
+          relayLists: get().relayLists,
+          replyTargetPubkey: target.pubkey,
+          pool: nostrPool,
+          health: relayHealth,
+        })
+      } else {
+        await nostrPool.publish(writeRelays, signed)
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Could not publish reaction'
+      get().setToast(msg)
     }
   },
 

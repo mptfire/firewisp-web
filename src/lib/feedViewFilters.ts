@@ -94,34 +94,42 @@ export function filterFeedItemsByKinds<T extends { event: Event; repostedBy?: st
   return items.filter((it) => matchesFeedKindGroups(it, g))
 }
 
-export function filterFeedItemsByAuthor<T extends { event: Event }>(
+/** Resolve the feed actor pubkey for an item (reposter for reposts, otherwise original author). */
+export function getFeedItemActorPubkey(item: { event: Event; repostedBy?: string }): string {
+  return (item.repostedBy || item.event.pubkey).toLowerCase()
+}
+
+export function filterFeedItemsByAuthor<T extends { event: Event; repostedBy?: string }>(
   items: readonly T[],
   query: string,
   profiles: Record<string, { display_name?: string; name?: string; nip05?: string } | undefined>,
 ): T[] {
   const q = query.trim().toLowerCase()
   if (!q) return items as T[]
-  return items.filter((it) => {
-    const pk = it.event.pubkey.toLowerCase()
+  const matchesPubkey = (rawPk: string): boolean => {
+    const pk = rawPk.toLowerCase()
     if (pk.startsWith(q)) return true
-    const p = profiles[pk] || profiles[it.event.pubkey]
+    const p = profiles[pk] || profiles[rawPk]
     if (!p) return false
-    return (
+    return Boolean(
       (p.display_name && p.display_name.toLowerCase().includes(q)) ||
-      (p.name && p.name.toLowerCase().includes(q)) ||
-      (p.nip05 && p.nip05.toLowerCase().includes(q))
+        (p.name && p.name.toLowerCase().includes(q)) ||
+        (p.nip05 && p.nip05.toLowerCase().includes(q)),
     )
-  })
+  }
+  return items.filter(
+    (it) => matchesPubkey(getFeedItemActorPubkey(it)) || matchesPubkey(it.event.pubkey),
+  )
 }
 
-/** Group feed items by author pubkey (preserving feed order — newest groups first). */
-export function groupFeedItemsByAuthor<T extends { event: Event }>(
+/** Group feed items by feed actor pubkey (reposter if reposted, else author), preserving feed order. */
+export function groupFeedItemsByAuthor<T extends { event: Event; repostedBy?: string }>(
   items: readonly T[],
 ): Array<{ pubkey: string; items: T[] }> {
   const order: string[] = []
   const map = new Map<string, T[]>()
   for (const item of items) {
-    const pk = item.event.pubkey.toLowerCase()
+    const pk = getFeedItemActorPubkey(item)
     let arr = map.get(pk)
     if (!arr) {
       arr = []

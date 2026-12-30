@@ -990,14 +990,14 @@ export const NoteCard = memo(function NoteCard({
   const inlineMediaPlayback = useSettingsStore((s) => s.inlineMediaPlayback)
   const mobileDataSaving = useSettingsStore((s) => s.mobileDataSaving)
   const themeLayoutMode = useSettingsStore((s) => s.themeLayoutMode)
-  const feedViewMode = useSettingsStore((s) => s.feedViewMode)
   const location = useLocation()
   const paneSelectedEventId = useThreadPaneStore((s) => s.selectedEventId)
   const openThreadInPane = useThreadPaneStore((s) => s.openThreadInPane)
+  // NoteCard is never rendered inside FeedGalleryGrid, so on '/' in 3-column mode it should always
+  // open threads in Pane 3 (even when Feed is on Grid while Group By Author is on Full/Compact).
   const isHomeThreeCol =
     location.pathname === '/' &&
-    themeLayoutMode !== 'single-column' &&
-    feedViewMode === 'list'
+    themeLayoutMode !== 'single-column'
   const isSelectedInPane = isHomeThreeCol && paneSelectedEventId === event.id
   const defaultEmotePack = useSettingsStore((s) => s.defaultEmotePack)
   const emotePackStandardEnabled = useSettingsStore((s) => s.emotePackStandardEnabled)

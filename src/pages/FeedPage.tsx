@@ -53,7 +53,7 @@ import { useListsStore } from '../lib/store/useListsStore'
 import { useNostrStore, type FeedTab } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { useWotStore } from '../lib/store/useWotStore'
-import { FeedGalleryGrid } from '../components/FeedGalleryGrid'
+import { extractFeedGalleryPosts, FeedGalleryGrid } from '../components/FeedGalleryGrid'
 import { ConversationsFeed } from '../components/ConversationsFeed'
 import { LiveNowRow } from '../components/LiveNowRow'
 import { LiveZapsCard } from '../components/LiveZapsCard'
@@ -70,6 +70,7 @@ import {
   filterFeedItemsByAuthor,
   filterFeedItemsByKinds,
   getExtraKindsToFetch,
+  getFeedItemActorPubkey,
   getFeedItemPreview,
   groupFeedItemsByAuthor,
   isDefaultFeedKindGroups,
@@ -267,8 +268,20 @@ export function FeedPage() {
       return false
     }
   })
+  const [groupedLayout, setGroupedLayoutState] = useState<'compact' | 'full' | 'grid'>(() => {
+    try {
+      const saved = localStorage.getItem('firewisp_grouped_layout_v1')
+      if (saved === 'compact' || saved === 'full' || saved === 'grid') return saved
+    } catch {
+      // ignore storage errors
+    }
+    return 'compact'
+  })
   const [selectedAuthorFeedPubkey, setSelectedAuthorFeedPubkey] = useState<string | null>(null)
   const [expandedAuthors, setExpandedAuthors] = useState<Record<string, boolean>>({})
+  const [authorOlderEvents, setAuthorOlderEvents] = useState<Event[]>([])
+  const [loadingOlderAuthor, setLoadingOlderAuthor] = useState(false)
+  const [noMoreOlderAuthor, setNoMoreOlderAuthor] = useState(false)
   const [authorFilter, setAuthorFilter] = useState('')
   const profiles = useNostrStore((s) => s.profiles)
   const setToast = useNostrStore((s) => s.setToast)
@@ -283,6 +296,15 @@ export function FeedPage() {
     setCompactViewState(next)
     try {
       localStorage.setItem('firewisp_compact_list_v1', next ? '1' : '0')
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  const setGroupedLayout = (next: 'compact' | 'full' | 'grid') => {
+    setGroupedLayoutState(next)
+    try {
+      localStorage.setItem('firewisp_grouped_layout_v1', next)
     } catch {
       // ignore storage errors
     }
@@ -364,7 +386,17 @@ export function FeedPage() {
   useEffect(() => {
     setNoMoreOlder(false)
     setVisibleCount(PAGE_SIZE)
+    setSelectedAuthorFeedPubkey(null)
+    setExpandedAuthors({})
+    setAuthorOlderEvents([])
+    setNoMoreOlderAuthor(false)
   }, [tab, pubkey, feedRefreshTick])
+
+  useEffect(() => {
+    setAuthorOlderEvents([])
+    setNoMoreOlderAuthor(false)
+    setLoadingOlderAuthor(false)
+  }, [selectedAuthorFeedPubkey])
 
   const handleRefresh = () => {
     setNoMoreOlder(false)
@@ -381,6 +413,59 @@ export function FeedPage() {
   const handleLoadOlder = async (loadedCount: number) => {
     if (visibleCount < loadedCount) {
       setVisibleCount((n) => n + PAGE_SIZE)
+      return
+    }
+    // When isolated to a single author in Group By Author, fetch older notes specifically for that author
+    if (selectedAuthorFeedPubkey && feedGroupedView) {
+      if (loadingOlderAuthor) return
+      setLoadingOlderAuthor(true)
+      try {
+        const readRelays = [
+          ...new Set([
+            ...useSettingsStore.getState().getReadRelays(),
+            ...useNostrStore.getState().userReadRelays,
+          ]),
+        ].slice(0, 8)
+        let oldestTs = Math.floor(Date.now() / 1000)
+        for (const it of selectedAuthorItems) {
+          if (it.event.created_at < oldestTs) oldestTs = it.event.created_at
+        }
+        for (const ev of authorOlderEvents) {
+          if (ev.created_at < oldestTs) oldestTs = ev.created_at
+        }
+        const fetched = await nostrPool.queryFast(
+          readRelays,
+          {
+            kinds: [1, 6, 20, 21, 22, 1068, 6969],
+            authors: [selectedAuthorFeedPubkey],
+            until: Math.max(1, oldestTs - 1),
+            limit: 40,
+          },
+          { maxWaitMs: 3_500, eoseGraceMs: 450 },
+        )
+        const existingIds = new Set([
+          ...selectedAuthorItems.map((it) => it.event.id),
+          ...authorOlderEvents.map((ev) => ev.id),
+        ])
+        const fresh = (fetched as Event[]).filter(
+          (ev) =>
+            ev.pubkey.toLowerCase() === selectedAuthorFeedPubkey &&
+            !existingIds.has(ev.id) &&
+            !isEventDeleted(ev) &&
+            !isEventMuted(ev),
+        )
+        if (fresh.length === 0) {
+          setNoMoreOlderAuthor(true)
+        } else {
+          useNostrStore.getState().ingestEventsBatch(fresh)
+          setAuthorOlderEvents((prev) =>
+            [...prev, ...fresh].sort((a, b) => b.created_at - a.created_at),
+          )
+          setVisibleCount((n) => n + PAGE_SIZE)
+        }
+      } finally {
+        setLoadingOlderAuthor(false)
+      }
       return
     }
     const added = await loadOlderFeed(tab)
@@ -663,7 +748,52 @@ export function FeedPage() {
     () => (feedGroupedView ? groupFeedItemsByAuthor(viewItems) : []),
     [viewItems, feedGroupedView],
   )
-  const isCompactActive = compactView
+  const galleryAuthorGroups = useMemo(() => {
+    if (!feedGroupedView || groupedLayout !== 'grid') return []
+    return authorGroups
+      .map((g) => {
+        const mediaItems = g.items.filter((it) => extractFeedGalleryPosts([it]).length > 0)
+        return { pubkey: g.pubkey, items: g.items, mediaItems }
+      })
+      .filter((g) => g.mediaItems.length > 0)
+  }, [authorGroups, feedGroupedView, groupedLayout])
+  const selectedAuthorItems = useMemo(() => {
+    if (!selectedAuthorFeedPubkey || !feedGroupedView) return []
+    const base = viewItems.filter((it) => getFeedItemActorPubkey(it) === selectedAuthorFeedPubkey)
+    if (authorOlderEvents.length === 0) return base
+    const seen = new Set(base.map((it) => it.event.id))
+    const extras: Array<{ event: Event; repostedBy?: string; repostBlockHeight?: number | null }> = []
+    for (const ev of authorOlderEvents) {
+      if (seen.has(ev.id)) continue
+      if (isEventMutedForExtra(ev) || isEventDeletedForExtra(ev)) continue
+      const item = { event: ev }
+      if (filterFeedItemsByKinds([item], appliedKindGroups).length === 0) continue
+      seen.add(ev.id)
+      extras.push(item)
+    }
+    return extras.length > 0
+      ? [...base, ...extras].sort((a, b) => b.event.created_at - a.event.created_at)
+      : base
+  }, [
+    viewItems,
+    selectedAuthorFeedPubkey,
+    feedGroupedView,
+    authorOlderEvents,
+    isEventMutedForExtra,
+    isEventDeletedForExtra,
+    appliedKindGroups,
+  ])
+  const activePaginatedCount =
+    selectedAuthorFeedPubkey && feedGroupedView
+      ? selectedAuthorItems.length
+      : feedGroupedView
+        ? groupedLayout === 'grid'
+          ? galleryAuthorGroups.length
+          : authorGroups.length
+        : viewItems.length
+  const isCompactActive = feedGroupedView ? groupedLayout === 'compact' : compactView && feedViewMode === 'list'
+  const isFullListActive = feedGroupedView ? groupedLayout === 'full' : !compactView && feedViewMode === 'list'
+  const isGridActive = feedGroupedView ? groupedLayout === 'grid' : feedViewMode === 'grid' || feedViewMode === 'masonry'
 
   const openNoteThread = (ev: Event) => {
     if (window.location.pathname === '/') {
@@ -710,6 +840,7 @@ export function FeedPage() {
               aria-pressed={feedGroupedView}
               onClick={() => {
                 setFeedGroupedView(true)
+                setSelectedAuthorFeedPubkey(null)
                 try { localStorage.setItem('firewisp_feed_grouped_v1', '1') } catch {}
               }}
               className={`py-1 border-b-2 transition cursor-pointer ${
@@ -1090,13 +1221,20 @@ export function FeedPage() {
             <div className="flex items-center gap-0.5 shrink-0" role="group" aria-label="Feed layout">
                 <button
                   type="button"
-                  onClick={() => { setCompactView(true); setFeedViewMode('list'); setFeedGroupedView(false); setSelectedAuthorFeedPubkey(null); try { localStorage.setItem('firewisp_feed_grouped_v1', '0') } catch {} } }
-                  aria-pressed={isCompactActive && feedViewMode === 'list'}
+                  onClick={() => {
+                    if (feedGroupedView) {
+                      setGroupedLayout('compact')
+                    } else {
+                      setCompactView(true)
+                      setFeedViewMode('list')
+                    }
+                  }}
+                  aria-pressed={isCompactActive}
                   data-testid="feed-compact-view"
                   title="Compact list view (uniform compact rows — Extend to expand)"
                   aria-label="Compact list view"
                   className={`p-1.5 rounded-lg transition cursor-pointer ${
-                    isCompactActive && feedViewMode === 'list'
+                    isCompactActive
                       ? 'bg-fw-primary/25 text-fw-accent-text'
                       : 'text-fw-muted hover:text-fw-text'
                   }`}
@@ -1105,12 +1243,19 @@ export function FeedPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => { setCompactView(false); setFeedViewMode('list'); setFeedGroupedView(false); setSelectedAuthorFeedPubkey(null); try { localStorage.setItem('firewisp_feed_grouped_v1', '0') } catch {} } }
-                  aria-pressed={!isCompactActive && feedViewMode === 'list'}
+                  onClick={() => {
+                    if (feedGroupedView) {
+                      setGroupedLayout('full')
+                    } else {
+                      setCompactView(false)
+                      setFeedViewMode('list')
+                    }
+                  }}
+                  aria-pressed={isFullListActive}
                   title="Full list view (rich cards with media)"
                   aria-label="List view"
                   className={`p-1.5 rounded-lg transition cursor-pointer ${
-                    !isCompactActive && feedViewMode === 'list'
+                    isFullListActive
                       ? 'bg-fw-primary/25 text-fw-accent-text'
                       : 'text-fw-muted hover:text-fw-text'
                   }`}
@@ -1119,12 +1264,19 @@ export function FeedPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => { setCompactView(false); setFeedViewMode('grid'); setFeedGroupedView(false); setSelectedAuthorFeedPubkey(null); try { localStorage.setItem('firewisp_feed_grouped_v1', '0') } catch {} } }
-                  aria-pressed={!isCompactActive && feedViewMode === 'grid'}
+                  onClick={() => {
+                    if (feedGroupedView) {
+                      setGroupedLayout('grid')
+                    } else {
+                      setCompactView(false)
+                      setFeedViewMode('grid')
+                    }
+                  }}
+                  aria-pressed={isGridActive}
                   title="Gallery grid view (media posts)"
                   aria-label="Gallery grid view"
                   className={`p-1.5 rounded-lg transition cursor-pointer ${
-                    !isCompactActive && feedViewMode === 'grid'
+                    isGridActive
                       ? 'bg-fw-primary/25 text-fw-accent-text'
                       : 'text-fw-muted hover:text-fw-text'
                   }`}
@@ -1399,38 +1551,283 @@ export function FeedPage() {
           )
         }
 
-        // Author detail view opened from a round count badge — respects chosen view mode too
+        // Author detail view opened from a round count badge — respects chosen view mode (Compact / Full / Grid)
         if (selectedAuthorFeedPubkey && feedGroupedView) {
-          const authorItems = viewItems.filter((it) => it.event.pubkey.toLowerCase() === selectedAuthorFeedPubkey)
           const prof = profiles[selectedAuthorFeedPubkey]
           const label = prof?.display_name || prof?.name || `${selectedAuthorFeedPubkey.slice(0, 8)}…`
           return (
             <div data-testid="author-feed-view">
               <div className="px-4 py-2.5 border-b border-fw-outline-variant bg-fw-surface-1/70 flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={() => setSelectedAuthorFeedPubkey(null)}
-                  className="text-xs font-semibold text-fw-text hover:text-fw-accent-text transition cursor-pointer truncate"
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <button
+                    type="button"
+                    data-testid="author-feed-back-btn"
+                    onClick={() => setSelectedAuthorFeedPubkey(null)}
+                    className="text-xs font-semibold text-fw-accent-text hover:underline shrink-0 cursor-pointer"
+                  >
+                    ← All authors
+                  </button>
+                  <span className="text-fw-outline-variant text-xs" aria-hidden="true">/</span>
+                  <Avatar src={prof?.picture} pubkey={selectedAuthorFeedPubkey} name={label} size="xs" disableHoverPreview />
+                  <span className="text-xs font-bold text-fw-text truncate">{label}</span>
+                  <span className="text-[11px] text-fw-muted tabular-nums shrink-0">
+                    ({selectedAuthorItems.length} {selectedAuthorItems.length === 1 ? 'note' : 'notes'})
+                  </span>
+                </div>
+                <Link
+                  to={`/p/${selectedAuthorFeedPubkey}`}
+                  data-testid="author-feed-profile-link"
+                  className="text-xs font-semibold text-fw-accent-text hover:underline shrink-0"
                 >
-                  ← {label}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSelectedAuthorFeedPubkey(null)}
-                  className="text-xs font-semibold text-fw-accent-text hover:underline shrink-0 cursor-pointer"
-                >
-                  Show all ({authorItems.length} notes)
-                </button>
+                  View profile →
+                </Link>
               </div>
-              {feedViewMode === 'grid' || feedViewMode === 'masonry' ? (
+              {selectedAuthorItems.length === 0 ? (
+                <div className="px-4 py-10 text-center text-xs text-fw-muted space-y-2">
+                  <p>No loaded notes from {label} in this view.</p>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedAuthorFeedPubkey(null)}
+                    className="text-fw-accent-text font-semibold hover:underline cursor-pointer"
+                  >
+                    Back to all authors
+                  </button>
+                </div>
+              ) : groupedLayout === 'grid' ? (
                 <FeedGalleryGrid
-                  items={authorItems.slice(0, visibleCount)}
-                  layout={feedViewMode}
-                  onSwitchToList={() => setFeedViewMode('list')}
+                  items={selectedAuthorItems.slice(0, visibleCount)}
+                  layout="grid"
+                  onSwitchToList={() => setGroupedLayout('full')}
                 />
               ) : (
-                <div>{renderItemsInMode(authorItems)}</div>
+                <div>{renderItemsInMode(selectedAuthorItems.slice(0, visibleCount))}</div>
               )}
+            </div>
+          )
+        }
+
+        // Grouped by author — remembers its own independent layout (Compact / Full / Grid)
+        if (feedGroupedView) {
+          // 1. Grouped Gallery Grid: media thumbnails grouped per author (skips text-only authors)
+          if (groupedLayout === 'grid') {
+            if (galleryAuthorGroups.length === 0) {
+              return (
+                <div data-testid="group-by-author-list" className="py-16 px-6 text-center space-y-3">
+                  <p className="text-sm text-fw-text-secondary font-medium">
+                    No photos or videos in this feed slice yet.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setGroupedLayout('full')}
+                    className="px-4 py-1.5 rounded-xl bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-xs font-medium text-fw-text cursor-pointer"
+                  >
+                    Switch to List view
+                  </button>
+                </div>
+              )
+            }
+            return (
+              <div data-testid="group-by-author-list">
+                {galleryAuthorGroups.slice(0, visibleCount).map((g) => {
+                  const prof = profiles[g.pubkey]
+                  const name = prof?.display_name || prof?.name || `${g.pubkey.slice(0, 7)}…`
+                  const inlineOpen = Boolean(expandedAuthors[g.pubkey])
+                  const shownMedia = inlineOpen ? g.mediaItems : g.mediaItems.slice(0, 4)
+                  const hiddenMediaCount = g.mediaItems.length - shownMedia.length
+                  return (
+                    <div key={g.pubkey} className="border-b border-fw-outline-variant">
+                      <div className="flex items-center gap-2.5 px-4 py-2 bg-fw-surface-1/50">
+                        <Avatar src={prof?.picture} pubkey={g.pubkey} name={name} size="xs" disableHoverPreview />
+                        <span className="text-xs font-bold text-fw-text truncate flex-1">{name}</span>
+                        <span className="text-[11px] text-fw-muted tabular-nums shrink-0">
+                          {g.mediaItems.length} {g.mediaItems.length === 1 ? 'media' : 'media'}
+                        </span>
+                        <button
+                          type="button"
+                          data-testid="author-feed-count-btn"
+                          onClick={() => setSelectedAuthorFeedPubkey(g.pubkey)}
+                          title={`Isolate ${name}'s feed (${g.items.length} ${g.items.length === 1 ? 'note' : 'notes'} in view)`}
+                          aria-label={`Isolate ${name} feed (${g.items.length} notes)`}
+                          className="w-7 h-7 rounded-full bg-fw-primary/10 border border-fw-primary/20 text-fw-accent-text text-xs font-bold flex items-center justify-center hover:bg-fw-primary/20 transition cursor-pointer shrink-0"
+                        >
+                          {g.items.length}
+                        </button>
+                      </div>
+                      <FeedGalleryGrid
+                        items={shownMedia}
+                        layout="grid"
+                        onSwitchToList={() => setGroupedLayout('full')}
+                      />
+                      {g.mediaItems.length > 4 && (
+                        <button
+                          type="button"
+                          data-testid="author-group-toggle-btn"
+                          aria-expanded={inlineOpen}
+                          onClick={() => setExpandedAuthors((prev) => ({ ...prev, [g.pubkey]: !inlineOpen }))}
+                          className="w-full px-4 py-2 text-xs font-semibold text-fw-accent-text hover:bg-fw-surface-1/50 flex items-center justify-center gap-1.5 border-t border-fw-outline-variant/50 transition cursor-pointer"
+                        >
+                          {inlineOpen ? (
+                            <>
+                              <span>Show fewer from {name}</span>
+                              <ChevronUp className="w-3.5 h-3.5" />
+                            </>
+                          ) : (
+                            <>
+                              <span>Show +{hiddenMediaCount} more media from {name}</span>
+                              <ChevronDown className="w-3.5 h-3.5" />
+                            </>
+                          )}
+                        </button>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            )
+          }
+
+          // 2. Grouped Full List: shows each author's latest NoteCard immediately + collapsible "+N more" bar
+          if (!isCompactActive) {
+            return (
+              <div data-testid="group-by-author-list">
+                {authorGroups.slice(0, visibleCount).map((g) => {
+                  const prof = profiles[g.pubkey]
+                  const name = prof?.display_name || prof?.name || `${g.pubkey.slice(0, 7)}…`
+                  const inlineOpen = Boolean(expandedAuthors[g.pubkey])
+                  const extraCount = g.items.length - 1
+                  return (
+                    <div key={g.pubkey} className="mb-2 border-b border-fw-outline-variant">
+                      <div className="flex items-center gap-2.5 px-4 py-2 bg-fw-surface-1/50 border-b border-fw-outline-variant/40">
+                        <Avatar src={prof?.picture} pubkey={g.pubkey} name={name} size="xs" disableHoverPreview />
+                        <span className="text-xs font-bold text-fw-text truncate flex-1">{name}</span>
+                        {extraCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setExpandedAuthors((prev) => ({ ...prev, [g.pubkey]: !inlineOpen }))}
+                            className="text-[11px] font-semibold text-fw-muted hover:text-fw-accent-text transition cursor-pointer shrink-0 inline-flex items-center gap-0.5"
+                          >
+                            <span>{inlineOpen ? 'Collapse' : `+${extraCount} more`}</span>
+                            {inlineOpen ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          data-testid="author-feed-count-btn"
+                          onClick={() => setSelectedAuthorFeedPubkey(g.pubkey)}
+                          title={`Isolate ${name}'s feed (${g.items.length} ${g.items.length === 1 ? 'note' : 'notes'} in view)`}
+                          aria-label={`Isolate ${name} feed (${g.items.length} notes)`}
+                          className="w-7 h-7 rounded-full bg-fw-primary/10 border border-fw-primary/20 text-fw-accent-text text-xs font-bold flex items-center justify-center hover:bg-fw-primary/20 transition cursor-pointer shrink-0"
+                        >
+                          {g.items.length}
+                        </button>
+                      </div>
+                      {renderFullCard(g.items[0], 0)}
+                      {inlineOpen && extraCount > 0 && (
+                        <div data-testid="author-group-expanded" className="border-t border-fw-outline-variant/50 bg-fw-surface-1/20">
+                          {g.items.slice(1).map((it, idx) => renderFullCard(it, idx + 1))}
+                        </div>
+                      )}
+                      {extraCount > 0 && (
+                        <button
+                          type="button"
+                          data-testid="author-group-toggle-btn"
+                          aria-expanded={inlineOpen}
+                          onClick={() => setExpandedAuthors((prev) => ({ ...prev, [g.pubkey]: !inlineOpen }))}
+                          className="w-full px-4 py-2 text-xs font-semibold text-fw-accent-text hover:bg-fw-surface-1/50 flex items-center justify-center gap-1.5 border-t border-fw-outline-variant/50 transition cursor-pointer"
+                        >
+                          {inlineOpen ? (
+                            <>
+                              <span>Collapse {extraCount} earlier {extraCount === 1 ? 'note' : 'notes'} from {name}</span>
+                              <ChevronUp className="w-3.5 h-3.5" />
+                            </>
+                          ) : (
+                            <>
+                              <span>Show +{extraCount} more from {name}</span>
+                              <ChevronDown className="w-3.5 h-3.5" />
+                            </>
+                          )}
+                        </button>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            )
+          }
+
+          // 3. Grouped Compact List: 1-line collapsible author summary rows
+          return (
+            <div data-testid="group-by-author-list">
+              {authorGroups.slice(0, visibleCount).map((g) => {
+                const prof = profiles[g.pubkey]
+                const name = prof?.display_name || prof?.name || `${g.pubkey.slice(0, 7)}…`
+                const latestItem = g.items[0]
+                const latest = latestItem.event
+                const inlineOpen = Boolean(expandedAuthors[g.pubkey])
+
+                return (
+                  <div
+                    key={g.pubkey}
+                    className="border-b border-fw-outline-variant/70 transition-colors"
+                  >
+                    <div className="flex items-center gap-3 px-4 py-2.5 hover:bg-fw-surface-1/40 transition-colors">
+                      <button
+                        type="button"
+                        data-testid="author-group-toggle-btn"
+                        aria-expanded={inlineOpen}
+                        onClick={() => setExpandedAuthors((prev) => ({ ...prev, [g.pubkey]: !inlineOpen }))}
+                        className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer group"
+                      >
+                        <Avatar src={prof?.picture} pubkey={g.pubkey} name={name} size="sm" disableHoverPreview />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="text-xs font-semibold text-fw-text group-hover:text-fw-accent-text truncate transition-colors">
+                              {name}
+                            </span>
+                            {inlineOpen ? (
+                              <ChevronUp className="w-3.5 h-3.5 text-fw-muted shrink-0" />
+                            ) : (
+                              <ChevronDown className="w-3.5 h-3.5 text-fw-muted shrink-0" />
+                            )}
+                          </div>
+                          <p className="text-[11px] text-fw-muted truncate mt-0.5">
+                            {inlineOpen
+                              ? `Showing ${g.items.length} ${g.items.length === 1 ? 'note' : 'notes'} · click to collapse`
+                              : `${latestItem.repostedBy ? 'Reposted · ' : ''}${getFeedItemPreview(latest, 110)}`}
+                          </p>
+                        </div>
+                      </button>
+                      <span className="text-[11px] text-fw-muted tabular-nums shrink-0 hidden sm:inline">
+                        {formatRelativeTime(latest.created_at, { underMinuteLabel: 'now', includeWeeks: false })}
+                      </span>
+                      <button
+                        type="button"
+                        data-testid="author-feed-count-btn"
+                        onClick={() => setSelectedAuthorFeedPubkey(g.pubkey)}
+                        title={`Isolate ${name}'s feed (${g.items.length} ${g.items.length === 1 ? 'note' : 'notes'} in view)`}
+                        aria-label={`Isolate ${name} feed (${g.items.length} notes)`}
+                        className="w-8 h-8 rounded-full bg-fw-primary/10 border border-fw-primary/20 text-fw-accent-text text-xs font-bold flex items-center justify-center hover:bg-fw-primary/20 transition cursor-pointer shrink-0"
+                      >
+                        {g.items.length}
+                      </button>
+                    </div>
+                    {inlineOpen && (
+                      <div
+                        data-testid="author-group-expanded"
+                        className="pb-2 pl-6 pr-2 border-l-2 border-fw-primary/30 ml-4"
+                      >
+                        {g.items.map((it) => (
+                          <CompactNoteRow
+                            key={`${it.event.id}-${it.repostedBy || 'orig'}`}
+                            event={it.event}
+                            onOpen={() => openNoteThread(it.event)}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
             </div>
           )
         }
@@ -1445,111 +1842,40 @@ export function FeedPage() {
           )
         }
 
-        if (feedGroupedView) {
-          return (
-            <div data-testid="group-by-author-list">
-              {authorGroups.slice(0, visibleCount).map((g) => {
-                const prof = profiles[g.pubkey]
-                const name = prof?.display_name || prof?.name || `${g.pubkey.slice(0, 7)}…`
-                const latest = g.items[0].event
-                const inlineOpen = Boolean(expandedAuthors[g.pubkey])
-
-                // Full (non-compact) list mode: author group header + full rich NoteCards
-                if (!isCompactActive) {
-                  return (
-                    <div key={g.pubkey} className="mb-3 border-b border-fw-outline-variant">
-                      <div className="flex items-center gap-2.5 px-4 py-2 bg-fw-surface-1/50">
-                        <Avatar src={prof?.picture} pubkey={g.pubkey} name={name} size="xs" disableHoverPreview />
-                        <span className="text-xs font-bold text-fw-text truncate flex-1">{name}</span>
-                        <button
-                          type="button"
-                          data-testid="author-feed-count-btn"
-                          onClick={() => setSelectedAuthorFeedPubkey(g.pubkey)}
-                          title={`Show ${name}'s feed (${g.items.length} notes)`}
-                          aria-label={`Show ${name} feed (${g.items.length} notes)`}
-                          className="w-7 h-7 rounded-full bg-fw-primary/10 border border-fw-primary/20 text-fw-accent-text text-xs font-bold flex items-center justify-center hover:bg-fw-primary/20 transition cursor-pointer shrink-0"
-                        >
-                          {g.items.length}
-                        </button>
-                      </div>
-                      {g.items.map((it, idx) => renderFullCard(it, idx))}
-                    </div>
-                  )
-                }
-
-                // Compact mode: uniform compact group row with round count button
-                return (
-                  <div key={g.pubkey} className="border-b border-fw-outline-variant/60 px-4 py-2.5 hover:bg-fw-surface-1/30 transition-colors">
-                    <div className="flex items-center gap-3">
-                      <button
-                        type="button"
-                        onClick={() => setExpandedAuthors((prev) => ({ ...prev, [g.pubkey]: !inlineOpen }))}
-                        className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer group"
-                      >
-                        <Avatar src={prof?.picture} pubkey={g.pubkey} name={name} size="sm" disableHoverPreview />
-                        <div className="min-w-0">
-                          <div className="text-xs font-semibold text-fw-text group-hover:text-fw-accent-text truncate transition-colors">
-                            {name}
-                          </div>
-                          <p className="text-[11px] text-fw-muted truncate mt-0.5">
-                            {inlineOpen ? 'Click to collapse compact rows' : getFeedItemPreview(latest, 90)}
-                          </p>
-                        </div>
-                      </button>
-                      <span className="text-[11px] text-fw-muted tabular-nums shrink-0 hidden sm:inline">
-                        {formatRelativeTime(latest.created_at, { underMinuteLabel: 'now', includeWeeks: false })}
-                      </span>
-                      <button
-                        type="button"
-                        data-testid="author-feed-count-btn"
-                        onClick={() => setSelectedAuthorFeedPubkey(g.pubkey)}
-                        title={`Show ${name}'s feed (${g.items.length} ${g.items.length === 1 ? 'note' : 'notes'} in view)`}
-                        aria-label={`Show ${name} feed (${g.items.length} notes)`}
-                        className="w-8 h-8 rounded-full bg-fw-primary/10 border border-fw-primary/20 text-fw-accent-text text-xs font-bold flex items-center justify-center hover:bg-fw-primary/20 transition cursor-pointer shrink-0"
-                      >
-                        {g.items.length}
-                      </button>
-                    </div>
-                    {inlineOpen && (
-                      <div className="mt-2 ml-6 border-l border-fw-outline-variant/60 pl-2 rounded-r-lg overflow-hidden">
-                        {g.items.map((it) => (
-                          <CompactNoteRow key={it.event.id} event={it.event} onOpen={() => openNoteThread(it.event)} />
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-          )
-        }
-
         return (
           <div>{renderItemsInMode(viewItems.slice(0, visibleCount))}</div>
         )
       })()}
 
-      {/* Pagination: reveal buffered notes first, then fetch older from relays (even when Replies: Off hid current batch) */}
-      {(viewItems.length > 0 || ids.length > 0) && (visibleCount < viewItems.length || tab !== 'trending') && (
-        <div className="py-6 flex justify-center">
-          {noMoreOlder && visibleCount >= viewItems.length ? (
-            <span className="text-xs text-fw-muted">No older notes found on these relays</span>
-          ) : (
-            <button
-              disabled={loadingMore}
-              onClick={() => void handleLoadOlder(viewItems.length)}
-              className="px-5 py-2 rounded-xl bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-xs font-medium text-fw-text-secondary disabled:opacity-50 flex items-center gap-2 transition cursor-pointer"
-            >
-              {loadingMore && <Loader2 className="w-3.5 h-3.5 animate-spin text-fw-accent-text" />}
-              {loadingMore
-                ? 'Loading older notes…'
-                : visibleCount < viewItems.length
-                  ? `Load more (${viewItems.length - visibleCount} ready)`
-                  : 'Load older notes'}
-            </button>
-          )}
-        </div>
-      )}
+      {/* Pagination: reveal buffered notes/groups first, then fetch older from relays (even when Replies: Off hid current batch) */}
+      {(() => {
+        const isAuthorDrilldown = Boolean(selectedAuthorFeedPubkey && feedGroupedView)
+        const isLoadingBtn = isAuthorDrilldown ? loadingOlderAuthor : loadingMore
+        const isExhausted = isAuthorDrilldown ? noMoreOlderAuthor : noMoreOlder
+        if (!(activePaginatedCount > 0 || ids.length > 0)) return null
+        if (!(visibleCount < activePaginatedCount || tab !== 'trending' || isAuthorDrilldown)) return null
+        return (
+          <div className="py-6 flex justify-center">
+            {isExhausted && visibleCount >= activePaginatedCount ? (
+              <span className="text-xs text-fw-muted">No older notes found on these relays</span>
+            ) : (
+              <button
+                type="button"
+                disabled={isLoadingBtn}
+                onClick={() => void handleLoadOlder(activePaginatedCount)}
+                className="px-5 py-2 rounded-xl bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-xs font-medium text-fw-text-secondary disabled:opacity-50 flex items-center gap-2 transition cursor-pointer"
+              >
+                {isLoadingBtn && <Loader2 className="w-3.5 h-3.5 animate-spin text-fw-accent-text" />}
+                {isLoadingBtn
+                  ? 'Loading older notes…'
+                  : visibleCount < activePaginatedCount
+                    ? `Load more (${activePaginatedCount - visibleCount} ready)`
+                    : 'Load older notes'}
+              </button>
+            )}
+          </div>
+        )
+      })()}
         </>
       )}
     </div>

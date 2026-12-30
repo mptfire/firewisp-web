@@ -5,6 +5,7 @@ import {
   filterFeedItemsByAuthor,
   filterFeedItemsByKinds,
   getExtraKindsToFetch,
+  getFeedItemActorPubkey,
   getFeedItemPreview,
   groupFeedItemsByAuthor,
 } from '../feedViewFilters'
@@ -60,6 +61,28 @@ describe('feedViewFilters — full Kinds groups, author grouping, previews', () 
     expect(groups.map((g) => [g.pubkey, g.items.length])).toEqual([[pk1, 3], [pk2, 1]])
     expect(filterFeedItemsByAuthor(items, 'satoshi', { [pk1]: { name: 'Satoshi' } })).toHaveLength(3)
     expect(filterFeedItemsByAuthor(items, 'cdcd', {})).toHaveLength(1)
+  })
+
+  it('groups reposts under the reposter actor and filters by either reposter or original author', () => {
+    const followerPk = '11'.repeat(32)
+    const strangerPk = '22'.repeat(32)
+    const items = [
+      { event: ev('orig-1', 1, followerPk) },
+      { event: ev('repost-1', 1, strangerPk), repostedBy: followerPk },
+      { event: ev('repost-2', 1, strangerPk), repostedBy: followerPk },
+    ]
+    expect(getFeedItemActorPubkey(items[0])).toBe(followerPk)
+    expect(getFeedItemActorPubkey(items[1])).toBe(followerPk)
+
+    const groups = groupFeedItemsByAuthor(items)
+    expect(groups.map((g) => [g.pubkey, g.items.length])).toEqual([[followerPk, 3]])
+
+    const profiles = {
+      [followerPk]: { name: 'Alice' },
+      [strangerPk]: { name: 'Bob' },
+    }
+    expect(filterFeedItemsByAuthor(items, 'alice', profiles)).toHaveLength(3)
+    expect(filterFeedItemsByAuthor(items, 'bob', profiles)).toHaveLength(2)
   })
 
   it('previews use title for articles, r URL for empty bookmarks, and never raw URLs only', () => {

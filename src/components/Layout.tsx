@@ -121,13 +121,20 @@ export function Layout({ children }: { children: ReactNode }) {
     }
   }, [isFeedPage, paneThreadEventId, closeThreadPane])
 
-  // Auto-revert Pane 3 back to widgets when clicking outside the thread pane (except dialogs/menus)
+  // Auto-revert Pane 3 back to widgets when clicking outside Pane 2/Pane 3 (e.g. left rail nav)
+  // Never yank Pane 3 shut on pointerdown inside Pane 2 (<main>), or clicks on note smileys/buttons shift & drop!
   useEffect(() => {
     if (!isFeedPage || !paneThreadEventId || typeof document === 'undefined') return
     const onPointerDown = (e: PointerEvent) => {
       const target = e.target as HTMLElement | null
       if (!target || typeof target.closest !== 'function') return
-      if (target.closest('[data-testid="right-pane-3"], [role="dialog"], [role="menu"], #consensus-clock')) return
+      if (
+        target.closest(
+          '[data-testid="right-pane-3"], main, [role="dialog"], [role="menu"], [role="listbox"], #consensus-clock',
+        )
+      ) {
+        return
+      }
       closeThreadPane()
     }
     document.addEventListener('pointerdown', onPointerDown)
@@ -919,13 +926,12 @@ export function Layout({ children }: { children: ReactNode }) {
                       data-fw-brand=""
                       aria-label="Fire Wisp Home"
                       onClick={(e) => scrollTopIfCurrent(e, '/')}
-                      className="block group-hover:opacity-90 transition"
+                      className="inline-flex items-baseline gap-1 font-extrabold text-[22px] leading-none tracking-[-0.03em] text-fw-text group-hover:text-fw-accent-text transition select-none"
                     >
-                      <img
-                        src="/firewisp-wordmark.png"
-                        alt="Fire Wisp"
-                        className="h-10 w-auto max-w-full object-contain object-left select-none"
-                      />
+                      <span>
+                        <span className="inline-block origin-bottom -rotate-[7deg] mr-[0.5px]">F</span>ire
+                      </span>
+                      <span>Wisp</span>
                     </Link>
                     <BlockClock enabled={showBlockClock} />
                   </div>
