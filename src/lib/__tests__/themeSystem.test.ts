@@ -16,7 +16,6 @@ import { useSettingsStore } from '../store/useSettingsStore'
 
 const ROOT_DIR = resolve(__dirname, '..', '..', '..')
 const TOKENS_CSS = readFileSync(resolve(ROOT_DIR, 'src/styles/tokens.css'), 'utf8')
-const THEMES_CHROME_CSS = readFileSync(resolve(ROOT_DIR, 'src/styles/themes-chrome.css'), 'utf8')
 const COMPONENTS_CSS = readFileSync(resolve(ROOT_DIR, 'src/styles/components.css'), 'utf8')
 const MOTION_CSS = readFileSync(resolve(ROOT_DIR, 'src/styles/motion.css'), 'utf8')
 const INDEX_CSS = readFileSync(resolve(ROOT_DIR, 'src/index.css'), 'utf8')
@@ -124,47 +123,51 @@ describe('Step 7 Stage A: Canonical Theme System, Pre-Paint Boot & WCAG Contrast
     expect(normalizeThemePreference('{invalid json')).toEqual(DEFAULT_THEME_PREF)
     expect(normalizeThemePreference('unknown-theme')).toEqual(DEFAULT_THEME_PREF)
 
+    // Retired legacy theme IDs migrate cleanly onto Ember
     expect(normalizeThemePreference('ink')).toEqual({
-      theme: 'ink',
+      theme: 'ember',
       mode: 'light',
       accent: 'ember',
+      lightSurface: 'warm',
     })
     expect(normalizeThemePreference('retro')).toEqual({
-      theme: 'retro',
+      theme: 'ember',
       mode: 'dark',
       accent: 'ember',
     })
 
-    // Clamps unsupported modes per palette
+    // Legacy Ink object migrates to Ember light + Reading Paper while keeping valid accent
     expect(
       normalizeThemePreference({ theme: 'ink', mode: 'dark', accent: 'royal' }),
     ).toEqual({
-      theme: 'ink',
+      theme: 'ember',
       mode: 'light',
       accent: 'royal',
+      lightSurface: 'warm',
     })
     expect(
-      normalizeThemePreference({ theme: 'cyberpunk', mode: 'light', accent: 'teal' }),
+      normalizeThemePreference({ theme: 'cyberpunk', mode: 'dark', accent: 'teal' }),
     ).toEqual({
-      theme: 'cyberpunk',
+      theme: 'ember',
       mode: 'dark',
       accent: 'teal',
     })
     expect(
       normalizeThemePreference(
-        JSON.stringify({ theme: 'ember', mode: 'light', accent: 'purple' }),
+        JSON.stringify({ theme: 'ember', mode: 'light', accent: 'purple', lightSurface: 'crisp' }),
       ),
     ).toEqual({
       theme: 'ember',
       mode: 'light',
       accent: 'purple',
+      lightSurface: 'crisp',
     })
 
     // Unknown accent resets to 'ember'
     expect(
       normalizeThemePreference({ theme: 'telemetry', mode: 'dark', accent: 'neon-pink' }),
     ).toEqual({
-      theme: 'telemetry',
+      theme: 'ember',
       mode: 'dark',
       accent: 'ember',
     })
@@ -193,10 +196,10 @@ describe('Step 7 Stage A: Canonical Theme System, Pre-Paint Boot & WCAG Contrast
     })
 
     expect(() =>
-      writeStoredThemePreference({ theme: 'retro', mode: 'dark', accent: 'teal' }),
+      writeStoredThemePreference({ theme: 'ember', mode: 'dark', accent: 'teal' }),
     ).not.toThrow()
     expect(readStoredThemePreference()).toEqual({
-      theme: 'retro',
+      theme: 'ember',
       mode: 'dark',
       accent: 'teal',
     })
@@ -231,21 +234,22 @@ describe('Step 7 Stage A: Canonical Theme System, Pre-Paint Boot & WCAG Contrast
           : null,
     }
 
-    applyThemeToDocument({ theme: 'ink', mode: 'light', accent: 'royal' }, fakeDoc)
-    expect(fakeDoc.documentElement.dataset.fwTheme).toBe('ink')
+    applyThemeToDocument({ theme: 'ember', mode: 'light', accent: 'royal', lightSurface: 'crisp' }, fakeDoc)
+    expect(fakeDoc.documentElement.dataset.fwTheme).toBe('ember')
     expect(fakeDoc.documentElement.dataset.accent).toBe('royal')
+    expect(fakeDoc.documentElement.dataset.fwLightSurface).toBe('crisp')
     expect(classes.has('light')).toBe(true)
     expect(classes.has('dark')).toBe(false)
     expect(fakeDoc.documentElement.style.colorScheme).toBe('light')
-    expect(metaColor).toBe(resolveThemeColor({ theme: 'ink', mode: 'light', accent: 'royal' }))
+    expect(metaColor).toBe('#f4f4f5')
 
     // Accent "ember" removes data-accent attribute so theme defaults apply cleanly
-    applyThemeToDocument({ theme: 'cyberpunk', mode: 'dark', accent: 'ember' }, fakeDoc)
-    expect(fakeDoc.documentElement.dataset.fwTheme).toBe('cyberpunk')
+    applyThemeToDocument({ theme: 'ember', mode: 'dark', accent: 'ember' }, fakeDoc)
+    expect(fakeDoc.documentElement.dataset.fwTheme).toBe('ember')
     expect(fakeDoc.documentElement.dataset.accent).toBeUndefined()
     expect(classes.has('dark')).toBe(true)
     expect(classes.has('light')).toBe(false)
-    expect(metaColor).toBe('#080e15')
+    expect(metaColor).toBe('#0d0e12')
   })
 
   it('keeps local appearance preferences separate from Nostr account switches', () => {
@@ -282,7 +286,7 @@ describe('Step 7 Stage A: Canonical Theme System, Pre-Paint Boot & WCAG Contrast
       fontScale: 'large',
     })
 
-    // Clamps system mode & oledBlack cleanly for incompatible themes
+    // Legacy Ink object drops oledBlack and migrates to light + Reading Paper
     expect(
       normalizeThemePreference({
         theme: 'ink',
@@ -292,14 +296,15 @@ describe('Step 7 Stage A: Canonical Theme System, Pre-Paint Boot & WCAG Contrast
         fontScale: 'compact',
       }),
     ).toEqual({
-      theme: 'ink',
+      theme: 'ember',
       mode: 'light',
       accent: 'royal',
+      lightSurface: 'warm',
       fontScale: 'compact',
     })
 
     expect(
-      resolveThemeColor({ theme: 'cyberpunk', mode: 'dark', accent: 'ember', oledBlack: true }),
+      resolveThemeColor({ theme: 'ember', mode: 'dark', accent: 'ember', oledBlack: true }),
     ).toBe('#000000')
     expect(
       resolveThemeColor({ theme: 'ember', mode: 'light', accent: 'ember', oledBlack: true }),
@@ -312,6 +317,14 @@ describe('Step 7 Stage A: Canonical Theme System, Pre-Paint Boot & WCAG Contrast
         lightSurface: 'warm',
       }),
     ).toBe('#e5dfd2')
+    expect(
+      resolveThemeColor({
+        theme: 'ember',
+        mode: 'light',
+        accent: 'ember',
+        lightSurface: 'crisp',
+      }),
+    ).toBe('#f4f4f5')
 
     const classes = new Set<string>()
     const attrs: Record<string, string> = {}
@@ -339,7 +352,7 @@ describe('Step 7 Stage A: Canonical Theme System, Pre-Paint Boot & WCAG Contrast
     }
 
     applyThemeToDocument(
-      { theme: 'telemetry', mode: 'dark', accent: 'bitcoin', oledBlack: true, fontScale: 'large' },
+      { theme: 'ember', mode: 'dark', accent: 'bitcoin', oledBlack: true, fontScale: 'large' },
       fakeDoc,
     )
     expect(fakeDoc.documentElement.dataset.fwOled).toBe('true')
@@ -403,20 +416,14 @@ describe('Step 7 Stage A: Canonical Theme System, Pre-Paint Boot & WCAG Contrast
     expect(TOKENS_CSS).not.toMatch(/--fw-line:\s*1px/)
     expect(TOKENS_CSS).toContain('--fw-line: var(--color-outline-variant)')
 
-    for (const css of [COMPONENTS_CSS, MOTION_CSS, INDEX_CSS, THEMES_CHROME_CSS]) {
+    for (const css of [COMPONENTS_CSS, MOTION_CSS, INDEX_CSS]) {
       expect(css).not.toMatch(/#[0-9a-fA-F]{3,8}\b/)
       expect(css).not.toContain('.nav-kitt-sweep')
       expect(css).not.toContain('.fw-roam-')
       expect(css).not.toContain('fw-notif-wisp-flicker')
     }
 
-    expect(THEME_DEFINITIONS.map((t) => t.id)).toEqual([
-      'ember',
-      'ink',
-      'cyberpunk',
-      'retro',
-      'telemetry',
-    ])
+    expect(THEME_DEFINITIONS.map((t) => t.id)).toEqual(['ember'])
     expect(ACCENT_DEFINITIONS.map((a) => a.id)).toEqual([
       'ember',
       'red',
@@ -439,16 +446,12 @@ describe('Step 7 Stage A: Canonical Theme System, Pre-Paint Boot & WCAG Contrast
     ])
   })
 
-  it('meets WCAG 2.1 AA contrast across all 6 theme/mode bases, all 6 surfaces, and all 6 paired accents', () => {
+  it('meets WCAG 2.1 AA contrast across dark/light surfaces, light variants, and all 18 paired accents', () => {
     const blocks = parseCssBlocks(TOKENS_CSS)
 
     const themeBlocks: Array<{ name: string; mode: 'dark' | 'light'; selectorMatch: string }> = [
       { name: 'ember-dark', mode: 'dark', selectorMatch: ':root[data-fw-theme="ember"].dark' },
       { name: 'ember-light', mode: 'light', selectorMatch: ':root[data-fw-theme="ember"].light' },
-      { name: 'ink', mode: 'light', selectorMatch: ':root[data-fw-theme="ink"]' },
-      { name: 'cyberpunk', mode: 'dark', selectorMatch: ':root[data-fw-theme="cyberpunk"]' },
-      { name: 'retro', mode: 'dark', selectorMatch: ':root[data-fw-theme="retro"]' },
-      { name: 'telemetry', mode: 'dark', selectorMatch: ':root[data-fw-theme="telemetry"]' },
     ]
 
     const textTokens = [

@@ -5,6 +5,7 @@ import {
   isRelayPersistentlyUnhealthy,
   RelayHealthTracker,
 } from '../nostr/relayHealth'
+import { FireWispPool } from '../nostr/pool'
 import { probeRelayHealth, probeRelaysBatch } from '../nostr/relayHealthProbe'
 
 class FakeWebSocket {
@@ -267,5 +268,33 @@ describe('inline relay health classification & local probe', () => {
     expect(snap.trend5d[3].score).toBe(0)
     expect(snap.trend5d[4].status).toBe('good')
     expect(snap.trend5d[4].score).toBe(100)
+  })
+
+  it('automatically tracks DM inbox relay failures from FireWispPool into 5-day offline detection', () => {
+    const tracker = new RelayHealthTracker()
+    const pool = new FireWispPool({ healthTracker: tracker })
+    const dayMs = 86_400_000
+    const start = Date.UTC(2026, 11, 20, 12, 0, 0)
+
+    pool.recordRelayFailure('wss://dm-dead.example.com', start)
+    const after4Days = start + 4 * dayMs + 23 * 3_600_000
+    pool.recordRelayFailure('wss://dm-dead.example.com', after4Days)
+    const rating4d = classifyRelayHealth(
+      'wss://dm-dead.example.com',
+      'error',
+      tracker.getSnapshot('wss://dm-dead.example.com', after4Days),
+      after4Days,
+    )
+    expect(isRelayPersistentlyUnhealthy(rating4d, after4Days)).toBe(false)
+
+    const after5Days = start + 5 * dayMs
+    pool.recordRelayFailure('wss://dm-dead.example.com', after5Days)
+    const rating5d = classifyRelayHealth(
+      'wss://dm-dead.example.com',
+      'error',
+      tracker.getSnapshot('wss://dm-dead.example.com', after5Days),
+      after5Days,
+    )
+    expect(isRelayPersistentlyUnhealthy(rating5d, after5Days)).toBe(true)
   })
 })

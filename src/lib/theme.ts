@@ -1,6 +1,6 @@
 export const THEME_STORAGE_KEY = 'firewisp.web.theme.v1'
 
-export type ThemeId = 'ember' | 'ink' | 'cyberpunk' | 'retro' | 'telemetry'
+export type ThemeId = 'ember'
 export type ThemeMode = 'dark' | 'light' | 'system'
 export type ResolvedThemeMode = 'dark' | 'light'
 export type AccentId =
@@ -70,57 +70,13 @@ export const THEME_DEFINITIONS: readonly ThemeDefinition[] = [
   {
     id: 'ember',
     label: 'Ember',
-    description: 'Deep Obsidian & Warm Stone with optional OLED Black and Reading Paper surfaces.',
+    description: 'Deep Obsidian & Warm Stone with optional OLED Black, Reading Paper, and Crisp White surfaces.',
     modes: ['dark', 'light', 'system'],
     defaultMode: 'dark',
     themeColor: { dark: '#0d0e12', light: '#edebe6' },
     swatches: {
       dark: ['#0d0e12', '#13151c', '#e8590c', '#f3f4f6'],
-      light: ['#edebe6', '#faf9f6', '#c84b0f', '#22201d'],
-    },
-  },
-  {
-    id: 'ink',
-    label: 'Japanese Ink',
-    description: 'Warm washi paper, sumi ink typography, and vermilion stamp accents.',
-    modes: ['light'],
-    defaultMode: 'light',
-    themeColor: { dark: '#f6eddc', light: '#f6eddc' },
-    swatches: {
-      light: ['#f6eddc', '#fff9ed', '#a12b17', '#231f1b'],
-    },
-  },
-  {
-    id: 'cyberpunk',
-    label: 'Cyberpunk',
-    description: 'Deep marine night surfaces lit with amber telemetry and neon cyan focus.',
-    modes: ['dark'],
-    defaultMode: 'dark',
-    themeColor: { dark: '#080e15', light: '#080e15' },
-    swatches: {
-      dark: ['#080e15', '#101d28', '#ffb13c', '#effaff'],
-    },
-  },
-  {
-    id: 'retro',
-    label: 'Retro Gaming',
-    description: 'Synth indigo arcade cabinets paired with crisp phosphor mint.',
-    modes: ['dark'],
-    defaultMode: 'dark',
-    themeColor: { dark: '#100e29', light: '#100e29' },
-    swatches: {
-      dark: ['#100e29', '#1d183b', '#4feacf', '#fff7df'],
-    },
-  },
-  {
-    id: 'telemetry',
-    label: 'Bitcoin Telemetry',
-    description: 'Neutral matte graphite instrumentation with Bitcoin orange highlights.',
-    modes: ['dark'],
-    defaultMode: 'dark',
-    themeColor: { dark: '#141414', light: '#141414' },
-    swatches: {
-      dark: ['#141414', '#1d1d1d', '#f7931a', '#e4e4e4'],
+      light: ['#edebe6', '#faf9f6', '#d0440c', '#22201d'],
     },
   },
 ] as const
@@ -186,25 +142,25 @@ export function normalizeThemePreference(raw: unknown): ThemePreference {
   if (typeof raw === 'string') {
     const trimmed = raw.trim()
     if (!trimmed) return { ...DEFAULT_THEME_PREF }
-    if (THEME_MAP.has(trimmed as ThemeId)) {
-      const def = THEME_MAP.get(trimmed as ThemeId)!
-      return {
-        theme: def.id,
-        mode: def.defaultMode,
-        accent: 'ember',
-      }
+    if (trimmed === 'ink') {
+      return { theme: 'ember', mode: 'light', accent: 'ember', lightSurface: 'warm' }
+    }
+    if (trimmed === 'ember' || trimmed === 'cyberpunk' || trimmed === 'retro' || trimmed === 'telemetry') {
+      return { theme: 'ember', mode: 'dark', accent: 'ember' }
     }
     try {
       const parsed: unknown = JSON.parse(trimmed)
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
         obj = parsed as Record<string, unknown>
-      } else if (typeof parsed === 'string' && THEME_MAP.has(parsed as ThemeId)) {
-        const def = THEME_MAP.get(parsed as ThemeId)!
-        return {
-          theme: def.id,
-          mode: def.defaultMode,
-          accent: 'ember',
-        }
+      } else if (parsed === 'ink') {
+        return { theme: 'ember', mode: 'light', accent: 'ember', lightSurface: 'warm' }
+      } else if (
+        parsed === 'ember' ||
+        parsed === 'cyberpunk' ||
+        parsed === 'retro' ||
+        parsed === 'telemetry'
+      ) {
+        return { theme: 'ember', mode: 'dark', accent: 'ember' }
       }
     } catch {
       return { ...DEFAULT_THEME_PREF }
@@ -216,7 +172,8 @@ export function normalizeThemePreference(raw: unknown): ThemePreference {
   if (!obj) return { ...DEFAULT_THEME_PREF }
 
   const rawTheme = typeof obj.theme === 'string' ? obj.theme.trim() : ''
-  const def = THEME_MAP.get(rawTheme as ThemeId) ?? THEME_MAP.get('ember')!
+  const isLegacyInk = rawTheme === 'ink'
+  const def = THEME_MAP.get('ember')!
   const rawMode =
     obj.mode === 'light'
       ? 'light'
@@ -224,17 +181,17 @@ export function normalizeThemePreference(raw: unknown): ThemePreference {
         ? 'dark'
         : obj.mode === 'system'
           ? 'system'
-          : def.defaultMode
-  const mode: ThemeMode = (def.modes as readonly string[]).includes(rawMode)
-    ? rawMode
-    : def.defaultMode
+          : isLegacyInk
+            ? 'light'
+            : def.defaultMode
+  const mode: ThemeMode = isLegacyInk ? 'light' : rawMode
   const rawAccent = typeof obj.accent === 'string' ? obj.accent.trim() : ''
   const accent: AccentId = VALID_ACCENTS.has(rawAccent as AccentId)
     ? (rawAccent as AccentId)
     : 'ember'
-  const oledBlack = obj.oledBlack === true && def.id !== 'ink'
+  const oledBlack = obj.oledBlack === true && !isLegacyInk
   const lightSurface: LightSurface | undefined =
-    obj.lightSurface === 'warm'
+    obj.lightSurface === 'warm' || isLegacyInk
       ? 'warm'
       : obj.lightSurface === 'crisp'
         ? 'crisp'

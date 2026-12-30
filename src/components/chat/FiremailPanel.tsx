@@ -57,6 +57,8 @@ export function FiremailPanel({
   marmotUnreadCount = 0,
   cordnPendingCount = 0,
   dmRelaySummary,
+  unhealthyDmRelays = [],
+  onManageDmRelays,
   initialSelectedId = null,
 }: {
   onCompose: (seed?: FiremailComposeSeed) => void
@@ -66,6 +68,8 @@ export function FiremailPanel({
   marmotUnreadCount?: number
   cordnPendingCount?: number
   dmRelaySummary?: string
+  unhealthyDmRelays?: string[]
+  onManageDmRelays?: () => void
   initialSelectedId?: string | null
 }) {
   const pubkey = useAuthStore((s) => s.pubkey)
@@ -441,7 +445,7 @@ export function FiremailPanel({
                   >
                     <span className="inline-flex items-center gap-2">
                       <Lock className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400" />
-                      <span>Marmot MLS</span>
+                      <span>Marmot</span>
                     </span>
                     {marmotUnreadCount > 0 && (
                       <span className="px-1.5 py-0.5 bg-emerald-600 dark:bg-emerald-500 text-white dark:text-black text-[9px] font-bold tabular-nums leading-none">
@@ -486,12 +490,28 @@ export function FiremailPanel({
           )}
         </div>
 
-        <div className="p-2.5 bg-fw-surface-1 border border-fw-outline-variant/70 text-[10.5px] text-fw-muted leading-snug shrink-0">
-          <div className="text-fw-success-text font-bold inline-flex items-center gap-1 mb-0.5">
-            <ShieldCheck className="w-3 h-3" />
-            <span>NIP-59 + Blossom E2E</span>
+        <div className="p-2.5 bg-fw-surface-1 border border-fw-outline-variant/70 text-[10.5px] text-fw-muted leading-snug shrink-0 space-y-1.5">
+          <div>
+            <div className="text-fw-success-text font-bold inline-flex items-center gap-1 mb-0.5">
+              <ShieldCheck className="w-3 h-3" />
+              <span>NIP-59 + Blossom E2E</span>
+            </div>
+            <div>Zero SMTP leak{dmRelaySummary ? ` · ${dmRelaySummary}` : ''}</div>
           </div>
-          <div>Zero SMTP leak{dmRelaySummary ? ` · ${dmRelaySummary}` : ''}</div>
+          {unhealthyDmRelays.length > 0 && onManageDmRelays && (
+            <button
+              type="button"
+              onClick={onManageDmRelays}
+              title={`Unreachable for 5+ days: ${unhealthyDmRelays.map((u) => u.replace(/^wss?:\/\//, '')).join(', ')}`}
+              className="w-full flex items-center justify-between gap-1.5 px-2 py-1 rounded-[2px] bg-amber-500/12 hover:bg-amber-500/20 border-l-2 border-l-amber-600 dark:border-l-amber-400 text-[10.5px] text-fw-warning-text transition cursor-pointer text-left"
+            >
+              <span className="truncate font-medium">
+                {unhealthyDmRelays.length}{' '}
+                {unhealthyDmRelays.length === 1 ? 'DM relay' : 'DM relays'} offline 5d+
+              </span>
+              <span className="shrink-0 font-semibold">Check →</span>
+            </button>
+          )}
         </div>
       </aside>
 

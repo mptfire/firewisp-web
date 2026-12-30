@@ -21,7 +21,12 @@ import { sanitizeRelayUrl } from '../../lib/sanitize'
 import { wipeAccountMessagingDatabases } from '../../messaging/store/dmIndexedDb'
 import { useAuthStore } from '../../lib/store/useAuthStore'
 import { useNostrStore } from '../../lib/store/useNostrStore'
-import { getRelayHealthRating, RelayHealthBadge } from '../settings/RelayHealthBadge'
+import {
+  getRelayHealthRating,
+  getUnhealthyRelays,
+  RelayHealthBadge,
+  useRelayHealthVersion,
+} from '../settings/RelayHealthBadge'
 
 export interface ChatSettingsModalProps {
   open: boolean
@@ -49,7 +54,9 @@ export function ChatSettingsModal({
 }: ChatSettingsModalProps) {
   const pubkey = useAuthStore((s) => s.pubkey)
   const userDmRelays = useNostrStore((s) => s.userDmRelays)
+  const relayStatuses = useNostrStore((s) => s.relayStatuses)
   const publishDmRelayList = useNostrStore((s) => s.publishDmRelayList)
+  useRelayHealthVersion()
 
   const [draftRelays, setDraftRelays] = useState<string[]>([])
   const [newRelayInput, setNewRelayInput] = useState('')
@@ -70,6 +77,12 @@ export function ChatSettingsModal({
   }, [open, userDmRelays, pubkey])
 
   if (!open) return null
+
+  const effectiveRelayStatuses: Record<string, string | undefined> = { ...relayStatuses }
+  for (const [url, rec] of Object.entries(probeResults)) {
+    effectiveRelayStatuses[url] = rec.ok ? 'connected' : 'error'
+  }
+  const unhealthyDmRelays = getUnhealthyRelays(draftRelays, effectiveRelayStatuses)
 
   const handleAddRelay = (e: React.FormEvent) => {
     e.preventDefault()
@@ -222,6 +235,20 @@ export function ChatSettingsModal({
             </button>
           </div>
 
+          {unhealthyDmRelays.length > 0 && (
+            <div className="rounded-[2px] border-l-2 border-l-red-600 dark:border-l-red-400 bg-red-500/10 px-3 py-2 text-[11px] text-fw-error-text flex items-start gap-2">
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+              <span>
+                {unhealthyDmRelays.length}{' '}
+                {unhealthyDmRelays.length === 1 ? 'DM relay has' : 'DM relays have'} been unreachable for 5+ days (
+                <span className="font-mono">
+                  {unhealthyDmRelays.map((u) => u.replace(/^wss?:\/\//, '')).join(', ')}
+                </span>
+                ). Remove non-working relays and publish your updated kind:10050 list so DMs and Firemail are not lost.
+              </span>
+            </div>
+          )}
+
           {draftRelays.length < 2 && (
             <div className="rounded-[2px] border-l-2 border-l-amber-600 dark:border-l-amber-400 bg-amber-500/10 px-3 py-2 text-[11px] text-amber-800 dark:text-amber-300 flex items-start gap-2">
               <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
@@ -239,15 +266,14 @@ export function ChatSettingsModal({
               >
                 <div className="min-w-0 flex-1 flex items-center gap-2 flex-wrap">
                   <span className="text-xs font-mono text-fw-text truncate">{url}</span>
-                  {probeResults[url] && (
-                    <RelayHealthBadge
-                      rating={getRelayHealthRating(
-                        url,
-                        probeResults[url].ok ? 'connected' : 'error',
-                      )}
-                      compact
-                    />
-                  )}
+                  <RelayHealthBadge
+                    rating={getRelayHealthRating(
+                      url,
+                      effectiveRelayStatuses[url] ??
+                        effectiveRelayStatuses[url.replace(/\/+$/, '')],
+                    )}
+                    compact
+                  />
                 </div>
                 <button
                   type="button"

@@ -25,7 +25,9 @@ export function AppearanceLivePreview() {
         : 'Deep Obsidian'
       : themeLightSurface === 'warm'
         ? 'Reading Paper'
-        : 'Warm Stone'
+        : themeLightSurface === 'crisp'
+          ? 'Crisp White'
+          : 'Warm Stone'
 
   const displayName = profile?.display_name || profile?.name || 'Fire Wisp User'
   const handle = profile?.nip05?.replace(/^_@/, '') || 'you@firewisp.de'

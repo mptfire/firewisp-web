@@ -229,14 +229,6 @@
   outline-offset: var(--fw-gap);
 }
 
-:root[data-fw-theme="cyberpunk"] :is(.fw-control, .fw-vol-slider, .fw-field, .fw-nav a, .fw-prose a):focus-visible {
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-focus) 45%, transparent);
-}
-
-:root[data-fw-theme="telemetry"] :is(.fw-clock, .fw-wheel, .fw-zaps, .fw-relay, time, [data-tabular="true"]) {
-  font-variant-numeric: var(--fw-tabular);
-}
-
 :is(.fw-player, .fw-video-bar, .fw-lightbox) :focus-visible {
   outline-color: var(--fw-media-focus);
 }

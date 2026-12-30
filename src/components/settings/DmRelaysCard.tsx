@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Loader2, Lock, Plus, RefreshCw, Send, X } from 'lucide-react'
+import { AlertTriangle, Loader2, Lock, Plus, RefreshCw, Send, X } from 'lucide-react'
 import { FIREWISP_RELAY } from '../../lib/constants'
 import type { RelayStatus } from '../../lib/nostr/pool'
 import { sanitizePublicRelayUrl } from '../../lib/sanitize'
@@ -8,6 +8,7 @@ import { useNostrStore } from '../../lib/store/useNostrStore'
 import { useSettingsStore } from '../../lib/store/useSettingsStore'
 import {
   getRelayHealthRating,
+  getUnhealthyRelays,
   RelayHealthBadge,
   relayHealthDotClass,
   relayHealthRowBg,
@@ -38,6 +39,7 @@ export function DmRelaysCard({ relayStatuses }: DmRelaysCardProps) {
   const [publishing, setPublishing] = useState(false)
   const [statusMsg, setStatusMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const fetchedForPubkeyRef = useRef<string | null>(null)
+  const unhealthyDmRelays = getUnhealthyRelays(draftRelays, relayStatuses)
 
   useEffect(() => {
     setDirty(false)
@@ -178,6 +180,20 @@ export function DmRelaysCard({ relayStatuses }: DmRelaysCardProps) {
       <p className="text-[11px] text-fw-muted leading-relaxed">
         Other Nostr clients deliver private NIP-17 messages here. Fire Wisp automatically runs NIP-42 AUTH on relays in your own kind: 10050 list.
       </p>
+
+      {unhealthyDmRelays.length > 0 && (
+        <div className="px-3 py-2 rounded-xl bg-amber-500/10 text-xs text-fw-warning-text flex items-start gap-2">
+          <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+          <span>
+            {unhealthyDmRelays.length}{' '}
+            {unhealthyDmRelays.length === 1 ? 'DM relay has' : 'DM relays have'} been unreachable for 5+ days (
+            <span className="font-mono">
+              {unhealthyDmRelays.map((u) => u.replace(/^wss?:\/\//, '')).join(', ')}
+            </span>
+            ). Consider removing non-working relays and publishing your updated kind: 10050 list.
+          </span>
+        </div>
+      )}
 
       {draftRelays.length === 0 ? (
         <div className="px-3 py-2 rounded-xl bg-fw-surface-1 text-[11px] text-fw-muted">

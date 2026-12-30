@@ -3,10 +3,6 @@
   const KEY = 'firewisp.web.theme.v1'
   const THEMES = {
     ember: { modes: ['dark', 'light', 'system'], def: 'dark', dark: '#0d0e12', light: '#edebe6' },
-    ink: { modes: ['light'], def: 'light', dark: '#f6eddc', light: '#f6eddc' },
-    cyberpunk: { modes: ['dark'], def: 'dark', dark: '#080e15', light: '#080e15' },
-    retro: { modes: ['dark'], def: 'dark', dark: '#100e29', light: '#100e29' },
-    telemetry: { modes: ['dark'], def: 'dark', dark: '#141414', light: '#141414' },
   }
   const ACCENTS = {
     ember: 1,
@@ -45,21 +41,23 @@
     if (!raw || typeof raw !== 'string') return fallback
     const trimmed = raw.trim()
     if (!trimmed) return fallback
-    if (Object.prototype.hasOwnProperty.call(THEMES, trimmed)) {
-      const cfg = THEMES[trimmed]
-      return { theme: trimmed, mode: cfg.def, accent: 'ember', oledBlack: false, fontScale: 'default' }
+    if (trimmed === 'ink') {
+      return { theme: 'ember', mode: 'light', accent: 'ember', oledBlack: false, lightSurface: 'warm', fontScale: 'default' }
+    }
+    if (trimmed === 'ember' || trimmed === 'cyberpunk' || trimmed === 'retro' || trimmed === 'telemetry') {
+      return { theme: 'ember', mode: 'dark', accent: 'ember', oledBlack: false, lightSurface: 'white', fontScale: 'default' }
     }
     try {
       const parsed = JSON.parse(trimmed)
-      if (typeof parsed === 'string' && Object.prototype.hasOwnProperty.call(THEMES, parsed)) {
-        return { theme: parsed, mode: THEMES[parsed].def, accent: 'ember', oledBlack: false, fontScale: 'default' }
+      if (parsed === 'ink') {
+        return { theme: 'ember', mode: 'light', accent: 'ember', oledBlack: false, lightSurface: 'warm', fontScale: 'default' }
+      }
+      if (typeof parsed === 'string') {
+        return fallback
       }
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return fallback
-      const themeId =
-        typeof parsed.theme === 'string' && Object.prototype.hasOwnProperty.call(THEMES, parsed.theme)
-          ? parsed.theme
-          : 'ember'
-      const cfg = THEMES[themeId]
+      const isLegacyInk = parsed.theme === 'ink'
+      const themeId = 'ember'
       const rawMode =
         parsed.mode === 'light'
           ? 'light'
@@ -67,15 +65,17 @@
             ? 'dark'
             : parsed.mode === 'system'
               ? 'system'
-              : cfg.def
-      const mode = cfg.modes.indexOf(rawMode) !== -1 ? rawMode : cfg.def
+              : isLegacyInk
+                ? 'light'
+                : 'dark'
+      const mode = isLegacyInk ? 'light' : rawMode
       const accent =
         typeof parsed.accent === 'string' && Object.prototype.hasOwnProperty.call(ACCENTS, parsed.accent)
           ? parsed.accent
           : 'ember'
-      const oledBlack = parsed.oledBlack === true && themeId !== 'ink'
+      const oledBlack = parsed.oledBlack === true && !isLegacyInk
       const lightSurface =
-        parsed.lightSurface === 'warm'
+        parsed.lightSurface === 'warm' || isLegacyInk
           ? 'warm'
           : parsed.lightSurface === 'crisp'
             ? 'crisp'

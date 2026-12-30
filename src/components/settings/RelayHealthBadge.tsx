@@ -37,7 +37,8 @@ export function getUnhealthyRelays(
   for (const url of urls) {
     if (!url || seen.has(url)) continue
     seen.add(url)
-    const rating = getRelayHealthRating(url, relayStatuses[url])
+    const status = relayStatuses[url] ?? relayStatuses[url.replace(/\/+$/, '')]
+    const rating = getRelayHealthRating(url, status)
     if (isRelayPersistentlyUnhealthy(rating)) {
       unhealthy.push(url)
     }

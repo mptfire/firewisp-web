@@ -4,6 +4,7 @@ import type { Filter } from 'nostr-tools/filter'
 import { MAX_VERIFIED_EVENTS } from '../constants'
 import { sanitizeRelayUrl } from '../sanitize'
 import { isAuthRequiredReason, type RelayAuthResolver, type RelayAuthSignFn } from './nip42'
+import { relayHealth, type RelayHealthTracker } from './relayHealth'
 import { createGuardedWebSocket } from './wsGuard'
 
 export type RelayStatus = 'connecting' | 'connected' | 'disconnected' | 'error'
@@ -217,6 +218,7 @@ export interface FireWispPoolOptions {
   subscribeRelayImpl?: RelaySubscribeFn
   ensureRelayImpl?: (url: string, opts?: { connectionTimeout?: number }) => Promise<RelayWithAuth>
   maxVerifiedEvents?: number
+  healthTracker?: Pick<RelayHealthTracker, 'recordSuccess' | 'recordFailure'>
 }
 
 export class FireWispPool {
@@ -242,6 +244,7 @@ export class FireWispPool {
     url: string,
     opts?: { connectionTimeout?: number },
   ) => Promise<RelayWithAuth>
+  private healthTracker?: Pick<RelayHealthTracker, 'recordSuccess' | 'recordFailure'>
   readonly verifiedCache: VerifiedEventCache
 
   /** Returns true only if the relay has an active, currently OPEN WebSocket. */
@@ -257,6 +260,7 @@ export class FireWispPool {
 
   constructor(options?: FireWispPoolOptions) {
     this.verifiedCache = new VerifiedEventCache(options?.maxVerifiedEvents ?? MAX_VERIFIED_EVENTS)
+    this.healthTracker = options?.healthTracker
     this.ensureRelayImpl =
       options?.ensureRelayImpl ??
       (async (url, opts) =>
@@ -374,6 +378,9 @@ export class FireWispPool {
 
   private attachSocketLifecycle(url: string, relay: Pick<RelayWithAuth, 'connected' | 'onclose'>) {
     this.setStatus(url, relay.connected ? 'connected' : 'disconnected')
+    if (relay.connected) {
+      this.healthTracker?.recordSuccess(url)
+    }
     if (!this.probeSockets.has(url)) {
       this.probeSockets.set(url, 1)
       const origOnClose = relay.onclose
@@ -400,6 +407,7 @@ export class FireWispPool {
     const failures = (prev?.failures ?? 0) + 1
     const backoffMs = Math.min(RELAY_COOLDOWN_MAX_MS, RELAY_COOLDOWN_BASE_MS * 2 ** (failures - 1))
     this.relayCooldowns.set(url, { until: now + backoffMs, failures })
+    this.healthTracker?.recordFailure(url, now, 'connect-failed')
   }
 
   clearRelayCooldown(url?: string): void {
@@ -893,4 +901,4 @@ export class FireWispPool {
 }
 
 export const NostrPoolService = FireWispPool
-export const nostrPool = new FireWispPool()
+export const nostrPool = new FireWispPool({ healthTracker: relayHealth })

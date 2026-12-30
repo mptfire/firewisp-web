@@ -144,6 +144,13 @@ import {
   type FiremailLocalMeta,
 } from '../lib/nostr/firemail'
 import { ForumsPanel } from '../components/chat/ForumsPanel'
+import {
+  getRelayHealthRating,
+  getUnhealthyRelays,
+  relayHealthDotClass,
+  useRelayHealthVersion,
+} from '../components/settings/RelayHealthBadge'
+import { isRelayPersistentlyUnhealthy } from '../lib/nostr/relayHealth'
 import { PROTOCOL_META, type TransportProtocol } from '../messaging/api/transport'
 import {
   WELCOME_FIREWISP_GID,
@@ -2387,7 +2394,7 @@ export function MessagesPage() {
         if (scopedReplyTarget) setReplyTarget(null)
         requestAnimationFrame(() => inputRef.current?.focus())
       } catch (err) {
-        setSendError(err instanceof Error ? err.message : 'Failed to send Marmot MLS message')
+        setSendError(err instanceof Error ? err.message : 'Failed to send Marmot message')
       } finally {
         setSending(false)
       }
@@ -2822,9 +2829,11 @@ export function MessagesPage() {
     </>
   )
 
+  useRelayHealthVersion()
   const liveDmRelayCount = userDmRelays.filter(
     (u) => relayStatuses[u] === 'connected' || relayStatuses[u.replace(/\/+$/, '')] === 'connected',
   ).length
+  const unhealthyDmRelays = getUnhealthyRelays(userDmRelays, relayStatuses)
   const wotPubkeysList = useMemo(
     () =>
       Object.entries(wotEntries)
@@ -2967,9 +2976,15 @@ export function MessagesPage() {
             <button
               type="button"
               onClick={() => setChatSettingsOpen(true)}
-              title="Manage DM inbox relays (kind: 10050) & chat settings"
+              title={
+                unhealthyDmRelays.length > 0
+                  ? `${unhealthyDmRelays.length} DM ${unhealthyDmRelays.length === 1 ? 'relay' : 'relays'} unreachable for 5+ days: ${unhealthyDmRelays.map((u) => u.replace(/^wss?:\/\//, '')).join(', ')}`
+                  : 'Manage DM inbox relays (kind: 10050) & chat settings'
+              }
               className={`text-[10px] font-bold cursor-pointer hover:underline ${
-                userDmRelays.length > 0 ? 'text-fw-success-text' : 'text-fw-warning-text'
+                unhealthyDmRelays.length > 0 || userDmRelays.length === 0
+                  ? 'text-fw-warning-text'
+                  : 'text-fw-success-text'
               }`}
             >
               {userDmRelays.length > 0
@@ -3076,7 +3091,7 @@ export function MessagesPage() {
                 >
                   <span className="inline-flex items-center gap-2 min-w-0">
                     <Lock className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />
-                    <span className="truncate">Marmot MLS</span>
+                    <span className="truncate">Marmot</span>
                   </span>
                   {unreadMarmotCount > 0 && (
                     <span className="px-1.5 py-0.5 bg-emerald-600 dark:bg-emerald-500 text-white dark:text-black text-[9px] font-bold tabular-nums leading-none shrink-0">
@@ -3194,29 +3209,71 @@ export function MessagesPage() {
             </button>
           </div>
 
-          {/* Relay Inbox quick status */}
+          {/* Relay Inbox quick status + 5-day health tracking */}
           <div className="space-y-0.5 pt-1 border-t border-fw-outline-variant/60">
             <div className="px-2.5 pt-2 pb-1 text-[10px] font-extrabold uppercase tracking-[0.09em] text-fw-muted">
               Relay Inbox
             </div>
-            {userDmRelays.slice(0, 3).map((r) => {
-              const up =
-                relayStatuses[r] === 'connected' ||
-                relayStatuses[r.replace(/\/+$/, '')] === 'connected'
+            {userDmRelays.map((r) => {
+              const st = relayStatuses[r] ?? relayStatuses[r.replace(/\/+$/, '')]
+              const rating = getRelayHealthRating(r, st)
+              const dead5d = isRelayPersistentlyUnhealthy(rating)
               return (
                 <div
                   key={r}
-                  className="px-2.5 py-0.5 text-[11px] text-fw-muted flex items-center justify-between gap-1.5"
+                  title={rating.tooltip}
+                  className={`px-2.5 py-0.5 text-[11px] flex items-center justify-between gap-1.5 ${
+                    dead5d ? 'text-fw-error-text' : 'text-fw-muted'
+                  }`}
                 >
                   <span className="truncate font-mono">{r.replace(/^wss?:\/\//, '')}</span>
-                  <span
-                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                      up ? 'bg-emerald-400' : 'bg-amber-400'
-                    }`}
-                  />
+                  <span className="inline-flex items-center gap-1 shrink-0">
+                    {dead5d && (
+                      <span className="text-[9px] font-bold uppercase tracking-wider text-fw-error-text">
+                        5d+
+                      </span>
+                    )}
+                    <span
+                      className="inline-flex items-end gap-px h-2.5"
+                      aria-hidden="true"
+                    >
+                      {rating.trend5d.map((pt) => (
+                        <span
+                          key={pt.day}
+                          className={`w-0.5 rounded-full ${
+                            pt.status === 'good'
+                              ? 'h-2.5 bg-emerald-400'
+                              : pt.status === 'warn'
+                                ? 'h-1.5 bg-amber-400'
+                                : pt.status === 'bad'
+                                  ? 'h-1 bg-red-400'
+                                  : 'h-0.5 bg-fw-surface-3/70'
+                          }`}
+                        />
+                      ))}
+                    </span>
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full shrink-0 ${relayHealthDotClass(rating.tier)}`}
+                    />
+                  </span>
                 </div>
               )
             })}
+            {unhealthyDmRelays.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setChatSettingsOpen(true)}
+                data-testid="dm-relay-unhealthy-alert"
+                title={`Unreachable for 5+ days: ${unhealthyDmRelays.map((u) => u.replace(/^wss?:\/\//, '')).join(', ')}`}
+                className="mt-1 w-full flex items-center justify-between gap-1.5 px-2 py-1.5 rounded-[2px] bg-amber-500/12 hover:bg-amber-500/20 border-l-2 border-l-amber-600 dark:border-l-amber-400 text-[11px] text-fw-warning-text transition cursor-pointer text-left"
+              >
+                <span className="truncate font-medium">
+                  {unhealthyDmRelays.length}{' '}
+                  {unhealthyDmRelays.length === 1 ? 'DM relay' : 'DM relays'} offline 5d+
+                </span>
+                <span className="shrink-0 font-semibold">Check →</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setChatSettingsOpen(true)}
@@ -3561,7 +3618,7 @@ export function MessagesPage() {
             {(
               [
                 { id: 'nip17' as const, label: 'NIP-17 E2E', activeCls: 'border-amber-600 dark:border-amber-400 text-amber-800 dark:text-amber-300' },
-                { id: 'marmot' as const, label: 'Marmot MLS', activeCls: 'border-emerald-600 dark:border-emerald-400 text-emerald-800 dark:text-emerald-300' },
+                { id: 'marmot' as const, label: 'Marmot', activeCls: 'border-emerald-600 dark:border-emerald-400 text-emerald-800 dark:text-emerald-300' },
                 { id: 'cordn' as const, label: cordnPendingRequestCount > 0 ? `Cordn (+${cordnPendingRequestCount})` : 'Cordn Rooms', activeCls: 'border-violet-600 dark:border-violet-400 text-violet-800 dark:text-violet-300' },
               ] satisfies Array<{ id: 'nip17' | 'marmot' | 'cordn'; label: string; activeCls: string }>
             ).map((f) => (
@@ -3595,7 +3652,7 @@ export function MessagesPage() {
                   activeTab === 'groups'
                     ? 'Search groups…'
                     : inboxProtoFilter === 'marmot'
-                      ? 'Search Marmot MLS…'
+                      ? 'Search Marmot…'
                       : inboxProtoFilter === 'cordn'
                         ? 'Search Cordn rooms…'
                         : 'Search Inbox…'
@@ -4099,14 +4156,14 @@ export function MessagesPage() {
                       }`}
                     >
                       {marmotStatus === 'loading'
-                        ? 'Starting Marmot MLS…'
+                        ? 'Starting Marmot…'
                         : marmotStatus === 'error'
-                          ? 'Marmot MLS error'
+                          ? 'Marmot error'
                           : marmotKeyPackagePublished
                             ? marmotRelayListPublished
                               ? 'KeyPackage + 10051 active ✓'
                               : 'Marmot KeyPackage active ✓'
-                            : 'Marmot MLS ready'}
+                            : 'Marmot ready'}
                     </span>
                   </div>
                   <button
@@ -4158,7 +4215,7 @@ export function MessagesPage() {
                 <div className="p-8 text-center space-y-2">
                   <MessageSquare className="w-7 h-7 mx-auto text-emerald-700/70 dark:text-emerald-400/70" />
                   <p className="text-xs text-fw-muted">
-                    No Marmot MLS threads yet. Open any contact and flip the composer switch to Marmot, or accept an invite on this browser.
+                    No Marmot threads yet. Open any contact and flip the composer switch to Marmot, or accept an invite on this browser.
                   </p>
                 </div>
               ) : (
@@ -4569,6 +4626,8 @@ export function MessagesPage() {
                   ? `${liveDmRelayCount}/${userDmRelays.length} DM relays live`
                   : undefined
               }
+              unhealthyDmRelays={unhealthyDmRelays}
+              onManageDmRelays={() => setChatSettingsOpen(true)}
             />
           </div>
         ) : isForumsSection ? (

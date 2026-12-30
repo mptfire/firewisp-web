@@ -54,7 +54,6 @@ export function AppearanceSection({ isOpen, onToggle, embedded = false }: Appear
   const themeFeedDensity = useSettingsStore((s) => s.themeFeedDensity)
   const notificationsExpanded = useSettingsStore((s) => s.notificationsExpanded)
 
-  const setThemeId = useSettingsStore((s) => s.setThemeId)
   const setThemeMode = useSettingsStore((s) => s.setThemeMode)
   const setThemeAccent = useSettingsStore((s) => s.setThemeAccent)
   const setThemeOledBlack = useSettingsStore((s) => s.setThemeOledBlack)
@@ -100,7 +99,6 @@ export function AppearanceSection({ isOpen, onToggle, embedded = false }: Appear
     }`
 
   const handleModeSelect = (nextMode: 'system' | 'light' | 'dark') => {
-    if (themeId !== 'ember') setThemeId('ember')
     setThemeMode(nextMode)
   }
 
@@ -353,10 +351,7 @@ export function AppearanceSection({ isOpen, onToggle, embedded = false }: Appear
                 key={acc.id}
                 type="button"
                 aria-pressed={selected}
-                onClick={() => {
-                  if (themeId !== 'ember') setThemeId('ember')
-                  setThemeAccent(acc.id)
-                }}
+                onClick={() => setThemeAccent(acc.id)}
                 className={cardClass(selected)}
               >
                 <span

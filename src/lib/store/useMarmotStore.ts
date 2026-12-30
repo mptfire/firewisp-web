@@ -77,7 +77,7 @@ export const useMarmotStore = create<MarmotState>((set, get) => ({
     const pubkey = auth.pubkey?.toLowerCase() ?? null
     const signer = auth.signer
     if (!pubkey || !signer?.canSign || !signer.canEncrypt) {
-      set({ status: 'error', error: 'Sign in with a NIP-44 capable signer to use Marmot MLS.' })
+      set({ status: 'error', error: 'Sign in with a NIP-44 capable signer to use Marmot.' })
       return false
     }
 
@@ -167,7 +167,7 @@ export const useMarmotStore = create<MarmotState>((set, get) => ({
         }
         return true
       } catch (err) {
-        const message = err instanceof Error ? err.message : 'Failed to initialize Marmot MLS'
+        const message = err instanceof Error ? err.message : 'Failed to initialize Marmot'
         set({ status: 'error', error: message })
         return false
       } finally {
@@ -202,7 +202,7 @@ export const useMarmotStore = create<MarmotState>((set, get) => ({
   publishKeyPackage: async () => {
     const ok = await get().initMarmot()
     if (!ok || !runtimeInstance) {
-      throw new Error(get().error || 'Marmot MLS is not ready')
+      throw new Error(get().error || 'Marmot is not ready')
     }
     const { relayListPublished, keyPackageOwner } = await runtimeInstance.publishKeyPackage()
     set({
@@ -252,7 +252,7 @@ export const useMarmotStore = create<MarmotState>((set, get) => ({
   sendDirectMessage: async (peerPubkey, content) => {
     const ok = await get().initMarmot()
     if (!ok || !runtimeInstance) {
-      throw new Error(get().error || 'Marmot MLS failed to initialize')
+      throw new Error(get().error || 'Marmot failed to initialize')
     }
     const cleanPeer = peerPubkey.trim().toLowerCase()
     const peerRelays = useNostrStore.getState().relayLists[cleanPeer]?.write ?? []
@@ -266,7 +266,7 @@ export const useMarmotStore = create<MarmotState>((set, get) => ({
   sendGroupMessage: async (groupId, content) => {
     const ok = await get().initMarmot()
     if (!ok || !runtimeInstance) {
-      throw new Error(get().error || 'Marmot MLS failed to initialize')
+      throw new Error(get().error || 'Marmot failed to initialize')
     }
     return runtimeInstance.sendGroupMessage({ groupId, content })
   },

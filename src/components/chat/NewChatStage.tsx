@@ -382,7 +382,7 @@ export function NewChatStage({
                 <span className="inline-flex items-center gap-2">
                   <Lock className="w-3.5 h-3.5 shrink-0" />
                   <span>
-                    <strong>Marmot MLS</strong> — forward-secret single-device encryption. Contacts need a published kind:30443 KeyPackage; use Direct 1:1 (E2E) for multi-device sync.
+                    <strong>Marmot</strong> — forward-secret single-device encryption. Contacts need a published kind:30443 KeyPackage; use Direct 1:1 (E2E) for multi-device sync.
                   </span>
                 </span>
               </div>
