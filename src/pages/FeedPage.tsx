@@ -849,7 +849,7 @@ export function FeedPage() {
                   : 'border-transparent text-fw-muted hover:text-fw-text'
               }`}
             >
-              Group By Author
+              Group by Npub
             </button>
           </div>
 
@@ -1565,7 +1565,7 @@ export function FeedPage() {
                     onClick={() => setSelectedAuthorFeedPubkey(null)}
                     className="text-xs font-semibold text-fw-accent-text hover:underline shrink-0 cursor-pointer"
                   >
-                    ← All authors
+                    ← All npubs
                   </button>
                   <span className="text-fw-outline-variant text-xs" aria-hidden="true">/</span>
                   <Avatar src={prof?.picture} pubkey={selectedAuthorFeedPubkey} name={label} size="xs" disableHoverPreview />
@@ -1590,7 +1590,7 @@ export function FeedPage() {
                     onClick={() => setSelectedAuthorFeedPubkey(null)}
                     className="text-fw-accent-text font-semibold hover:underline cursor-pointer"
                   >
-                    Back to all authors
+                    Back to all npubs
                   </button>
                 </div>
               ) : groupedLayout === 'grid' ? (
