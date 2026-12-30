@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import {
   DRAFTS_UPDATED_EVENT,
   listSavedDrafts,
@@ -79,6 +79,13 @@ import { ProfileHoverCard } from './ProfileHoverCard'
 import { getUnhealthyRelays, useRelayHealthVersion } from './settings/RelayHealthBadge'
 import { StreamTopZappersCard } from './StreamTopZappersCard'
 import { TrendingSidebar } from './TrendingSidebar'
+import { prefetchWorkspaceRoute } from '../lib/routePreload'
+import {
+  getSavedFeedScrollPosition,
+  getShellMaxWidthClass,
+  getWorkspaceFadeKey,
+  recordFeedScrollPosition,
+} from '../lib/workspaceTransition'
 
 const AuthModal = lazy(() => import('./AuthModal').then((m) => ({ default: m.AuthModal })))
 const FloatingStreamPlayer = lazy(() =>
@@ -209,6 +216,8 @@ export function Layout({ children }: { children: ReactNode }) {
     location.pathname.startsWith('/messages/')
   const isSettingsRoute =
     location.pathname === '/settings' || location.pathname.startsWith('/settings/')
+  const isArcadeRoute =
+    location.pathname === '/arcade' || location.pathname.startsWith('/arcade/')
   const isThreadRoute =
     location.pathname === '/e' || location.pathname.startsWith('/e/')
   const isStudioRoute = isChatRoute || isSettingsRoute
@@ -231,7 +240,8 @@ export function Layout({ children }: { children: ReactNode }) {
       return next
     })
   }
-  const isSlimRail = isSettingsRoute || (isChatRoute && chatRailCollapsed)
+  // Settings keeps the full 240px labeled app rail so rail width/labels never shrink on Feed ↔ Settings
+  const isSlimRail = isChatRoute && chatRailCollapsed
   const hideRightSidebar =
     isTheaterMode ||
     isGalleryWideMode ||
@@ -342,6 +352,11 @@ export function Layout({ children }: { children: ReactNode }) {
     isTheaterMode && liveVideoSize === 'm'
       ? { maxWidth: 'clamp(1680px, calc(756px + 55vw), 2180px)' }
       : undefined
+  // Unified 1560px centered frame for non-theater routes (theater keeps its own widths)
+  const shellMaxWidth = getShellMaxWidthClass({
+    isTheaterMode,
+    theaterShellMaxWidth: liveShellMaxWidth,
+  })
   const liveStreams = useLiveStore((s) => s.liveStreams)
   const hasComposerDraft = Boolean(draftText.trim() && draftPubkey === (pubkey ?? null))
   const liveCount = useMemo(
@@ -411,6 +426,46 @@ export function Layout({ children }: { children: ReactNode }) {
       window.scrollTo({ top: 0, behavior: 'smooth' })
     }
   }
+
+  // T6: remember Feed window scroll while on Feed (layout effect flags route change BEFORE
+  // browser clamps scroll on Chat mount, so post-commit scroll events never overwrite it)
+  const isFeedPageRef = useRef(isFeedPage)
+  const lastPathnameRef = useRef(location.pathname)
+  useLayoutEffect(() => {
+    const prevPathname = lastPathnameRef.current
+    lastPathnameRef.current = location.pathname
+    isFeedPageRef.current = isFeedPage
+    if (location.pathname !== '/' || prevPathname === '/') return
+
+    const savedY = getSavedFeedScrollPosition()
+    if (savedY <= 0) return
+
+    // Feed hydrates cached posts asynchronously right after commit, so initial document
+    // height may still be 1 viewport here — retry over a few frames until scrollHeight fits.
+    let rafId = 0
+    let frames = 0
+    const applyRestore = () => {
+      const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight)
+      if (maxScroll >= savedY || frames >= 15) {
+        window.scrollTo({ top: Math.min(savedY, maxScroll), left: 0, behavior: 'instant' })
+        return
+      }
+      frames += 1
+      rafId = requestAnimationFrame(applyRestore)
+    }
+    applyRestore()
+    return () => cancelAnimationFrame(rafId)
+  }, [location.pathname, isFeedPage])
+
+  useEffect(() => {
+    if (!isFeedPage) return
+    recordFeedScrollPosition(window.scrollY)
+    const onScroll = () => {
+      if (isFeedPageRef.current) recordFeedScrollPosition(window.scrollY)
+    }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [isFeedPage])
 
   useEffect(() => {
     if (typeof document === 'undefined') return
@@ -796,10 +851,10 @@ export function Layout({ children }: { children: ReactNode }) {
   return (
     <div data-fw-shell="" className="min-h-dvh bg-fw-surface-0 text-fw-text flex justify-center">
       <div
-        className={`w-full ${liveShellMaxWidth} flex min-h-dvh transition-[max-width] duration-200 ease-out`}
+        className={`w-full ${shellMaxWidth} flex min-h-dvh transition-[max-width] duration-200 ease-out`}
         style={liveShellStyle}
       >
-        {/* Left Sidebar (desktop — single persistent <aside>; mirrors landing page on /chat by default with optional 58px icon-only collapse) */}
+        {/* Left Sidebar (inside unified centered shell so rail and content stay flush & centered on every route) */}
         <aside
           data-testid={isSlimRail ? 'chat-slim-app-rail' : 'desktop-app-sidebar'}
           className={`${
@@ -941,6 +996,9 @@ export function Layout({ children }: { children: ReactNode }) {
                   }
                   aria-label={label}
                   onClick={(e) => scrollTopIfCurrent(e, to)}
+                  onPointerEnter={() => prefetchWorkspaceRoute(to)}
+                  onFocus={() => prefetchWorkspaceRoute(to)}
+                  onTouchStart={() => prefetchWorkspaceRoute(to)}
                   className={({ isActive }) =>
                     isSlimRail
                       ? `relative w-full h-10 flex items-center justify-center transition-[background-color,color] duration-150 ${
@@ -1016,16 +1074,16 @@ export function Layout({ children }: { children: ReactNode }) {
                   )}
                 </NavLink>
               ))}
-              <a
-                href="https://arcade.firewisp.de/"
-                target="_blank"
-                rel="noopener noreferrer"
+              <NavLink
+                to="/arcade"
+                end
+                onClick={(e) => scrollTopIfCurrent(e, '/arcade')}
                 title={isSlimRail ? 'Arcade (Beta)' : undefined}
                 aria-label="Arcade"
-                className={
+                className={({ isActive }) =>
                   isSlimRail
-                    ? 'w-full h-10 flex items-center justify-center text-fw-verified-text hover:bg-fw-surface-2 hover:text-fw-text border-l-2 border-l-transparent transition'
-                    : 'flex items-center justify-between gap-2 px-3 py-2 text-sm font-semibold bg-transparent text-fw-verified-text hover:bg-fw-surface-2 hover:text-fw-text border-l-2 border-l-transparent transition-[background-color,color] duration-200 ease-out'
+                    ? `w-full h-10 flex items-center justify-center border-l-2 border-l-transparent transition ${isActive ? 'bg-fw-surface-2 text-fw-accent-text' : 'text-fw-verified-text hover:bg-fw-surface-2 hover:text-fw-text'}`
+                    : `flex items-center justify-between gap-2 px-3 py-2 text-sm font-semibold border-l-2 transition-[background-color,color,border-color] duration-200 ease-out ${isActive ? 'border-l-fw-primary bg-fw-surface-1 text-fw-accent-text' : 'border-l-transparent bg-transparent text-fw-verified-text hover:bg-fw-surface-2 hover:text-fw-text'}`
                 }
               >
                 {isSlimRail ? (
@@ -1039,7 +1097,7 @@ export function Layout({ children }: { children: ReactNode }) {
                     </span>
                   </span>
                 )}
-              </a>
+              </NavLink>
             </nav>
 
             {!isSlimRail && (
@@ -1451,7 +1509,9 @@ export function Layout({ children }: { children: ReactNode }) {
             </div>
           </header>
 
-          {children}
+          <div key={getWorkspaceFadeKey(isChatRoute ? 'chat' : isArcadeRoute ? 'arcade' : 'main')} className="fw-workspace-fade">
+            {children}
+          </div>
 
           {/* Compact flat square New Post CTA (T29) positioned ~3/4 down viewport on desktop with Drafts quick button above */}
           {isFeedPage && (
@@ -1804,19 +1864,22 @@ export function Layout({ children }: { children: ReactNode }) {
 
             {/* Destinations grid (same account gates as desktop + Appearance shortcut inside Settings) */}
             <div className="grid grid-cols-2 gap-2">
-              <a
-                href="https://arcade.firewisp.de/" target="_blank" rel="noopener noreferrer"
+              <NavLink
+                to="/arcade"
                 onClick={() => closeMobileMore(false)}
-                className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl border bg-fw-surface-2 hover:bg-fw-surface-3 border-fw-outline-variant text-[#c084fc] text-xs font-semibold"
+                className={({ isActive }) => `flex items-center gap-2.5 px-3 py-2.5 rounded-xl border text-xs font-semibold ${isActive ? 'bg-fw-primary-container border-fw-primary/50 text-fw-accent-text' : 'bg-fw-surface-2 hover:bg-fw-surface-3 border-fw-outline-variant text-[#c084fc]'}`}
               >
                 <Gamepad2 className="w-4 h-4 shrink-0" />
                 <span>Arcade</span>
                 <span className="ml-auto px-1.5 py-0.5 rounded-md border border-[#c084fc]/45 bg-[#c084fc]/10 text-[9px] font-bold uppercase tracking-wider text-[#c084fc] leading-none">Beta</span>
-              </a>
+              </NavLink>
               {pubkey && (
                 <NavLink
                   to="/chat"
                   onClick={() => closeMobileMore(false)}
+                  onPointerEnter={() => prefetchWorkspaceRoute('/chat')}
+                  onFocus={() => prefetchWorkspaceRoute('/chat')}
+                  onTouchStart={() => prefetchWorkspaceRoute('/chat')}
                   className={({ isActive }) =>
                     `flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl border text-xs font-medium ${
                       isActive
@@ -1871,6 +1934,9 @@ export function Layout({ children }: { children: ReactNode }) {
               <NavLink
                 to="/settings"
                 onClick={() => closeMobileMore(false)}
+                onPointerEnter={() => prefetchWorkspaceRoute('/settings')}
+                onFocus={() => prefetchWorkspaceRoute('/settings')}
+                onTouchStart={() => prefetchWorkspaceRoute('/settings')}
                 className={({ isActive }) =>
                   `flex items-center gap-2.5 px-3 py-2.5 text-xs font-medium col-span-2 ${
                     isActive

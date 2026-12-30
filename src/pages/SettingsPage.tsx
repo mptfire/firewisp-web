@@ -909,8 +909,8 @@ export function SettingsPage() {
       </aside>
 
       {/* Pane 3: Balanced Center Settings Canvas (capped at 740px on desktop so option cards never bloat) */}
-      <div className="flex-1 min-w-0 lg:flex lg:justify-center lg:px-8 lg:py-6">
-      <div className="w-full lg:max-w-[740px] divide-y divide-fw-outline-variant lg:divide-y-0">
+      <div className="flex-1 min-w-0 lg:flex lg:px-4 lg:py-6">
+      <div className="w-full divide-y divide-fw-outline-variant lg:divide-y-0">
       <div className="lg:hidden px-4 py-3.5 flex items-center justify-between gap-2">
         <div>
           <h1 className="font-bold text-lg">{t('settings.title')}</h1>

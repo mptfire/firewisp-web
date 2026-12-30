@@ -10,6 +10,11 @@ import { useListsStore } from './lib/store/useListsStore'
 import { useLiveStore } from './lib/store/useLiveStore'
 import { useNostrStore } from './lib/store/useNostrStore'
 import { useSettingsStore } from './lib/store/useSettingsStore'
+import {
+  loadMessagesPageComponent,
+  loadSettingsPageComponent,
+  preloadMessagesPage,
+} from './lib/routePreload'
 import { subscribeSystemThemeChange } from './lib/theme'
 import { invalidateNwcInspectionCache } from './lib/nostr/scrupleSwc'
 import { hexToBytes, parseSWCUri, pubkeyHex } from './lib/nostr/swc-core'
@@ -20,6 +25,7 @@ import { SwcPairingConfirmModal } from './components/SwcPairingConfirmModal'
 import { isLiveOnlyHost } from './lib/liveHostMode'
 import { parseSwcPairingPush } from './lib/nostr/swcPairing'
 import { FeedPage } from './pages/FeedPage'
+import { ArcadePage } from './pages/ArcadePage'
 
 const ThreadPage = lazy(() =>
   import('./pages/ThreadPage').then((m) => ({ default: m.ThreadPage })),
@@ -30,9 +36,7 @@ const ProfilePage = lazy(() =>
 const NotificationsPage = lazy(() =>
   import('./pages/NotificationsPage').then((m) => ({ default: m.NotificationsPage })),
 )
-const MessagesPage = lazy(() =>
-  import('./pages/MessagesPage').then((m) => ({ default: m.MessagesPage })),
-)
+const MessagesPage = lazy(loadMessagesPageComponent)
 const SearchPage = lazy(() =>
   import('./pages/SearchPage').then((m) => ({ default: m.SearchPage })),
 )
@@ -51,9 +55,7 @@ const ListDetailPage = lazy(() =>
 const SetDetailPage = lazy(() =>
   import('./pages/SetDetailPage').then((m) => ({ default: m.SetDetailPage })),
 )
-const SettingsPage = lazy(() =>
-  import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })),
-)
+const SettingsPage = lazy(loadSettingsPageComponent)
 const LiveDirectoryPage = lazy(() =>
   import('./pages/LiveDirectoryPage').then((m) => ({ default: m.LiveDirectoryPage })),
 )
@@ -433,6 +435,27 @@ function MainApp() {
     return () => clearTimeout(t)
   }, [toastMessage, setToast])
 
+  // Warm the Chat chunk during browser idle so the first hop into Chat never flashes Loading…
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    let cancelled = false
+    const warm = () => {
+      if (!cancelled) void preloadMessagesPage().catch(() => {})
+    }
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(warm, { timeout: 3000 })
+      return () => {
+        cancelled = true
+        window.cancelIdleCallback(id)
+      }
+    }
+    const timer = window.setTimeout(warm, 2000)
+    return () => {
+      cancelled = true
+      window.clearTimeout(timer)
+    }
+  }, [])
+
   return (
     <ErrorBoundary>
       <BrowserRouter>
@@ -453,6 +476,7 @@ function MainApp() {
               <Route path="/notifications" element={<NotificationsPage />} />
               <Route path="/chat" element={<MessagesPage />} />
               <Route path="/chat/:peerPubkey" element={<MessagesPage />} />
+              <Route path="/arcade" element={<ArcadePage />} />
               <Route path="/messages" element={<MessagesPage />} />
               <Route path="/messages/:peerPubkey" element={<MessagesPage />} />
               <Route path="/search" element={<SearchPage />} />

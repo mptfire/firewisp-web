@@ -50,7 +50,22 @@
   animation: fw-progress-sweep 950ms cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
+@keyframes fw-ws-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
+  /* Option D: fade-through-background on crossing the Chat workspace boundary.
+     Opacity-only (no transform) so sticky headers inside pages are unaffected. */
+  .fw-workspace-fade {
+    animation: fw-ws-fade-in 160ms ease-out;
+  }
+
   .fw-flame[data-idle="true"] {
     transform-origin: bottom center;
     animation: fw-idle var(--fw-idle) var(--fw-soft-ease) infinite;

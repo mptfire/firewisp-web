@@ -596,7 +596,7 @@ export function SettingsContextInspector({
   return (
     <aside
       data-testid="settings-context-inspector"
-      className="hidden xl:flex flex-col w-[390px] shrink-0 border-l border-fw-outline-variant bg-fw-surface-1/40 p-5 gap-4 sticky top-0 h-dvh overflow-y-auto fw-no-scrollbar"
+      className="hidden xl:flex flex-col w-[340px] shrink-0 border-l border-fw-outline-variant bg-fw-surface-1/40 p-5 gap-4 sticky top-0 h-dvh overflow-y-auto fw-no-scrollbar"
     >
       {renderSectionPanel()}
     </aside>
