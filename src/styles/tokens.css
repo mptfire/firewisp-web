@@ -190,17 +190,17 @@
 :root[data-fw-theme="ember"].dark {
   color-scheme: dark;
   --color-scheme: dark;
-  --color-surface-0: #0d0e12;
-  --color-surface-1: #13151c;
-  --color-surface-2: #1b1d26;
-  --color-surface-3: #222530;
-  --color-surface-4: #292c38;
-  --color-surface-variant: #232633;
+  --color-surface-0: #141311;
+  --color-surface-1: #1b1a17;
+  --color-surface-2: #24221e;
+  --color-surface-3: #2d2a25;
+  --color-surface-4: #36332d;
+  --color-surface-variant: #272520;
   --color-text: #f3f4f6;
-  --color-text-secondary: #d1d5db;
-  --color-muted: #b0b6c2;
-  --color-outline: #989eaa;
-  --color-outline-variant: #2d303d;
+  --color-text-secondary: #d8d3c8;
+  --color-muted: #b5afa3;
+  --color-outline: #a39b8e;
+  --color-outline-variant: #2e2b25;
   --color-scroll: #272730;
   --color-scroll-hover: #3a3a46;
 
@@ -236,14 +236,14 @@
   --color-success-text: #b1e67e;
   --color-liked-text: #ff91ac;
   --color-reposted-text: #86df96;
-  --color-zap-text: #ffa940;
+  --color-zap-text: #fbbf24;
   --color-verified-text: #d0bcff;
   --color-following-text: #80e8d9;
 
   --color-liked: #ca395f;
   --color-reposted: #59bc6d;
   --color-following: #03dac5;
-  --color-zap: #f7931a;
+  --color-zap: #f59e0b;
   --color-nip05: #b198ec;
   --color-bitcoin-light: #b66605;
   --color-royal-blue: #4169e1;
@@ -273,17 +273,17 @@
 :root[data-fw-theme="ember"].light {
   color-scheme: light;
   --color-scheme: light;
-  --color-surface-0: #edebe6;
-  --color-surface-1: #faf9f6;
-  --color-surface-2: #e7e4dc;
-  --color-surface-3: #e0dcd3;
-  --color-surface-4: #d7d2c7;
+  --color-surface-0: #f1eee8;
+  --color-surface-1: #fbfaf7;
+  --color-surface-2: #e8e4dc;
+  --color-surface-3: #dfdacf;
+  --color-surface-4: #d6d0c5;
   --color-surface-variant: #e5e1d8;
   --color-text: #22201d;
   --color-text-secondary: #3f3b34;
   --color-muted: #4d473e;
   --color-outline: #5e584e;
-  --color-outline-variant: #d4cfc4;
+  --color-outline-variant: #d8d2c7;
   --color-scroll: #b5afa3;
   --color-scroll-hover: #8f887b;
 
@@ -326,7 +326,7 @@
   --color-liked: #ca395f;
   --color-reposted: #59bc6d;
   --color-following: #03dac5;
-  --color-zap: #f7931a;
+  --color-zap: #f59e0b;
   --color-nip05: #b198ec;
   --color-bitcoin-light: #b66605;
   --color-royal-blue: #4169e1;
@@ -395,19 +395,19 @@
  * Optional Crisp White Surface Override (Light polarities only — clean neutral canvas + pure white cards)
  * ========================================================================== */
 :root.light[data-fw-light-surface="crisp"] {
-  --color-surface-0: #f4f4f5;
+  --color-surface-0: #ffffff;
   --color-surface-1: #ffffff;
-  --color-surface-2: #ececef;
-  --color-surface-3: #e4e4e7;
-  --color-surface-4: #d4d4d8;
-  --color-surface-variant: #ededf0;
+  --color-surface-2: #f4f4f5;
+  --color-surface-3: #ececef;
+  --color-surface-4: #e4e4e7;
+  --color-surface-variant: #f4f4f5;
   --color-text: #18181b;
-  --color-text-secondary: #3f3f46;
+  --color-text-secondary: #27272a;
   --color-muted: #52525b;
   --color-outline: #71717a;
   --color-outline-variant: #e4e4e7;
-  --color-scroll: #c4c4ca;
-  --color-scroll-hover: #9f9fa8;
+  --color-scroll: #d4d4d8;
+  --color-scroll-hover: #a1a1aa;
   --color-background: var(--color-surface-0);
   --color-surface: var(--color-surface-1);
 }
@@ -452,204 +452,204 @@
  * Note: accent="ember" (or unset) preserves each theme's default signature accent.
  * ========================================================================== */
 :root[data-fw-theme][data-accent="bitcoin"],
-:root[data-accent="bitcoin"] {
-  --color-primary: #f7931a;
-  --color-primary-hover: #ffb657;
+:root[data-accent="bitcoin"]  {
+  --color-primary: #d47d0f;
+  --color-primary-hover: #e78913;
   --color-on-primary: #090807;
   --color-on-primary-hover: #090807;
-  --color-accent-text: #ffc06e;
+  --color-accent-text: #ffa243;
   --color-focus: var(--color-accent-text);
   --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
 :root[data-fw-theme][data-accent="royal"],
-:root[data-accent="royal"] {
-  --color-primary: #82b1ff;
-  --color-primary-hover: #a3c6ff;
+:root[data-accent="royal"]  {
+  --color-primary: #6695e2;
+  --color-primary-hover: #74a3f1;
   --color-on-primary: #090807;
   --color-on-primary-hover: #090807;
-  --color-accent-text: #b3d5ff;
+  --color-accent-text: #95bcfb;
   --color-focus: var(--color-accent-text);
   --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
 :root[data-fw-theme][data-accent="purple"],
-:root[data-accent="purple"] {
-  --color-primary: #9a82db;
-  --color-primary-hover: #b69df8;
+:root[data-accent="purple"]  {
+  --color-primary: #9b83de;
+  --color-primary-hover: #a991ed;
   --color-on-primary: #090807;
   --color-on-primary-hover: #090807;
-  --color-accent-text: #d8c7ff;
+  --color-accent-text: #bfacfb;
   --color-focus: var(--color-accent-text);
   --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
 :root[data-fw-theme][data-accent="teal"],
-:root[data-accent="teal"] {
-  --color-primary: #80cbc4;
-  --color-primary-hover: #9de6dd;
+:root[data-accent="teal"]  {
+  --color-primary: #4ea69f;
+  --color-primary-hover: #5db4ad;
   --color-on-primary: #090807;
   --color-on-primary-hover: #090807;
-  --color-accent-text: #9eece4;
+  --color-accent-text: #7fcbc4;
   --color-focus: var(--color-accent-text);
   --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
 :root[data-fw-theme][data-accent="magenta"],
-:root[data-accent="magenta"] {
-  --color-primary: #f48fb1;
-  --color-primary-hover: #ffb0cd;
+:root[data-accent="magenta"]  {
+  --color-primary: #d47093;
+  --color-primary-hover: #e37ea1;
   --color-on-primary: #090807;
   --color-on-primary-hover: #090807;
-  --color-accent-text: #ffb8d2;
+  --color-accent-text: #f89ab9;
   --color-focus: var(--color-accent-text);
   --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
 :root[data-fw-theme][data-accent="red"],
-:root[data-accent="red"] {
-  --color-primary: #f87171;
-  --color-primary-hover: #fca5a5;
+:root[data-accent="red"]  {
+  --color-primary: #eb6264;
+  --color-primary-hover: #fb7171;
   --color-on-primary: #090807;
   --color-on-primary-hover: #090807;
-  --color-accent-text: #fda4af;
+  --color-accent-text: #fe9b97;
   --color-focus: var(--color-accent-text);
   --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
 :root[data-fw-theme][data-accent="amber"],
-:root[data-accent="amber"] {
-  --color-primary: #fbbf24;
-  --color-primary-hover: #fcd34d;
+:root[data-accent="amber"]  {
+  --color-primary: #ba8d19;
+  --color-primary-hover: #cb9a1e;
   --color-on-primary: #090807;
   --color-on-primary-hover: #090807;
-  --color-accent-text: #fcd34d;
+  --color-accent-text: #e7b12b;
   --color-focus: var(--color-accent-text);
   --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
 :root[data-fw-theme][data-accent="yellow"],
-:root[data-accent="yellow"] {
-  --color-primary: #facc15;
-  --color-primary-hover: #fde047;
+:root[data-accent="yellow"]  {
+  --color-primary: #b2921c;
+  --color-primary-hover: #c29f21;
   --color-on-primary: #090807;
   --color-on-primary-hover: #090807;
-  --color-accent-text: #fde047;
+  --color-accent-text: #dfb611;
   --color-focus: var(--color-accent-text);
   --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
 :root[data-fw-theme][data-accent="lime"],
-:root[data-accent="lime"] {
-  --color-primary: #a3e635;
-  --color-primary-hover: #bef264;
+:root[data-accent="lime"]  {
+  --color-primary: #75a81c;
+  --color-primary-hover: #80b721;
   --color-on-primary: #090807;
   --color-on-primary-hover: #090807;
-  --color-accent-text: #bef264;
+  --color-accent-text: #98cf4c;
   --color-focus: var(--color-accent-text);
   --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
 :root[data-fw-theme][data-accent="green"],
-:root[data-accent="green"] {
-  --color-primary: #4ade80;
-  --color-primary-hover: #86efac;
+:root[data-accent="green"]  {
+  --color-primary: #0eb25b;
+  --color-primary-hover: #12c264;
   --color-on-primary: #090807;
   --color-on-primary-hover: #090807;
-  --color-accent-text: #86efac;
+  --color-accent-text: #56d882;
   --color-focus: var(--color-accent-text);
   --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
 :root[data-fw-theme][data-accent="emerald"],
-:root[data-accent="emerald"] {
-  --color-primary: #34d399;
-  --color-primary-hover: #6ee7b7;
+:root[data-accent="emerald"]  {
+  --color-primary: #1caf7d;
+  --color-primary-hover: #21bf88;
   --color-on-primary: #090807;
   --color-on-primary-hover: #090807;
-  --color-accent-text: #6ee7b7;
+  --color-accent-text: #50d6a1;
   --color-focus: var(--color-accent-text);
   --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
 :root[data-fw-theme][data-accent="cyan"],
-:root[data-accent="cyan"] {
-  --color-primary: #22d3ee;
-  --color-primary-hover: #67e8f9;
+:root[data-accent="cyan"]  {
+  --color-primary: #14a7bd;
+  --color-primary-hover: #19b6ce;
   --color-on-primary: #090807;
   --color-on-primary-hover: #090807;
-  --color-accent-text: #67e8f9;
+  --color-accent-text: #3ecfe8;
   --color-focus: var(--color-accent-text);
   --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
 :root[data-fw-theme][data-accent="sky"],
-:root[data-accent="sky"] {
-  --color-primary: #38bdf8;
-  --color-primary-hover: #7dd3fc;
+:root[data-accent="sky"]  {
+  --color-primary: #17a2d9;
+  --color-primary-hover: #1cb1ec;
   --color-on-primary: #090807;
   --color-on-primary-hover: #090807;
-  --color-accent-text: #7dd3fc;
+  --color-accent-text: #57c8fe;
   --color-focus: var(--color-accent-text);
   --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
 :root[data-fw-theme][data-accent="indigo"],
-:root[data-accent="indigo"] {
-  --color-primary: #818cf8;
-  --color-primary-hover: #a5b4fc;
+:root[data-accent="indigo"]  {
+  --color-primary: #7e88f6;
+  --color-primary-hover: #8d99fb;
   --color-on-primary: #090807;
   --color-on-primary-hover: #090807;
-  --color-accent-text: #c7d2fe;
+  --color-accent-text: #a9b4ff;
   --color-focus: var(--color-accent-text);
   --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
 :root[data-fw-theme][data-accent="violet"],
-:root[data-accent="violet"] {
-  --color-primary: #a78bfa;
-  --color-primary-hover: #c4b5fd;
+:root[data-accent="violet"]  {
+  --color-primary: #9b7eee;
+  --color-primary-hover: #a98cfe;
   --color-on-primary: #090807;
   --color-on-primary-hover: #090807;
-  --color-accent-text: #ddd6fe;
+  --color-accent-text: #beacfd;
   --color-focus: var(--color-accent-text);
   --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
 :root[data-fw-theme][data-accent="fuchsia"],
-:root[data-accent="fuchsia"] {
-  --color-primary: #e879f9;
-  --color-primary-hover: #f0abfc;
+:root[data-accent="fuchsia"]  {
+  --color-primary: #c966d9;
+  --color-primary-hover: #d874e8;
   --color-on-primary: #090807;
   --color-on-primary-hover: #090807;
-  --color-accent-text: #f5d0fe;
+  --color-accent-text: #ed92fa;
   --color-focus: var(--color-accent-text);
   --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
 :root[data-fw-theme][data-accent="rose"],
-:root[data-accent="rose"] {
-  --color-primary: #fb7185;
-  --color-primary-hover: #fda4af;
+:root[data-accent="rose"]  {
+  --color-primary: #eb6076;
+  --color-primary-hover: #fb6e83;
   --color-on-primary: #090807;
   --color-on-primary-hover: #090807;
-  --color-accent-text: #fecdd3;
+  --color-accent-text: #fe99a4;
   --color-focus: var(--color-accent-text);
   --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
@@ -659,204 +659,204 @@
  * Paired Accent Overrides (Light Mode)
  * ========================================================================== */
 :root.light[data-fw-theme][data-accent="bitcoin"],
-:root.light[data-accent="bitcoin"] {
-  --color-primary: #b66605;
-  --color-primary-hover: #955009;
-  --color-on-primary: #090807;
-  --color-on-primary-hover: #fff9db;
-  --color-accent-text: #733900;
+:root.light[data-accent="bitcoin"]  {
+  --color-primary: #9b5a09;
+  --color-primary-hover: #8a4e00;
+  --color-on-primary: #ffffff;
+  --color-on-primary-hover: #ffffff;
+  --color-accent-text: #703f01;
   --color-focus: var(--color-accent-text);
   --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
 :root.light[data-fw-theme][data-accent="royal"],
-:root.light[data-accent="royal"] {
-  --color-primary: #4169e1;
-  --color-primary-hover: #3152bc;
-  --color-on-primary: #fff9db;
-  --color-on-primary-hover: #fff9db;
-  --color-accent-text: #1e3e9e;
+:root.light[data-accent="royal"]  {
+  --color-primary: #416bb1;
+  --color-primary-hover: #355da2;
+  --color-on-primary: #ffffff;
+  --color-on-primary-hover: #ffffff;
+  --color-accent-text: #23498a;
   --color-focus: var(--color-accent-text);
   --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
 :root.light[data-fw-theme][data-accent="purple"],
-:root.light[data-accent="purple"] {
-  --color-primary: #6200ee;
-  --color-primary-hover: #5200c8;
-  --color-on-primary: #fff9db;
-  --color-on-primary-hover: #fff9db;
-  --color-accent-text: #4f1fa1;
+:root.light[data-accent="purple"]  {
+  --color-primary: #725aad;
+  --color-primary-hover: #654d9e;
+  --color-on-primary: #ffffff;
+  --color-on-primary-hover: #ffffff;
+  --color-accent-text: #543d89;
   --color-focus: var(--color-accent-text);
   --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
 :root.light[data-fw-theme][data-accent="teal"],
-:root.light[data-accent="teal"] {
-  --color-primary: #00796b;
-  --color-primary-hover: #006558;
-  --color-on-primary: #fff9db;
-  --color-on-primary-hover: #fff9db;
-  --color-accent-text: #005249;
+:root.light[data-accent="teal"]  {
+  --color-primary: #247b75;
+  --color-primary-hover: #0e6e68;
+  --color-on-primary: #ffffff;
+  --color-on-primary-hover: #ffffff;
+  --color-accent-text: #035450;
   --color-focus: var(--color-accent-text);
   --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
 :root.light[data-fw-theme][data-accent="magenta"],
-:root.light[data-accent="magenta"] {
-  --color-primary: #ad1457;
-  --color-primary-hover: #900d45;
-  --color-on-primary: #fff9db;
-  --color-on-primary-hover: #fff9db;
-  --color-accent-text: #850d40;
+:root.light[data-accent="magenta"]  {
+  --color-primary: #a3496a;
+  --color-primary-hover: #943c5e;
+  --color-on-primary: #ffffff;
+  --color-on-primary-hover: #ffffff;
+  --color-accent-text: #802d4e;
   --color-focus: var(--color-accent-text);
   --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
 :root.light[data-fw-theme][data-accent="red"],
-:root.light[data-accent="red"] {
-  --color-primary: #c62828;
-  --color-primary-hover: #a11b1b;
-  --color-on-primary: #fff9db;
-  --color-on-primary-hover: #fff9db;
-  --color-accent-text: #991b1b;
+:root.light[data-accent="red"]  {
+  --color-primary: #b7393f;
+  --color-primary-hover: #a72a32;
+  --color-on-primary: #ffffff;
+  --color-on-primary-hover: #ffffff;
+  --color-accent-text: #921825;
   --color-focus: var(--color-accent-text);
   --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
 :root.light[data-fw-theme][data-accent="amber"],
-:root.light[data-accent="amber"] {
-  --color-primary: #b45309;
-  --color-primary-hover: #92400e;
-  --color-on-primary: #fff9db;
-  --color-on-primary-hover: #fff9db;
-  --color-accent-text: #78350f;
+:root.light[data-accent="amber"]  {
+  --color-primary: #886610;
+  --color-primary-hover: #795a07;
+  --color-on-primary: #ffffff;
+  --color-on-primary-hover: #ffffff;
+  --color-accent-text: #604704;
   --color-focus: var(--color-accent-text);
   --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
 :root.light[data-fw-theme][data-accent="yellow"],
-:root.light[data-accent="yellow"] {
-  --color-primary: #854d0e;
-  --color-primary-hover: #713f12;
-  --color-on-primary: #fff9db;
-  --color-on-primary-hover: #fff9db;
-  --color-accent-text: #713f12;
+:root.light[data-accent="yellow"]  {
+  --color-primary: #816912;
+  --color-primary-hover: #735d09;
+  --color-on-primary: #ffffff;
+  --color-on-primary-hover: #ffffff;
+  --color-accent-text: #5b4907;
   --color-focus: var(--color-accent-text);
   --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
 :root.light[data-fw-theme][data-accent="lime"],
-:root.light[data-accent="lime"] {
-  --color-primary: #4d7c0f;
-  --color-primary-hover: #3f6212;
-  --color-on-primary: #fff9db;
-  --color-on-primary-hover: #fff9db;
-  --color-accent-text: #365314;
+:root.light[data-accent="lime"]  {
+  --color-primary: #547a12;
+  --color-primary-hover: #496c08;
+  --color-on-primary: #ffffff;
+  --color-on-primary-hover: #ffffff;
+  --color-accent-text: #375306;
   --color-focus: var(--color-accent-text);
   --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
 :root.light[data-fw-theme][data-accent="green"],
-:root.light[data-accent="green"] {
-  --color-primary: #15803d;
-  --color-primary-hover: #166534;
-  --color-on-primary: #fff9db;
-  --color-on-primary-hover: #fff9db;
-  --color-accent-text: #14532d;
+:root.light[data-accent="green"]  {
+  --color-primary: #098141;
+  --color-primary-hover: #11723a;
+  --color-on-primary: #ffffff;
+  --color-on-primary-hover: #ffffff;
+  --color-accent-text: #05572a;
   --color-focus: var(--color-accent-text);
   --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
 :root.light[data-fw-theme][data-accent="emerald"],
-:root.light[data-accent="emerald"] {
-  --color-primary: #047857;
-  --color-primary-hover: #065f46;
-  --color-on-primary: #fff9db;
-  --color-on-primary-hover: #fff9db;
-  --color-accent-text: #064e3b;
+:root.light[data-accent="emerald"]  {
+  --color-primary: #137f5a;
+  --color-primary-hover: #07714e;
+  --color-on-primary: #ffffff;
+  --color-on-primary-hover: #ffffff;
+  --color-accent-text: #09553b;
   --color-focus: var(--color-accent-text);
   --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
 :root.light[data-fw-theme][data-accent="cyan"],
-:root.light[data-accent="cyan"] {
-  --color-primary: #0e7490;
-  --color-primary-hover: #155e75;
-  --color-on-primary: #fff9db;
-  --color-on-primary-hover: #fff9db;
-  --color-accent-text: #164e63;
+:root.light[data-accent="cyan"]  {
+  --color-primary: #0d798a;
+  --color-primary-hover: #016b7a;
+  --color-on-primary: #ffffff;
+  --color-on-primary-hover: #ffffff;
+  --color-accent-text: #08525e;
   --color-focus: var(--color-accent-text);
   --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
 :root.light[data-fw-theme][data-accent="sky"],
-:root.light[data-accent="sky"] {
-  --color-primary: #0369a1;
-  --color-primary-hover: #075985;
-  --color-on-primary: #fff9db;
-  --color-on-primary-hover: #fff9db;
-  --color-accent-text: #0c4a6e;
+:root.light[data-accent="sky"]  {
+  --color-primary: #0f759e;
+  --color-primary-hover: #03688d;
+  --color-on-primary: #ffffff;
+  --color-on-primary-hover: #ffffff;
+  --color-accent-text: #0a506d;
   --color-focus: var(--color-accent-text);
   --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
 :root.light[data-fw-theme][data-accent="indigo"],
-:root.light[data-accent="indigo"] {
-  --color-primary: #4338ca;
-  --color-primary-hover: #3730a3;
-  --color-on-primary: #fff9db;
-  --color-on-primary-hover: #fff9db;
-  --color-accent-text: #312e81;
+:root.light[data-accent="indigo"]  {
+  --color-primary: #585fc2;
+  --color-primary-hover: #4c51b3;
+  --color-on-primary: #ffffff;
+  --color-on-primary-hover: #ffffff;
+  --color-accent-text: #3d3f9d;
   --color-focus: var(--color-accent-text);
   --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
 :root.light[data-fw-theme][data-accent="violet"],
-:root.light[data-accent="violet"] {
-  --color-primary: #6d28d9;
-  --color-primary-hover: #5b21b6;
-  --color-on-primary: #fff9db;
-  --color-on-primary-hover: #fff9db;
-  --color-accent-text: #4c1d95;
+:root.light[data-accent="violet"]  {
+  --color-primary: #7255bb;
+  --color-primary-hover: #6648ac;
+  --color-on-primary: #ffffff;
+  --color-on-primary-hover: #ffffff;
+  --color-accent-text: #553797;
   --color-focus: var(--color-accent-text);
   --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
 :root.light[data-fw-theme][data-accent="fuchsia"],
-:root.light[data-accent="fuchsia"] {
-  --color-primary: #a21caf;
-  --color-primary-hover: #86198f;
-  --color-on-primary: #fff9db;
-  --color-on-primary-hover: #fff9db;
-  --color-accent-text: #701a75;
+:root.light[data-accent="fuchsia"]  {
+  --color-primary: #9a3da8;
+  --color-primary-hover: #8c2f9a;
+  --color-on-primary: #ffffff;
+  --color-on-primary-hover: #ffffff;
+  --color-accent-text: #762682;
   --color-focus: var(--color-accent-text);
   --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);
 }
 
 :root.light[data-fw-theme][data-accent="rose"],
-:root.light[data-accent="rose"] {
-  --color-primary: #be123c;
-  --color-primary-hover: #9f1239;
-  --color-on-primary: #fff9db;
-  --color-on-primary-hover: #fff9db;
-  --color-accent-text: #881337;
+:root.light[data-accent="rose"]  {
+  --color-primary: #b6364f;
+  --color-primary-hover: #a72643;
+  --color-on-primary: #ffffff;
+  --color-on-primary-hover: #ffffff;
+  --color-accent-text: #921435;
   --color-focus: var(--color-accent-text);
   --color-primary-container: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface));
   --color-on-primary-container: var(--color-text);

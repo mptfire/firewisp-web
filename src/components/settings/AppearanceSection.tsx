@@ -174,10 +174,10 @@ export function AppearanceSection({ isOpen, onToggle, embedded = false }: Appear
             >
               <span
                 aria-hidden="true"
-                className="w-5 h-5 rounded-md bg-[#0d0e12] border border-[#2d303d]"
+                className="w-5 h-5 rounded-md bg-[#141311] border border-[#2d303d]"
               />
               <span className="text-xs font-semibold">Deep Obsidian</span>
-              <span className="text-[10px] text-fw-muted">Balanced near-black · #0D0E12</span>
+              <span className="text-[10px] text-fw-muted">Warm neutral dark · #141311</span>
             </button>
             <button
               type="button"
@@ -203,10 +203,10 @@ export function AppearanceSection({ isOpen, onToggle, embedded = false }: Appear
             >
               <span
                 aria-hidden="true"
-                className="w-5 h-5 rounded-md bg-[#edebe6] border border-[#d4cfc4]"
+                className="w-5 h-5 rounded-md bg-[#f1eee8] border border-[#d8d2c7]"
               />
               <span className="text-xs font-semibold">Warm Stone</span>
-              <span className="text-[10px] text-fw-muted">Calm daylight · #EDEBE6</span>
+              <span className="text-[10px] text-fw-muted">Calm warm stone · #F1EEE8</span>
             </button>
             <button
               type="button"
@@ -232,7 +232,7 @@ export function AppearanceSection({ isOpen, onToggle, embedded = false }: Appear
                 className="w-5 h-5 rounded-md bg-[#ffffff] border border-[#d4d4d8]"
               />
               <span className="text-xs font-semibold">Crisp White</span>
-              <span className="text-[10px] text-fw-muted">Clean white cards · #FFFFFF</span>
+              <span className="text-[10px] text-fw-muted">Pure white canvas · #FFFFFF</span>
             </button>
           </div>
         )}

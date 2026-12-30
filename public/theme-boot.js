@@ -2,7 +2,7 @@
 (() => {
   const KEY = 'firewisp.web.theme.v1'
   const THEMES = {
-    ember: { modes: ['dark', 'light', 'system'], def: 'dark', dark: '#0d0e12', light: '#edebe6' },
+    ember: { modes: ['dark', 'light', 'system'], def: 'dark', dark: '#141311', light: '#f1eee8' },
   }
   const ACCENTS = {
     ember: 1,
@@ -145,7 +145,7 @@
           : effectiveMode === 'light' && pref.lightSurface === 'warm'
             ? '#e5dfd2'
             : effectiveMode === 'light' && pref.lightSurface === 'crisp'
-              ? '#f4f4f5'
+              ? '#ffffff'
               : effectiveMode === 'light'
               ? cfg.light
               : cfg.dark

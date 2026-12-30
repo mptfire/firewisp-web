@@ -40,7 +40,7 @@ describe('T29 + T47b + T47c — UI Polish, Drafts/Scheduled Management, & i18n S
 
   it('T29: strips feed tab icons, replaces rounded-full pills on Feed/Settings/Live, and uses flat square New Post CTA', () => {
     const feed = read('src/pages/FeedPage.tsx')
-    expect(feed).toContain('visibleTabs.map(([id, label]) =>')
+    expect(feed).toContain('data-testid="feed-grouped-view-tab"')
     expect(feed).not.toContain('visibleTabs.map(([id, label, Icon]) =>')
 
     const settings = read('src/pages/SettingsPage.tsx')

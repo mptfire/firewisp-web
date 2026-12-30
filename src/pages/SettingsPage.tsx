@@ -1008,13 +1008,313 @@ export function SettingsPage() {
             isOpen={isSectionOpen('feed-tabs')}
             onToggle={toggleSection}
           >
+        <div className="rounded-xl border border-fw-outline-variant/80 bg-fw-surface-0/40 p-3 space-y-2.5">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <h4 className="text-xs font-bold text-fw-text">Right Pane 3 Widgets</h4>
+            <span className="text-[11px] text-fw-muted">Spaces &amp; Listening are optional — reorder via Customize in Pane 3</span>
+          </div>
+          <div className="grid grid-cols-2 xl:grid-cols-3 gap-2">
+          <button
+            type="button"
+            aria-pressed={settings.pane3Widgets.includes('hot-posts')}
+            data-testid="settings-widget-hot-posts"
+            onClick={() => settings.togglePane3Widget('hot-posts')}
+            className={`text-left rounded-xl border p-2.5 transition cursor-pointer ${
+              settings.pane3Widgets.includes('hot-posts')
+                ? 'border-fw-primary/45 bg-fw-primary/[0.06] text-fw-text'
+                : 'border-fw-outline-variant text-fw-muted hover:text-fw-text'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="text-xs font-bold text-fw-text">Hot Posts</span>
+              <span
+                aria-hidden="true"
+                className={`w-3.5 h-3.5 rounded flex items-center justify-center border ${
+                  settings.pane3Widgets.includes('hot-posts')
+                    ? 'bg-fw-primary border-fw-primary'
+                    : 'bg-fw-surface-0 border-fw-outline'
+                }`}
+              >
+                {settings.pane3Widgets.includes('hot-posts') && <span className="w-1.5 h-1.5 bg-fw-on-primary" />}
+              </span>
+            </div>
+            <span className="block text-[10px] text-fw-muted mt-1">Compact trending notes</span>
+          </button>
+          <button
+            type="button"
+            aria-pressed={settings.pane3Widgets.includes('trending-tags')}
+            data-testid="settings-widget-trending-tags"
+            onClick={() => settings.togglePane3Widget('trending-tags')}
+            className={`text-left rounded-xl border p-2.5 transition cursor-pointer ${
+              settings.pane3Widgets.includes('trending-tags')
+                ? 'border-fw-primary/45 bg-fw-primary/[0.06] text-fw-text'
+                : 'border-fw-outline-variant text-fw-muted hover:text-fw-text'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="text-xs font-bold text-fw-text">Trending Tags</span>
+              <span
+                aria-hidden="true"
+                className={`w-3.5 h-3.5 rounded flex items-center justify-center border ${
+                  settings.pane3Widgets.includes('trending-tags')
+                    ? 'bg-fw-primary border-fw-primary'
+                    : 'bg-fw-surface-0 border-fw-outline'
+                }`}
+              >
+                {settings.pane3Widgets.includes('trending-tags') && <span className="w-1.5 h-1.5 bg-fw-on-primary" />}
+              </span>
+            </div>
+            <span className="block text-[10px] text-fw-muted mt-1">Top hashtags</span>
+          </button>
+          <button
+            type="button"
+            aria-pressed={settings.pane3Widgets.includes('live-zaps')}
+            data-testid="settings-widget-live-zaps"
+            onClick={() => settings.togglePane3Widget('live-zaps')}
+            className={`text-left rounded-xl border p-2.5 transition cursor-pointer ${
+              settings.pane3Widgets.includes('live-zaps')
+                ? 'border-fw-primary/45 bg-fw-primary/[0.06] text-fw-text'
+                : 'border-fw-outline-variant text-fw-muted hover:text-fw-text'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="text-xs font-bold text-fw-text">Live Zaps</span>
+              <span
+                aria-hidden="true"
+                className={`w-3.5 h-3.5 rounded flex items-center justify-center border ${
+                  settings.pane3Widgets.includes('live-zaps')
+                    ? 'bg-fw-primary border-fw-primary'
+                    : 'bg-fw-surface-0 border-fw-outline'
+                }`}
+              >
+                {settings.pane3Widgets.includes('live-zaps') && <span className="w-1.5 h-1.5 bg-fw-on-primary" />}
+              </span>
+            </div>
+            <span className="block text-[10px] text-fw-muted mt-1">Zap ticker (NIP-57)</span>
+          </button>
+          <button
+            type="button"
+            aria-pressed={settings.pane3Widgets.includes('live-now')}
+            data-testid="settings-widget-live-now"
+            onClick={() => settings.togglePane3Widget('live-now')}
+            className={`text-left rounded-xl border p-2.5 transition cursor-pointer ${
+              settings.pane3Widgets.includes('live-now')
+                ? 'border-fw-primary/45 bg-fw-primary/[0.06] text-fw-text'
+                : 'border-fw-outline-variant text-fw-muted hover:text-fw-text'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="text-xs font-bold text-fw-text">Live Now</span>
+              <span
+                aria-hidden="true"
+                className={`w-3.5 h-3.5 rounded flex items-center justify-center border ${
+                  settings.pane3Widgets.includes('live-now')
+                    ? 'bg-fw-primary border-fw-primary'
+                    : 'bg-fw-surface-0 border-fw-outline'
+                }`}
+              >
+                {settings.pane3Widgets.includes('live-now') && <span className="w-1.5 h-1.5 bg-fw-on-primary" />}
+              </span>
+            </div>
+            <span className="block text-[10px] text-fw-muted mt-1">Live streams list</span>
+          </button>
+          <button
+            type="button"
+            aria-pressed={settings.pane3Widgets.includes('spaces')}
+            data-testid="settings-widget-spaces"
+            onClick={() => settings.togglePane3Widget('spaces')}
+            className={`text-left rounded-xl border p-2.5 transition cursor-pointer ${
+              settings.pane3Widgets.includes('spaces')
+                ? 'border-fw-primary/45 bg-fw-primary/[0.06] text-fw-text'
+                : 'border-fw-outline-variant text-fw-muted hover:text-fw-text'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="text-xs font-bold text-fw-text">Spaces</span>
+              <span
+                aria-hidden="true"
+                className={`w-3.5 h-3.5 rounded flex items-center justify-center border ${
+                  settings.pane3Widgets.includes('spaces')
+                    ? 'bg-fw-primary border-fw-primary'
+                    : 'bg-fw-surface-0 border-fw-outline'
+                }`}
+              >
+                {settings.pane3Widgets.includes('spaces') && <span className="w-1.5 h-1.5 bg-fw-on-primary" />}
+              </span>
+            </div>
+            <span className="block text-[10px] text-fw-muted mt-1">Optional · audio rooms</span>
+          </button>
+          <button
+            type="button"
+            aria-pressed={settings.pane3Widgets.includes('listening')}
+            data-testid="settings-widget-listening"
+            onClick={() => settings.togglePane3Widget('listening')}
+            className={`text-left rounded-xl border p-2.5 transition cursor-pointer ${
+              settings.pane3Widgets.includes('listening')
+                ? 'border-fw-primary/45 bg-fw-primary/[0.06] text-fw-text'
+                : 'border-fw-outline-variant text-fw-muted hover:text-fw-text'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="text-xs font-bold text-fw-text">Listening</span>
+              <span
+                aria-hidden="true"
+                className={`w-3.5 h-3.5 rounded flex items-center justify-center border ${
+                  settings.pane3Widgets.includes('listening')
+                    ? 'bg-fw-primary border-fw-primary'
+                    : 'bg-fw-surface-0 border-fw-outline'
+                }`}
+              >
+                {settings.pane3Widgets.includes('listening') && <span className="w-1.5 h-1.5 bg-fw-on-primary" />}
+              </span>
+            </div>
+            <span className="block text-[10px] text-fw-muted mt-1">Optional · NIP-38 music</span>
+          </button>
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-fw-outline-variant/80 bg-fw-surface-0/40 p-3 space-y-2.5">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <h4 className="text-xs font-bold text-fw-text">Live Now & streams bar</h4>
+            <span className="text-[11px] text-fw-muted">Live bars, audio & leaderboards</span>
+          </div>
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-2">
+<label className="flex items-start justify-between gap-3 rounded-xl border border-fw-outline-variant bg-fw-surface-1/60 px-3 py-2.5 cursor-pointer hover:bg-fw-surface-2/60 transition">
+          <div>
+            <div className="text-xs font-semibold text-fw-text">Show Live Now streaming bar</div>
+            <div className="text-[11px] text-fw-muted leading-snug mt-0.5">
+              Active NIP-53 Nostr live streams on Home.
+            </div>
+          </div>
+          <input
+            id="fw-setting-show-live-now-bar"
+            name="setting-show-live-now-bar"
+            type="checkbox"
+            checked={settings.showLiveNowBar}
+            onChange={(e) => settings.setShowLiveNowBar(e.target.checked)}
+            className="accent-fw-primary w-4 h-4 mt-0.5 shrink-0 cursor-pointer"
+          />
+        </label>
+<label className="flex items-start justify-between gap-3 rounded-xl border border-fw-outline-variant bg-fw-surface-1/60 px-3 py-2.5 cursor-pointer hover:bg-fw-surface-2/60 transition">
+          <div>
+            <div className="text-xs font-semibold text-fw-text">Dock Live Now preview in right sidebar</div>
+            <div className="text-[11px] text-fw-muted leading-snug mt-0.5">
+              Compact card under Quick Search on desktop.
+            </div>
+          </div>
+          <input
+            id="fw-setting-live-bar-sidebar"
+            name="setting-live-bar-sidebar"
+            type="checkbox"
+            checked={settings.liveBarPlacement === 'sidebar'}
+            onChange={(e) => settings.setLiveBarPlacement(e.target.checked ? 'sidebar' : 'feed')}
+            className="accent-fw-primary w-4 h-4 mt-0.5 shrink-0 cursor-pointer"
+          />
+        </label>
+<label className="flex items-start justify-between gap-3 rounded-xl border border-fw-outline-variant bg-fw-surface-1/60 px-3 py-2.5 cursor-pointer hover:bg-fw-surface-2/60 transition">
+          <div>
+            <div className="text-xs font-semibold text-fw-text">Show Listening pill in Live Now bar</div>
+            <div className="text-[11px] text-fw-muted leading-snug mt-0.5">
+              Highlights Favorites &amp; Follows playing music via NIP-38.
+            </div>
+          </div>
+          <input
+            id="fw-setting-show-listening-now"
+            name="setting-show-listening-now"
+            type="checkbox"
+            checked={settings.showListeningNowStrip}
+            onChange={(e) => settings.setShowListeningNowStrip(e.target.checked)}
+            className="accent-fw-primary w-4 h-4 mt-0.5 shrink-0 cursor-pointer"
+          />
+        </label>
+<label className="flex items-start justify-between gap-3 rounded-xl border border-fw-outline-variant bg-fw-surface-1/60 px-3 py-2.5 cursor-pointer hover:bg-fw-surface-2/60 transition">
+          <div>
+            <div className="text-xs font-semibold text-fw-text">Show Top Zappers / Top Scrappers on live streams</div>
+            <div className="text-[11px] text-fw-muted leading-snug mt-0.5">
+              Lightning + Scruple stream leaderboard card.
+            </div>
+          </div>
+          <input
+            id="fw-setting-show-top-zappers"
+            name="setting-show-top-zappers"
+            type="checkbox"
+            checked={settings.showTopZappers}
+            onChange={(e) => settings.setShowTopZappers(e.target.checked)}
+            className="accent-fw-primary w-4 h-4 mt-0.5 shrink-0 cursor-pointer"
+          />
+        </label>
+<label className="flex items-start justify-between gap-3 rounded-xl border border-fw-outline-variant bg-fw-surface-1/60 px-3 py-2.5 cursor-pointer hover:bg-fw-surface-2/60 transition">
+          <div>
+            <div className="text-xs font-semibold text-fw-text">Show Global Audio deck</div>
+            <div className="text-[11px] text-fw-muted leading-snug mt-0.5">
+              Persistent 0–200% boost slider and 16-band hardware LED equalizer.
+            </div>
+          </div>
+          <input
+            id="fw-setting-show-global-audio"
+            name="setting-show-global-audio"
+            type="checkbox"
+            checked={settings.showGlobalAudio}
+            onChange={(e) => settings.setShowGlobalAudio(e.target.checked)}
+            className="accent-fw-primary w-4 h-4 mt-0.5 shrink-0 cursor-pointer"
+          />
+        </label>
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-fw-outline-variant/80 bg-fw-surface-0/40 p-3 space-y-2.5">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <h4 className="text-xs font-bold text-fw-text">Left navigation & clock</h4>
+            <span className="text-[11px] text-fw-muted">Rail links & Bitcoin clock</span>
+          </div>
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-2">
+<label className="flex items-start justify-between gap-3 rounded-xl border border-fw-outline-variant bg-fw-surface-1/60 px-3 py-2.5 cursor-pointer hover:bg-fw-surface-2/60 transition">
+          <div>
+            <div className="text-xs font-semibold text-fw-text">Show Bookmarks in menu</div>
+            <div className="text-[11px] text-fw-muted leading-snug mt-0.5">
+              Pin Bookmarks to the left nav (always accessible in Profile).
+            </div>
+          </div>
+          <input
+            id="fw-setting-show-bookmarks-nav"
+            name="setting-show-bookmarks-nav"
+            type="checkbox"
+            checked={settings.showBookmarksNav}
+            onChange={(e) => settings.setShowBookmarksNav(e.target.checked)}
+            className="accent-fw-primary w-4 h-4 mt-0.5 shrink-0 cursor-pointer"
+          />
+        </label>
+<label className="flex items-start justify-between gap-3 rounded-xl border border-fw-outline-variant bg-fw-surface-1/60 px-3 py-2.5 cursor-pointer hover:bg-fw-surface-2/60 transition">
+          <div>
+            <div className="text-xs font-semibold text-fw-text">Show desktop Block Clock</div>
+            <div className="text-[11px] text-fw-muted leading-snug mt-0.5">
+              Bitcoin block height under the brand header on desktop.
+            </div>
+          </div>
+          <input
+            id="fw-setting-show-block-clock"
+            name="setting-show-block-clock"
+            type="checkbox"
+            checked={settings.showBlockClock}
+            onChange={(e) => settings.setShowBlockClock(e.target.checked)}
+            className="accent-fw-primary w-4 h-4 mt-0.5 shrink-0 cursor-pointer"
+          />
+        </label>
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-fw-outline-variant/80 bg-fw-surface-0/40 p-3 space-y-3">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <h4 className="text-xs font-bold text-fw-text">Feed sources &amp; For You mix</h4>
+            <span className="text-[11px] text-fw-muted">Blended sources for For You</span>
+          </div>
         {/* Visual Card Grid 1: Pinned Extra Feed Tabs */}
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[10px] font-extrabold uppercase tracking-[0.09em] text-fw-muted">
-              Pinned Feed Tabs
+              Extra feed sources
             </span>
-            <span className="text-[11px] text-fw-muted">For You &amp; Follows are always pinned</span>
+            <span className="text-[11px] text-fw-muted">Core feeds live in left Feeds menu</span>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {(
@@ -1053,7 +1353,7 @@ export function SettingsPage() {
                 key={tab.id}
                 className={`p-3 rounded-[10px] cursor-pointer transition flex flex-col gap-0.5 ${
                   tab.checked
-                    ? 'border-2 border-fw-primary bg-fw-surface-1 text-fw-text'
+                    ? 'border border-fw-primary bg-fw-primary/[0.06] text-fw-text'
                     : 'border border-fw-outline-variant bg-fw-surface-1/60 hover:bg-fw-surface-2 text-fw-text-secondary'
                 }`}
               >
@@ -1070,7 +1370,6 @@ export function SettingsPage() {
             ))}
           </div>
         </div>
-
         {/* Visual Chip Mixer: For You Feed Mix */}
         <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
@@ -1135,165 +1434,18 @@ export function SettingsPage() {
             ))}
           </div>
         </div>
+        </div>
 
-        <div className="rounded-[10px] border border-fw-outline-variant bg-fw-surface-1 divide-y divide-fw-outline-variant overflow-hidden">
-        <label className="flex items-center justify-between gap-3 text-xs px-3.5 py-2.5 cursor-pointer hover:bg-fw-surface-2/50 transition">
-          <div>
-            <div className="font-medium text-fw-text">Show Live Now streaming bar</div>
-            <div className="text-fw-muted">
-              Active NIP-53 Nostr live streams on Home.
-            </div>
+        <div className="rounded-xl border border-fw-outline-variant/80 bg-fw-surface-0/40 p-3 space-y-2.5">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <h4 className="text-xs font-bold text-fw-text">Hover previews & emotes</h4>
+            <span className="text-[11px] text-fw-muted">Preview cards & reaction packs</span>
           </div>
-          <input
-            id="fw-setting-show-live-now-bar"
-            name="setting-show-live-now-bar"
-            type="checkbox"
-            checked={settings.showLiveNowBar}
-            onChange={(e) => settings.setShowLiveNowBar(e.target.checked)}
-            className="accent-fw-primary"
-          />
-        </label>
-
-        <label className="flex items-center justify-between gap-3 text-xs px-3.5 py-2.5 cursor-pointer hover:bg-fw-surface-2/50 transition">
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-2">
+<label className="flex items-start justify-between gap-3 rounded-xl border border-fw-outline-variant bg-fw-surface-1/60 px-3 py-2.5 cursor-pointer hover:bg-fw-surface-2/60 transition">
           <div>
-            <div className="font-medium text-fw-text">Dock Live Now preview in right sidebar</div>
-            <div className="text-fw-muted">
-              Compact card under Quick Search on desktop.
-            </div>
-          </div>
-          <input
-            id="fw-setting-live-bar-sidebar"
-            name="setting-live-bar-sidebar"
-            type="checkbox"
-            checked={settings.liveBarPlacement === 'sidebar'}
-            onChange={(e) => settings.setLiveBarPlacement(e.target.checked ? 'sidebar' : 'feed')}
-            className="accent-fw-primary"
-          />
-        </label>
-
-        <label className="flex items-center justify-between gap-3 text-xs px-3.5 py-2.5 cursor-pointer hover:bg-fw-surface-2/50 transition">
-          <div>
-            <div className="font-medium text-fw-text">Show Listening pill in Live Now bar</div>
-            <div className="text-fw-muted">
-              Highlights Favorites &amp; Follows playing music via NIP-38.
-            </div>
-          </div>
-          <input
-            id="fw-setting-show-listening-now"
-            name="setting-show-listening-now"
-            type="checkbox"
-            checked={settings.showListeningNowStrip}
-            onChange={(e) => settings.setShowListeningNowStrip(e.target.checked)}
-            className="accent-fw-primary"
-          />
-        </label>
-
-        <label className="flex items-center justify-between gap-3 text-xs px-3.5 py-2.5 cursor-pointer hover:bg-fw-surface-2/50 transition">
-          <div>
-            <div className="font-medium text-fw-text">Show Bookmarks in menu</div>
-            <div className="text-fw-muted">
-              Pin Bookmarks to the left nav (always accessible in Profile).
-            </div>
-          </div>
-          <input
-            id="fw-setting-show-bookmarks-nav"
-            name="setting-show-bookmarks-nav"
-            type="checkbox"
-            checked={settings.showBookmarksNav}
-            onChange={(e) => settings.setShowBookmarksNav(e.target.checked)}
-            className="accent-fw-primary"
-          />
-        </label>
-
-        <label className="flex items-center justify-between gap-3 text-xs px-3.5 py-2.5 cursor-pointer hover:bg-fw-surface-2/50 transition">
-          <div>
-            <div className="font-medium text-fw-text">Show Live Zaps feed</div>
-            <div className="text-fw-muted">
-              Live NIP-57 zap scoreboard in the desktop sidebar.
-            </div>
-          </div>
-          <input
-            id="fw-setting-show-live-zaps"
-            name="setting-show-live-zaps"
-            type="checkbox"
-            checked={settings.showLiveZaps}
-            onChange={(e) => settings.setShowLiveZaps(e.target.checked)}
-            className="accent-fw-primary"
-          />
-        </label>
-
-        <label className="flex items-center justify-between gap-3 text-xs px-3.5 py-2.5 cursor-pointer hover:bg-fw-surface-2/50 transition">
-          <div>
-            <div className="font-medium text-fw-text">Show Top Zappers / Top Scrappers on live streams</div>
-            <div className="text-fw-muted">
-              Lightning + Scruple stream leaderboard card.
-            </div>
-          </div>
-          <input
-            id="fw-setting-show-top-zappers"
-            name="setting-show-top-zappers"
-            type="checkbox"
-            checked={settings.showTopZappers}
-            onChange={(e) => settings.setShowTopZappers(e.target.checked)}
-            className="accent-fw-primary"
-          />
-        </label>
-
-        <label className="flex items-center justify-between gap-3 text-xs px-3.5 py-2.5 cursor-pointer hover:bg-fw-surface-2/50 transition">
-          <div>
-            <div className="font-medium text-fw-text">Show Global Audio deck</div>
-            <div className="text-fw-muted">
-              Persistent 0–200% boost slider and 16-band hardware LED equalizer.
-            </div>
-          </div>
-          <input
-            id="fw-setting-show-global-audio"
-            name="setting-show-global-audio"
-            type="checkbox"
-            checked={settings.showGlobalAudio}
-            onChange={(e) => settings.setShowGlobalAudio(e.target.checked)}
-            className="accent-fw-primary"
-          />
-        </label>
-
-        <label className="flex items-center justify-between gap-3 text-xs px-3.5 py-2.5 cursor-pointer hover:bg-fw-surface-2/50 transition">
-          <div>
-            <div className="font-medium text-fw-text">Show desktop Block Clock</div>
-            <div className="text-fw-muted">
-              Bitcoin block height under the brand header on desktop.
-            </div>
-          </div>
-          <input
-            id="fw-setting-show-block-clock"
-            name="setting-show-block-clock"
-            type="checkbox"
-            checked={settings.showBlockClock}
-            onChange={(e) => settings.setShowBlockClock(e.target.checked)}
-            className="accent-fw-primary"
-          />
-        </label>
-
-        <label className="flex items-center justify-between gap-3 text-xs px-3.5 py-2.5 cursor-pointer hover:bg-fw-surface-2/50 transition">
-          <div>
-            <div className="font-medium text-fw-text">Mobile Data Saving mode</div>
-            <div className="text-fw-muted">
-              Caps live streams to ≤ 480p and pauses hover previews.
-            </div>
-          </div>
-          <input
-            id="fw-setting-mobile-data-saving"
-            name="setting-mobile-data-saving"
-            type="checkbox"
-            checked={settings.mobileDataSaving}
-            onChange={(e) => settings.setMobileDataSaving(e.target.checked)}
-            className="accent-fw-primary"
-          />
-        </label>
-
-        <label className="flex items-center justify-between gap-3 text-xs px-3.5 py-2.5 cursor-pointer hover:bg-fw-surface-2/50 transition">
-          <div>
-            <div className="font-medium text-fw-text">Hover over avatar for profile preview</div>
-            <div className="text-fw-muted">
+            <div className="text-xs font-semibold text-fw-text">Hover over avatar for profile preview</div>
+            <div className="text-[11px] text-fw-muted leading-snug mt-0.5">
               Quick bio, WoT vouches, and Follow button on desktop hover.
             </div>
           </div>
@@ -1303,14 +1455,13 @@ export function SettingsPage() {
             type="checkbox"
             checked={settings.hoverProfilePreview}
             onChange={(e) => settings.setHoverProfilePreview(e.target.checked)}
-            className="accent-fw-primary"
+            className="accent-fw-primary w-4 h-4 mt-0.5 shrink-0 cursor-pointer"
           />
         </label>
-
-        <label className="flex items-center justify-between gap-3 text-xs px-3.5 py-2.5 cursor-pointer hover:bg-fw-surface-2/50 transition">
+<label className="flex items-start justify-between gap-3 rounded-xl border border-fw-outline-variant bg-fw-surface-1/60 px-3 py-2.5 cursor-pointer hover:bg-fw-surface-2/60 transition">
           <div>
-            <div className="font-medium text-fw-text">Hover to preview live streams</div>
-            <div className="text-fw-muted">
+            <div className="text-xs font-semibold text-fw-text">Hover to preview live streams</div>
+            <div className="text-[11px] text-fw-muted leading-snug mt-0.5">
               Muted live preview when hovering over stream cards.
             </div>
           </div>
@@ -1320,14 +1471,13 @@ export function SettingsPage() {
             type="checkbox"
             checked={settings.hoverStreamPreview}
             onChange={(e) => settings.setHoverStreamPreview(e.target.checked)}
-            className="accent-fw-primary"
+            className="accent-fw-primary w-4 h-4 mt-0.5 shrink-0 cursor-pointer"
           />
         </label>
-
-        <label className="flex items-center justify-between gap-3 text-xs px-3.5 py-2.5 cursor-pointer hover:bg-fw-surface-2/50 transition">
+<label className="flex items-start justify-between gap-3 rounded-xl border border-fw-outline-variant bg-fw-surface-1/60 px-3 py-2.5 cursor-pointer hover:bg-fw-surface-2/60 transition">
           <div>
-            <div className="font-medium text-fw-text">Auto-convert ASCII emoticons</div>
-            <div className="text-fw-muted">
+            <div className="text-xs font-semibold text-fw-text">Auto-convert ASCII emoticons</div>
+            <div className="text-[11px] text-fw-muted leading-snug mt-0.5">
               Converts :) , :D , &lt;3 into emoji as you type (Backspace undoes).
             </div>
           </div>
@@ -1337,12 +1487,11 @@ export function SettingsPage() {
             type="checkbox"
             checked={settings.asciiEmoticonsEnabled}
             onChange={(e) => settings.setAsciiEmoticonsEnabled(e.target.checked)}
-            className="accent-fw-primary"
+            className="accent-fw-primary w-4 h-4 mt-0.5 shrink-0 cursor-pointer"
           />
         </label>
-        </div>
-
-        <div className="p-3.5 rounded-[10px] border border-fw-outline-variant bg-fw-surface-1 space-y-2.5 text-xs">
+        <div className="md:col-span-2">
+<div className="p-3.5 rounded-[10px] border border-fw-outline-variant bg-fw-surface-1 space-y-2.5 text-xs">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div>
               <div className="font-medium text-fw-text">Emote Packs</div>
@@ -1413,20 +1562,44 @@ export function SettingsPage() {
             </div>
           </div>
         </div>
+          </div>
+          </div>
+        </div>
 
-        <div className="rounded-[10px] border border-fw-outline-variant bg-fw-surface-1 divide-y divide-fw-outline-variant overflow-hidden">
-        <label className="flex items-center justify-between gap-3 text-xs px-3.5 py-2.5 cursor-pointer hover:bg-fw-surface-2/50 transition">
+        <div className="rounded-xl border border-fw-outline-variant/80 bg-fw-surface-0/40 p-3 space-y-2.5">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <h4 className="text-xs font-bold text-fw-text">Playback privacy & data</h4>
+            <span className="text-[11px] text-fw-muted">Media loading & relay privacy</span>
+          </div>
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-2">
+<label className="flex items-start justify-between gap-3 rounded-xl border border-fw-outline-variant bg-fw-surface-1/60 px-3 py-2.5 cursor-pointer hover:bg-fw-surface-2/60 transition">
+          <div>
+            <div className="text-xs font-semibold text-fw-text">Mobile Data Saving mode</div>
+            <div className="text-[11px] text-fw-muted leading-snug mt-0.5">
+              Caps live streams to ≤ 480p and pauses hover previews.
+            </div>
+          </div>
+          <input
+            id="fw-setting-mobile-data-saving"
+            name="setting-mobile-data-saving"
+            type="checkbox"
+            checked={settings.mobileDataSaving}
+            onChange={(e) => settings.setMobileDataSaving(e.target.checked)}
+            className="accent-fw-primary w-4 h-4 mt-0.5 shrink-0 cursor-pointer"
+          />
+        </label>
+<label className="flex items-start justify-between gap-3 rounded-xl border border-fw-outline-variant bg-fw-surface-1/60 px-3 py-2.5 cursor-pointer hover:bg-fw-surface-2/60 transition">
           <div className="space-y-0.5">
             <div className="font-medium text-fw-text flex items-center gap-2 flex-wrap">
               <span>Play streams, YouTube &amp; music previews inline</span>
               {!settings.inlineMediaPlayback && (
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-[10px] font-semibold text-fw-success-text">
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-fw-primary/12 text-[10px] font-semibold text-fw-accent-text">
                   <ShieldCheck className="w-3 h-3" />
                   Privacy mode
                 </span>
               )}
             </div>
-            <div className="text-fw-muted">
+            <div className="text-[11px] text-fw-muted leading-snug mt-0.5">
               Turn OFF to block passive YouTube thumbnails, oEmbed, and music lookups.
             </div>
           </div>
@@ -1436,11 +1609,10 @@ export function SettingsPage() {
             type="checkbox"
             checked={settings.inlineMediaPlayback}
             onChange={(e) => settings.setInlineMediaPlayback(e.target.checked)}
-            className="accent-fw-primary"
+            className="accent-fw-primary w-4 h-4 mt-0.5 shrink-0 cursor-pointer"
           />
         </label>
-
-        <label className="flex items-center justify-between gap-3 text-xs px-3.5 py-2.5 cursor-pointer hover:bg-fw-surface-2/50 transition">
+<label className="flex items-start justify-between gap-3 rounded-xl border border-fw-outline-variant bg-fw-surface-1/60 px-3 py-2.5 cursor-pointer hover:bg-fw-surface-2/60 transition">
           <div className="space-y-0.5">
             <div className="font-medium text-fw-text flex items-center gap-2 flex-wrap">
               <span>Strict relay-only mode (disable external cache relays)</span>
@@ -1451,7 +1623,7 @@ export function SettingsPage() {
                 </span>
               )}
             </div>
-            <div className="text-fw-muted">
+            <div className="text-[11px] text-fw-muted leading-snug mt-0.5">
               Uses only your configured relays, blocking passive cache-relay &amp; follower-count lookups.
             </div>
           </div>
@@ -1461,10 +1633,12 @@ export function SettingsPage() {
             type="checkbox"
             checked={settings.strictRelayOnly}
             onChange={(e) => settings.setStrictRelayOnly(e.target.checked)}
-            className="accent-fw-primary"
+            className="accent-fw-primary w-4 h-4 mt-0.5 shrink-0 cursor-pointer"
           />
         </label>
+          </div>
         </div>
+
       </SettingsSection>
               )}
             </>

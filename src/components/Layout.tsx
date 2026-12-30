@@ -53,7 +53,8 @@ import {
   loadChatMeta,
   loadChatPrefs,
 } from '../lib/nostr/dmView'
-import { FAVORITES_LIST_DTAG } from '../lib/nostr/followSets'
+import { FAVORITES_LIST_DTAG, makeListFeedKey } from '../lib/nostr/followSets'
+import { Sparkles, Users, Heart, TrendingUp, Globe, Network, type LucideIcon } from 'lucide-react'
 import { filterActiveLiveStreams } from '../lib/nostr/nip53'
 import { isUserStatusActive } from '../lib/nostr/nip38'
 import { resolveProfileHexPubkey } from '../lib/nostr/profileView'
@@ -62,7 +63,7 @@ import { useAuthStore } from '../lib/store/useAuthStore'
 import { useListsStore } from '../lib/store/useListsStore'
 import { useLiveStore } from '../lib/store/useLiveStore'
 import { useMarmotStore } from '../lib/store/useMarmotStore'
-import { parseZapReceiptInfo, useNostrStore } from '../lib/store/useNostrStore'
+import { parseZapReceiptInfo, useNostrStore, type FeedTab } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
 import { STATUS_SUB_MAX_AUTHORS, useStatusStore } from '../lib/store/useStatusStore'
 import { useThreadPaneStore } from '../lib/store/useThreadPaneStore'
@@ -71,14 +72,13 @@ import { AccountSwitcher } from './AccountSwitcher'
 import { EmoteContextMenu } from './emotes/EmoteContextMenu'
 import { BlockClock } from './BlockClock'
 import { LiveNowRow } from './LiveNowRow'
-import { LiveZapsCard } from './LiveZapsCard'
 import { QuickSearchBar } from './QuickSearchBar'
-import { ThemeBrandLogo } from './ThemeBrandLogo'
 import { SquarePen } from 'lucide-react'
 import { ProfileHoverCard } from './ProfileHoverCard'
 import { getUnhealthyRelays, useRelayHealthVersion } from './settings/RelayHealthBadge'
 import { StreamTopZappersCard } from './StreamTopZappersCard'
-import { TrendingSidebar } from './TrendingSidebar'
+import { Pane3WidgetStack } from './pane3/Pane3WidgetStack'
+import { ThemeBrandLogo } from './ThemeBrandLogo'
 import { prefetchWorkspaceRoute } from '../lib/routePreload'
 import {
   getSavedFeedScrollPosition,
@@ -119,6 +119,19 @@ export function Layout({ children }: { children: ReactNode }) {
     if (!isFeedPage && paneThreadEventId) {
       closeThreadPane()
     }
+  }, [isFeedPage, paneThreadEventId, closeThreadPane])
+
+  // Auto-revert Pane 3 back to widgets when clicking outside the thread pane (except dialogs/menus)
+  useEffect(() => {
+    if (!isFeedPage || !paneThreadEventId || typeof document === 'undefined') return
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null
+      if (!target || typeof target.closest !== 'function') return
+      if (target.closest('[data-testid="right-pane-3"], [role="dialog"], [role="menu"], #consensus-clock')) return
+      closeThreadPane()
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    return () => document.removeEventListener('pointerdown', onPointerDown)
   }, [isFeedPage, paneThreadEventId, closeThreadPane])
 
   useEffect(() => {
@@ -266,6 +279,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const privateMutedHashtags = useSettingsStore((s) => s.privateMutedHashtags)
   const privateMutedWords = useSettingsStore((s) => s.privateMutedWords)
   const activeFeedTab = useNostrStore((s) => s.activeFeedTab)
+  const setActiveFeedTab = useNostrStore((s) => s.setActiveFeedTab)
   const showRepliesInFollows = useNostrStore((s) => s.showRepliesInFollows)
   const setShowRepliesInFollows = useNostrStore((s) => s.setShowRepliesInFollows)
   const pendingFeedIds = useNostrStore((s) => s.pendingFeedIds[s.activeFeedTab])
@@ -510,6 +524,21 @@ export function Layout({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('nostr:accountChanged', onAccountChanged)
   }, [])
   const [relaysExpanded, setRelaysExpanded] = useState(false)
+  const [feedsTreeOpen, setFeedsTreeOpen] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('firewisp_feeds_tree_open_v1') !== '0'
+    } catch {
+      return true
+    }
+  })
+ useEffect(() => {
+    if (!relaysExpanded || typeof window === 'undefined') return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setRelaysExpanded(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [relaysExpanded])
   const [iosInstallOpen, setIosInstallOpen] = useState(false)
   const [statusNowSec, setStatusNowSec] = useState(() => Math.floor(Date.now() / 1000))
 
@@ -764,47 +793,33 @@ export function Layout({ children }: { children: ReactNode }) {
     secondaryBadge?: string | number
     secondaryBadgeTitle?: string
   }> = [
-    {
-      to: '/',
-      label: t('nav.feeds'),
-      icon: NavFeedIcon,
-      end: true,
-      badge:
-        pendingFeedCount > 0
-          ? pendingFeedCount > 99
-            ? '99+'
-            : pendingFeedCount
-          : undefined,
-      badgeTone: 'orange',
-    },
-    {
-      to: '/notifications',
-      label: t('nav.notifications'),
-      icon: NavNotificationsIcon,
-      badge:
-        unreadNotificationCount > 0
-          ? unreadNotificationCount > 99
-            ? '99+'
-            : unreadNotificationCount
-          : undefined,
-      badgeTone: 'green',
-    },
     ...(pubkey
       ? [
+          {
+            to: '/notifications',
+            label: t('nav.notifications'),
+            icon: NavNotificationsIcon,
+            end: true,
+            badge:
+              unreadNotificationCount > 0
+                ? unreadNotificationCount > 99
+                  ? '99+'
+                  : unreadNotificationCount
+                : undefined,
+            badgeTone: 'orange' as const,
+          },
           {
             to: '/chat',
             label: 'Chat',
             icon: NavMessagesIcon,
-            badge: unreadDmCount > 0 ? (unreadDmCount > 99 ? '99+' : unreadDmCount) : undefined,
-            badgeTone: 'orange' as const,
-            secondaryBadge:
-              unreadFiremailCount > 0
-                ? unreadFiremailCount > 99
+            badge:
+              unreadDmCount + unreadFiremailCount > 0
+                ? unreadDmCount + unreadFiremailCount > 99
                   ? '99+'
-                  : unreadFiremailCount
+                  : unreadDmCount + unreadFiremailCount
                 : undefined,
-            secondaryBadgeTitle:
-              unreadFiremailCount > 0 ? `${unreadFiremailCount} unread Firemail` : undefined,
+            badgeTone: 'orange' as const,
+            secondaryBadgeTitle: `${unreadDmCount} messages · ${unreadFiremailCount} Firemail unread`,
           },
         ]
       : []),
@@ -814,7 +829,7 @@ export function Layout({ children }: { children: ReactNode }) {
       label: t('nav.live'),
       icon: NavLiveIcon,
       badge: liveCount > 0 ? liveCount : undefined,
-      badgeTone: 'red',
+      badgeTone: 'orange',
     },
     ...(pubkey ? [{ to: '/lists', label: t('nav.lists'), icon: NavListsIcon }] : []),
     ...(pubkey ? [{ to: `/p/${pubkey}`, label: t('nav.profile'), icon: NavProfileIcon }] : []),
@@ -868,15 +883,6 @@ export function Layout({ children }: { children: ReactNode }) {
           <div className={isSlimRail ? 'flex flex-col items-center gap-1.5 w-full' : 'w-full'}>
             {isSlimRail ? (
               <div className="flex flex-col items-center gap-1.5 mb-2 shrink-0 w-full">
-                <Link
-                  to="/"
-                  onClick={(e) => scrollTopIfCurrent(e, '/')}
-                  aria-label="Fire Wisp Home"
-                  title="Fire Wisp Home"
-                  className="shrink-0"
-                >
-                  <ThemeBrandLogo className="w-8 h-8 rounded-lg" />
-                </Link>
                 {isChatRoute && (
                   <button
                     type="button"
@@ -892,23 +898,34 @@ export function Layout({ children }: { children: ReactNode }) {
               </div>
             ) : (
               <div className="fw-flame-box mb-3 group">
-                <div className="fw-flame-box-inner flex items-center gap-2.5 px-3 py-2.5">
+                <div className="fw-flame-box-inner flex items-center justify-between gap-2.5 px-3 py-2.5">
                   <Link
                     to="/"
                     onClick={(e) => scrollTopIfCurrent(e, '/')}
                     aria-label="Fire Wisp Home"
+                    title="Fire Wisp Home"
                     className="shrink-0"
                   >
-                    <ThemeBrandLogo className="relative z-[6] w-9 h-9 rounded-xl" />
+                    <img
+                      src="/firewisp-sprite.png"
+                      alt=""
+                      className="w-11 h-11 object-contain select-none"
+                      aria-hidden="true"
+                    />
                   </Link>
                   <div className="min-w-0 flex-1">
                     <Link
                       to="/"
                       data-fw-brand=""
+                      aria-label="Fire Wisp Home"
                       onClick={(e) => scrollTopIfCurrent(e, '/')}
-                      className="block font-bold text-lg leading-tight tracking-tight text-fw-text group-hover:text-fw-accent-text transition"
+                      className="block group-hover:opacity-90 transition"
                     >
-                      Fire Wisp
+                      <img
+                        src="/firewisp-wordmark.png"
+                        alt="Fire Wisp"
+                        className="h-10 w-auto max-w-full object-contain object-left select-none"
+                      />
                     </Link>
                     <BlockClock enabled={showBlockClock} />
                   </div>
@@ -968,7 +985,93 @@ export function Layout({ children }: { children: ReactNode }) {
               data-fw-nav=""
               className={isSlimRail ? 'flex flex-col items-center gap-1 w-full' : 'space-y-0.5'}
             >
-              {navItems.map(
+                            {/* Feeds group: parent expands indented feed tree (colorful icons + accent active box) */}
+              <div className="space-y-0.5">
+                <div
+                  className={`flex items-center justify-between gap-1 rounded-lg transition-colors ${
+                    location.pathname === '/' ? 'bg-fw-primary/5 text-fw-accent-text' : ''
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = !feedsTreeOpen
+                      setFeedsTreeOpen(next)
+                      try {
+                        localStorage.setItem('firewisp_feeds_tree_open_v1', next ? '1' : '0')
+                      } catch {
+                        // ignore storage errors
+                      }
+                      if (location.pathname !== '/') navigate('/')
+                    }}
+                    aria-expanded={feedsTreeOpen}
+                    data-testid="nav-feeds-group-btn"
+                    className={`flex-1 flex items-center justify-between gap-3 px-3 py-2 text-sm font-medium text-left rounded-lg cursor-pointer ${
+                      location.pathname === '/' ? 'text-fw-accent-text font-semibold' : 'text-fw-text-secondary hover:text-fw-text'
+                    }`}
+                  >
+                    <span className="flex items-center gap-3 min-w-0">
+                      <NavFeedIcon className="w-4 h-4 shrink-0" />
+                      <span className="truncate">{t('nav.feeds')}</span>
+                    </span>
+                    {feedsTreeOpen ? (
+                      <ChevronUp className="w-3.5 h-3.5 text-fw-muted shrink-0" />
+                    ) : (
+                      <ChevronDown className="w-3.5 h-3.5 text-fw-muted shrink-0" />
+                    )}
+                  </button>
+                </div>
+
+                {feedsTreeOpen && (
+                  <div className="ml-4 pl-3 border-l border-fw-outline-variant/70 space-y-0.5">
+                    {(
+                      [
+                        { feedTab: 'foryou', label: 'For You', Icon: Sparkles, color: 'text-amber-600 dark:text-amber-400' },
+                        {
+                          feedTab: makeListFeedKey(FAVORITES_LIST_DTAG),
+                          label: 'Favorites',
+                          Icon: Heart,
+                          color: 'text-rose-600 dark:text-rose-400',
+                        },
+                        { feedTab: 'following', label: 'Follows', Icon: Users, color: 'text-sky-600 dark:text-sky-400' },
+                        {
+                          feedTab: 'conversations',
+                          label: 'Conversations',
+                          Icon: MessageSquare,
+                          color: 'text-teal-600 dark:text-teal-400',
+                        },
+                        { feedTab: 'trending', label: 'Trending', Icon: TrendingUp, color: 'text-orange-600 dark:text-orange-400' },
+                        { feedTab: 'extended', label: 'Extended', Icon: Network, color: 'text-indigo-600 dark:text-indigo-400' },
+                        { feedTab: 'global', label: 'Explore', Icon: Globe, color: 'text-cyan-600 dark:text-cyan-400' },
+                      ] as Array<{ feedTab: FeedTab; label: string; Icon: LucideIcon; color: string }>
+                    ).map(({ feedTab, label, Icon, color }) => {
+                      const active = location.pathname === '/' && activeFeedTab === feedTab
+                      return (
+                        <button
+                          key={feedTab}
+                          type="button"
+                          aria-current={active ? 'page' : undefined}
+                          onClick={() => {
+                            setActiveFeedTab(feedTab)
+                            if (location.pathname !== '/') navigate('/')
+                            window.scrollTo({ top: 0, behavior: 'auto' })
+                          }}
+                          className={`w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-left transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-fw-primary/12 text-fw-accent-text font-semibold'
+                              : 'text-fw-text-secondary hover:bg-fw-surface-2 hover:text-fw-text'
+                          }`}
+                        >
+                          <Icon className={`w-4 h-4 shrink-0 ${color}`} />
+                          <span className="truncate">{label}</span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+
+{navItems.map(
                 ({
                   to,
                   label,
@@ -992,7 +1095,9 @@ export function Layout({ children }: { children: ReactNode }) {
                         ]
                           .filter(Boolean)
                           .join(' · ')
-                      : undefined
+                      : secondaryBadgeTitle
+                        ? `${label} · ${secondaryBadgeTitle}`
+                        : undefined
                   }
                   aria-label={label}
                   onClick={(e) => scrollTopIfCurrent(e, to)}
@@ -1006,10 +1111,10 @@ export function Layout({ children }: { children: ReactNode }) {
                             ? 'bg-fw-surface-1 text-fw-accent-text border-l-2 border-l-fw-primary'
                             : 'text-fw-muted hover:bg-fw-surface-2 hover:text-fw-text border-l-2 border-l-transparent'
                         }`
-                      : `flex items-center justify-between gap-2 px-3 py-2 text-sm font-medium transition-[background-color,color] duration-200 ease-out ${
+                      : `flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-[background-color,color] duration-200 ease-out ${
                           isActive
-                            ? 'bg-fw-surface-1 text-fw-accent-text font-semibold border-l-2 border-l-fw-primary'
-                            : 'bg-transparent text-fw-text-secondary hover:bg-fw-surface-2 hover:text-fw-text border-l-2 border-l-transparent'
+                            ? 'bg-fw-primary/10 text-fw-accent-text font-semibold'
+                            : 'bg-transparent text-fw-text-secondary hover:bg-fw-surface-2 hover:text-fw-text'
                         }`
                   }
                 >
@@ -1044,17 +1149,8 @@ export function Layout({ children }: { children: ReactNode }) {
                         <Icon className="w-4 h-4 shrink-0" />
                         <span className="truncate">{label}</span>
                       </span>
-                      {(badge !== undefined || secondaryBadge !== undefined) && (
+                      {badge !== undefined && (
                         <span className="inline-flex items-center gap-1 shrink-0">
-                          {secondaryBadge !== undefined && (
-                            <span
-                              title={secondaryBadgeTitle}
-                              data-testid="chat-firemail-unread-badge"
-                              className="px-1.5 py-0.5 text-[10px] font-bold tabular-nums leading-none bg-sky-500/20 text-sky-800 dark:text-sky-400"
-                            >
-                              {secondaryBadge}
-                            </span>
-                          )}
                           {badge !== undefined && (
                             <span
                               className={`px-1.5 py-0.5 text-[10px] font-bold tabular-nums leading-none ${
@@ -1083,7 +1179,7 @@ export function Layout({ children }: { children: ReactNode }) {
                 className={({ isActive }) =>
                   isSlimRail
                     ? `w-full h-10 flex items-center justify-center border-l-2 border-l-transparent transition ${isActive ? 'bg-fw-surface-2 text-fw-accent-text' : 'text-fw-verified-text hover:bg-fw-surface-2 hover:text-fw-text'}`
-                    : `flex items-center justify-between gap-2 px-3 py-2 text-sm font-semibold border-l-2 transition-[background-color,color,border-color] duration-200 ease-out ${isActive ? 'border-l-fw-primary bg-fw-surface-1 text-fw-accent-text' : 'border-l-transparent bg-transparent text-fw-verified-text hover:bg-fw-surface-2 hover:text-fw-text'}`
+                    : `flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-[background-color,color] duration-200 ease-out ${isActive ? 'bg-fw-primary/10 text-fw-accent-text font-semibold' : 'bg-transparent text-fw-text-secondary hover:bg-fw-surface-2 hover:text-fw-text'}`
                 }
               >
                 {isSlimRail ? (
@@ -1099,6 +1195,47 @@ export function Layout({ children }: { children: ReactNode }) {
                 )}
               </NavLink>
             </nav>
+
+            {!isSlimRail && (
+            <div className="pt-2 space-y-1.5">
+              {pubkey && draftsAndScheduledCount > 0 && (
+                <Link
+                  to="/drafts"
+                  data-testid="drafts-quick-button"
+                  title={`${t('nav.drafts')} (${draftsAndScheduledCount})`}
+                  aria-label={`${t('nav.drafts')} (${draftsAndScheduledCount})`}
+                  className="flex w-full items-center justify-between rounded-xl border border-fw-outline-variant bg-fw-surface-1 px-3 py-1.5 text-xs font-semibold text-fw-text-secondary hover:bg-fw-surface-2 hover:text-fw-text transition"
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <CalendarClock className="w-3.5 h-3.5 text-fw-accent-text" />
+                    {t('nav.drafts')}
+                  </span>
+                  <span className="tabular-nums text-fw-accent-text">{draftsAndScheduledCount}</span>
+                </Link>
+              )}
+              <button
+                type="button"
+                data-testid="new-post-button"
+                onClick={handleToggleNewPost}
+                aria-pressed={newPostOpen}
+                aria-label={
+                  newPostOpen
+                    ? 'Close new post'
+                    : hasComposerDraft
+                      ? 'Resume new post draft'
+                      : 'New post'
+                }
+                className="w-full py-2.5 rounded-xl bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-sm font-semibold flex items-center justify-center gap-2 transition cursor-pointer"
+              >
+                {newPostOpen ? (
+                  <X className="w-4 h-4 shrink-0" />
+                ) : (
+                  <SquarePen className="w-4 h-4 shrink-0" />
+                )}
+                <span>{newPostOpen ? t('btn.close') : t('compose.new_post')}</span>
+              </button>
+            </div>
+            )}
 
             {!isSlimRail && (
             <>
@@ -1124,48 +1261,18 @@ export function Layout({ children }: { children: ReactNode }) {
                 </span>
               </button>
               <div className="text-xs text-fw-text-secondary space-y-1">
-                {!relaysExpanded ? (
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="truncate font-mono text-[11px]">
-                      {userReadRelays.length > 0
-                        ? `${userReadRelays.length} NIP-65 + Fire Wisp`
-                        : 'relay.firewisp.de'}
-                    </span>
-                    <span
-                      className={`w-2 h-2 shrink-0 ${
-                        firewispRelayUp ? 'bg-emerald-400' : 'bg-amber-400'
-                      }`}
-                    />
-                  </div>
-                ) : (
-                  <div className="max-h-40 overflow-y-auto space-y-1 pr-0.5 pt-0.5">
-                    {sortedRelayEntries.map(([url, st]) => (
-                      <div
-                        key={url}
-                        className={`flex items-center justify-between gap-1.5 px-1.5 py-0.5 ${
-                          st === 'connected'
-                            ? 'bg-emerald-500/10'
-                            : st === 'connecting'
-                              ? 'bg-amber-500/10'
-                              : 'bg-red-500/10'
-                        }`}
-                      >
-                        <span className="truncate font-mono text-[11px] text-fw-text-secondary">
-                          {url.replace(/^wss?:\/\//, '')}
-                        </span>
-                        <span
-                          className={`w-1.5 h-1.5 shrink-0 ${
-                            st === 'connected'
-                              ? 'bg-emerald-400'
-                              : st === 'connecting'
-                                ? 'bg-amber-400'
-                                : 'bg-fw-surface-3'
-                          }`}
-                        />
-                      </div>
-                    ))}
-                  </div>
-                )}
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate font-mono text-[11px]">
+                    {userReadRelays.length > 0
+                      ? `${userReadRelays.length} NIP-65 + Fire Wisp`
+                      : 'relay.firewisp.de'}
+                  </span>
+                  <span
+                    className={`w-2 h-2 shrink-0 ${
+                      firewispRelayUp ? 'bg-emerald-400' : 'bg-amber-400'
+                    }`}
+                  />
+                </div>
                 {unhealthyConfiguredRelays.length > 0 && (
                   <Link
                     to="/settings?section=relays&checkHealth=1"
@@ -1222,122 +1329,7 @@ export function Layout({ children }: { children: ReactNode }) {
                     </button>
                   </div>
                 )}
-                <div className="pt-1.5 mt-1.5 border-t border-fw-outline-variant space-y-2">
-                  <div
-                    className="w-full flex items-center justify-between gap-1.5 pt-0.5 text-[11px] text-fw-text-secondary"
-                    title="Privacy switch: Inline loads stream, YouTube & music previews inside notes; Links only blocks passive Google/Apple requests until you open links"
-                  >
-                    <span className="flex items-center gap-1 min-w-0">
-                      {!inlineMediaPlayback ? (
-                        <ShieldCheck className="w-3 h-3 text-fw-success-text shrink-0" />
-                      ) : (
-                        <Play className="w-3 h-3 text-fw-accent-text shrink-0" />
-                      )}
-                      <span className="truncate">Media</span>
-                    </span>
-                    <div
-                      role="group"
-                      aria-label="Media previews playback mode"
-                      className="inline-flex items-center gap-1 shrink-0"
-                    >
-                      <button
-                        type="button"
-                        aria-pressed={inlineMediaPlayback}
-                        onClick={() => setInlineMediaPlayback(true)}
-                        title="Play streams, YouTube & music previews inline inside notes"
-                        className={`px-1.5 py-0.5 text-[11px] font-semibold transition cursor-pointer ${
-                          inlineMediaPlayback
-                            ? 'bg-fw-primary/15 text-fw-accent-text'
-                            : 'text-fw-muted hover:text-fw-text-secondary'
-                        }`}
-                      >
-                        Inline
-                      </button>
-                      <span aria-hidden="true" className="text-fw-outline-variant text-[10px] select-none">/</span>
-                      <button
-                        type="button"
-                        aria-pressed={!inlineMediaPlayback}
-                        onClick={() => setInlineMediaPlayback(false)}
-                        title="Privacy mode: blocks passive YouTube/Google & Apple iTunes requests until you open links"
-                        className={`px-1.5 py-0.5 text-[11px] font-semibold transition cursor-pointer inline-flex items-center gap-0.5 ${
-                          !inlineMediaPlayback
-                            ? 'bg-emerald-500/15 text-fw-success-text'
-                            : 'text-fw-muted hover:text-fw-text-secondary'
-                        }`}
-                      >
-                        <ShieldCheck className="w-2.5 h-2.5 shrink-0" />
-                        <span>Links only</span>
-                      </button>
-                    </div>
-                  </div>
-                  <div className="w-full flex items-center justify-between gap-1 text-fw-text-secondary">
-                    <span
-                      className="flex items-center gap-1 min-w-0 text-[10.5px]"
-                      title="Show (On) or hide (Off) replies in your feed"
-                    >
-                      <MessageSquare className="w-3 h-3 text-fw-accent-text shrink-0" />
-                      <span className="truncate">Feed Replies</span>
-                    </span>
-                    <div className="inline-flex items-center gap-1.5 shrink-0">
-                      <div
-                        role="group"
-                        aria-label="Feed replies display mode"
-                        className="inline-flex items-center gap-0.5 shrink-0"
-                      >
-                        <button
-                          type="button"
-                          aria-pressed={showRepliesInFollows}
-                          onClick={() => setShowRepliesInFollows(true)}
-                          title="Show replies in your feed"
-                          className={`px-1.5 py-0.5 text-[10px] font-semibold transition cursor-pointer ${
-                            showRepliesInFollows
-                              ? 'bg-emerald-500/15 text-fw-success-text'
-                              : 'text-fw-muted hover:text-fw-text-secondary'
-                          }`}
-                        >
-                          On
-                        </button>
-                        <span aria-hidden="true" className="text-fw-outline-variant text-[10px] select-none">/</span>
-                        <button
-                          type="button"
-                          aria-pressed={!showRepliesInFollows}
-                          onClick={() => setShowRepliesInFollows(false)}
-                          title="Hide replies in your feed"
-                          className={`px-1.5 py-0.5 text-[10px] font-semibold transition cursor-pointer ${
-                            !showRepliesInFollows
-                              ? 'bg-fw-surface-3 text-fw-text'
-                              : 'text-fw-muted hover:text-fw-text-secondary'
-                          }`}
-                        >
-                          Off
-                        </button>
-                      </div>
-                      <span aria-hidden="true" className="text-fw-outline-variant text-[10px] select-none">|</span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (typeof window !== 'undefined') {
-                            const popup = window.open(
-                              '/mini',
-                              'firewisp-mini',
-                              'width=420,height=780,resizable=yes,scrollbars=yes',
-                            )
-                            if (popup) {
-                              popup.focus()
-                            } else {
-                              navigate('/mini')
-                            }
-                          }
-                        }}
-                        title="Pop out Fire Wisp Mini companion window"
-                        aria-label="Pop out Fire Wisp Mini"
-                        className="px-1.5 py-0.5 bg-fw-primary/15 hover:bg-fw-primary/25 text-[10px] font-bold tracking-wide text-fw-accent-text cursor-pointer transition"
-                      >
-                        MINI
-                      </button>
-                    </div>
-                  </div>
-                </div>
+
               </div>
             </div>
 
@@ -1360,6 +1352,24 @@ export function Layout({ children }: { children: ReactNode }) {
                     </div>
                   </Link>
                   <div className="flex items-center gap-0.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (typeof window !== 'undefined') {
+                          const popup = window.open(
+                            '/mini',
+                            'firewisp-mini',
+                            'width=420,height=780,resizable=yes,scrollbars=yes',
+                          )
+                          if (popup) popup.focus()
+                        }
+                      }}
+                      title="Pop out Fire Wisp Mini companion window"
+                      aria-label="Pop out Fire Wisp Mini"
+                      className="p-1.5 rounded-lg text-fw-muted hover:text-fw-text hover:bg-fw-surface-2 cursor-pointer transition"
+                    >
+                      <Smartphone className="w-4 h-4" />
+                    </button>
                     <AccountSwitcher />
                     <button
                       type="button"
@@ -1398,15 +1408,9 @@ export function Layout({ children }: { children: ReactNode }) {
               </div>
             )}
 
-            {isDesktopMd && isTheaterMode ? (
-              showTopZappers ? (
-                <div className="mt-3 pt-3 border-t border-fw-outline-variant">
-                  <StreamTopZappersCard />
-                </div>
-              ) : null
-            ) : isDesktopMd && showLiveZaps ? (
+            {isDesktopMd && isTheaterMode && showTopZappers ? (
               <div className="mt-3 pt-3 border-t border-fw-outline-variant">
-                <LiveZapsCard />
+                <StreamTopZappersCard />
               </div>
             ) : null}
             </>
@@ -1443,6 +1447,61 @@ export function Layout({ children }: { children: ReactNode }) {
             </div>
           )}
         </aside>
+
+        {/* Relay Network inspector modal — full table lives in dialog, not inline in nav rail */}
+        {relaysExpanded && (
+          <div
+            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => setRelaysExpanded(false)}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Relay Network"
+              className="w-full max-w-md max-h-[80vh] overflow-y-auto rounded-xl border border-fw-outline-variant bg-fw-surface-1 p-4 shadow-2xl space-y-3"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between gap-2 border-b border-fw-outline-variant pb-2.5">
+                <h2 className="text-sm font-bold text-fw-text flex items-center gap-2">
+                  <Radio className="w-4 h-4 text-fw-accent-text" />
+                  Relay Network · {connectedCount}/{totalCount} connected
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setRelaysExpanded(false)}
+                  aria-label="Close relay network"
+                  className="p-1 text-fw-muted hover:text-fw-text cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="max-h-72 overflow-y-auto space-y-1 pr-0.5">
+                {sortedRelayEntries.map(([url, st]) => (
+                  <div
+                    key={url}
+                    className="flex items-center justify-between gap-2 px-2 py-1.5 rounded-lg bg-fw-surface-2/50"
+                  >
+                    <span className="truncate font-mono text-xs text-fw-text-secondary">
+                      {url.replace(/^wss?:\/\//, '')}
+                    </span>
+                    <span className="flex items-center gap-1.5 text-[11px] text-fw-muted shrink-0">
+                      <span
+                        className={`w-2 h-2 rounded-full ${
+                          st === 'connected'
+                            ? 'bg-emerald-400'
+                            : st === 'connecting'
+                              ? 'bg-amber-400'
+                              : 'bg-red-400'
+                        }`}
+                      />
+                      {st}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Main Center Column (glides smoothly to 0 when Pane 3 Thread is expanded to Full, preserving Feed scroll) */}
         <main
@@ -1513,17 +1572,16 @@ export function Layout({ children }: { children: ReactNode }) {
             {children}
           </div>
 
-          {/* Compact flat square New Post CTA (T29) positioned ~3/4 down viewport on desktop with Drafts quick button above */}
+          {/* Mobile-only floating New Post CTA (desktop uses full-width New Post button in left rail) */}
           {isFeedPage && (
             <div
               data-testid="new-post-fab-wrap"
-              className="sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:bottom-[22vh] z-30 pointer-events-none pr-4"
+              className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] right-4 z-30 pointer-events-none md:bottom-5 md:hidden"
             >
               <div className="flex flex-col items-end gap-1.5">
                 {pubkey && draftsAndScheduledCount > 0 && (
                   <Link
                     to="/drafts"
-                    data-testid="drafts-quick-button"
                     title={`${t('nav.drafts')} (${draftsAndScheduledCount})`}
                     aria-label={`${t('nav.drafts')} (${draftsAndScheduledCount})`}
                     className="pointer-events-auto px-3 py-1.5 bg-fw-surface-2 hover:bg-fw-surface-3 text-fw-accent-text text-xs font-bold tracking-wide inline-flex items-center gap-1.5 shadow-lg shadow-black/35 transition"
@@ -1553,7 +1611,6 @@ export function Layout({ children }: { children: ReactNode }) {
                         ? 'Resume draft (N)'
                         : 'New post (N)'
                   }
-                  data-testid="new-post-button"
                   className="relative pointer-events-auto px-4 py-2.5 bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-xs font-bold tracking-wide flex items-center gap-2 shadow-xl shadow-black/35 transition focus-visible:ring-2 focus-visible:ring-fw-primary/40 cursor-pointer"
                 >
                   {newPostOpen ? (
@@ -1640,7 +1697,7 @@ export function Layout({ children }: { children: ReactNode }) {
                     <ProfileSidebar pubkey={sidebarProfilePubkey} />
                   </Suspense>
                 ) : (
-                  <TrendingSidebar />
+                  <Pane3WidgetStack />
                 )}
 
                 <footer className="text-[11px] text-fw-muted px-1 space-y-1">

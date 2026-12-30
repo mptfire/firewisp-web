@@ -276,6 +276,7 @@ export function FeedGalleryGrid({
   return (
     <>
       <div
+        data-testid="feed-gallery-grid"
         className={
           layout === 'masonry'
             ? 'columns-2 sm:columns-3 lg:columns-4 gap-2 p-2'

@@ -314,9 +314,9 @@ export function ConversationsFeed() {
 
   return (
     <div>
-      {/* Scope sub-split (My Conversations | Global) + Density toggle (Compact | Expanded) */}
-      <div className="px-4 py-2 border-b border-fw-outline-variant bg-fw-surface-0 flex items-center justify-between gap-2 flex-wrap">
-        <div className="flex items-center gap-1" role="tablist" aria-label="Conversation scope">
+      {/* Single merged Conversations header bar: scope tabs + search + density + WoT + refresh */}
+      <div className="sticky top-[calc(52px+env(safe-area-inset-top,0px))] md:top-0 z-20 px-4 py-2 border-b border-fw-outline-variant bg-fw-surface-0 flex items-center justify-between gap-3 flex-wrap">
+        <div className="flex items-center gap-4 text-xs font-medium shrink-0" role="tablist" aria-label="Conversation scope">
           <button
             type="button"
             role="tab"
@@ -325,10 +325,10 @@ export function ConversationsFeed() {
               setScope('mine')
               setVisibleLimit(50)
             }}
-            className={`px-2.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer ${
+            className={`py-1 border-b-2 transition cursor-pointer inline-flex items-center gap-1.5 ${
               scope === 'mine'
-                ? 'bg-fw-primary/15 text-fw-accent-text'
-                : 'bg-fw-surface-1 hover:bg-fw-surface-2 text-fw-muted hover:text-fw-text'
+                ? 'border-fw-primary text-fw-text font-semibold'
+                : 'border-transparent text-fw-muted hover:text-fw-text'
             }`}
           >
             <User className="w-3.5 h-3.5" />
@@ -342,10 +342,10 @@ export function ConversationsFeed() {
               setScope('global')
               setVisibleLimit(50)
             }}
-            className={`px-2.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer ${
+            className={`py-1 border-b-2 transition cursor-pointer inline-flex items-center gap-1.5 ${
               scope === 'global'
-                ? 'bg-fw-primary/15 text-fw-accent-text'
-                : 'bg-fw-surface-1 hover:bg-fw-surface-2 text-fw-muted hover:text-fw-text'
+                ? 'border-fw-primary text-fw-text font-semibold'
+                : 'border-transparent text-fw-muted hover:text-fw-text'
             }`}
           >
             <Globe className="w-3.5 h-3.5" />
@@ -353,41 +353,8 @@ export function ConversationsFeed() {
           </button>
         </div>
 
-        <div className="flex items-center gap-1" role="group" aria-label="Conversation density">
-          <button
-            type="button"
-            aria-pressed={density === 'compact'}
-            onClick={() => setDensity('compact')}
-            className={`px-2.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1 transition cursor-pointer ${
-              density === 'compact'
-                ? 'bg-fw-surface-2 text-fw-text'
-                : 'bg-fw-surface-1 hover:bg-fw-surface-2 text-fw-muted hover:text-fw-text'
-            }`}
-            title="Compact 1–2 line conversation rows"
-          >
-            <Rows3 className="w-3.5 h-3.5" />
-            <span>Compact</span>
-          </button>
-          <button
-            type="button"
-            aria-pressed={density === 'expanded'}
-            onClick={() => setDensity('expanded')}
-            className={`px-2.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1 transition cursor-pointer ${
-              density === 'expanded'
-                ? 'bg-fw-surface-2 text-fw-text'
-                : 'bg-fw-surface-1 hover:bg-fw-surface-2 text-fw-muted hover:text-fw-text'
-            }`}
-            title="Expanded full note cards with media and reply actions"
-          >
-            <LayoutList className="w-3.5 h-3.5" />
-            <span>Expanded</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Compact filter bar */}
-      <div className="px-4 py-2.5 border-b border-fw-outline-variant bg-fw-surface-0 flex items-center gap-2 flex-wrap">
-        <div className="flex-1 min-w-[180px] flex items-center gap-2 px-3 py-1.5 rounded-xl bg-fw-surface-1">
+        <div className="flex items-center gap-2 flex-wrap ml-auto">
+        <div className="w-40 sm:w-56 flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-fw-outline-variant bg-fw-surface-1">
           <Search className="w-3.5 h-3.5 text-fw-muted shrink-0" />
           <input
             type="text"
@@ -408,37 +375,68 @@ export function ConversationsFeed() {
             </button>
           )}
         </div>
+        <div className="flex items-center bg-fw-surface-2/70 rounded-lg p-0.5 shrink-0" role="group" aria-label="Conversation density">
+          <button
+            type="button"
+            aria-pressed={density === 'compact'}
+            onClick={() => setDensity('compact')}
+            className={`px-2 py-1 rounded-md text-[11px] font-semibold inline-flex items-center gap-1 transition cursor-pointer ${
+              density === 'compact'
+                ? 'bg-fw-primary/12 text-fw-accent-text'
+                : 'text-fw-muted hover:text-fw-text'
+            }`}
+            title="Compact 1–2 line conversation rows"
+          >
+            <Rows3 className="w-3 h-3" />
+            <span className="hidden sm:inline">Compact</span>
+          </button>
+          <button
+            type="button"
+            aria-pressed={density === 'expanded'}
+            onClick={() => setDensity('expanded')}
+            className={`px-2 py-1 rounded-md text-[11px] font-semibold inline-flex items-center gap-1 transition cursor-pointer ${
+              density === 'expanded'
+                ? 'bg-fw-primary/12 text-fw-accent-text'
+                : 'text-fw-muted hover:text-fw-text'
+            }`}
+            title="Expanded full note cards with media and reply actions"
+          >
+            <LayoutList className="w-3 h-3" />
+            <span className="hidden sm:inline">Expanded</span>
+          </button>
+        </div>
         {pubkey && (
           <button
             type="button"
             aria-pressed={wotOnly}
             onClick={() => setWotOnly((v) => !v)}
-            className={`px-2.5 py-1.5 rounded-lg text-xs font-medium inline-flex items-center gap-1 transition cursor-pointer shrink-0 ${
+            className={`px-2 py-1 rounded-md text-[11px] font-semibold inline-flex items-center gap-1 transition cursor-pointer shrink-0 ${
               wotOnly
-                ? 'bg-emerald-500/20 text-fw-success-text'
-                : 'bg-fw-surface-1 hover:bg-fw-surface-2 text-fw-muted hover:text-fw-text'
+                ? 'bg-fw-primary/12 text-fw-accent-text'
+                : 'text-fw-muted hover:text-fw-text hover:bg-fw-surface-2'
             }`}
             title="Only show conversations from authors inside your Web of Trust"
           >
             <ShieldCheck className="w-3.5 h-3.5" />
-            <span>WoT only</span>
+            <span className="hidden sm:inline">WoT only</span>
           </button>
         )}
         <button
           type="button"
           disabled={loading}
           onClick={() => void loadConversations(scope)}
-          className="px-2.5 py-1.5 rounded-lg bg-fw-surface-1 hover:bg-fw-surface-2 text-xs font-medium text-fw-text-secondary hover:text-fw-text inline-flex items-center gap-1 transition cursor-pointer disabled:opacity-50 shrink-0"
+          className="p-1.5 rounded-lg text-fw-text-secondary hover:text-fw-text hover:bg-fw-surface-2 transition cursor-pointer disabled:opacity-50 shrink-0"
           title="Refresh conversations from relays"
+          aria-label="Refresh conversations"
         >
           {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
-          <span className="hidden sm:inline">Refresh</span>
         </button>
         {spamBlocked > 0 && (
-          <span className="text-[11px] text-fw-muted tabular-nums">
-            {spamBlocked} spam filtered
+          <span className="text-[11px] text-fw-muted tabular-nums shrink-0" title={`${spamBlocked} spam items filtered`}>
+            {spamBlocked} filtered
           </span>
         )}
+        </div>
       </div>
 
       {scope === 'mine' && !pubkey ? (

@@ -1,120 +1,62 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Radio, X, Zap } from 'lucide-react'
+import { ArrowRight, Radio, Zap } from 'lucide-react'
 import { formatCompactCount, formatRelativeTime } from '../lib/format'
-import { isBlossomHexUrl, parseNoteContent } from '../lib/nostr/content'
 import { LIVE_DISCOVERY_RELAYS } from '../lib/nostr/nip53'
 import { nostrPool } from '../lib/nostr/pool'
-import { sanitizePublicHttpsUrl } from '../lib/sanitize'
 import {
   computeLiveZapsStats,
   parseLiveZapReceipt,
   type LiveZapItem,
 } from '../lib/nostr/zapsFeed'
+import { useAuthStore } from '../lib/store/useAuthStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
 import { useSettingsStore } from '../lib/store/useSettingsStore'
-import { AddToListButton } from './AddToListButton'
 import { Avatar } from './Avatar'
 
-const MAX_LIVE_ZAPS = 600
-const MAX_VISIBLE_ROWS = 60
+const MAX_LIVE_ZAPS = 800
 const PERIOD_OPTIONS = [1, 8, 24] as const
 type PeriodHours = (typeof PERIOD_OPTIONS)[number]
-const PERIOD_QUERY_LIMIT: Record<PeriodHours, number> = { 1: 150, 8: 400, 24: 600 }
+const PERIOD_QUERY_LIMIT: Record<PeriodHours, number> = { 1: 300, 8: 500, 24: 800 }
 
-function ZapCommentThumb({ url }: { url: string }) {
-  const [failed, setFailed] = useState(false)
-  if (failed) {
-    return (
-      <a
-        href={url}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="text-fw-accent-text hover:underline break-all"
-      >
-        {url.replace(/^https?:\/\//, '').slice(0, 48)}
-      </a>
-    )
-  }
-  return (
-    <a
-      href={url}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="relative z-[6] block mt-1"
-    >
-      <img
-        src={url}
-        alt="Zap media"
-        loading="lazy"
-        referrerPolicy="no-referrer"
-        onError={() => setFailed(true)}
-        className="rounded-md max-h-20 max-w-full object-contain border border-fw-outline-variant bg-fw-surface-0"
-      />
-    </a>
-  )
+type ZapSource = 'friends' | 'global'
+
+/** Plain single-line comment preview — strips raw URLs/nostr refs so rows stay compact and clean. */
+export function formatZapCommentPreview(comment: string): string {
+  return comment
+    .replace(/https?:\/\/[^\s]+/gi, '')
+    .replace(/nostr:[0-9a-z]+/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim()
 }
 
-function ZapCommentBody({ comment }: { comment: string }) {
-  const parsed = useMemo(() => parseNoteContent({ content: comment, tags: [] }), [comment])
-  const mediaUrls = useMemo(() => new Set(parsed.media.map((m) => m.url)), [parsed.media])
-  const firstImg = parsed.media.find((m) => m.kind === 'image')?.url
-
-  return (
-    <div className="text-xs text-fw-text-secondary leading-snug break-words pl-1 space-y-1">
-      <div className="line-clamp-2">
-        {parsed.segments.map((seg, idx) => {
-          if (seg.type === 'text') return <span key={idx}>{seg.text}</span>
-          if (seg.type === 'link') {
-            const pub = sanitizePublicHttpsUrl(seg.url)
-            if (pub && mediaUrls.has(pub)) return null
-            if (pub && isBlossomHexUrl(pub)) {
-              return <ZapCommentThumb key={idx} url={pub} />
-            }
-            return (
-              <a
-                key={idx}
-                href={seg.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-fw-accent-text hover:underline break-all"
-              >
-                {seg.display}
-              </a>
-            )
-          }
-          if (seg.type === 'hashtag') return <span key={idx} className="text-fw-accent-text">#{seg.tag}</span>
-          return null
-        })}
-      </div>
-      {firstImg && <ZapCommentThumb url={firstImg} />}
-      {parsed.youtube.map((yt) => (
-        <a
-          key={yt.videoId}
-          href={yt.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 px-1.5 py-0.5 bg-red-500/15 text-[11px] font-medium text-fw-error-text hover:bg-red-500/25"
-        >
-          YouTube · {yt.videoId}
-        </a>
-      ))}
-    </div>
-  )
-}
-
+/**
+ * Live Zaps widget body. Rendered inside the standardized Pane 3 widget card on desktop
+ * and inside the mobile Feed Live Zaps collapsible (pass compact on mobile).
+ */
 export function LiveZapsCard({ compact = false }: { compact?: boolean }) {
   const profiles = useNostrStore((s) => s.profiles)
+  const follows = useNostrStore((s) => s.follows)
+  const pubkey = useAuthStore((s) => s.pubkey)
   const mutedPubkeys = useSettingsStore((s) => s.mutedPubkeys)
   const privateMutedPubkeys = useSettingsStore((s) => s.privateMutedPubkeys)
 
-  const [rawZaps, setRawZaps] = useState<LiveZapItem[]>([])
+  const hasFollows = Boolean(pubkey && follows.length > 0)
+  const [rawZaps, setRawZaps] = useState<{ forPeriod: PeriodHours; items: LiveZapItem[] }>({
+    forPeriod: 1,
+    items: [],
+  })
   const [loading, setLoading] = useState(true)
   const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000))
   const [periodHours, setPeriodHours] = useState<PeriodHours>(1)
-  const [circuitActive, setCircuitActive] = useState(false)
+  const [source, setSource] = useState<ZapSource>(() =>
+    typeof window !== 'undefined' && pubkey ? 'friends' : 'global',
+  )
+  const [expanded, setExpanded] = useState(false)
   const [latestPulsedId, setLatestPulsedId] = useState<string | null>(null)
-  const circuitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pulseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  const effectiveSource: ZapSource = source === 'friends' && hasFollows ? 'friends' : 'global'
 
   useEffect(() => {
     const t = setInterval(() => setNowSec(Math.floor(Date.now() / 1000)), 30_000)
@@ -122,7 +64,7 @@ export function LiveZapsCard({ compact = false }: { compact?: boolean }) {
   }, [])
 
   useEffect(() => {
-    setRawZaps([])
+    let active = true
     setLoading(true)
     const relays = [
       ...new Set([
@@ -136,19 +78,6 @@ export function LiveZapsCard({ compact = false }: { compact?: boolean }) {
     const profileQueue = new Set<string>()
     let profileTimer: ReturnType<typeof setTimeout> | null = null
     let eoseReached = false
-    let active = true
-
-    const triggerYellowCircuit = (zapId: string) => {
-      if (!active) return
-      setCircuitActive(true)
-      setLatestPulsedId(zapId)
-      if (circuitTimerRef.current) clearTimeout(circuitTimerRef.current)
-      circuitTimerRef.current = setTimeout(() => {
-        circuitTimerRef.current = null
-        setCircuitActive(false)
-        setLatestPulsedId(null)
-      }, 2800)
-    }
 
     const queueProfiles = (pks: string[]) => {
       const existing = useNostrStore.getState().profiles
@@ -183,29 +112,35 @@ export function LiveZapsCard({ compact = false }: { compact?: boolean }) {
           if (!parsed) return
           queueProfiles([parsed.senderPubkey, parsed.recipientPubkey])
           setLoading(false)
-          if (eoseReached || parsed.createdAt >= startSec - 5) {
-            const st = useSettingsStore.getState()
-            const isMutedZap =
-              st.mutedPubkeys.includes(parsed.senderPubkey) ||
-              st.privateMutedPubkeys.includes(parsed.senderPubkey) ||
-              st.mutedPubkeys.includes(parsed.recipientPubkey) ||
-              st.privateMutedPubkeys.includes(parsed.recipientPubkey)
-            if (!isMutedZap) {
-              triggerYellowCircuit(parsed.id)
-              if (parsed.sats > 100 && typeof window !== 'undefined') {
-                window.dispatchEvent(
-                  new CustomEvent('fw-big-zap', {
-                    detail: { id: parsed.id, sats: parsed.sats },
-                  }),
-                )
-              }
+          const st = useSettingsStore.getState()
+          const isMutedZap =
+            st.mutedPubkeys.includes(parsed.senderPubkey) ||
+            st.privateMutedPubkeys.includes(parsed.senderPubkey) ||
+            st.mutedPubkeys.includes(parsed.recipientPubkey) ||
+            st.privateMutedPubkeys.includes(parsed.recipientPubkey)
+          const isLiveHit = eoseReached || parsed.createdAt >= startSec - 5
+          if (isLiveHit && !isMutedZap) {
+            if (pulseTimerRef.current) clearTimeout(pulseTimerRef.current)
+            setLatestPulsedId(parsed.id)
+            pulseTimerRef.current = setTimeout(() => {
+              pulseTimerRef.current = null
+              setLatestPulsedId(null)
+            }, 2500)
+            if (parsed.sats > 100 && typeof window !== 'undefined') {
+              window.dispatchEvent(
+                new CustomEvent('fw-big-zap', { detail: { id: parsed.id, sats: parsed.sats } }),
+              )
             }
           }
           setRawZaps((prev) => {
-            if (prev.some((z) => z.id === parsed.id)) return prev
-            return [parsed, ...prev]
-              .sort((a, b) => b.createdAt - a.createdAt)
-              .slice(0, MAX_LIVE_ZAPS)
+            const base = prev.forPeriod === periodHours ? prev.items : []
+            if (base.some((z) => z.id === parsed.id)) return prev
+            return {
+              forPeriod: periodHours,
+              items: [parsed, ...base]
+                .sort((a, b) => b.createdAt - a.createdAt)
+                .slice(0, MAX_LIVE_ZAPS),
+            }
           })
         },
         oneose: () => {
@@ -221,256 +156,231 @@ export function LiveZapsCard({ compact = false }: { compact?: boolean }) {
       active = false
       clearTimeout(fallbackDone)
       if (profileTimer) clearTimeout(profileTimer)
-      if (circuitTimerRef.current) clearTimeout(circuitTimerRef.current)
       sub.close()
     }
   }, [periodHours])
 
+  useEffect(() => {
+    return () => {
+      if (pulseTimerRef.current) clearTimeout(pulseTimerRef.current)
+    }
+  }, [])
+
+  const followSet = useMemo(() => new Set(follows.map((f) => f.toLowerCase())), [follows])
+
   const visibleZaps = useMemo(() => {
     const mutedSet = new Set([...mutedPubkeys, ...privateMutedPubkeys])
-    if (mutedSet.size === 0) return rawZaps
-    return rawZaps.filter(
-      (z) => !mutedSet.has(z.senderPubkey) && !mutedSet.has(z.recipientPubkey),
-    )
-  }, [rawZaps, mutedPubkeys, privateMutedPubkeys])
+    return rawZaps.items.filter((z) => {
+      if (mutedSet.has(z.senderPubkey) || mutedSet.has(z.recipientPubkey)) {
+        return false
+      }
+      if (effectiveSource === 'friends') {
+        return followSet.has(z.senderPubkey) || followSet.has(z.recipientPubkey)
+      }
+      return true
+    })
+  }, [rawZaps.items, mutedPubkeys, privateMutedPubkeys, effectiveSource, followSet])
 
   const stats = useMemo(
     () => computeLiveZapsStats(visibleZaps, nowSec),
     [visibleZaps, nowSec],
   )
+  const isStalePeriod = rawZaps.forPeriod !== periodHours
+  const defaultCount = compact ? 3 : 4
+  const shownZaps = expanded ? visibleZaps.slice(0, 24) : visibleZaps.slice(0, defaultCount)
 
   return (
-    <div className="px-1 space-y-2">
-      {/* Header */}
+    <div data-testid="live-zaps-widget" className="space-y-2.5">
+      {/* Controls: accent-colored period segmented control + Friends/Global source toggle */}
       <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold uppercase tracking-wider text-fw-text flex items-center gap-1.5">
-          <Zap
-            className={`w-3.5 h-3.5 shrink-0 transition ${
-              circuitActive
-                ? 'text-fw-zap-text fill-fw-zap scale-110'
-                : 'text-fw-zap-text fill-fw-zap/40'
-            }`}
-          />
-          Live Zaps
-        </span>
-        <div className="flex items-center gap-1 shrink-0">
-          <span
-            className={`px-1.5 py-0.5 text-[11px] font-bold tracking-wider uppercase flex items-center gap-0.5 transition-all duration-200 ${
-              circuitActive
-                ? 'bg-fw-zap/25 text-fw-zap-text shadow-[0_0_10px_rgba(255,212,59,0.55)]'
-                : 'bg-fw-surface-2/70 text-fw-muted'
-            }`}
-          >
-            <Zap
-              className={`w-2.5 h-2.5 transition ${
-                circuitActive ? 'text-fw-zap-text fill-fw-zap' : 'text-fw-muted'
-              }`}
-            />
-            ZAP
-          </span>
-          <button
-            type="button"
-            onClick={() => {
-              useSettingsStore.getState().setShowLiveZaps(false)
-              useNostrStore.getState().setToast('Live Zaps hidden — re-enable in Settings')
-            }}
-            aria-label="Hide Live Zaps"
-            title="Hide Live Zaps"
-            className="p-0.5 text-fw-muted hover:text-fw-text hover:bg-fw-surface-2 cursor-pointer transition"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      </div>
-
-      {/* Total-zaps period selector (active = green, flat square) */}
-      <div
-        role="group"
-        aria-label="Live zaps period"
-        className="flex items-center gap-1"
-      >
-        {PERIOD_OPTIONS.map((h) => (
-          <button
-            key={h}
-            type="button"
-            aria-pressed={periodHours === h}
-            onClick={() => setPeriodHours(h)}
-            className={`flex-1 py-0.5 text-[11px] font-semibold tabular-nums transition cursor-pointer ${
-              periodHours === h
-                ? 'bg-emerald-500/20 text-fw-success-text'
-                : 'bg-transparent text-fw-muted hover:text-fw-text-secondary hover:bg-fw-surface-2/60'
-            }`}
-          >
-            {h}hr
-          </button>
-        ))}
-      </div>
-
-      {/* Compact Scoreboard Strip */}
-      {stats.zapCount > 0 && (
-        <div className="grid grid-cols-3 gap-1 border-y border-fw-outline-variant/70 py-1.5 text-center">
-          <div className="min-w-0">
-            <div className="text-xs font-bold text-fw-zap-text truncate">
-              {formatCompactCount(stats.totalSats, {
-                kThreshold: 10_000,
-                lowercaseK: true,
-                formatPlain: true,
-              })}
-            </div>
-            <div className="text-[11px] text-fw-muted leading-tight">sats</div>
-          </div>
-          <div className="min-w-0 border-x border-fw-outline-variant">
-            <div className="text-xs font-bold text-fw-text truncate">
-              {stats.zapCount}
-            </div>
-            <div className="text-[11px] text-fw-muted leading-tight">zaps</div>
-          </div>
-          <div className="min-w-0">
-            <div className="text-xs font-bold text-fw-accent-text truncate">
-              {stats.zapsPerMinute}
-            </div>
-            <div className="text-[11px] text-fw-muted leading-tight">/min</div>
-          </div>
-        </div>
-      )}
-
-      {/* Live Zap Rows */}
-      {loading && visibleZaps.length === 0 ? (
-        <div className="space-y-1.5 py-1">
-          {[0, 1, 2].map((i) => (
-            <div key={i} className="h-10 rounded-xl bg-fw-surface-2 animate-pulse" />
-          ))}
-        </div>
-      ) : visibleZaps.length === 0 ? (
-        <p className="text-[11px] text-fw-muted py-1">
-          Listening for live NIP-57 zaps on relays…
-        </p>
-      ) : (
         <div
-          className={`divide-y divide-fw-outline-variant/70 overflow-y-auto pr-0.5 ${
-            compact ? 'max-h-56' : 'max-h-64'
-          }`}
+          role="group"
+          aria-label="Live zaps period"
+          className="inline-flex items-center bg-fw-surface-2/80 rounded-lg p-0.5"
         >
-          {visibleZaps.slice(0, MAX_VISIBLE_ROWS).map((z) => {
-            const senderProf = profiles[z.senderPubkey]
-            const recipientProf = profiles[z.recipientPubkey]
-            const senderName =
-              senderProf?.display_name || senderProf?.name || `${z.senderPubkey.slice(0, 7)}…`
-            const recipientName =
-              recipientProf?.display_name ||
-              recipientProf?.name ||
-              `${z.recipientPubkey.slice(0, 7)}…`
-            const isBigZap = z.sats >= 1000
-            const isFreshHit = latestPulsedId === z.id
-
+          {PERIOD_OPTIONS.map((h) => {
+            const active = periodHours === h
             return (
-              <div
-                key={z.id}
-                className={`group/zap py-1.5 px-1 transition space-y-1 ${
-                  isFreshHit
-                    ? 'bg-fw-zap/12'
-                    : isBigZap
-                      ? 'bg-fw-zap/5'
-                      : 'hover:bg-fw-surface-1/60'
+              <button
+                key={h}
+                type="button"
+                aria-pressed={active}
+                onClick={() => setPeriodHours(h)}
+                className={`px-2.5 py-1 text-[11px] font-semibold tabular-nums rounded-md transition cursor-pointer ${
+                  active
+                    ? 'bg-fw-primary/12 text-fw-accent-text'
+                    : 'text-fw-muted hover:text-fw-text'
                 }`}
               >
-                {/* Row 1: Sender + Sats + Time */}
-                <div className="flex items-center justify-between gap-1.5">
-                  <Link
-                    to={`/p/${z.senderPubkey}`}
-                    className="flex items-center gap-1.5 min-w-0 group"
-                    title={senderName}
-                  >
-                    <Avatar
-                      src={senderProf?.picture}
-                      pubkey={z.senderPubkey}
-                      name={senderName}
-                      size="sm"
-                    />
-                    <span className="text-xs font-semibold text-fw-text group-hover:text-fw-accent-text truncate transition">
-                      {senderName}
-                    </span>
-                  </Link>
-                  <div className="flex items-center gap-1 shrink-0">
-                    <span
-                      className={`px-1.5 py-0.5 text-[11px] font-bold flex items-center gap-0.5 ${
-                        isBigZap
-                          ? 'bg-fw-zap/25 text-fw-zap-text'
-                          : 'bg-fw-zap/15 text-fw-zap-text'
-                      }`}
-                    >
-                      <Zap className="w-2.5 h-2.5 fill-current" />
-                      {formatCompactCount(z.sats, {
-                        kThreshold: 10_000,
-                        lowercaseK: true,
-                        formatPlain: true,
-                      })}
-                    </span>
-                    <AddToListButton
-                      pubkey={z.senderPubkey}
-                      displayName={senderName}
-                      variant="icon"
-                      className="opacity-0 group-hover/zap:opacity-100 focus-within:opacity-100"
-                    />
-                    {z.blockHeight != null && (
-                      <span
-                        className="text-[11px] font-mono tabular-nums text-fw-muted hover:text-fw-zap-text transition-colors shrink-0"
-                        title={`Bitcoin block ${z.blockHeight.toLocaleString()}`}
-                      >
-                        {z.blockHeight.toLocaleString()}
-                      </span>
-                    )}
-                    <span className="text-[11px] text-fw-muted">
-                      {formatRelativeTime(z.createdAt, {
-                        nowSec,
-                        underMinuteLabel: 'now',
-                        includeWeeks: false,
-                      })}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Row 2: -> Recipient + Target link (note / stream) */}
-                <div className="flex items-center justify-between gap-1.5 pl-1">
-                  <Link
-                    to={`/p/${z.recipientPubkey}`}
-                    className="flex items-center gap-1 min-w-0 text-[11px] text-fw-muted hover:text-fw-text transition"
-                    title={`Zapped ${recipientName}`}
-                  >
-                    <ArrowRight className="w-2.5 h-2.5 text-fw-zap-text/70 shrink-0" />
-                    <span className="truncate">{recipientName}</span>
-                  </Link>
-
-                  {z.targetLiveNaddr ? (
-                    <Link
-                      to={`/live/${z.targetLiveNaddr}`}
-                      className="px-1.5 py-0.5 bg-red-600/20 hover:bg-red-600/35 text-[11px] font-semibold text-red-800 dark:text-red-300 flex items-center gap-0.5 shrink-0"
-                    >
-                      <Radio className="w-2.5 h-2.5" />
-                      stream
-                    </Link>
-                  ) : z.targetEventId ? (
-                    <Link
-                      to={`/e/${z.targetEventId}`}
-                      className="px-1.5 py-0.5 bg-fw-surface-2 hover:bg-fw-surface-3 text-[11px] font-medium text-fw-text-secondary hover:text-fw-text shrink-0"
-                    >
-                      note
-                    </Link>
-                  ) : null}
-                </div>
-
-                {/* Row 3: Optional zap comment */}
-                {z.comment && <ZapCommentBody comment={z.comment} />}
-              </div>
+                {h}h
+              </button>
             )
           })}
         </div>
+        {hasFollows && (
+          <div
+            role="group"
+            aria-label="Live zaps source"
+            className="inline-flex items-center gap-2.5 text-[11px]"
+          >
+            {(['friends', 'global'] as const).map((s) => (
+              <button
+                key={s}
+                type="button"
+                aria-pressed={effectiveSource === s}
+                onClick={() => setSource(s)}
+                title={
+                  s === 'friends'
+                    ? 'Show zaps sent by or received by accounts you follow'
+                    : 'Show all NIP-57 zaps across configured relays'
+                }
+                className={`transition cursor-pointer ${
+                  effectiveSource === s
+                    ? 'font-semibold text-fw-accent-text'
+                    : 'text-fw-muted hover:text-fw-text'
+                }`}
+              >
+                {s === 'friends' ? 'Friends' : 'Global'}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Slim one-line stats strip */}
+      <div className="flex items-baseline justify-between text-xs border-b border-fw-outline-variant/60 pb-2">
+        <div className="tabular-nums">
+          <span className="font-bold text-fw-zap-text">
+            {formatCompactCount(stats.totalSats, {
+              kThreshold: 10_000,
+              lowercaseK: true,
+              formatPlain: true,
+            })}
+          </span>{' '}
+          <span className="text-fw-muted">sats</span>
+          <span className="mx-1.5 text-fw-outline">·</span>
+          <span className="font-semibold text-fw-text tabular-nums">{stats.zapCount}</span>{' '}
+          <span className="text-fw-muted">zaps</span>
+        </div>
+        <span className="text-[11px] text-fw-muted tabular-nums">{stats.zapsPerMinute}/min</span>
+      </div>
+
+      {/* Rows */}
+      {loading && visibleZaps.length === 0 ? (
+        <div className="space-y-2 py-1">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="h-9 rounded-lg bg-fw-surface-2/70 animate-pulse" />
+          ))}
+        </div>
+      ) : visibleZaps.length === 0 ? (
+        <p className="text-xs text-fw-muted py-2 leading-relaxed">
+          {effectiveSource === 'friends'
+            ? 'No zaps from or to your follows in this window yet. Switch to Global to see network-wide zaps.'
+            : 'Listening for NIP-57 zap receipts on relays…'}
+        </p>
+      ) : (
+        <div className={isStalePeriod ? 'opacity-60 transition-opacity' : 'transition-opacity'}>
+          <div
+            className={
+              expanded ? 'max-h-80 overflow-y-auto pr-1 space-y-0.5' : 'space-y-0.5'
+            }
+          >
+            {shownZaps.map((z) => {
+              const senderProf = profiles[z.senderPubkey]
+              const recipientProf = profiles[z.recipientPubkey]
+              const senderName =
+                senderProf?.display_name || senderProf?.name || `${z.senderPubkey.slice(0, 7)}…`
+              const recipientName =
+                recipientProf?.display_name ||
+                recipientProf?.name ||
+                `${z.recipientPubkey.slice(0, 7)}…`
+              const isBigZap = z.sats >= 1000
+              const isFreshHit = latestPulsedId === z.id
+              const targetTo = z.targetLiveNaddr
+                ? `/live/${z.targetLiveNaddr}`
+                : z.targetEventId
+                  ? `/e/${z.targetEventId}`
+                  : `/p/${z.recipientPubkey}`
+              const commentPreview = z.comment ? formatZapCommentPreview(z.comment) : ''
+
+              return (
+                <Link
+                  key={z.id}
+                  to={targetTo}
+                  title={`${senderName} zapped ${recipientName} ${z.sats.toLocaleString()} sats${z.comment ? `\n${z.comment}` : ''}${z.blockHeight ? `\nBlock ${z.blockHeight.toLocaleString()}` : ''}`}
+                  className={`block rounded-lg px-1.5 py-1.5 transition-colors hover:bg-fw-surface-2/70 ${
+                    isFreshHit ? 'bg-fw-zap/10' : ''
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <Avatar
+                        src={senderProf?.picture}
+                        pubkey={z.senderPubkey}
+                        name={senderName}
+                        size="xs"
+                        disableHoverPreview
+                      />
+                      <span className="truncate text-xs font-semibold text-fw-text">
+                        {senderName}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span
+                        className={`text-xs font-bold text-fw-zap-text tabular-nums inline-flex items-center gap-0.5 ${
+                          isBigZap ? 'bg-fw-zap/15 rounded px-1' : ''
+                        }`}
+                      >
+                        <Zap className="w-3 h-3 fill-current" />
+                        {formatCompactCount(z.sats, {
+                          kThreshold: 10_000,
+                          lowercaseK: true,
+                          formatPlain: true,
+                        })}
+                      </span>
+                      <span className="text-[11px] text-fw-muted tabular-nums w-7 text-right">
+                        {formatRelativeTime(z.createdAt, {
+                          nowSec,
+                          underMinuteLabel: 'now',
+                          includeWeeks: false,
+                        })}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="pl-[26px] pr-9 flex items-center gap-1 text-[11px] text-fw-muted min-w-0 mt-0.5">
+                    <ArrowRight className="w-2.5 h-2.5 text-fw-muted/70 shrink-0" />
+                    <span className="truncate shrink">{recipientName}</span>
+                    {commentPreview && (
+                      <span className="text-fw-text-secondary/75 truncate min-w-0">
+                        · {commentPreview}
+                      </span>
+                    )}
+                    {z.targetLiveNaddr && (
+                      <Radio className="w-3 h-3 text-fw-accent-text shrink-0 ml-auto" />
+                    )}
+                  </div>
+                </Link>
+              )
+            })}
+          </div>
+          {visibleZaps.length > defaultCount && (
+            <button
+              type="button"
+              onClick={() => setExpanded((v) => !v)}
+              className="mt-1.5 w-full text-center text-[11px] font-medium text-fw-accent-text hover:underline cursor-pointer py-1"
+            >
+              {expanded
+                ? 'Show less'
+                : `Show more (${Math.min(24, visibleZaps.length) - defaultCount} more)`}
+            </button>
+          )}
+        </div>
       )}
 
-        <div className="text-[11px] text-fw-muted flex items-center justify-between px-0.5">
-          <span>Past {periodHours === 1 ? 'hour' : `${periodHours} hours`} · NIP-57 receipts</span>
-          <span>Relay direct</span>
-        </div>
+      <div className="text-[10px] text-fw-muted">
+        {effectiveSource === 'friends' ? 'By or to your follows' : 'NIP-57 zap receipts'} · Past{' '}
+        {periodHours}h
+      </div>
     </div>
   )
 }

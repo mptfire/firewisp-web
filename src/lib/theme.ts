@@ -26,6 +26,7 @@ export type FontScale = 'compact' | 'default' | 'large' | 'largest'
 export type AvatarStyle = 'circle' | 'square'
 export type LayoutMode = 'two-column' | 'single-column'
 export type FeedDensity = 'full' | 'detailed' | 'compact'
+/** Legacy storage keys: 'white' = Warm Stone default (#f1eee8), 'warm' = Reading Paper (#e5dfd2), 'crisp' = Crisp White (#f4f4f5). */
 export type LightSurface = 'white' | 'warm' | 'crisp'
 
 export interface ThemePreference {
@@ -73,33 +74,33 @@ export const THEME_DEFINITIONS: readonly ThemeDefinition[] = [
     description: 'Deep Obsidian & Warm Stone with optional OLED Black, Reading Paper, and Crisp White surfaces.',
     modes: ['dark', 'light', 'system'],
     defaultMode: 'dark',
-    themeColor: { dark: '#0d0e12', light: '#edebe6' },
+    themeColor: { dark: '#141311', light: '#f1eee8' },
     swatches: {
-      dark: ['#0d0e12', '#13151c', '#e8590c', '#f3f4f6'],
-      light: ['#edebe6', '#faf9f6', '#d0440c', '#22201d'],
+      dark: ['#141311', '#1b1a17', '#e8590c', '#f4f2ed'],
+      light: ['#f1eee8', '#fbfaf7', '#d0440c', '#22201d'],
     },
   },
 ] as const
 
 export const ACCENT_DEFINITIONS: readonly AccentDefinition[] = [
   { id: 'ember', label: 'Ember', swatchDark: '#e8590c', swatchLight: '#e65100' },
-  { id: 'red', label: 'Red', swatchDark: '#f87171', swatchLight: '#dc2626' },
-  { id: 'bitcoin', label: 'Orange', swatchDark: '#f7931a', swatchLight: '#b66605' },
-  { id: 'amber', label: 'Amber', swatchDark: '#fbbf24', swatchLight: '#b45309' },
-  { id: 'yellow', label: 'Yellow', swatchDark: '#facc15', swatchLight: '#a16207' },
-  { id: 'lime', label: 'Lime', swatchDark: '#a3e635', swatchLight: '#4d7c0f' },
-  { id: 'green', label: 'Green', swatchDark: '#4ade80', swatchLight: '#15803d' },
-  { id: 'emerald', label: 'Emerald', swatchDark: '#34d399', swatchLight: '#047857' },
-  { id: 'teal', label: 'Teal', swatchDark: '#80cbc4', swatchLight: '#00796b' },
-  { id: 'cyan', label: 'Cyan', swatchDark: '#22d3ee', swatchLight: '#0e7490' },
-  { id: 'sky', label: 'Sky', swatchDark: '#38bdf8', swatchLight: '#0369a1' },
-  { id: 'royal', label: 'Blue', swatchDark: '#82b1ff', swatchLight: '#4169e1' },
-  { id: 'indigo', label: 'Indigo', swatchDark: '#818cf8', swatchLight: '#4338ca' },
-  { id: 'violet', label: 'Violet', swatchDark: '#a78bfa', swatchLight: '#6d28d9' },
-  { id: 'purple', label: 'Purple', swatchDark: '#9a82db', swatchLight: '#6200ee' },
-  { id: 'fuchsia', label: 'Fuchsia', swatchDark: '#e879f9', swatchLight: '#a21caf' },
-  { id: 'magenta', label: 'Pink', swatchDark: '#f48fb1', swatchLight: '#ad1457' },
-  { id: 'rose', label: 'Rose', swatchDark: '#fb7185', swatchLight: '#be123c' },
+  { id: 'red', label: 'Red', swatchDark: '#eb6264', swatchLight: '#b7393f' },
+  { id: 'bitcoin', label: 'Bitcoin', swatchDark: '#d47d0f', swatchLight: '#9b5a09' },
+  { id: 'amber', label: 'Amber', swatchDark: '#ba8d19', swatchLight: '#886610' },
+  { id: 'yellow', label: 'Yellow', swatchDark: '#b2921c', swatchLight: '#816912' },
+  { id: 'lime', label: 'Lime', swatchDark: '#75a81c', swatchLight: '#547a12' },
+  { id: 'green', label: 'Green', swatchDark: '#0eb25b', swatchLight: '#098141' },
+  { id: 'emerald', label: 'Emerald', swatchDark: '#1caf7d', swatchLight: '#137f5a' },
+  { id: 'teal', label: 'Teal', swatchDark: '#4ea69f', swatchLight: '#247b75' },
+  { id: 'cyan', label: 'Cyan', swatchDark: '#14a7bd', swatchLight: '#0d798a' },
+  { id: 'sky', label: 'Sky', swatchDark: '#17a2d9', swatchLight: '#0f759e' },
+  { id: 'royal', label: 'Blue', swatchDark: '#6695e2', swatchLight: '#416bb1' },
+  { id: 'indigo', label: 'Indigo', swatchDark: '#7e88f6', swatchLight: '#585fc2' },
+  { id: 'violet', label: 'Violet', swatchDark: '#9b7eee', swatchLight: '#7255bb' },
+  { id: 'purple', label: 'Purple', swatchDark: '#9b83de', swatchLight: '#725aad' },
+  { id: 'fuchsia', label: 'Fuchsia', swatchDark: '#c966d9', swatchLight: '#9a3da8' },
+  { id: 'magenta', label: 'Pink', swatchDark: '#d47093', swatchLight: '#a3496a' },
+  { id: 'rose', label: 'Rose', swatchDark: '#eb6076', swatchLight: '#b6364f' },
 ] as const
 
 const THEME_MAP = new Map<ThemeId, ThemeDefinition>(THEME_DEFINITIONS.map((t) => [t.id, t]))
@@ -234,7 +235,7 @@ export function resolveThemeColor(pref: ThemePreference): string {
     return '#e5dfd2'
   }
   if (effectiveMode === 'light' && normalized.lightSurface === 'crisp') {
-    return '#f4f4f5'
+    return '#ffffff'
   }
   return effectiveMode === 'light' ? def.themeColor.light : def.themeColor.dark
 }

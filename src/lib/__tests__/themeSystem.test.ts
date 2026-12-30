@@ -241,7 +241,7 @@ describe('Step 7 Stage A: Canonical Theme System, Pre-Paint Boot & WCAG Contrast
     expect(classes.has('light')).toBe(true)
     expect(classes.has('dark')).toBe(false)
     expect(fakeDoc.documentElement.style.colorScheme).toBe('light')
-    expect(metaColor).toBe('#f4f4f5')
+    expect(metaColor).toBe('#ffffff')
 
     // Accent "ember" removes data-accent attribute so theme defaults apply cleanly
     applyThemeToDocument({ theme: 'ember', mode: 'dark', accent: 'ember' }, fakeDoc)
@@ -249,7 +249,7 @@ describe('Step 7 Stage A: Canonical Theme System, Pre-Paint Boot & WCAG Contrast
     expect(fakeDoc.documentElement.dataset.accent).toBeUndefined()
     expect(classes.has('dark')).toBe(true)
     expect(classes.has('light')).toBe(false)
-    expect(metaColor).toBe('#0d0e12')
+    expect(metaColor).toBe('#141311')
   })
 
   it('keeps local appearance preferences separate from Nostr account switches', () => {
@@ -308,7 +308,7 @@ describe('Step 7 Stage A: Canonical Theme System, Pre-Paint Boot & WCAG Contrast
     ).toBe('#000000')
     expect(
       resolveThemeColor({ theme: 'ember', mode: 'light', accent: 'ember', oledBlack: true }),
-    ).toBe('#edebe6')
+    ).toBe('#f1eee8')
     expect(
       resolveThemeColor({
         theme: 'ember',
@@ -324,7 +324,7 @@ describe('Step 7 Stage A: Canonical Theme System, Pre-Paint Boot & WCAG Contrast
         accent: 'ember',
         lightSurface: 'crisp',
       }),
-    ).toBe('#f4f4f5')
+    ).toBe('#ffffff')
 
     const classes = new Set<string>()
     const attrs: Record<string, string> = {}
@@ -377,7 +377,7 @@ describe('Step 7 Stage A: Canonical Theme System, Pre-Paint Boot & WCAG Contrast
     expect(fakeDoc.documentElement.dataset.fwOled).toBeUndefined()
     expect(fakeDoc.documentElement.dataset.fwLightSurface).toBeUndefined()
     expect(fakeDoc.documentElement.dataset.fwFontScale).toBeUndefined()
-    expect(metaColor).toBe('#0d0e12')
+    expect(metaColor).toBe('#141311')
 
     applyThemeToDocument(
       { theme: 'ember', mode: 'light', accent: 'ember', lightSurface: 'warm' },

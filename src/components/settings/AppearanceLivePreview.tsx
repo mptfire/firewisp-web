@@ -148,14 +148,14 @@ export function AppearanceLivePreview() {
         <button
           type="button"
           onClick={() => setThemeMode('dark')}
-          className="text-left rounded-[10px] p-3.5 border border-[#2d303d] bg-[#0d0e12] text-[#f3f4f6] hover:border-[#e8590c] transition cursor-pointer space-y-1"
+          className="text-left rounded-[10px] p-3.5 border border-[#24221e] bg-[#141311] text-[#f4f2ed] hover:border-[#e8590c] transition cursor-pointer space-y-1"
         >
           <div className="flex items-center justify-between text-[10px] font-extrabold uppercase tracking-wider">
             <span className="text-[#b0b6c2]">Deep Obsidian Dark Peek</span>
             <span className="text-[#ffb16d]">Try Dark →</span>
           </div>
           <p className="text-xs text-[#d1d5db] leading-snug">
-            Crisp #0D0E12 near-black dark mode with optional true #000000 OLED Black toggle.
+            Warm-neutral #141311 charcoal dark mode with optional true #000000 OLED Black toggle.
           </p>
         </button>
       )}

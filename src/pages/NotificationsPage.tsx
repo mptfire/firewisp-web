@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   Ban,
   Bell,
@@ -73,6 +73,37 @@ export function NotificationsPage() {
     setSelectedChartTypes((prev) =>
       prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key],
     )
+  const [searchParams, setSearchParams] = useSearchParams()
+  const typesParam = searchParams.get('types') || ''
+
+  // URL ?types=... (from sidebar Notifications submenu) -> selected metric filters
+  useEffect(() => {
+    const valid = new Set<string>(NOTIFICATION_CHART_TYPES.map((s) => s.key))
+    const next: NotificationChartType[] = []
+    for (const part of typesParam.split(',')) {
+      const v = part.trim()
+      if (v && valid.has(v) && !next.includes(v as NotificationChartType)) {
+        next.push(v as NotificationChartType)
+      }
+    }
+    setSelectedChartTypes((prev) =>
+      prev.length === next.length && prev.every((v, i) => v === next[i]) ? prev : next,
+    )
+  }, [typesParam])
+
+  // Selected metric filters -> URL ?types=... (replace so history is not spammed)
+  useEffect(() => {
+    const current = new URLSearchParams(window.location.search).get('types') || ''
+    const next = selectedChartTypes.join(',')
+    if (current === next) return
+    setSearchParams((prev) => {
+      const nextParams = new URLSearchParams(prev)
+      if (next) nextParams.set('types', next)
+      else nextParams.delete('types')
+      return nextParams
+    }, { replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedChartTypes, setSearchParams])
   const [activityTimeframe, setActivityTimeframe] = useState<NotificationTimeframe>('24h')
   const pubkey = useAuthStore((s) => s.pubkey)
   const openAuthModal = useAuthStore((s) => s.openAuthModal)

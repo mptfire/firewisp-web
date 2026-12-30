@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import {
   Sparkles,
   Flame,
@@ -26,9 +26,13 @@ import {
   LayoutGrid,
   LayoutList,
   MessageSquare,
+  SlidersHorizontal,
+  Layers,
+  AlignJustify,
 } from 'lucide-react'
 import type { Event } from 'nostr-tools/pure'
 import { extractEventBlockHeight } from '../lib/blockClock'
+import { formatRelativeTime } from '../lib/format'
 import { extractEventHashtags, extractReplyRefs } from '../lib/nostr/content'
 import { evaluateWotStatus } from '../lib/nostr/wot'
 import { FAVORITES_LIST_DTAG, getListFeedDTag, makeListFeedKey } from '../lib/nostr/followSets'
@@ -54,8 +58,23 @@ import { ConversationsFeed } from '../components/ConversationsFeed'
 import { LiveNowRow } from '../components/LiveNowRow'
 import { LiveZapsCard } from '../components/LiveZapsCard'
 import { NoteCard } from '../components/NoteCard'
+import { Avatar } from '../components/Avatar'
 import { Composer } from '../components/Composer'
 import { useComposerUiStore } from '../lib/store/useComposerUiStore'
+import { useThreadPaneStore } from '../lib/store/useThreadPaneStore'
+import { CompactNoteRow } from '../components/feed/CompactNoteRow'
+import { nostrPool } from '../lib/nostr/pool'
+import {
+  DEFAULT_FEED_KIND_GROUPS,
+  FEED_KIND_GROUPS_META,
+  filterFeedItemsByAuthor,
+  filterFeedItemsByKinds,
+  getExtraKindsToFetch,
+  getFeedItemPreview,
+  groupFeedItemsByAuthor,
+  isDefaultFeedKindGroups,
+  type FeedKindGroupState,
+} from '../lib/feedViewFilters'
 import {
   listSavedDrafts,
   listScheduledPosts,
@@ -216,120 +235,126 @@ export function FeedPage() {
     [listsMap],
   )
   const [topicsMenuOpen, setTopicsMenuOpen] = useState(false)
+  const [tuneOpen, setTuneOpen] = useState(false)
+  const [tuneMenuPos, setTuneMenuPos] = useState<{ top: number; left: number } | null>(null)
+  const [kindsOpen, setKindsOpen] = useState(false)
+  const [kindsMenuPos, setKindsMenuPos] = useState<{ top: number; left: number } | null>(null)
+  const readSavedKinds = (key: string): FeedKindGroupState | null => {
+    try {
+      const raw = localStorage.getItem(key)
+      return raw ? { ...DEFAULT_FEED_KIND_GROUPS, ...(JSON.parse(raw) as Partial<FeedKindGroupState>) } : null
+    } catch {
+      return null
+    }
+  }
+  const [appliedKindGroups, setAppliedKindGroups] = useState<FeedKindGroupState>(() =>
+    readSavedKinds('firewisp_feed_kinds_v2') || readSavedKinds('firewisp_feed_kinds_v1') || DEFAULT_FEED_KIND_GROUPS,
+  )
+  const [draftKindGroups, setDraftKindGroups] = useState<FeedKindGroupState>(appliedKindGroups)
+  const [extraKindEvents, setExtraKindEvents] = useState<Event[]>([])
+  const [extraKindsLoading, setExtraKindsLoading] = useState(false)
+  const [feedGroupedView, setFeedGroupedView] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('firewisp_feed_grouped_v1') === '1'
+    } catch {
+      return false
+    }
+  })
+  const [compactView, setCompactViewState] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('firewisp_compact_list_v1') === '1'
+    } catch {
+      return false
+    }
+  })
+  const [selectedAuthorFeedPubkey, setSelectedAuthorFeedPubkey] = useState<string | null>(null)
+  const [expandedAuthors, setExpandedAuthors] = useState<Record<string, boolean>>({})
+  const [authorFilter, setAuthorFilter] = useState('')
+  const profiles = useNostrStore((s) => s.profiles)
+  const setToast = useNostrStore((s) => s.setToast)
+  const isEventMutedForExtra = useNostrStore((s) => s.isEventMuted)
+  const isEventDeletedForExtra = useNostrStore((s) => s.isEventDeleted)
+  const inlineMediaPlayback = useSettingsStore((s) => s.inlineMediaPlayback)
+  const setInlineMediaPlayback = useSettingsStore((s) => s.setInlineMediaPlayback)
   const privateMutedWords = useSettingsStore((s) => s.privateMutedWords)
   const setSpamFilterEnabled = useSettingsStore((s) => s.setSpamFilterEnabled)
 
-  const visibleTabs = useMemo(() => {
-    const sbDTag = getListFeedDTag(sidebarFeedMode)
-    const sbIntDTag = getInterestFeedDTag(sidebarFeedMode)
-    const sbRelayDTag = getRelaySetFeedDTag(sidebarFeedMode)
-    const sbList = sbDTag ? listsMap[sbDTag] : undefined
-    const sbInt = sbIntDTag ? interestSets[sbIntDTag] : undefined
-    const sbRelay = sbRelayDTag ? relaySets[sbRelayDTag] : undefined
-    const thirdTab: [FeedTab, string, typeof Flame] =
-      sidebarFeedMode === 'zapped'
-        ? ['zapped', 'Zapped', Zap]
-        : sidebarFeedMode === 'extended'
-          ? ['extended', t('tab.extended'), Network]
-          : sidebarFeedMode === 'global'
-            ? ['global', 'Explore', Globe]
-            : sidebarFeedMode === 'firewisp'
-              ? ['firewisp', 'Wisp Relay', Flame]
-              : sbDTag && (sbList || listsLoading)
-                ? [sidebarFeedMode, sbList?.name || t('tab.list'), List]
-                : sbIntDTag && (sbInt || listsLoading)
-                  ? [sidebarFeedMode, sbInt?.name || 'Interests', Hash]
-                  : sbRelayDTag && (sbRelay || listsLoading)
-                    ? [sidebarFeedMode, sbRelay?.name || t('tab.relays'), Server]
-                    : ['trending', t('tab.trending'), TrendingUp]
-
-    const hasFavorites = (listsMap[FAVORITES_LIST_DTAG]?.members.length ?? 0) > 0
-    const list: [FeedTab, string, typeof Flame][] = [
-      ['foryou', 'For You', Sparkles],
-      ['following', t('tab.follows'), Users],
-      ...(hasFavorites
-        ? ([[makeListFeedKey(FAVORITES_LIST_DTAG), t('tab.favorites'), Heart]] as [
-            FeedTab,
-            string,
-            typeof Flame,
-          ][])
-        : []),
-      ...(pubkey ? ([['conversations', 'Conversations', MessageSquare]] as [FeedTab, string, typeof Flame][]) : []),
-      thirdTab,
-    ]
-    const seen = new Set<FeedTab>(list.map(([id]) => id))
-    const addTab = (id: FeedTab, label: string, Icon: typeof Flame) => {
-      if (seen.has(id)) return
-      seen.add(id)
-      list.push([id, label, Icon])
+  const setCompactView = (next: boolean) => {
+    setCompactViewState(next)
+    try {
+      localStorage.setItem('firewisp_compact_list_v1', next ? '1' : '0')
+    } catch {
+      // ignore storage errors
     }
-    if (showFireWispTab) addTab('firewisp', 'Wisp Relay', Flame)
-    if (showExtendedTab) addTab('extended', 'Extended', Network)
-    if (showExploreTab) addTab('global', 'Explore', Globe)
-    if (showZappedTab) addTab('zapped', 'Zapped', Zap)
+  }
 
-    for (const pinKey of pinnedListTabs) {
-      if (isInterestFeedKey(pinKey)) {
-        const dTag = getInterestFeedDTag(pinKey)!
-        const pinned = interestSets[dTag]
-        if (pinned) addTab(makeInterestFeedKey(dTag), pinned.name, Hash)
-      } else if (isRelaySetFeedKey(pinKey)) {
-        const dTag = getRelaySetFeedDTag(pinKey)!
-        const pinned = relaySets[dTag]
-        if (pinned) addTab(makeRelaySetFeedKey(dTag), pinned.name, Server)
-      } else {
-        const pinned = listsMap[pinKey]
-        if (pinned) addTab(makeListFeedKey(pinKey), pinned.name, List)
-      }
+  const applyKinds = (next: FeedKindGroupState) => {
+    setAppliedKindGroups(next)
+    setDraftKindGroups(next)
+    try {
+      localStorage.setItem('firewisp_feed_kinds_v2', JSON.stringify(next))
+    } catch {
+      // ignore storage errors
     }
+    setKindsOpen(false)
+  }
 
-    if (activeListDTag && !seen.has(tab)) {
-      if (activeList) addTab(tab, activeList.name, List)
-      else if (listsLoading) addTab(tab, 'List', List)
-    } else if (activeInterestDTag && !seen.has(tab)) {
-      if (activeInterestSet) addTab(tab, activeInterestSet.name, Hash)
-      else if (listsLoading) addTab(tab, 'Interests', Hash)
-    } else if (activeRelaySetDTag && !seen.has(tab)) {
-      if (activeRelaySet) addTab(tab, activeRelaySet.name, Server)
-      else if (listsLoading) addTab(tab, 'Relays', Server)
-    }
-    return list
-  }, [
-    sidebarFeedMode,
-    showFireWispTab,
-    showExtendedTab,
-    showExploreTab,
-    showZappedTab,
-    pinnedListTabs,
-    listsMap,
-    interestSets,
-    relaySets,
-    listsLoading,
-    activeListDTag,
-    activeList,
-    activeInterestDTag,
-    activeInterestSet,
-    activeRelaySetDTag,
-    activeRelaySet,
-    tab,
-  ])
-
-  // Follow the 3rd-column feed selector cleanly when its tab swaps (or fall back to For You)
   useEffect(() => {
-    if (!visibleTabs.some(([id]) => id === tab)) {
-      const isThirdSlotMode =
-        tab === 'trending' ||
-        tab === 'zapped' ||
-        tab === 'extended' ||
-        tab === 'global' ||
-        tab === 'firewisp'
-      if (isThirdSlotMode && visibleTabs.some(([id]) => id === sidebarFeedMode)) {
-        setTab(sidebarFeedMode)
-      } else {
-        setTab('foryou')
+    if (!tuneOpen && !kindsOpen) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setTuneOpen(false)
+        setKindsOpen(false)
       }
     }
-  }, [visibleTabs, tab, sidebarFeedMode, setTab])
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [tuneOpen, kindsOpen])
+
+  // On-demand relay fetch for optional extra kind groups (Comments, Highlights, Wikis, Bookmarks, Articles)
+  const extraKindsKey = getExtraKindsToFetch(appliedKindGroups).join(',')
+  useEffect(() => {
+    const extraKinds = getExtraKindsToFetch(appliedKindGroups)
+    let cancelled = false
+    if (extraKinds.length === 0) {
+      setExtraKindEvents([])
+      setExtraKindsLoading(false)
+      return
+    }
+    setExtraKindsLoading(true)
+    const relays = useSettingsStore.getState().getReadRelays().slice(0, 8)
+    const since = Math.floor(Date.now() / 1000) - 5 * 86400
+    const queries: Array<Promise<Event[]>> = []
+    if (tab === 'following' && follows.length > 0) {
+      const capped = follows.slice(0, 400)
+      for (let i = 0; i < capped.length; i += 100) {
+        queries.push(
+          nostrPool.query(
+            relays,
+            { kinds: extraKinds, authors: capped.slice(i, i + 100), since, limit: 80 },
+            6000,
+          ),
+        )
+      }
+    } else {
+      queries.push(nostrPool.query(relays, { kinds: extraKinds, since, limit: 120 }, 6000))
+    }
+    void Promise.allSettled(queries).then((results) => {
+      if (cancelled) return
+      const byId = new Map<string, Event>()
+      for (const r of results) {
+        if (r.status === 'fulfilled') {
+          for (const ev of r.value) byId.set(ev.id, ev)
+        }
+      }
+      setExtraKindEvents([...byId.values()])
+      setExtraKindsLoading(false)
+    })
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [extraKindsKey, tab, follows.length])
 
   const PAGE_SIZE = 40
   const [noMoreOlder, setNoMoreOlder] = useState(false)
@@ -617,218 +642,357 @@ export function FeedPage() {
     ? pinnedListTabs.includes(activeCustomPinKey)
     : false
 
+  const viewItems = useMemo(() => {
+    const baseFiltered = filterFeedItemsByKinds(items, appliedKindGroups)
+    const seenIds = new Set(baseFiltered.map((it) => it.event.id))
+    const extraItems: Array<{ event: Event; repostedBy?: string }> = []
+    for (const ev of extraKindEvents) {
+      if (seenIds.has(ev.id)) continue
+      if (isEventMutedForExtra(ev) || isEventDeletedForExtra(ev)) continue
+      seenIds.add(ev.id)
+      extraItems.push({ event: ev })
+    }
+    const extraKept = filterFeedItemsByKinds(extraItems, appliedKindGroups)
+    const combined = extraKept.length > 0
+      ? [...baseFiltered, ...extraKept].sort((a, b) => b.event.created_at - a.event.created_at)
+      : baseFiltered
+    return filterFeedItemsByAuthor(combined, authorFilter, profiles)
+  }, [items, appliedKindGroups, extraKindEvents, isEventMutedForExtra, isEventDeletedForExtra, authorFilter, profiles])
+
+  const authorGroups = useMemo(
+    () => (feedGroupedView ? groupFeedItemsByAuthor(viewItems) : []),
+    [viewItems, feedGroupedView],
+  )
+  const isCompactActive = compactView
+
+  const openNoteThread = (ev: Event) => {
+    if (window.location.pathname === '/') {
+      useThreadPaneStore.getState().openThreadInPane(ev.id, { hintAuthors: [ev.pubkey] })
+    } else {
+      window.location.href = `/e/${ev.id}`
+    }
+  }
+
   return (
     <div>
-      {/* Sticky Feed Tabs — iconless flat underline tabs (T29) with crisp 2px live activity hairline */}
-      <div
-        data-fw-feed-tabs=""
-        className="sticky top-[calc(52px+env(safe-area-inset-top,0px))] md:top-0 z-20 bg-fw-surface-0/95 backdrop-blur-md border-b border-fw-outline-variant"
-      >
-        <div className="flex overflow-x-auto text-xs sm:text-sm font-medium">
-        {visibleTabs.map(([id, label]) => {
-          const isCustomTab = isAnyCustomFeedKey(id)
-          const inactiveAccent = isInterestFeedKey(id)
-            ? 'text-fw-warning-text'
-            : isRelaySetFeedKey(id)
-              ? 'text-cyan-800 dark:text-cyan-400'
-              : isCustomTab
-                ? 'text-fw-verified-text'
-                : 'text-fw-muted'
-          return (
-            <button
-              key={id}
-              onClick={() => {
-                triggerFeedPulse()
-                if (tab === id) {
-                  bumpFeedRefresh()
-                  window.scrollTo({ top: 0, behavior: 'smooth' })
-                } else {
-                  setTab(id)
-                  window.scrollTo({ top: 0, behavior: 'smooth' })
-                }
-              }}
-              className={`flex-1 min-w-[74px] px-3 py-3 flex items-center justify-center border-b-2 transition active:scale-[0.98] whitespace-nowrap cursor-pointer ${
-                tab === id
-                  ? 'border-fw-primary text-fw-text font-semibold'
-                  : `border-transparent ${inactiveAccent} hover:text-fw-text hover:bg-fw-surface-1/60`
-              }`}
-            >
-              <span className="max-w-[140px] truncate">{label}</span>
-            </button>
-          )
-        })}
-        </div>
-        {(loadingFeed || feedPulseActive) && (
-          <div data-testid="feed-live-progress" className="fw-live-progress" aria-hidden="true" />
-        )}
-      </div>
-
       {tab === 'conversations' ? (
         <ConversationsFeed />
       ) : (
         <>
-      {/* Status + Controls Strip */}
-      <div className="px-4 py-2 border-b border-fw-outline-variant bg-fw-surface-1/80 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div className="flex flex-wrap items-center gap-1.5 text-fw-muted min-w-0">
-          {tab === 'foryou' ? (
-            <>
-              <Sparkles className="w-3.5 h-3.5 text-fw-accent-text shrink-0" />
-              <span className="font-medium text-fw-text-secondary min-w-0 leading-snug">
-                {pubkey
-                  ? 'For You'
-                  : 'For You · Curated Trending & Fire Wisp highlights (sign in to personalize)'}
-              </span>
-              {pubkey && (
-                <div className="inline-flex flex-wrap items-center gap-1 ml-1">
-                  {favoritesMembers.size > 0 && (
+
+      {/* Slim feed view header (no duplicated title — left Feeds tree already shows active feed) */}
+      <div
+        data-fw-feed-tabs=""
+        className="sticky top-[calc(52px+env(safe-area-inset-top,0px))] md:top-0 z-20 bg-fw-surface-0/95 backdrop-blur-md border-b border-fw-outline-variant"
+      >
+        <div className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <div role="group" aria-label="Feed view mode" className="flex items-center gap-4 text-xs font-medium shrink-0">
+            <button
+              type="button"
+              data-testid="feed-grouped-view-tab"
+              aria-pressed={!feedGroupedView}
+              onClick={() => {
+                setFeedGroupedView(false)
+                setSelectedAuthorFeedPubkey(null)
+                try { localStorage.setItem('firewisp_feed_grouped_v1', '0') } catch {}
+              }}
+              className={`py-1 border-b-2 transition cursor-pointer ${
+                !feedGroupedView
+                  ? 'border-fw-primary text-fw-text font-semibold'
+                  : 'border-transparent text-fw-muted hover:text-fw-text'
+              }`}
+            >
+              Feed
+            </button>
+            <button
+              type="button"
+              data-testid="feed-grouped-mode-tab"
+              aria-pressed={feedGroupedView}
+              onClick={() => {
+                setFeedGroupedView(true)
+                try { localStorage.setItem('firewisp_feed_grouped_v1', '1') } catch {}
+              }}
+              className={`py-1 border-b-2 transition cursor-pointer ${
+                feedGroupedView
+                  ? 'border-fw-primary text-fw-text font-semibold'
+                  : 'border-transparent text-fw-muted hover:text-fw-text'
+              }`}
+            >
+              Group By Author
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0 ml-auto">
+            <input
+                type="search"
+                value={authorFilter}
+                onChange={(e) => setAuthorFilter(e.target.value)}
+                placeholder="Filter by author…"
+                aria-label="Filter feed by author"
+                data-testid="feed-author-filter"
+                className="w-44 sm:w-56 px-2.5 py-1.5 rounded-lg bg-fw-surface-1 border border-fw-outline-variant text-xs text-fw-text placeholder:text-fw-muted focus:outline-none focus:border-fw-primary transition"
+              />
+            <div className="relative flex items-center">
+                <button
+                  type="button"
+                  data-testid="kinds-filter-button"
+                  aria-expanded={kindsOpen}
+                  aria-label="Filter feed by event kinds"
+                  onClick={(e) => {
+                    if (kindsOpen) {
+                      setKindsOpen(false)
+                    } else {
+                      setDraftKindGroups({ ...appliedKindGroups })
+                      const r = e.currentTarget.getBoundingClientRect()
+                      setKindsMenuPos({ top: r.bottom + 4, left: Math.max(8, Math.min(r.right - 320, window.innerWidth - 328)) })
+                      setKindsOpen(true)
+                    }
+                  }}
+                  className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
+                    !isDefaultFeedKindGroups(appliedKindGroups) || kindsOpen
+                      ? 'bg-fw-primary/12 text-fw-accent-text'
+                      : 'text-fw-muted hover:text-fw-text hover:bg-fw-surface-2'
+                  }`}
+                >
+                  <Layers className="w-[18px] h-[18px]" />
+                  <span className="hidden sm:inline">Kinds</span>
+                  {!isDefaultFeedKindGroups(appliedKindGroups) && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-fw-primary shrink-0" aria-hidden="true" />
+                  )}
+                </button>
+
+                {kindsOpen && kindsMenuPos && (
+                  <>
                     <button
                       type="button"
-                      aria-pressed={forYouIncludeFavorites}
-                      onClick={() => {
-                        setForYouIncludeFavorites(!forYouIncludeFavorites)
-                        clearFeedTab('foryou')
-                      }}
-                      aria-label="Include Fire Wisp Favorites in For You"
-                      title={`Include Fire Wisp Favorites (${favoritesMembers.size}) in For You`}
-                      className={`inline-flex items-center gap-1 px-2 h-6 transition cursor-pointer ${
+                      aria-label="Close kinds filter"
+                      className="fixed inset-0 z-40 cursor-default bg-transparent"
+                      onClick={() => setKindsOpen(false)}
+                    />
+                    <div
+                      role="dialog"
+                      aria-label="Event kinds filter"
+                      data-testid="kinds-filter-popover"
+                      style={{ top: kindsMenuPos.top, left: kindsMenuPos.left }}
+                      className="fixed z-50 w-80 rounded-xl bg-fw-surface-1 border border-fw-outline-variant shadow-2xl p-3 space-y-3"
+                    >
+                      <div className="grid grid-cols-2 gap-2">
+                        {FEED_KIND_GROUPS_META.map((meta) => {
+                          const selected = draftKindGroups[meta.key]
+                          return (
+                            <button
+                              key={meta.key}
+                              type="button"
+                              aria-pressed={selected}
+                              onClick={() =>
+                                setDraftKindGroups((prev) => ({ ...prev, [meta.key]: !prev[meta.key] }))
+                              }
+                              className={`text-left rounded-xl border p-2.5 transition cursor-pointer ${
+                                meta.key === 'polls' ? 'col-span-2' : ''
+                              } ${
+                                selected
+                                  ? 'border-fw-primary/45 bg-fw-primary/[0.06] text-fw-text'
+                                  : 'border-fw-outline-variant text-fw-muted hover:text-fw-text'
+                              }`}
+                            >
+                              <span className="block text-xs font-bold">{meta.label}</span>
+                              <span className="block text-[10px] text-fw-muted mt-0.5">{meta.kindsLabel}</span>
+                            </button>
+                          )
+                        })}
+                      </div>
+                      {extraKindsLoading && (
+                        <p className="text-[11px] text-fw-accent-text px-1">Loading selected extra kinds from relays…</p>
+                      )}
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setDraftKindGroups({ ...DEFAULT_FEED_KIND_GROUPS })}
+                          className="flex-1 py-1.5 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 text-[11px] font-semibold text-fw-text transition cursor-pointer"
+                        >
+                          Select All
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDraftKindGroups({
+                              notes: false, comments: false, highlights: false, wikis: false,
+                              bookmarks: false, articles: false, media: false, reposts: false, polls: false,
+                            })
+                          }
+                          className="flex-1 py-1.5 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 text-[11px] font-semibold text-fw-text transition cursor-pointer"
+                        >
+                          Clear All
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const saved = readSavedKinds('firewisp_feed_kinds_default_v1') || DEFAULT_FEED_KIND_GROUPS
+                            setDraftKindGroups({ ...saved })
+                          }}
+                          className="flex-1 py-1.5 rounded-lg bg-fw-surface-2 hover:bg-fw-surface-3 text-[11px] font-semibold text-fw-text transition cursor-pointer"
+                        >
+                          Reset
+                        </button>
+                      </div>
+                      <div className="space-y-1.5">
+                        <button
+                          type="button"
+                          data-testid="kinds-apply-button"
+                          onClick={() => applyKinds(draftKindGroups)}
+                          className="w-full py-2 rounded-lg bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-xs font-bold transition cursor-pointer"
+                        >
+                          Apply
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            try {
+                              localStorage.setItem('firewisp_feed_kinds_default_v1', JSON.stringify(draftKindGroups))
+                            } catch {
+                              // ignore storage errors
+                            }
+                            applyKinds(draftKindGroups)
+                            setToast('Saved as default Kinds filter')
+                          }}
+                          className="w-full py-2 rounded-lg border border-fw-outline-variant hover:bg-fw-surface-2 text-fw-text text-xs font-semibold transition cursor-pointer"
+                        >
+                          Save as default
+                        </button>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+            <div className="relative flex items-center">
+              <button
+                type="button"
+                data-testid="feed-tune-button"
+                onClick={(e) => {
+                  if (tuneOpen) {
+                    setTuneOpen(false)
+                  } else {
+                    const r = e.currentTarget.getBoundingClientRect()
+                    setTuneMenuPos({ top: r.bottom + 4, left: Math.max(8, Math.min(r.right - 320, window.innerWidth - 328)) })
+                    setTuneOpen(true)
+                  }
+                }}
+                aria-expanded={tuneOpen}
+                aria-label="Tune feed and filters"
+                title="Tune For You mix, topics, replies and media previews"
+                className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
+                  tuneOpen
+                    ? 'bg-fw-primary/12 text-fw-accent-text'
+                    : 'text-fw-muted hover:text-fw-text hover:bg-fw-surface-2'
+                }`}
+              >
+                <SlidersHorizontal className="w-[18px] h-[18px]" />
+                <span className="hidden sm:inline">Tune</span>
+              </button>
+
+              {tuneOpen && tuneMenuPos && (
+                <>
+                  <button
+                    type="button"
+                    aria-label="Close tune menu"
+                    className="fixed inset-0 z-40 cursor-default bg-transparent"
+                    onClick={() => setTuneOpen(false)}
+                  />
+                  <div
+                    role="dialog"
+                    aria-label="Feed tuning"
+                    data-testid="feed-tune-popover"
+                    style={{ top: tuneMenuPos.top, left: tuneMenuPos.left }}
+                    className="fixed z-50 w-80 max-h-[82vh] overflow-y-auto rounded-xl bg-fw-surface-1 border border-fw-outline-variant shadow-2xl p-3 space-y-3"
+                  >
+                    <div>
+                      <div className="px-1 pb-2 text-[10px] font-bold uppercase tracking-wider text-fw-muted">
+                        For You sources
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      aria-pressed={forYouIncludeFavorites} aria-label="Include Fire Wisp Favorites in For You"
+                      onClick={() => { setForYouIncludeFavorites(!forYouIncludeFavorites); clearFeedTab('foryou') }}
+                      className={`text-left rounded-xl border p-2.5 transition cursor-pointer  ${
                         forYouIncludeFavorites
-                          ? 'bg-rose-500/20 text-rose-700 dark:text-rose-400'
-                          : 'bg-fw-surface-2/40 text-fw-muted hover:bg-fw-surface-2 hover:text-fw-text-secondary'
+                          ? 'border-fw-primary/45 bg-fw-primary/[0.06] text-fw-text'
+                          : 'border-fw-outline-variant text-fw-muted hover:text-fw-text'
                       }`}
                     >
-                      <Heart className={`w-3 h-3 ${forYouIncludeFavorites ? 'fill-current' : ''}`} />
-                      <span className="text-[10px] font-bold tabular-nums">{favoritesMembers.size}</span>
+                      <span className="block text-xs font-bold"><Heart className="w-3 h-3 inline mr-1 text-fw-accent-text" />Favorites</span>
+                      <span className="block text-[10px] text-fw-muted mt-0.5">{favoritesMembers.size} people</span>
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    aria-pressed={forYouIncludeFollows}
-                    onClick={() => {
-                      setForYouIncludeFollows(!forYouIncludeFollows)
-                      clearFeedTab('foryou')
-                    }}
-                    title="Include direct posts and reposts from your followed accounts"
-                    className={`inline-flex items-center gap-1.5 px-2 py-1 text-[10px] font-semibold transition cursor-pointer ${
-                      forYouIncludeFollows
-                        ? 'bg-sky-500/15 text-fw-sky-blue'
-                        : 'bg-fw-surface-2/40 text-fw-muted hover:bg-fw-surface-2 hover:text-fw-text-secondary'
-                    }`}
-                  >
-                    <span
-                      className={`w-1.5 h-1.5 shrink-0 ${
-                        forYouIncludeFollows ? 'bg-sky-400' : 'bg-fw-surface-3'
+                    <button
+                      type="button"
+                      aria-pressed={forYouIncludeFollows}
+                      onClick={() => { setForYouIncludeFollows(!forYouIncludeFollows); clearFeedTab('foryou') }}
+                      className={`text-left rounded-xl border p-2.5 transition cursor-pointer  ${
+                        forYouIncludeFollows
+                          ? 'border-fw-primary/45 bg-fw-primary/[0.06] text-fw-text'
+                          : 'border-fw-outline-variant text-fw-muted hover:text-fw-text'
                       }`}
-                    />
-                    <span>{follows.length.toLocaleString()} Follows</span>
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={forYouIncludeExtended}
-                    onClick={() => {
-                      setForYouIncludeExtended(!forYouIncludeExtended)
-                      clearFeedTab('foryou')
-                    }}
-                    title="Include posts from accounts endorsed by your follows (2-hop Web of Trust)"
-                    className={`inline-flex items-center gap-1.5 px-2 py-1 text-[10px] font-semibold transition cursor-pointer ${
-                      forYouIncludeExtended
-                        ? 'bg-violet-500/15 text-fw-verified-text'
-                        : 'bg-fw-surface-2/40 text-fw-muted hover:bg-fw-surface-2 hover:text-fw-text-secondary'
-                    }`}
-                  >
-                    <span
-                      className={`w-1.5 h-1.5 shrink-0 ${
-                        forYouIncludeExtended ? 'bg-violet-400' : 'bg-fw-surface-3'
+                    >
+                      <span className="block text-xs font-bold"><span>{follows.length.toLocaleString()} Follows</span></span>
+                      <span className="block text-[10px] text-fw-muted mt-0.5">followed accounts</span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={forYouIncludeExtended}
+                      onClick={() => { setForYouIncludeExtended(!forYouIncludeExtended); clearFeedTab('foryou') }}
+                      className={`text-left rounded-xl border p-2.5 transition cursor-pointer  ${
+                        forYouIncludeExtended
+                          ? 'border-fw-primary/45 bg-fw-primary/[0.06] text-fw-text'
+                          : 'border-fw-outline-variant text-fw-muted hover:text-fw-text'
                       }`}
-                    />
-                    <span>
-                      +{' '}
-                      {extendedAuthors.length > 0
-                        ? `${extendedAuthors.length} 2-hop`
-                        : loadingExtendedGraph
-                          ? '2-hop…'
-                          : '2-hop'}
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={forYouIncludeWotZapped}
-                    onClick={() => {
-                      setForYouIncludeWotZapped(!forYouIncludeWotZapped)
-                      clearFeedTab('foryou')
-                    }}
-                    title="Include posts zapped by or sent to your 1-hop & 2-hop Web of Trust"
-                    className={`inline-flex items-center gap-1.5 px-2 py-1 text-[10px] font-semibold transition cursor-pointer ${
-                      forYouIncludeWotZapped
-                        ? 'bg-fw-zap/15 text-fw-zap-text'
-                        : 'bg-fw-surface-2/40 text-fw-muted hover:bg-fw-surface-2 hover:text-fw-text-secondary'
-                    }`}
-                  >
-                    <span
-                      className={`w-1.5 h-1.5 shrink-0 ${
-                        forYouIncludeWotZapped ? 'bg-fw-zap' : 'bg-fw-surface-3'
+                    >
+                      <span className="block text-xs font-bold">2-hop network</span>
+                      <span className="block text-[10px] text-fw-muted mt-0.5">WoT extended</span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={forYouIncludeWotZapped}
+                      onClick={() => { setForYouIncludeWotZapped(!forYouIncludeWotZapped); clearFeedTab('foryou') }}
+                      className={`text-left rounded-xl border p-2.5 transition cursor-pointer  ${
+                        forYouIncludeWotZapped
+                          ? 'border-fw-primary/45 bg-fw-primary/[0.06] text-fw-text'
+                          : 'border-fw-outline-variant text-fw-muted hover:text-fw-text'
                       }`}
-                    />
-                    <span>+ WoT Zaps</span>
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={forYouIncludeTrending}
-                    onClick={() => {
-                      setForYouIncludeTrending(!forYouIncludeTrending)
-                      clearFeedTab('foryou')
-                    }}
-                    title="Include spam-filtered global trending highlights"
-                    className={`inline-flex items-center gap-1.5 px-2 py-1 text-[10px] font-semibold transition cursor-pointer ${
-                      forYouIncludeTrending
-                        ? 'bg-fw-primary/15 text-fw-accent-text'
-                        : 'bg-fw-surface-2/40 text-fw-muted hover:bg-fw-surface-2 hover:text-fw-text-secondary'
-                    }`}
-                  >
-                    <span
-                      className={`w-1.5 h-1.5 shrink-0 ${
-                        forYouIncludeTrending ? 'bg-fw-primary' : 'bg-fw-surface-3'
+                    >
+                      <span className="block text-xs font-bold">WoT Zaps</span>
+                      <span className="block text-[10px] text-fw-muted mt-0.5">zapped by WoT</span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={forYouIncludeTrending}
+                      onClick={() => { setForYouIncludeTrending(!forYouIncludeTrending); clearFeedTab('foryou') }}
+                      className={`text-left rounded-xl border p-2.5 transition cursor-pointer  ${
+                        forYouIncludeTrending
+                          ? 'border-fw-primary/45 bg-fw-primary/[0.06] text-fw-text'
+                          : 'border-fw-outline-variant text-fw-muted hover:text-fw-text'
                       }`}
-                    />
-                    <span>+ Trending</span>
-                  </button>
-                  {forYouTopicTags.length > 0 && (
-                    <div className="relative">
-                      <button
-                        type="button"
-                        aria-expanded={topicsMenuOpen}
-                        aria-haspopup="menu"
-                        data-testid="topics-menu-button"
-                        onClick={() => setTopicsMenuOpen((v) => !v)}
-                        title="Choose which followed topics appear in For You"
-                        className={`inline-flex items-center gap-1 px-2 py-1 text-[10px] font-semibold transition cursor-pointer ${
-                          forYouEnabledTopicCount > 0
-                            ? 'bg-emerald-600/20 text-fw-success-text'
-                            : 'bg-fw-surface-2/40 text-fw-muted hover:bg-fw-surface-2 hover:text-fw-text-secondary'
-                        }`}
-                      >
-                        <span
-                          className={`w-1.5 h-1.5 shrink-0 ${
-                            forYouEnabledTopicCount > 0 ? 'bg-emerald-400' : 'bg-fw-surface-3'
-                          }`}
-                        />
-                        <span>Topics{forYouEnabledTopicCount > 0 ? ` (${forYouEnabledTopicCount})` : ''}</span>
-                        <ChevronDown
-                          className={`w-3 h-3 transition-transform ${topicsMenuOpen ? 'rotate-180' : ''}`}
-                        />
-                      </button>
-                      {topicsMenuOpen && (
-                        <>
-                          <button
-                            type="button"
-                            aria-label="Close topics menu"
-                            className="fixed inset-0 z-20 cursor-default"
-                            onClick={() => setTopicsMenuOpen(false)}
-                          />
-                          <div
-                            role="menu"
-                            data-testid="topics-menu"
-                            className="absolute left-0 top-full mt-1 z-30 w-64 max-h-72 overflow-y-auto bg-fw-surface-1 border border-fw-outline-variant shadow-2xl p-2 flex flex-wrap gap-1"
-                          >
+                    >
+                      <span className="block text-xs font-bold"><span>+ Trending</span></span>
+                      <span className="block text-[10px] text-fw-muted mt-0.5">highlights</span>
+                    </button>
+                      </div>
+
+                    </div>
+
+                    {forYouTopicTags.length > 0 && (
+                      <div className="pt-1 border-t border-fw-outline-variant/60">
+                        <button
+                          type="button"
+                          aria-expanded={topicsMenuOpen}
+                          data-testid="topics-menu-button"
+                          onClick={() => setTopicsMenuOpen((v) => !v)}
+                          className="w-full flex items-center justify-between rounded-lg px-2 py-2 text-xs font-semibold text-fw-text hover:bg-fw-surface-2/70 transition cursor-pointer"
+                        >
+                          <span>Topics{forYouEnabledTopicCount > 0 ? ` (${forYouEnabledTopicCount})` : ''}</span>
+                          <ChevronDown className={`w-3.5 h-3.5 transition-transform ${topicsMenuOpen ? 'rotate-180' : ''}`} />
+                        </button>
+                        {topicsMenuOpen && (
+                          <div data-testid="topics-menu" className="pt-1 px-1 flex flex-wrap gap-1.5">
                             {forYouTopicTags.map((tag) => {
                               const enabled = forYouTopicOverrides[tag] !== false
                               return (
@@ -840,295 +1004,154 @@ export function FeedPage() {
                                     setForYouTopicOverride(tag, !enabled)
                                     clearFeedTab('foryou')
                                   }}
-                                  title={`Include notes tagged #${tag} in For You (NIP-51 kind-10015 / 30015 followed topic)`}
-                                  className={`inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-semibold transition cursor-pointer ${
+                                  className={`px-2 py-1 rounded-md text-[11px] font-medium transition cursor-pointer ${
                                     enabled
-                                      ? 'bg-emerald-600/20 text-fw-success-text'
-                                      : 'text-fw-muted hover:bg-fw-surface-2 hover:text-fw-text-secondary'
+                                      ? 'bg-fw-primary/12 text-fw-accent-text'
+                                      : 'bg-fw-surface-2/60 text-fw-muted hover:text-fw-text'
                                   }`}
                                 >
-                                  <span
-                                    className={`w-1.5 h-1.5 shrink-0 ${
-                                      enabled ? 'bg-emerald-400' : 'bg-fw-surface-3'
-                                    }`}
-                                  />
-                                  <span>#{tag}</span>
+                                  #{tag}
                                 </button>
                               )
                             })}
                             <Link
                               to="/lists?tab=interests"
                               onClick={() => setTopicsMenuOpen(false)}
-                              title="Open your Topics (hashtag interest sets) in Lists"
-                              className="inline-flex w-full items-center justify-center px-2 py-1 mt-1 text-[10px] font-semibold bg-fw-surface-2/70 hover:bg-fw-surface-2 text-fw-accent-text hover:text-fw-text transition"
+                              className="w-full text-center px-2 py-1 mt-1 text-[11px] font-semibold text-fw-accent-text hover:underline"
                             >
                               View Topics →
                             </Link>
                           </div>
-                        </>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
-            </>
-          ) : tab === 'extended' ? (
-            <>
-              <Network className="w-3.5 h-3.5 text-fw-accent-text shrink-0" />
-              <span className="truncate">
-                {loadingExtendedGraph
-                  ? 'Building your 2-hop Web of Trust graph…'
-                  : extendedAuthors.length > 0
-                    ? `2-hop Web of Trust · ${extendedAuthors.length} accounts endorsed by your follows`
-                    : 'Sign in and follow accounts to build your spam-free 2-hop Extended feed.'}
-              </span>
-            </>
-          ) : tab === 'following' ? (
-            <>
-              <Users className="w-3.5 h-3.5 text-fw-accent-text shrink-0" />
-              <span className="truncate">
-                {pubkey
-                  ? `Following ${follows.length.toLocaleString()} accounts`
-                  : 'Sign in to view posts from accounts you follow.'}
-              </span>
-            </>
-          ) : activeListDTag ? (
-            <>
-              <List className="w-3.5 h-3.5 text-fw-verified-text shrink-0" />
-              {activeList?.isPrivate && (
-                <Lock className="w-3 h-3 text-fw-success-text shrink-0" aria-label="Private list" />
-              )}
-              <span className="truncate">
-                {activeList
-                  ? `${activeList.name} · ${activeList.members.length} ${activeList.members.length === 1 ? 'person' : 'people'}`
-                  : listsLoading
-                    ? 'Loading list…'
-                    : 'List not found'}
-              </span>
-            </>
-          ) : activeInterestDTag ? (
-            <>
-              <Hash className="w-3.5 h-3.5 text-fw-warning-text shrink-0" />
-              {activeInterestSet?.isPrivate && (
-                <Lock className="w-3 h-3 text-fw-success-text shrink-0" aria-label="Private set" />
-              )}
-              <span className="truncate">
-                {activeInterestSet
-                  ? `${activeInterestSet.name} · ${activeInterestSet.items.length} ${activeInterestSet.items.length === 1 ? 'hashtag' : 'hashtags'}`
-                  : listsLoading
-                    ? 'Loading interest set…'
-                    : 'Interest set not found'}
-              </span>
-            </>
-          ) : activeRelaySetDTag ? (
-            <>
-              <Server className="w-3.5 h-3.5 text-cyan-700 dark:text-cyan-400 shrink-0" />
-              {activeRelaySet?.isPrivate && (
-                <Lock className="w-3 h-3 text-fw-success-text shrink-0" aria-label="Private set" />
-              )}
-              <span className="truncate">
-                {activeRelaySet
-                  ? `${activeRelaySet.name} · ${capActiveRelaySetUrls(activeRelaySet.items).length} active relays`
-                  : listsLoading
-                    ? 'Loading relay set…'
-                    : 'Relay set not found'}
-              </span>
-            </>
-          ) : tab === 'zapped' ? (
-            <>
-              <Zap className="w-3.5 h-3.5 text-fw-zap-text shrink-0" />
-              <span className="truncate">Zapped · Posts receiving verified Lightning zaps</span>
-              {pubkey && (
-                <button
-                  type="button"
-                  aria-pressed={wotFilterZapped}
-                  onClick={() => setWotFilterZapped(!wotFilterZapped)}
-                  title="Show only zapped posts by authors in your Web of Trust"
-                  className={`ml-1 px-2 py-1 text-[10px] font-semibold inline-flex items-center gap-1 transition cursor-pointer shrink-0 ${
-                    wotFilterZapped
-                      ? 'bg-emerald-500/20 text-fw-success-text'
-                      : 'bg-fw-surface-2/40 text-fw-muted hover:bg-fw-surface-2 hover:text-fw-text-secondary'
-                  }`}
-                >
-                  <ShieldCheck className="w-3 h-3" />
-                  WoT only
-                </button>
-              )}
-            </>
-          ) : tab === 'firewisp' ? (
-            <>
-              <Flame className="w-3.5 h-3.5 text-fw-accent-text shrink-0" />
-              <span className="truncate">Fire Wisp anti-spam relay (wss://relay.firewisp.de)</span>
-            </>
-          ) : (
-            <>
-              <ShieldCheck
-                className={`w-3.5 h-3.5 shrink-0 ${spamFilterEnabled ? 'text-fw-success-text' : 'text-fw-muted'}`}
-              />
-              <span className="truncate">
-                {tab === 'trending'
-                  ? 'Live global trending & most-zapped notes (4h + 24h)'
-                  : spamFilterEnabled
-                    ? spamBlockedCount > 0
-                      ? `Curated Explore · ${spamBlockedCount} filtered`
-                      : 'Curated Explore (anti-spam ON)'
-                    : 'Anti-spam filter paused'}
-              </span>
-              {tab === 'global' && pubkey && (
-                <button
-                  type="button"
-                  aria-pressed={wotFilterExplore}
-                  onClick={() => setWotFilterExplore(!wotFilterExplore)}
-                  title="Show only Explore posts from authors inside your Web of Trust"
-                  className={`ml-1 px-2 py-1 text-[10px] font-semibold inline-flex items-center gap-1 transition cursor-pointer shrink-0 ${
-                    wotFilterExplore
-                      ? 'bg-emerald-500/20 text-fw-success-text'
-                      : 'bg-fw-surface-2/40 text-fw-muted hover:bg-fw-surface-2 hover:text-fw-text-secondary'
-                  }`}
-                >
-                  <ShieldCheck className="w-3 h-3" />
-                  WoT only
-                </button>
-              )}
-            </>
-          )}
-        </div>
+                        )}
+                      </div>
+                    )}
 
-        <div className="flex items-center gap-2 shrink-0">
-          {activeCustomPinKey && activeCustomExists && (
-            <>
-              <button
-                type="button"
-                onClick={() => togglePinnedListTab(activeCustomPinKey)}
-                title={isPinnedActiveList ? 'Unpin from Feed tabs' : 'Pin to Feed tabs'}
-                className={`px-1.5 py-0.5 rounded-md text-[10px] font-semibold transition inline-flex items-center gap-1 cursor-pointer ${
-                  isPinnedActiveList
-                    ? 'bg-purple-500/20 text-fw-verified-text'
-                    : 'text-fw-muted hover:bg-fw-surface-2 hover:text-fw-text'
-                }`}
-              >
-                <Pin className="w-2.5 h-2.5" />
-                {isPinnedActiveList ? 'Pinned' : 'Pin'}
-              </button>
-              <Link
-                to={activeCustomManagePath}
-                className="text-[11px] text-fw-verified-text hover:underline whitespace-nowrap"
-              >
-                Manage
-              </Link>
-            </>
-          )}
-          {(tab === 'following' ||
-            tab === 'foryou' ||
-            tab === 'extended' ||
-            tab === 'firewisp' ||
-            Boolean(customStorageKey)) && (
+                    <div className="pt-2 border-t border-fw-outline-variant/70 space-y-2">
+                      <div className="px-1 text-[10px] font-bold uppercase tracking-wider text-fw-muted">
+                        Filters &amp; privacy
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={showRepliesInFollows}
+                        aria-label="Show replies in feed"
+                        onClick={() => setShowRepliesInFollows(!showRepliesInFollows)}
+                        className={`w-full text-left rounded-xl border p-2.5 text-xs font-bold transition cursor-pointer ${
+                          showRepliesInFollows
+                            ? 'border-fw-primary/45 bg-fw-primary/[0.06] text-fw-text'
+                            : 'border-fw-outline-variant text-fw-muted hover:text-fw-text'
+                        }`}
+                      >
+                        Show replies in feed
+                      </button>
+                      <div
+                        role="group"
+                        aria-label="Media previews playback mode"
+                        className="grid grid-cols-2 gap-2"
+                      >
+                        <button
+                          type="button"
+                          aria-pressed={inlineMediaPlayback}
+                          onClick={() => setInlineMediaPlayback(true)}
+                          className={`rounded-xl border p-2 text-xs font-bold transition cursor-pointer ${
+                            inlineMediaPlayback
+                              ? 'border-fw-primary/45 bg-fw-primary/[0.06] text-fw-text'
+                              : 'border-fw-outline-variant text-fw-muted hover:text-fw-text'
+                          }`}
+                        >
+                          Media: Inline
+                        </button>
+                        <button
+                          type="button"
+                          aria-pressed={!inlineMediaPlayback}
+                          onClick={() => setInlineMediaPlayback(false)}
+                          className={`rounded-xl border p-2 text-xs font-bold transition cursor-pointer ${
+                            !inlineMediaPlayback
+                              ? 'border-fw-primary/45 bg-fw-primary/[0.06] text-fw-text'
+                              : 'border-fw-outline-variant text-fw-muted hover:text-fw-text'
+                          }`}
+                        >
+                          Links only
+                        </button>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setTuneOpen(false)}
+                      className="w-full py-2 rounded-lg bg-fw-primary hover:bg-fw-primary-hover text-fw-on-primary text-xs font-bold transition cursor-pointer"
+                    >
+                      Apply
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div className="flex items-center gap-0.5 shrink-0" role="group" aria-label="Feed layout">
+                <button
+                  type="button"
+                  onClick={() => { setCompactView(true); setFeedViewMode('list'); setFeedGroupedView(false); setSelectedAuthorFeedPubkey(null); try { localStorage.setItem('firewisp_feed_grouped_v1', '0') } catch {} } }
+                  aria-pressed={isCompactActive && feedViewMode === 'list'}
+                  data-testid="feed-compact-view"
+                  title="Compact list view (uniform compact rows — Extend to expand)"
+                  aria-label="Compact list view"
+                  className={`p-1.5 rounded-lg transition cursor-pointer ${
+                    isCompactActive && feedViewMode === 'list'
+                      ? 'bg-fw-primary/25 text-fw-accent-text'
+                      : 'text-fw-muted hover:text-fw-text'
+                  }`}
+                >
+                  <AlignJustify className="w-[18px] h-[18px]" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setCompactView(false); setFeedViewMode('list'); setFeedGroupedView(false); setSelectedAuthorFeedPubkey(null); try { localStorage.setItem('firewisp_feed_grouped_v1', '0') } catch {} } }
+                  aria-pressed={!isCompactActive && feedViewMode === 'list'}
+                  title="Full list view (rich cards with media)"
+                  aria-label="List view"
+                  className={`p-1.5 rounded-lg transition cursor-pointer ${
+                    !isCompactActive && feedViewMode === 'list'
+                      ? 'bg-fw-primary/25 text-fw-accent-text'
+                      : 'text-fw-muted hover:text-fw-text'
+                  }`}
+                >
+                  <LayoutList className="w-[18px] h-[18px]" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setCompactView(false); setFeedViewMode('grid'); setFeedGroupedView(false); setSelectedAuthorFeedPubkey(null); try { localStorage.setItem('firewisp_feed_grouped_v1', '0') } catch {} } }
+                  aria-pressed={!isCompactActive && feedViewMode === 'grid'}
+                  title="Gallery grid view (media posts)"
+                  aria-label="Gallery grid view"
+                  className={`p-1.5 rounded-lg transition cursor-pointer ${
+                    !isCompactActive && feedViewMode === 'grid'
+                      ? 'bg-fw-primary/25 text-fw-accent-text'
+                      : 'text-fw-muted hover:text-fw-text'
+                  }`}
+                >
+                  <LayoutGrid className="w-[18px] h-[18px]" />
+                </button>
+              </div>
+
             <button
               type="button"
-              aria-pressed={showRepliesInFollows}
-              onClick={() => setShowRepliesInFollows(!showRepliesInFollows)}
-              title={
-                showRepliesInFollows
-                  ? 'Replies shown in feed — click to hide'
-                  : 'Replies hidden in feed — click to show'
-              }
-              className={`md:hidden px-2 py-0.5 rounded-md text-[10px] font-semibold transition cursor-pointer ${
-                showRepliesInFollows
-                  ? 'bg-emerald-600/25 text-fw-success-text'
-                  : 'text-fw-muted hover:bg-fw-surface-2 hover:text-fw-text-secondary'
-              }`}
+              onClick={() => { triggerFeedPulse(); handleRefresh() }}
+              className="p-1.5 rounded-lg text-fw-text-secondary hover:text-fw-text transition cursor-pointer"
+              title="Refresh feed from relays"
+              aria-label="Refresh feed"
             >
-              Feed Replies
-            </button>
-          )}
-          {tab === 'global' && (
-            <button
-              onClick={() => setSpamFilterEnabled(!spamFilterEnabled)}
-              className="text-[11px] text-fw-accent-text hover:underline cursor-pointer"
-            >
-              {spamFilterEnabled ? 'Pause' : 'Enable'}
-            </button>
-          )}
-          <div
-            role="group"
-            aria-label="Feed layout"
-            className="inline-flex items-center gap-0.5 shrink-0"
-          >
-            <button
-              type="button"
-              onClick={() => setFeedViewMode('list')}
-              aria-pressed={feedViewMode === 'list'}
-              title="List view"
-              aria-label="List view"
-              className={`p-1.5 rounded-lg transition cursor-pointer ${
-                feedViewMode === 'list'
-                  ? 'bg-fw-primary/25 text-fw-accent-text'
-                  : 'text-fw-muted hover:text-fw-text'
-              }`}
-            >
-              <LayoutList className="w-[18px] h-[18px]" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setFeedViewMode('grid')}
-              aria-pressed={feedViewMode === 'grid'}
-              title="Gallery grid view (media posts)"
-              aria-label="Gallery grid view"
-              className={`p-1.5 rounded-lg transition cursor-pointer ${
-                feedViewMode === 'grid'
-                  ? 'bg-fw-primary/25 text-fw-accent-text'
-                  : 'text-fw-muted hover:text-fw-text'
-              }`}
-            >
-              <LayoutGrid className="w-[18px] h-[18px]" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setFeedViewMode('masonry')}
-              aria-pressed={feedViewMode === 'masonry'}
-              title="Masonry gallery view (natural aspect ratios)"
-              aria-label="Masonry gallery view"
-              className={`p-1.5 rounded-lg transition cursor-pointer ${
-                feedViewMode === 'masonry'
-                  ? 'bg-fw-primary/25 text-fw-accent-text'
-                  : 'text-fw-muted hover:text-fw-text'
-              }`}
-            >
-              <Columns3 className="w-[18px] h-[18px]" />
+              <RefreshCw className={`w-3.5 h-3.5 ${loadingFeed || feedPulseActive ? 'animate-spin text-fw-accent-text' : ''}`} />
             </button>
           </div>
-          {pubkey && (
-            <Link
-              to="/wot"
-              title="Open Web of Trust Social Graph & Settings"
-              aria-label="Open Web of Trust"
-              className="px-2 py-1 bg-emerald-500/15 hover:bg-emerald-500/25 text-[10px] font-semibold text-fw-success-text inline-flex items-center gap-1 transition shrink-0"
-            >
-              <ShieldCheck className="w-3 h-3" />
-              <span>WoT</span>
-            </Link>
-          )}
-          <button
-            onClick={() => {
-              triggerFeedPulse()
-              handleRefresh()
-            }}
-            className="text-[11px] text-fw-text-secondary hover:text-fw-text active:scale-[0.97] flex items-center gap-1 cursor-pointer transition"
-            title="Refresh feed from relays"
-          >
-            <RefreshCw
-              className={`w-3 h-3 ${
-                loadingFeed || feedPulseActive ? 'animate-spin text-fw-accent-text' : ''
-              }`}
-            />
-            Refresh
-          </button>
         </div>
+        {(loadingFeed || feedPulseActive) && (
+          <div data-testid="feed-live-progress" className="fw-live-progress" aria-hidden="true" />
+        )}
       </div>
 
       <LiveNowRow hideOnDesktop={liveBarPlacement === 'sidebar' && feedViewMode === 'list'} />
 
-      {/* Mobile collapsible Live Zaps feed (desktop shows Live Zaps in the left sidebar column) */}
+      {/* Mobile collapsible Live Zaps feed (desktop uses the Pane 3 Live Zaps widget) */}
       {showLiveZaps && (
         <div className="md:hidden border-b border-fw-outline-variant bg-fw-surface-0/90 px-3 py-2 space-y-2">
           <button
@@ -1140,7 +1163,7 @@ export function FeedPage() {
             <span className="flex items-center gap-1.5">
               <Zap className="w-3.5 h-3.5 text-fw-zap-text fill-fw-zap/40" />
               <span>Live Zaps</span>
-              <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-fw-success-text text-[9px] font-bold uppercase">
+              <span className="px-1.5 py-0.5 rounded bg-fw-primary/12 text-fw-accent-text text-[9px] font-bold uppercase">
                 LIVE
               </span>
             </span>
@@ -1331,43 +1354,197 @@ export function FeedPage() {
         </div>
       )}
 
-      {feedViewMode === 'grid' || feedViewMode === 'masonry' ? (
-        <FeedGalleryGrid
-          items={items.slice(0, visibleCount)}
-          layout={feedViewMode}
-          onSwitchToList={() => setFeedViewMode('list')}
-        />
-      ) : (
-        <div>
-          {items.slice(0, visibleCount).map(({ event, repostedBy, repostBlockHeight }, idx) => (
-            <div key={`${event.id}-${repostedBy || 'orig'}`} className="fw-feed-item">
-              <NoteCard
-                event={event}
-                repostedByPubkey={repostedBy}
-                repostBlockHeight={repostBlockHeight}
-                priorityMedia={idx < 3}
+      {(() => {
+        const renderFullCard = ({ event, repostedBy, repostBlockHeight }: { event: Event; repostedBy?: string; repostBlockHeight?: number | null }, idx: number) => (
+          <div key={`${event.id}-${repostedBy || 'orig'}`} className="fw-feed-item">
+            <NoteCard
+              event={event}
+              repostedByPubkey={repostedBy}
+              repostBlockHeight={repostBlockHeight}
+              priorityMedia={idx < 3}
+            />
+          </div>
+        )
+
+        const renderItemsInMode = (
+          arr: Array<{ event: Event; repostedBy?: string; repostBlockHeight?: number | null }>,
+        ) => {
+          if (isCompactActive) {
+            return arr.map((it) => (
+              <CompactNoteRow
+                key={`${it.event.id}-${it.repostedBy || 'orig'}`}
+                event={it.event}
+                onOpen={() => openNoteThread(it.event)}
               />
+            ))
+          }
+          return arr.map((it, idx) => renderFullCard(it, idx))
+        }
+
+        if (viewItems.length === 0 && (items.length > 0 || extraKindEvents.length > 0)) {
+          return (
+            <div className="px-4 py-10 text-center text-xs text-fw-muted space-y-2">
+              <p>No loaded notes match the current Kinds or author filter.</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthorFilter('')
+                  applyKinds({ ...DEFAULT_FEED_KIND_GROUPS })
+                }}
+                className="text-fw-accent-text font-semibold hover:underline cursor-pointer"
+              >
+                Reset filters
+              </button>
             </div>
-          ))}
-        </div>
-      )}
+          )
+        }
+
+        // Author detail view opened from a round count badge — respects chosen view mode too
+        if (selectedAuthorFeedPubkey && feedGroupedView) {
+          const authorItems = viewItems.filter((it) => it.event.pubkey.toLowerCase() === selectedAuthorFeedPubkey)
+          const prof = profiles[selectedAuthorFeedPubkey]
+          const label = prof?.display_name || prof?.name || `${selectedAuthorFeedPubkey.slice(0, 8)}…`
+          return (
+            <div data-testid="author-feed-view">
+              <div className="px-4 py-2.5 border-b border-fw-outline-variant bg-fw-surface-1/70 flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSelectedAuthorFeedPubkey(null)}
+                  className="text-xs font-semibold text-fw-text hover:text-fw-accent-text transition cursor-pointer truncate"
+                >
+                  ← {label}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedAuthorFeedPubkey(null)}
+                  className="text-xs font-semibold text-fw-accent-text hover:underline shrink-0 cursor-pointer"
+                >
+                  Show all ({authorItems.length} notes)
+                </button>
+              </div>
+              {feedViewMode === 'grid' || feedViewMode === 'masonry' ? (
+                <FeedGalleryGrid
+                  items={authorItems.slice(0, visibleCount)}
+                  layout={feedViewMode}
+                  onSwitchToList={() => setFeedViewMode('list')}
+                />
+              ) : (
+                <div>{renderItemsInMode(authorItems)}</div>
+              )}
+            </div>
+          )
+        }
+
+        if (feedViewMode === 'grid' || feedViewMode === 'masonry') {
+          return (
+            <FeedGalleryGrid
+              items={viewItems.slice(0, visibleCount)}
+              layout={feedViewMode}
+              onSwitchToList={() => { setCompactView(false); setFeedViewMode('list') }}
+            />
+          )
+        }
+
+        if (feedGroupedView) {
+          return (
+            <div data-testid="group-by-author-list">
+              {authorGroups.slice(0, visibleCount).map((g) => {
+                const prof = profiles[g.pubkey]
+                const name = prof?.display_name || prof?.name || `${g.pubkey.slice(0, 7)}…`
+                const latest = g.items[0].event
+                const inlineOpen = Boolean(expandedAuthors[g.pubkey])
+
+                // Full (non-compact) list mode: author group header + full rich NoteCards
+                if (!isCompactActive) {
+                  return (
+                    <div key={g.pubkey} className="mb-3 border-b border-fw-outline-variant">
+                      <div className="flex items-center gap-2.5 px-4 py-2 bg-fw-surface-1/50">
+                        <Avatar src={prof?.picture} pubkey={g.pubkey} name={name} size="xs" disableHoverPreview />
+                        <span className="text-xs font-bold text-fw-text truncate flex-1">{name}</span>
+                        <button
+                          type="button"
+                          data-testid="author-feed-count-btn"
+                          onClick={() => setSelectedAuthorFeedPubkey(g.pubkey)}
+                          title={`Show ${name}'s feed (${g.items.length} notes)`}
+                          aria-label={`Show ${name} feed (${g.items.length} notes)`}
+                          className="w-7 h-7 rounded-full bg-fw-primary/10 border border-fw-primary/20 text-fw-accent-text text-xs font-bold flex items-center justify-center hover:bg-fw-primary/20 transition cursor-pointer shrink-0"
+                        >
+                          {g.items.length}
+                        </button>
+                      </div>
+                      {g.items.map((it, idx) => renderFullCard(it, idx))}
+                    </div>
+                  )
+                }
+
+                // Compact mode: uniform compact group row with round count button
+                return (
+                  <div key={g.pubkey} className="border-b border-fw-outline-variant/60 px-4 py-2.5 hover:bg-fw-surface-1/30 transition-colors">
+                    <div className="flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setExpandedAuthors((prev) => ({ ...prev, [g.pubkey]: !inlineOpen }))}
+                        className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer group"
+                      >
+                        <Avatar src={prof?.picture} pubkey={g.pubkey} name={name} size="sm" disableHoverPreview />
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-fw-text group-hover:text-fw-accent-text truncate transition-colors">
+                            {name}
+                          </div>
+                          <p className="text-[11px] text-fw-muted truncate mt-0.5">
+                            {inlineOpen ? 'Click to collapse compact rows' : getFeedItemPreview(latest, 90)}
+                          </p>
+                        </div>
+                      </button>
+                      <span className="text-[11px] text-fw-muted tabular-nums shrink-0 hidden sm:inline">
+                        {formatRelativeTime(latest.created_at, { underMinuteLabel: 'now', includeWeeks: false })}
+                      </span>
+                      <button
+                        type="button"
+                        data-testid="author-feed-count-btn"
+                        onClick={() => setSelectedAuthorFeedPubkey(g.pubkey)}
+                        title={`Show ${name}'s feed (${g.items.length} ${g.items.length === 1 ? 'note' : 'notes'} in view)`}
+                        aria-label={`Show ${name} feed (${g.items.length} notes)`}
+                        className="w-8 h-8 rounded-full bg-fw-primary/10 border border-fw-primary/20 text-fw-accent-text text-xs font-bold flex items-center justify-center hover:bg-fw-primary/20 transition cursor-pointer shrink-0"
+                      >
+                        {g.items.length}
+                      </button>
+                    </div>
+                    {inlineOpen && (
+                      <div className="mt-2 ml-6 border-l border-fw-outline-variant/60 pl-2 rounded-r-lg overflow-hidden">
+                        {g.items.map((it) => (
+                          <CompactNoteRow key={it.event.id} event={it.event} onOpen={() => openNoteThread(it.event)} />
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          )
+        }
+
+        return (
+          <div>{renderItemsInMode(viewItems.slice(0, visibleCount))}</div>
+        )
+      })()}
 
       {/* Pagination: reveal buffered notes first, then fetch older from relays (even when Replies: Off hid current batch) */}
-      {(items.length > 0 || ids.length > 0) && (visibleCount < items.length || tab !== 'trending') && (
+      {(viewItems.length > 0 || ids.length > 0) && (visibleCount < viewItems.length || tab !== 'trending') && (
         <div className="py-6 flex justify-center">
-          {noMoreOlder && visibleCount >= items.length ? (
+          {noMoreOlder && visibleCount >= viewItems.length ? (
             <span className="text-xs text-fw-muted">No older notes found on these relays</span>
           ) : (
             <button
               disabled={loadingMore}
-              onClick={() => void handleLoadOlder(items.length)}
+              onClick={() => void handleLoadOlder(viewItems.length)}
               className="px-5 py-2 rounded-xl bg-fw-surface-1 hover:bg-fw-surface-2 border border-fw-outline-variant text-xs font-medium text-fw-text-secondary disabled:opacity-50 flex items-center gap-2 transition cursor-pointer"
             >
               {loadingMore && <Loader2 className="w-3.5 h-3.5 animate-spin text-fw-accent-text" />}
               {loadingMore
                 ? 'Loading older notes…'
-                : visibleCount < items.length
-                  ? `Load more (${items.length - visibleCount} ready)`
+                : visibleCount < viewItems.length
+                  ? `Load more (${viewItems.length - visibleCount} ready)`
                   : 'Load older notes'}
             </button>
           )}

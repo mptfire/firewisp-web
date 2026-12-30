@@ -82,6 +82,35 @@ function isValidSidebarFeedMode(mode: unknown): mode is SidebarFeedMode {
   )
 }
 
+export type Pane3WidgetId =
+  | 'hot-posts'
+  | 'trending-tags'
+  | 'live-zaps'
+  | 'live-now'
+  | 'spaces'
+  | 'listening'
+export const PANE3_WIDGET_IDS: readonly Pane3WidgetId[] = [
+  'hot-posts',
+  'trending-tags',
+  'live-zaps',
+  'live-now',
+  'spaces',
+  'listening',
+]
+
+export function isPane3WidgetId(value: unknown): value is Pane3WidgetId {
+  return typeof value === 'string' && (PANE3_WIDGET_IDS as readonly string[]).includes(value)
+}
+
+export function sanitizePane3Widgets(raw: unknown): Pane3WidgetId[] {
+  if (!Array.isArray(raw)) return ['hot-posts', 'trending-tags', 'live-now']
+  const out: Pane3WidgetId[] = []
+  for (const item of raw) {
+    if (isPane3WidgetId(item) && !out.includes(item)) out.push(item)
+  }
+  return out.slice(0, PANE3_WIDGET_IDS.length)
+}
+
 function isValidPinnedTabKey(raw: unknown): raw is string {
   if (typeof raw !== 'string') return false
   const clean = raw.trim()
@@ -480,6 +509,7 @@ function sanitizeStoredRelayEntries(rawList: unknown): RelayEntry[] | null {
 }
 
 export interface SettingsState {
+  pane3Widgets: Pane3WidgetId[]
   relays: RelayEntry[]
   archivalRelay: string
   blossomServers: string[]
@@ -669,6 +699,9 @@ export interface SettingsState {
   setLiveBarExpanded: (expanded: boolean) => void
   setFeedViewMode: (mode: FeedViewMode) => void
   setShowLiveZaps: (enabled: boolean) => void
+  setPane3Widgets: (ids: Pane3WidgetId[]) => void
+  togglePane3Widget: (id: Pane3WidgetId) => void
+  movePane3Widget: (id: Pane3WidgetId, delta: -1 | 1) => void
   setShowTopZappers: (enabled: boolean) => void
   setShowBlockClock: (show: boolean) => void
   setShowGlobalAudio: (enabled: boolean) => void
@@ -715,6 +748,7 @@ export interface SettingsState {
 }
 
 interface PersistedSettings {
+  pane3Widgets: Pane3WidgetId[]
   relays: RelayEntry[]
   archivalRelay: string
   blossomServers: string[]
@@ -891,6 +925,7 @@ function loadInitial(): PersistedSettings & {
     showGlobalAudio: true,
     showBookmarksNav: false,
     sidebarFeedMode: 'trending',
+    pane3Widgets: ['hot-posts', 'trending-tags', 'live-now'],
     pinnedListTabs: [],
     feedDropdownListOverrides: {},
     hoverProfilePreview: true,
@@ -974,6 +1009,13 @@ function loadInitial(): PersistedSettings & {
     const sidebarFeedMode: SidebarFeedMode = isValidSidebarFeedMode(parsed.sidebarFeedMode)
       ? parsed.sidebarFeedMode
       : 'trending'
+    const parsedShowLiveZaps =
+      typeof parsed.showLiveZaps === 'boolean' ? parsed.showLiveZaps : defaults.showLiveZaps
+    const pane3Widgets: Pane3WidgetId[] = Array.isArray(parsed.pane3Widgets)
+      ? sanitizePane3Widgets(parsed.pane3Widgets)
+      : parsedShowLiveZaps
+        ? sanitizePane3Widgets(['hot-posts', 'live-zaps', ...defaults.pane3Widgets])
+        : defaults.pane3Widgets
 
     const pinnedListTabs: string[] = Array.isArray(parsed.pinnedListTabs)
       ? [
@@ -1192,6 +1234,7 @@ function loadInitial(): PersistedSettings & {
       archivalRelay,
       blossomServers,
       sidebarFeedMode,
+      pane3Widgets,
       pinnedListTabs,
       feedDropdownListOverrides,
       hoverProfilePreview,
@@ -1321,6 +1364,7 @@ function persist(state: SettingsState) {
     liveBarExpanded: state.liveBarExpanded,
     feedViewMode: state.feedViewMode,
     showLiveZaps: state.showLiveZaps,
+    pane3Widgets: state.pane3Widgets,
     showTopZappers: state.showTopZappers,
     showBlockClock: state.showBlockClock,
     showGlobalAudio: state.showGlobalAudio,
@@ -2269,7 +2313,39 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     persist(get())
   },
   setShowLiveZaps: (showLiveZaps) => {
-    set({ showLiveZaps })
+    const cur = get().pane3Widgets
+    const nextWidgets: Pane3WidgetId[] = showLiveZaps
+      ? cur.includes('live-zaps')
+        ? cur
+        : cur[0] === 'hot-posts'
+          ? ['hot-posts', 'live-zaps', ...cur.slice(1)]
+          : ['live-zaps', ...cur]
+      : cur.filter((id) => id !== 'live-zaps')
+    const clean = sanitizePane3Widgets(nextWidgets)
+    set({ showLiveZaps: clean.includes('live-zaps'), pane3Widgets: clean })
+    persist(get())
+  },
+  setPane3Widgets: (ids) => {
+    const clean = sanitizePane3Widgets(ids)
+    set({ pane3Widgets: clean, showLiveZaps: clean.includes('live-zaps') })
+    persist(get())
+  },
+  togglePane3Widget: (id) => {
+    if (!isPane3WidgetId(id)) return
+    const cur = get().pane3Widgets
+    const next = sanitizePane3Widgets(cur.includes(id) ? cur.filter((w) => w !== id) : [...cur, id])
+    set({ pane3Widgets: next, showLiveZaps: next.includes('live-zaps') })
+    persist(get())
+  },
+  movePane3Widget: (id, delta) => {
+    const cur = [...get().pane3Widgets]
+    const idx = cur.indexOf(id)
+    const to = idx + delta
+    if (idx < 0 || to < 0 || to >= cur.length) return
+    const tmp = cur[idx]
+    cur[idx] = cur[to]
+    cur[to] = tmp
+    set({ pane3Widgets: cur })
     persist(get())
   },
   setShowTopZappers: (showTopZappers) => {
