@@ -166,6 +166,53 @@ export function hasActiveSoundPlaying(): boolean {
   return false
 }
 
+export const STOP_HOVER_PREVIEWS_EVENT = 'fw-stop-hover-previews'
+
+export function dispatchStopHoverPreviews(): void {
+  if (typeof window === 'undefined') return
+  window.dispatchEvent(new CustomEvent(STOP_HOVER_PREVIEWS_EVENT))
+}
+
+/** Pauses every <audio>/<video> inside a DOM subtree (e.g. when Pane 3 Full hides <main>). */
+export function pauseMediaInsideElement(root: Element | null): void {
+  dispatchStopHoverPreviews()
+  if (!root) return
+  const els = root.querySelectorAll<HTMLMediaElement>('audio, video')
+  for (const el of els) {
+    try {
+      if (!el.paused) el.pause()
+      reportVideoSoundActive(el, false)
+    } catch {
+      // ignore media errors
+    }
+  }
+}
+
+/** Hard kill-switch: stops all hover previews and pauses every active <audio>/<video> on the page. */
+export function stopAllPageAudio(): void {
+  dispatchStopHoverPreviews()
+  for (const el of [...activeSoundVideos]) {
+    try {
+      if (!el.paused) el.pause()
+    } catch {
+      // ignore
+    }
+    activeSoundVideos.delete(el)
+    soundSourceLabels.delete(el)
+  }
+  if (typeof document !== 'undefined') {
+    const els = document.querySelectorAll<HTMLMediaElement>('audio, video')
+    for (const el of els) {
+      try {
+        if (!el.paused) el.pause()
+      } catch {
+        // ignore
+      }
+    }
+  }
+  notifyAudioActivity()
+}
+
 export function getActiveSoundSourceLabel(): string | null {
   const list = [...activeSoundVideos]
   for (let i = list.length - 1; i >= 0; i--) {
@@ -241,7 +288,7 @@ export function applyVideoAudioLevel(
   allowWebAudio: boolean,
   wantAnalyser = false,
 ): boolean {
-  const clamped = Number.isFinite(volume0to2) ? Math.min(2, Math.max(0, volume0to2)) : 0.85
+  const clamped = Number.isFinite(volume0to2) ? Math.min(2, Math.max(0, volume0to2)) : 0.45
   const existing = graphByVideo.get(video)
 
   if (muted || clamped <= 0) {
@@ -254,7 +301,11 @@ export function applyVideoAudioLevel(
 
   video.muted = false
 
-  const needsGraph = Boolean(existing) || (allowWebAudio && (clamped > 1 || wantAnalyser))
+  // Never attach a brand-new MediaElementAudioSourceNode onto a suspended AudioContext
+  // (e.g. during unmuted hover preview before the user's first click), or Chrome/Brave will
+  // route audio into the suspended graph and silence the <video> element!
+  const ctxReady = Boolean(sharedAudioCtx && sharedAudioCtx.state === 'running')
+  const needsGraph = Boolean(existing) || (allowWebAudio && ctxReady && (clamped > 1 || wantAnalyser))
   if (needsGraph) {
     const graph = ensureVideoAudioGraph(video)
     if (graph) {

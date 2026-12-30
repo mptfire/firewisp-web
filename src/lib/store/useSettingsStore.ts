@@ -935,7 +935,7 @@ function loadInitial(): PersistedSettings & {
     allowPublicNip50Search: false,
     autoVerifyNip05: false,
     mobileDataSaving: false,
-    mediaVolume: 0.85,
+    mediaVolume: 0.45,
     mediaMuted: false,
     wotMinVouches: 3,
     wotAutoRefreshHours: 24,

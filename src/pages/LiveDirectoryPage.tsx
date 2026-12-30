@@ -183,6 +183,7 @@ function LiveDirectoryCard({
             sourceLabel={formatAudioSourceLabel(hostName, title, previewUrl)}
             rightOffset
             onStatusChange={setPreviewStatus}
+            onAutoStop={handleMouseLeave}
           />
         )}
 

@@ -159,6 +159,7 @@ function LiveStreamPreviewCard({
             sourceLabel={formatAudioSourceLabel(hostName, title, previewUrl)}
             rightOffset={onWatchWith ? 'wide' : true}
             onStatusChange={setPreviewStatus}
+            onAutoStop={handleMouseLeave}
           />
         )}
 

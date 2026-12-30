@@ -197,7 +197,7 @@ export function FireWispVideoPlayer({
     const nextMuted = !mediaMuted
     setMediaMuted(nextMuted)
     if (!nextMuted) {
-      if (mediaVolume <= 0) setMediaVolume(0.85)
+      if (mediaVolume <= 0) setMediaVolume(0.45)
       onRequestFocus?.()
     }
     if (videoRef.current) resumeVideoAudioGraph(videoRef.current)

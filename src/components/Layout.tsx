@@ -44,7 +44,7 @@ import {
   ANDROID_APP_URL,
   FIREWISP_RELAY,
 } from '../lib/constants'
-import { isIosDevice } from '../lib/mediaAudio'
+import { isIosDevice, pauseMediaInsideElement } from '../lib/mediaAudio'
 import { useT } from '../lib/i18n'
 import {
   classifyDmConversation,
@@ -452,6 +452,7 @@ export function Layout({ children }: { children: ReactNode }) {
   // browser clamps scroll on Chat mount, so post-commit scroll events never overwrite it)
   const isFeedPageRef = useRef(isFeedPage)
   const lastPathnameRef = useRef(location.pathname)
+  const mainRef = useRef<HTMLElement | null>(null)
   useLayoutEffect(() => {
     const prevPathname = lastPathnameRef.current
     lastPathnameRef.current = location.pathname
@@ -657,6 +658,12 @@ export function Layout({ children }: { children: ReactNode }) {
       ? window.matchMedia('(min-width: 1024px)').matches
       : true,
   )
+
+  useEffect(() => {
+    if (isFeedPage && paneThreadEventId && paneThreadExpanded && isDesktopLg && !hideRightSidebar) {
+      pauseMediaInsideElement(mainRef.current)
+    }
+  }, [isFeedPage, paneThreadEventId, paneThreadExpanded, isDesktopLg, hideRightSidebar])
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
@@ -1511,6 +1518,7 @@ export function Layout({ children }: { children: ReactNode }) {
 
         {/* Main Center Column (glides smoothly to 0 when Pane 3 Thread is expanded to Full, preserving Feed scroll) */}
         <main
+          ref={mainRef}
           aria-hidden={isFeedPage && Boolean(paneThreadEventId) && paneThreadExpanded && isDesktopLg && !hideRightSidebar}
           className={`min-w-0 transition-[flex-grow,opacity] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
             isFeedPage && paneThreadEventId && paneThreadExpanded && isDesktopLg && !hideRightSidebar

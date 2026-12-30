@@ -9,6 +9,7 @@ import {
   type NostrMusicPlaylist,
   type NostrMusicTrack,
 } from '../lib/nostr/nostrMusic'
+import { formatAudioSourceLabel, reportVideoSoundActive } from '../lib/mediaAudio'
 import { nostrPool } from '../lib/nostr/pool'
 import { sanitizePublicRelayUrl } from '../lib/sanitize'
 import { useNostrStore } from '../lib/store/useNostrStore'
@@ -166,6 +167,8 @@ export const NostrMusicCard = memo(function NostrMusicCard({
   const activeTrack = tracks[activeIdx] || null
   const activeUrl = activeTrack?.audioUrls[urlAttemptIdx] || ''
 
+  const mediaVolume = useSettingsStore((s) => s.mediaVolume)
+  const mediaMuted = useSettingsStore((s) => s.mediaMuted)
   const coverUrl = useMemo(
     () => activeTrack?.imageUrl || playlist?.imageUrl || authorProfile?.picture || undefined,
     [activeTrack?.imageUrl, playlist?.imageUrl, authorProfile?.picture],
@@ -179,6 +182,21 @@ export const NostrMusicCard = memo(function NostrMusicCard({
     authorProfile?.display_name ||
     authorProfile?.name ||
     `${pubkey.slice(0, 10)}…`
+
+  useEffect(() => {
+    const audio = audioRef.current
+    if (!audio) return
+    audio.muted = mediaMuted || mediaVolume <= 0
+    audio.volume = Math.min(1, mediaVolume)
+    reportVideoSoundActive(
+      audio,
+      isPlaying && !audio.muted && mediaVolume > 0,
+      formatAudioSourceLabel(headerSubtitle, activeTrack?.title || headerTitle, activeUrl),
+    )
+    return () => {
+      reportVideoSoundActive(audio, false)
+    }
+  }, [isPlaying, mediaVolume, mediaMuted, headerSubtitle, headerTitle, activeTrack?.title, activeUrl])
 
   useEffect(() => {
     if (!pendingPlayRef.current || !audioRef.current || !activeUrl) return

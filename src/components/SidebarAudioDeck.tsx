@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { Volume1, Volume2, VolumeX, X } from 'lucide-react'
+import { Square, Volume1, Volume2, VolumeX, X } from 'lucide-react'
 import {
   getActiveSoundSourceLabel,
   hasActiveSoundPlaying,
   readActiveFrequencyBands,
+  stopAllPageAudio,
   subscribeAudioActivity,
   unlockSharedAudioContext,
 } from '../lib/mediaAudio'
@@ -134,7 +135,7 @@ export function SidebarAudioDeck() {
     unlockSharedAudioContext()
     const nextMuted = !mediaMuted
     setMediaMuted(nextMuted)
-    if (!nextMuted && mediaVolume <= 0) setMediaVolume(0.85)
+    if (!nextMuted && mediaVolume <= 0) setMediaVolume(0.45)
   }
 
   const handleVolumeChange = (nextVol: number) => {
@@ -199,6 +200,18 @@ export function SidebarAudioDeck() {
           )}
         </span>
         <div className="flex items-center gap-1 shrink-0">
+          {soundPlaying && (
+            <button
+              type="button"
+              data-testid="global-audio-stop-btn"
+              onClick={() => stopAllPageAudio()}
+              aria-label="Stop all playing audio"
+              title="Stop all playing audio & hover previews"
+              className="p-1 rounded-md bg-red-500/15 text-fw-error-text hover:bg-red-500/25 cursor-pointer transition"
+            >
+              <Square className="w-2.5 h-2.5 fill-current" />
+            </button>
+          )}
           <span
             className={`text-[11px] font-mono font-semibold tabular-nums ${
               mediaMuted || pct === 0

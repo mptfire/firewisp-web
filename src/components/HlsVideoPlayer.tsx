@@ -607,11 +607,11 @@ export function HlsVideoPlayer({
     if (forceMuted === true && onRequestFocusRef.current) {
       onRequestFocusRef.current()
       if (mediaMuted) setMediaMuted(false)
-      if (mediaVolume <= 0) setMediaVolume(0.85)
+      if (mediaVolume <= 0) setMediaVolume(0.45)
     } else {
       const next = !mediaMuted
       setMediaMuted(next)
-      if (!next && mediaVolume <= 0) setMediaVolume(0.85)
+      if (!next && mediaVolume <= 0) setMediaVolume(0.45)
     }
     if (videoRef.current) resumeVideoAudioGraph(videoRef.current)
     bumpControlsVisibility()

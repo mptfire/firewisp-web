@@ -67,7 +67,7 @@ import { useThreadPaneStore } from '../lib/store/useThreadPaneStore'
 import { buildLiveATag, encodeLiveNaddr, isLiveStreamFresh } from '../lib/nostr/nip53'
 import { nostrPool } from '../lib/nostr/pool'
 import { verifyEventPow } from '../lib/crypto/nip13'
-import { formatAudioSourceLabel, isConnectionSaveData } from '../lib/mediaAudio'
+import { formatAudioSourceLabel, isConnectionSaveData, reportVideoSoundActive } from '../lib/mediaAudio'
 import { useAuthStore } from '../lib/store/useAuthStore'
 import { useLiveStore } from '../lib/store/useLiveStore'
 import { useNostrStore } from '../lib/store/useNostrStore'
@@ -385,6 +385,7 @@ const LiveStreamEmbedCard = memo(function LiveStreamEmbedCard({
               sourceLabel={formatAudioSourceLabel(hostName, title, liveStreamUrl)}
               rightOffset
               onStatusChange={setPreviewStatus}
+              onAutoStop={stopHoverPreview}
             />
           )}
           <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-black/25 pointer-events-none" />
@@ -1784,7 +1785,24 @@ export const NoteCard = memo(function NoteCard({
                       />
                     )}
                     {m.kind === 'audio' && (
-                      <audio src={m.url} controls preload="none" className="w-full p-2" />
+                      <audio
+                        src={m.url}
+                        controls
+                        preload="none"
+                        onPlay={(e) => {
+                          const st = useSettingsStore.getState()
+                          e.currentTarget.muted = st.mediaMuted || st.mediaVolume <= 0
+                          e.currentTarget.volume = Math.min(1, st.mediaVolume)
+                          reportVideoSoundActive(
+                            e.currentTarget,
+                            !e.currentTarget.muted && st.mediaVolume > 0,
+                            formatAudioSourceLabel(displayName, m.alt || 'Audio note', m.url),
+                          )
+                        }}
+                        onPause={(e) => reportVideoSoundActive(e.currentTarget, false)}
+                        onEnded={(e) => reportVideoSoundActive(e.currentTarget, false)}
+                        className="w-full p-2"
+                      />
                     )}
                     {m.alt && (
                       <button

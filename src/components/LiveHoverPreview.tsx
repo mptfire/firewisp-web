@@ -6,6 +6,7 @@ import {
   isIosDevice,
   isWebAudioAvailable,
   reportVideoSoundActive,
+  STOP_HOVER_PREVIEWS_EVENT,
   unlockSharedAudioContext,
 } from '../lib/mediaAudio'
 import { createSafeHlsConfig } from '../lib/nostr/hlsSafe'
@@ -19,23 +20,27 @@ interface LiveHoverPreviewProps {
   sourceLabel?: string
   rightOffset?: boolean | 'wide'
   onStatusChange?: (status: HoverPreviewStatus) => void
+  onAutoStop?: () => void
 }
 
 /**
- * Lightweight muted live-stream preview mounted only while hovering a stream card.
+ * Lightweight live-stream hover preview mounted only while hovering a stream card.
  * Uses lowest starting HLS bitrate capped to the preview box, validates every
- * manifest/segment URL against public HTTPS SSRF guards, and tears down cleanly
- * on mouse leave or timeout.
+ * manifest/segment URL against public HTTPS SSRF guards, and strictly tears down
+ * on mouse leave, pointer exit, scroll, window blur, tab hide, or leaving viewport.
  */
 export function LiveHoverPreview({
   streamUrl,
   sourceLabel,
   rightOffset = false,
   onStatusChange,
+  onAutoStop,
 }: LiveHoverPreviewProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const onStatusChangeRef = useRef(onStatusChange)
   onStatusChangeRef.current = onStatusChange
+  const onAutoStopRef = useRef(onAutoStop)
+  onAutoStopRef.current = onAutoStop
 
   const mediaVolume = useSettingsStore((s) => s.mediaVolume)
   const mediaMuted = useSettingsStore((s) => s.mediaMuted)
@@ -90,6 +95,68 @@ export function LiveHoverPreview({
       video.pause()
       video.removeAttribute('src')
       video.load()
+    }
+
+    const forceStop = () => {
+      if (destroyed) return
+      teardown()
+      onAutoStopRef.current?.()
+    }
+
+    // Strict guardrails so hover preview audio can NEVER outlive an actual hover:
+    // stop immediately on scroll, window blur, tab hide, document mouseleave, pointer exiting host bounds, or leaving viewport.
+    const hostEl = video.parentElement
+    const onScroll = () => forceStop()
+    const onBlur = () => forceStop()
+    const onDocLeave = () => forceStop()
+    const onVisibility = () => {
+      if (typeof document !== 'undefined' && document.hidden) forceStop()
+    }
+    const onStopEvent = () => forceStop()
+    const onPointerMove = (e: PointerEvent) => {
+      if (!hostEl) return
+      const r = hostEl.getBoundingClientRect()
+      if (
+        r.width < 10 ||
+        r.height < 10 ||
+        e.clientX < r.left - 24 ||
+        e.clientX > r.right + 24 ||
+        e.clientY < r.top - 24 ||
+        e.clientY > r.bottom + 72
+      ) {
+        forceStop()
+      }
+    }
+    window.addEventListener('scroll', onScroll, { capture: true, passive: true })
+    window.addEventListener('blur', onBlur)
+    window.addEventListener('pointermove', onPointerMove, { passive: true })
+    window.addEventListener(STOP_HOVER_PREVIEWS_EVENT, onStopEvent)
+    document.addEventListener('visibilitychange', onVisibility)
+    document.documentElement.addEventListener('mouseleave', onDocLeave)
+
+    let io: IntersectionObserver | null = null
+    if (hostEl && typeof IntersectionObserver === 'function') {
+      io = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0]
+          if (entry && (!entry.isIntersecting || entry.intersectionRatio < 0.2)) {
+            forceStop()
+          }
+        },
+        { threshold: [0, 0.2] },
+      )
+      io.observe(hostEl)
+    }
+
+    const cleanupAll = () => {
+      window.removeEventListener('scroll', onScroll, { capture: true })
+      window.removeEventListener('blur', onBlur)
+      window.removeEventListener('pointermove', onPointerMove)
+      window.removeEventListener(STOP_HOVER_PREVIEWS_EVENT, onStopEvent)
+      document.removeEventListener('visibilitychange', onVisibility)
+      document.documentElement.removeEventListener('mouseleave', onDocLeave)
+      io?.disconnect()
+      teardown()
     }
 
     const markPlaying = () => {
@@ -231,7 +298,7 @@ export function LiveHoverPreview({
       }
     })()
 
-    return teardown
+    return cleanupAll
   }, [streamUrl])
 
   // Keep preview audio strictly synced with Global Audio volume (0–200% boost) & mute + equalizer
@@ -266,7 +333,7 @@ export function LiveHoverPreview({
     const st = useSettingsStore.getState()
     if (!nextMuted && st.mediaMuted) {
       st.setMediaMuted(false)
-      if (st.mediaVolume <= 0) st.setMediaVolume(0.85)
+      if (st.mediaVolume <= 0) st.setMediaVolume(0.45)
     }
     const targetVol = useSettingsStore.getState().mediaVolume
     applyVideoAudioLevel(video, targetVol, nextMuted, webAudioCapable, !nextMuted && webAudioCapable)
